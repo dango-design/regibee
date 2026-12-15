@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { EventForm } from "./event-form";
-import { SAMPLE_REGISTRY_ID, sampleEvent, sampleLinkedRegistries } from "@/lib/event-sample-data";
+import { SAMPLE_REGISTRY_ID, sampleEvent, sampleLinkedRegistries, samplePotluckSheet } from "@/lib/event-sample-data";
+import { signupForPreview } from "@/lib/signups";
 import { defaultQuestions } from "@/lib/rsvp-questions";
 import { DESKTOP_MODES, PHONE_MODES } from "@/stories/viewports";
 import { leadsTo } from "@/stories/flows/flow-edges";
@@ -362,8 +363,9 @@ const openDesigner = async (canvasElement: HTMLElement) => {
 /**
  * The invitation designer fills the screen: the controls on the left, and on
  * the right the invitation as guests see it on a phone, with a sample guest.
- * It opens on the designs, with the photo first. "Change anything" lists the
- * invitation's parts, and the preview outlines the one that's open.
+ * It opens on the designs, with what each is made of under them. The words,
+ * the sections and what moves have tabs, and the preview outlines the part
+ * that's being changed.
  */
 export const DesigningTheInvitation: Story = {
   parameters: { ...editPage, chromatic: { modes: DESKTOP_MODES, disableSnapshot: false } },
@@ -374,11 +376,10 @@ export const DesigningTheInvitation: Story = {
     const designer = await openDesigner(canvasElement);
     await expect(designer.getByRole("heading", { level: 1, name: sampleEvent.title })).toBeVisible();
     await expect(designer.getByRole("heading", { name: /can you make it/ })).toBeVisible();
-    await expect(designer.getByRole("button", { name: /Add a photo/ })).toBeVisible();
-    await userEvent.click(designer.getByRole("button", { name: "Starry night" }));
-    await expect(designer.getByRole("button", { name: "Starry night" })).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(designer.getByRole("button", { name: /Change anything/ }));
-    await userEvent.click(designer.getByRole("button", { name: /^Title/ }));
+    await expect(designer.getByRole("button", { name: "Your photo" })).toBeVisible();
+    await userEvent.click(designer.getByRole("button", { name: "Woodland friends" }));
+    await expect(designer.getByRole("button", { name: "Woodland friends" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(designer.getByRole("tab", { name: "Words" }));
     const name = designer.getByRole("textbox", { name: /Event name/ });
     await fill(name, "Remi's Sprinkle");
     await waitFor(() => expect(designer.getByRole("heading", { level: 1, name: "Remi's Sprinkle" })).toBeVisible());
@@ -425,6 +426,39 @@ export const DesigningOnComputer: Story = {
   },
 };
 
+/**
+ * The preview as a guest who's going: the answered RSVP, with Sam on the
+ * guest list. The event's own sign-up sheet shows too. Picking a reply
+ * effect plays a guest answering, which ends in the same place.
+ */
+export const PreviewingAsGoing: Story = {
+  parameters: { ...editPage, storyScreenshot: { skip: true } },
+  globals: { viewport: { value: "desktop" } },
+  args: {
+    eventId: sampleEvent.id,
+    initial: { ...sampleEvent, image_url: null, show_guest_list: true },
+    linkedRegistries,
+    today,
+    signup: signupForPreview(samplePotluckSheet, today, false),
+  },
+  beforeEach: oneScreenTall,
+  play: async ({ canvasElement }) => {
+    const designer = await openDesigner(canvasElement);
+    const guest = within(designer.getByRole("group", { name: "Preview as a guest who" }));
+    await waitFor(() => expect(designer.getByText(samplePotluckSheet.sheet.title)).toBeInTheDocument());
+    await expect(designer.getByText(/Hi Sam, can you make it/)).toBeInTheDocument();
+    await userEvent.click(guest.getByRole("button", { name: "Going" }));
+    await expect(designer.getByText("You're going")).toBeInTheDocument();
+    await userEvent.click(guest.getByRole("button", { name: "Hasn't replied" }));
+    await expect(designer.queryByText("You're going")).toBeNull();
+    await userEvent.click(designer.getByRole("tab", { name: "Animation" }));
+    await userEvent.click(designer.getByRole("button", { name: "Confetti" }));
+    await expect(designer.getByText(/Hi Sam, can you make it/)).toBeInTheDocument();
+    await waitFor(() => expect(designer.getByText("You're going")).toBeInTheDocument(), { timeout: 5000 });
+    await expect(guest.getByRole("button", { name: "Going" })).toHaveAttribute("aria-pressed", "true");
+  },
+};
+
 /** On a phone the designer shows the controls or the preview, with Edit and Preview at the top. */
 export const DesigningOnPhone: Story = {
   parameters: { ...editPage, chromatic: { modes: PHONE_MODES } },
@@ -451,7 +485,7 @@ export const LeavingTheDesigner: Story = {
   beforeEach: oneScreenTall,
   play: async ({ canvasElement }) => {
     const designer = await openDesigner(canvasElement);
-    await userEvent.click(designer.getByRole("button", { name: "Starry night" }));
+    await userEvent.click(designer.getByRole("button", { name: "Woodland friends" }));
     await userEvent.click(designer.getByRole("button", { name: "Close without saving" }));
     const ask = within(await within(document.body).findByRole("dialog", { name: "Leave without saving?" }));
     // The dialog fades in, so its buttons aren't visible yet. settle() waits for it.

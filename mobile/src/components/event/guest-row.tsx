@@ -34,6 +34,7 @@ import { Icon } from "@/components/icon";
 import { haptic, Pill, Text } from "@/components/ui";
 import { initials } from "@/lib/format";
 import { spacing, useTheme, type Theme } from "@/lib/theme";
+import { openSite } from "@/lib/web";
 
 function shortDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -119,7 +120,7 @@ export function GuestRow({
   sends,
   inFamily,
   familyLabel,
-  onEdit,
+  onOpen,
   selecting = false,
   selected = false,
   onSelect,
@@ -134,29 +135,32 @@ export function GuestRow({
   /** Shown under the contact line when a sort separates a family's rows. */
   familyLabel?: string;
   /** Left out for a co-host who can only view: the row doesn't open. */
-  onEdit?: () => void;
+  onOpen?: () => void;
   selecting?: boolean;
   selected?: boolean;
   onSelect?: () => void;
 }) {
   const theme = useTheme();
   const answers = view === "answers";
+  const profile = guest.follow?.path;
   const details = guest.unnamed
-    ? `Added by their family · ${onEdit ? "add their details" : "no details yet"}`
+    ? `Added by their family · ${onOpen ? "add their details" : "no details yet"}`
     : [emailLabel(guest), guest.phone ? formatPhone(guest.phone) : "", guestPartyLimitNote(guest.max_party_size) ?? ""]
         .filter(Boolean)
         .join(" · ");
 
   return (
     <Pressable
-      accessibilityRole={selecting ? "checkbox" : onEdit ? "button" : undefined}
+      accessibilityRole={selecting ? "checkbox" : onOpen ? "button" : undefined}
       accessibilityState={selecting ? { checked: selected } : undefined}
-      accessibilityLabel={selecting ? `Select ${guest.name}` : onEdit ? `Edit ${guest.name}` : undefined}
-      disabled={!selecting && !onEdit}
+      accessibilityLabel={selecting ? `Select ${guest.name}` : onOpen ? `See ${guest.name}` : undefined}
+      disabled={!selecting && !onOpen}
+      // With nothing to open, the name may be a link of its own, which a screen reader must reach.
+      accessible={selecting || Boolean(onOpen) || !guest.follow}
       onPress={() => {
         haptic();
         if (selecting) onSelect?.();
-        else onEdit?.();
+        else onOpen?.();
       }}
       style={({ pressed }) => [
         styles.row,
@@ -191,6 +195,10 @@ export function GuestRow({
             variant="subhead"
             tone={guest.unnamed ? "tertiary" : undefined}
             style={{ fontWeight: "600", flexShrink: 1, fontStyle: guest.unnamed ? "italic" : "normal" }}
+            // A co-host who can only view has no details to open, so the name opens the profile.
+            {...(profile && !onOpen && !selecting
+              ? { accessibilityRole: "link" as const, onPress: () => openSite(profile) }
+              : {})}
           >
             {guest.name}
           </Text>

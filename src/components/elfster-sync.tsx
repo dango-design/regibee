@@ -6,6 +6,7 @@ import { RefreshCw } from "lucide-react";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { stopElfsterSync } from "@/lib/actions/elfster-sync";
 import { extensionCanSyncElfster, syncElfsterWithExtension } from "@/lib/elfster-sync-client";
+import { elfsterSyncLine, STOP_ELFSTER_SYNC } from "@/lib/elfster-sync-words";
 import { cn } from "@/lib/utils";
 
 interface ElfsterSyncProps {
@@ -122,7 +123,7 @@ export function ElfsterSync({
     <div className={row}>
       <RefreshCw className="h-4 w-4 shrink-0 text-tertiary" aria-hidden="true" />
       <p className="min-w-0 flex-1 text-sm text-tertiary">
-        {`Syncs with ${wishlists === 1 ? "Elfster" : `${wishlists} Elfster wishlists`} · Last synced ${inSentence(ago)}`}
+        {elfsterSyncLine(wishlists, ago)}
       </p>
       <button
         type="button"
@@ -135,24 +136,19 @@ export function ElfsterSync({
           setConfirming(true);
         }}
       >
-        Stop syncing
+        {STOP_ELFSTER_SYNC.button}
       </button>
       <ConfirmActionDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title="Stop syncing with Elfster?"
-        description="Your guests could then choose gifts already bought on Elfster."
-        confirmLabel="Stop syncing"
-        cancelLabel="Keep syncing"
+        title={STOP_ELFSTER_SYNC.title}
+        description={STOP_ELFSTER_SYNC.description}
+        confirmLabel={STOP_ELFSTER_SYNC.confirm}
+        cancelLabel={STOP_ELFSTER_SYNC.cancel}
         working={stopping}
         error={error}
         onConfirm={confirmStop}
       />
     </div>
   );
-}
-
-/** "Just now" and "Yesterday" in the middle of a sentence. A date such as "Nov 2" stays as it is. */
-function inSentence(ago: string): string {
-  return ago === "Just now" || ago === "Yesterday" ? ago.toLowerCase() : ago;
 }

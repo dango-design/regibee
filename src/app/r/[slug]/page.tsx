@@ -11,10 +11,9 @@ import { ScrollToTop } from "@/components/scroll-to-top";
 import { PoweredByFooter } from "@/components/site-footer";
 import { SuggestItemDialog } from "@/components/suggest-item-dialog";
 import { PublicRegistryGrid } from "@/components/public-registry-grid";
-import { PublicRegistryHero } from "@/components/public-registry-hero";
-import { WishListHero } from "@/components/wish-list-hero";
+import { GuestListLayout } from "@/components/guest-list-layout";
+import { readListDesign } from "@/lib/list-design";
 import { GuestViewBar } from "@/components/guest-view-bar";
-import { listHeader } from "@/lib/list-headers";
 import { OwnerChip } from "@/components/owner-chip";
 import { FollowButton } from "@/components/follow-button";
 import { Nav } from "@/components/nav";
@@ -176,6 +175,94 @@ export default async function PublicRegistryPage({
       ? { itemId: giftParam, step: stepParam }
       : undefined;
 
+  // The items, with any notices above them. With no items or funds yet, the
+  // grid says so and still offers "Suggest an item".
+  const giftSections = (
+    <>
+      {hideReservations && (
+        <ReservationsHiddenNotice
+          className="mb-6"
+          settingsHref={registrySettingsHref(registry.id, "reservations")}
+          turnedOnByExchange={page.hiddenByExchange}
+          turnedOnByEvent={page.hiddenByEvent}
+          level={page.giftVisibility}
+        />
+      )}
+      {santaFor && (
+        <div className="mb-6 flex items-start gap-3 rounded-2xl border border-sunshine-200 dark:border-sunshine-900 bg-sunshine-50 dark:bg-sunshine-400/10 p-4">
+          <Gift className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="font-semibold text-primary">You&apos;re {santaFor}&apos;s Secret Santa.</p>
+            <p className="text-sm text-secondary">
+              {santaFor} sees &ldquo;{SECRET_GIVER_NAME}&rdquo; instead of your name.
+            </p>
+          </div>
+        </div>
+      )}
+      <ListEventsNotice
+        className="mb-6"
+        // The notice below already names the event this guest came from.
+        events={page.listEvents}
+      />
+      {fellowGuests && (
+        <FellowGuestsNotice
+          className="mb-6"
+          eventTitle={fellowGuests.eventTitle}
+          eventHref={`/e/${fellowGuests.eventSlug}`}
+          ownerName={fellowGuests.ownerName}
+        />
+      )}
+      <GuestPrefillProvider value={guestPrefill}>
+        {/* Signed out: a gift's thank-you, and the page once the guest
+            has given, offer a free account (src/components/account-prompt.tsx). */}
+        <AccountOfferProvider returnTo={page.signedIn ? null : `/r/${registry.slug}`}>
+          <AddressAskProvider slug={page.canAskForAddress ? registry.slug : null}>
+            <PublicRegistryGrid
+              items={page.items}
+              categories={allCategories}
+              cashFunds={page.cashFunds}
+              fundsPosition={page.fundsPosition}
+              parentName={parentName}
+              paymentMethods={page.paymentMethods ?? undefined}
+              shippingAddress={page.shippingAddress ?? undefined}
+              hasShippingAddress={page.hasShippingAddress}
+              giftHold={{ listId: page.registry.id, hours: page.giftHoldHours ?? DEFAULT_GIFT_HOLD_HOURS }}
+              myGifts={page.myGifts}
+              myItemGifts={page.myItemGifts}
+              reservedCounts={page.reservedCounts}
+              claims={fellowGuests?.claims}
+              openGift={openGift}
+              coverCounts={page.coverCounts}
+              selfPurchasedLabel={page.selfPurchasedLabel}
+              coverFlavor={page.coverFlavor}
+              coverAction={page.coverAction}
+              linkedStores={page.linkedStores}
+              showStoreRegistries={page.showStoreRegistries}
+              groupGifts={
+                page.groupGifts
+                  ? {
+                      registryId: registry.id,
+                      signedIn: page.signedIn,
+                      returnTo: `/r/${slug}`,
+                      mine: page.groupGifts.mine,
+                      eventTitle: page.groupGifts.eventTitle,
+                    }
+                  : undefined
+              }
+              suggestButton={
+                <SuggestItemDialog registryId={registry.id} />
+              }
+              // A private list's link opens only for its managers, so its
+              // items get no links to send anyone (src/lib/item-share.ts).
+              itemShare={page.shareable ? { slug: registry.slug, listTitle: registry.title } : undefined}
+              sharedItemId={sharedItemParam(itemParam)}
+            />
+          </AddressAskProvider>
+        </AccountOfferProvider>
+      </GuestPrefillProvider>
+    </>
+  );
+
   return (
     <div className="min-h-screen bg-primary">
       {/* The site's top bar. Logging in or signing up from it comes back
@@ -201,145 +288,53 @@ export default async function PublicRegistryPage({
             </Link>
           </div>
         )}
-        {isBabyRegistry && !page.header ? (
-          <PublicRegistryHero
-            title={registry.title}
-            photoUrl={registry.photo_url}
-            names={registry.honoree_names || registry.parent_names}
-            eventDate={registry.event_date}
-            description={registry.description}
-            fulfilledItems={page.fulfilledItems}
-            totalItems={page.totalItems}
-            owner={owner && ownerRelation ? owner : null}
-            followButton={
-              owner &&
-              ownerRelation &&
-              !ownerRelation.isOwner && (
-                <FollowButton
-                  publicId={owner.publicId}
-                  name={owner.name}
-                  state={ownerRelation.state}
-                  returnTo={`/r/${slug}`}
-                />
-              )
-            }
-          />
-        ) : (
+        <GuestListLayout
+          look={readListDesign(page.design)}
+          header={page.header}
+          isBaby={isBabyRegistry}
+          icon={page.icon}
+          kind={page.kindLabel}
           // A wishlist has no date, since one list usually serves many
           // occasions. The owner's sizes and likes go in its summary card.
-          <WishListHero
-            kind={page.kindLabel}
-            eventDate={isBabyRegistry ? registry.event_date : null}
-            title={registry.title}
-            photoUrl={registry.photo_url}
-            description={registry.description}
-            fulfilledItems={page.fulfilledItems}
-            totalItems={page.totalItems}
-            ownerName={owner?.name}
-            ownerChip={
-              owner &&
-              ownerRelation && (
-                <OwnerChip
-                  name={owner.name}
-                  path={owner.path}
-                  publicId={owner.publicId}
-                  state={ownerRelation.isOwner ? null : ownerRelation.state}
-                  returnTo={`/r/${slug}`}
-                />
-              )
-            }
-            giftProfile={giftProfile}
-            giftProfileName={page.giftProfileName}
-            showBirthday={showBirthday}
-            header={listHeader(page.header)}
-          />
-        )}
-
-        {/* Items. With no items or funds yet, the grid says so and still offers
-            "Suggest an item". */}
-        <main className="container mx-auto px-4 py-8">
-          {hideReservations && (
-            <ReservationsHiddenNotice
-              className="mb-6"
-              settingsHref={registrySettingsHref(registry.id, "reservations")}
-              turnedOnByExchange={page.hiddenByExchange}
-              turnedOnByEvent={page.hiddenByEvent}
-              level={page.giftVisibility}
-            />
-          )}
-          {santaFor && (
-            <div className="mb-6 flex items-start gap-3 rounded-2xl border border-sunshine-200 dark:border-sunshine-900 bg-sunshine-50 dark:bg-sunshine-400/10 p-4">
-              <Gift className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-              <div className="min-w-0">
-                <p className="font-semibold text-primary">You&apos;re {santaFor}&apos;s Secret Santa.</p>
-                <p className="text-sm text-secondary">
-                  {santaFor} sees &ldquo;{SECRET_GIVER_NAME}&rdquo; instead of your name.
-                </p>
-              </div>
-            </div>
-          )}
-          <ListEventsNotice
-            className="mb-6"
-            // The notice below already names the event this guest came from.
-            events={page.listEvents}
-          />
-          {fellowGuests && (
-            <FellowGuestsNotice
-              className="mb-6"
-              eventTitle={fellowGuests.eventTitle}
-              eventHref={`/e/${fellowGuests.eventSlug}`}
-              ownerName={fellowGuests.ownerName}
-            />
-          )}
-          <GuestPrefillProvider value={guestPrefill}>
-            {/* Signed out: a gift's thank-you, and the page once the guest
-                has given, offer a free account (src/components/account-prompt.tsx). */}
-            <AccountOfferProvider returnTo={page.signedIn ? null : `/r/${registry.slug}`}>
-              <AddressAskProvider slug={page.canAskForAddress ? registry.slug : null}>
-                <PublicRegistryGrid
-                  items={page.items}
-                  categories={allCategories}
-                  cashFunds={page.cashFunds}
-                  fundsPosition={page.fundsPosition}
-                  parentName={parentName}
-                  paymentMethods={page.paymentMethods ?? undefined}
-                  shippingAddress={page.shippingAddress ?? undefined}
-                  hasShippingAddress={page.hasShippingAddress}
-                  giftHold={{ listId: page.registry.id, hours: page.giftHoldHours ?? DEFAULT_GIFT_HOLD_HOURS }}
-                  myGifts={page.myGifts}
-                  myItemGifts={page.myItemGifts}
-                  reservedCounts={page.reservedCounts}
-                  claims={fellowGuests?.claims}
-                  openGift={openGift}
-                  coverCounts={page.coverCounts}
-                  selfPurchasedLabel={page.selfPurchasedLabel}
-                  coverFlavor={page.coverFlavor}
-                  coverAction={page.coverAction}
-                  linkedStores={page.linkedStores}
-                  showStoreRegistries={page.showStoreRegistries}
-                  groupGifts={
-                    page.groupGifts
-                      ? {
-                          registryId: registry.id,
-                          signedIn: page.signedIn,
-                          returnTo: `/r/${slug}`,
-                          mine: page.groupGifts.mine,
-                          eventTitle: page.groupGifts.eventTitle,
-                        }
-                      : undefined
-                  }
-                  suggestButton={
-                    <SuggestItemDialog registryId={registry.id} />
-                  }
-                  // A private list's link opens only for its managers, so its
-                  // items get no links to send anyone (src/lib/item-share.ts).
-                  itemShare={page.shareable ? { slug: registry.slug, listTitle: registry.title } : undefined}
-                  sharedItemId={sharedItemParam(itemParam)}
-                />
-              </AddressAskProvider>
-            </AccountOfferProvider>
-          </GuestPrefillProvider>
-        </main>
+          eventDate={isBabyRegistry ? registry.event_date : null}
+          title={registry.title}
+          photoUrl={registry.photo_url}
+          description={registry.description}
+          fulfilledItems={page.fulfilledItems}
+          totalItems={page.totalItems}
+          ownerName={owner?.name}
+          ownerChip={
+            owner &&
+            ownerRelation && (
+              <OwnerChip
+                name={owner.name}
+                path={owner.path}
+                publicId={owner.publicId}
+                state={ownerRelation.isOwner ? null : ownerRelation.state}
+                returnTo={`/r/${slug}`}
+              />
+            )
+          }
+          giftProfile={giftProfile}
+          giftProfileName={page.giftProfileName}
+          showBirthday={showBirthday}
+          names={registry.honoree_names || registry.parent_names}
+          owner={owner && ownerRelation ? owner : null}
+          followButton={
+            owner &&
+            ownerRelation &&
+            !ownerRelation.isOwner && (
+              <FollowButton
+                publicId={owner.publicId}
+                name={owner.name}
+                state={ownerRelation.state}
+                returnTo={`/r/${slug}`}
+              />
+            )
+          }
+        >
+          {giftSections}
+        </GuestListLayout>
       </div>
 
       <PoweredByFooter />

@@ -1,7 +1,7 @@
 // The page loaders and server actions the phone app may call without a
 // signed-in account (src/app/api/app/data and action). They are the ones the
-// website already lets anyone use on its guest pages: the invitation and
-// someone else's list.
+// website already lets anyone use on its guest pages: the invitation, someone
+// else's list, a profile and a group gift.
 //
 // The app shares this file through `@shared/*`, so it has no imports.
 //
@@ -27,6 +27,11 @@
 export const GUEST_LOADERS: readonly string[] = [
   "invitationPage",
   "publicList",
+  // Anyone with a profile's link can open it, and sees only what the person
+  // shows everyone.
+  "profilePage",
+  // Anyone with a group gift's link can see it and chip in.
+  "groupGiftPage",
   "demoEventsTab",
   "demoEventPage",
   "demoFollowingTab",
@@ -58,6 +63,11 @@ export const GUEST_ACTIONS: readonly string[] = [
   // A guest asks the list's owner where to send a gift. The address goes to
   // the email they type, never back to the app.
   "addressRequests.askForAddress",
+  // Anyone with a group gift's link can chip in. Changing or taking back a
+  // pledge takes the pledge's own token.
+  "groupGifts.pledgeToGroupGift",
+  "groupGifts.changePledge",
+  "groupGifts.withdrawPledge",
 ];
 
 export type AppCaller = "account" | "guest" | "nobody";

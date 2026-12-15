@@ -112,7 +112,7 @@ test("a wedding RSVP asks each person's meal, someone added becomes a guest, and
   await expect(responses.getByRole("heading", { name: "Meal choice" })).toBeVisible();
   await expect(responses.getByRole("button", { name: /^Chicken/ })).toContainText("1");
   await expect(responses.getByRole("button", { name: /^Vegetarian/ })).toContainText("0");
-  await expect(hostPage.getByRole("button", { name: "Edit Sam" })).toBeVisible();
+  await expect(hostPage.getByRole("button", { name: "See Sam" })).toBeVisible();
   await expect(hostPage.getByRole("table").getByText(samEmail)).toBeVisible();
   await hostPage.context().close();
 
@@ -275,7 +275,7 @@ test("after a new time or place, the host chooses whether to email guests, and w
   }
   // The Messages tab lists it with the messages sent.
   await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: "Messages" }).click();
-  await expect(page.getByText("New details ·")).toBeVisible();
+  await expect(page.getByText(/^Automatic update ·/)).toBeVisible();
   // And the invitation says what changed to a guest who answered before it,
   // for guests without email (#129). The plain link just shows the new time.
   await page.goto(guests[0].rsvpPath);
@@ -335,7 +335,7 @@ test("the host messages everyone going, and replies go to the host", async ({ pa
   const email = await waitForEmail(yes, `About ${event.title}`);
   expect(email.html).toContain("Parking is behind the building.");
   expect(email.replyTo).toEqual([host.email]);
-  expect(email.from).toContain("Hal Host via Regibee");
+  expect(email.from).toBe("Hal Host via Regibee <regibee@invites.regibee.com>");
   expect((await emailsTo(maybe)).map((e) => e.subject)).not.toContain(`About ${event.title}`);
   await expect(page.getByText(`About ${event.title}`)).toBeVisible();
 
@@ -363,7 +363,7 @@ test("with nobody to email, the host's message is posted on the invitation", asy
   await dialog.getByRole("textbox", { name: "Message" }).fill("Come in through the side gate.");
   await dialog.getByRole("button", { name: "Post on the invitation" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText(/Invitation only/)).toBeVisible();
+  await expect(page.getByText(/nobody by email/)).toBeVisible();
 
   // The guest opens the link they were texted.
   await page.goto(guests[0].rsvpPath);
@@ -390,7 +390,7 @@ test("the host edits an update's words, then deletes it", async ({ page }) => {
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
   // The "…" menu is a dialog too while it closes, so name the one wanted.
-  const dialog = page.getByRole("dialog", { name: "Edit update" });
+  const dialog = page.getByRole("dialog", { name: "Edit message" });
   await expect(async () => {
     await page.getByRole("button", { name: 'More actions for "Parking"' }).click();
     await page.getByRole("menuitem", { name: "Edit" }).click({ timeout: 1000 });
@@ -411,13 +411,13 @@ test("the host edits an update's words, then deletes it", async ({ page }) => {
 
   // Deleting takes it off the invitation and the host's page.
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
-  const confirm = page.getByRole("dialog", { name: "Delete this update?" });
+  const confirm = page.getByRole("dialog", { name: "Delete this message?" });
   await expect(async () => {
     await page.getByRole("button", { name: 'More actions for "Where to park"' }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click({ timeout: 1000 });
     await expect(confirm).toBeVisible({ timeout: 1000 });
   }).toPass();
-  await confirm.getByRole("button", { name: "Delete update" }).click();
+  await confirm.getByRole("button", { name: "Delete message" }).click();
   await expect(confirm).toBeHidden();
   await expect(page.getByText("Where to park")).toBeHidden();
   await page.goto(guests[0].rsvpPath);
@@ -817,12 +817,14 @@ test("the image in an invitation email marks it opened, and a new address starts
     .eq("id", reader.id)
     .select("id");
   expect(saved).toHaveLength(1);
-  await page.getByRole("button", { name: "Edit Reader" }).click();
-  const dialog = page.getByRole("dialog", { name: "Reader" });
-  await expect(dialog.getByText(/Opened email/)).toBeVisible();
+  await page.getByRole("button", { name: "See Reader" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("region", { name: "Timeline" }).getByText("Opened email")).toBeVisible();
+  await dialog.getByRole("button", { name: "Edit", exact: true }).click();
   await dialog.getByRole("textbox", { name: "Email" }).fill(uniqueEmail("reader-new"));
   await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
+  // Back to the details.
+  await expect(dialog.getByRole("button", { name: "Copy link" })).toBeVisible();
   await expect
     .poll(async () => (await db.from("event_guests").select("email_opened_at, email_delivered_at").eq("id", reader.id).single()).data)
     .toEqual({ email_opened_at: null, email_delivered_at: null });

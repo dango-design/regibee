@@ -11,12 +11,15 @@
 // src/lib/event-sends-server.ts, and the actions in src/lib/actions/event-sends.ts.
 
 import { DEFAULT_REMINDER_NOTE, REMINDER_GAP_MS } from "./event-updates.ts";
+import { namesList } from "./households.ts";
+import { invitationGiftPath } from "./invitation-page-types.ts";
 
 export type SendKind = "invitation" | "save_the_date" | "reminder";
 
+/** In the order an event sends them. Most events only send the invitation, so the composer starts there and makes it stand out. */
 export const SEND_KINDS: { id: SendKind; label: string }[] = [
-  { id: "invitation", label: "Invitation" },
   { id: "save_the_date", label: "Save the date" },
+  { id: "invitation", label: "Invitation" },
   { id: "reminder", label: "Reminder" },
 ];
 
@@ -47,27 +50,42 @@ export interface SendWords {
   heading: string;
   /** "Hi [name],". The guest's own name goes where [name] is (greetingLine). */
   greeting: string;
+  /** "Hosted by Linda & Jo". Nothing by default when the From name already says it. */
+  hosted: string;
   /** "Please reply by [date]." (replyByLine). */
   replyBy: string;
   /** The link to the gift lists, under the button: "See the registry". */
   gifts: string;
   signup: string;
   exchange: string;
-  /** The last line, after everything else. Nothing by default. */
+  /** The last line in the card, after everything else. Nothing by default. */
   closing: string;
+  /** The small print under the card: whose link it is and who a reply reaches. */
+  footer: string;
 }
 
 export type SendWord = keyof SendWords;
+
+/**
+ * A line the host can leave out of the email. Not the closing note, which is
+ * empty until the host writes one, or the button, which is how guests reply.
+ */
+export type SendLine = Exclude<SendWord, "closing">;
+
+/** The lines with no switch of their own in SendContent, kept in `leftOut`. */
+const NO_SWITCH = ["eyebrow", "heading", "hosted", "signup", "exchange", "footer"] as const;
 
 export const NO_SEND_WORDS: SendWords = {
   eyebrow: "",
   heading: "",
   greeting: "",
+  hosted: "",
   replyBy: "",
   gifts: "",
   signup: "",
   exchange: "",
   closing: "",
+  footer: "",
 };
 
 /** The most letters each can have. */
@@ -75,11 +93,13 @@ export const MAX_SEND_WORDS: Record<SendWord, number> = {
   eyebrow: 120,
   heading: 120,
   greeting: 80,
+  hosted: 160,
   replyBy: 160,
   gifts: 60,
   signup: 300,
   exchange: 300,
   closing: 500,
+  footer: 300,
 };
 
 export const SAVE_THE_DATE_MESSAGE = "Save the date! The invitation with all the details will follow.";
@@ -102,13 +122,62 @@ export interface SendContent {
   replyBy: boolean;
   /** The event's gift lists and gift note. */
   gifts: boolean;
-  /** The sign-up sheet and gift exchange lines. */
+  /** The sign-up sheet and gift exchange lines. Either can also be left out alone (leftOut). */
   extras: boolean;
   /** The button's words, or empty for the default (defaultSendButton). */
   button: string;
   /** Who the email is from, before "via Regibee". Empty for the host's name (senderName in event-sends-server.ts). */
   from: string;
+  /**
+   * Who a guest's reply goes to: the account ids of hosts of the event. Null
+   * for whoever sends it, and empty for nobody. Read it with replyHostIds.
+   */
+  replyTo: string[] | null;
   words: SendWords;
+  /** Lines the host left out that have no switch above. Read every line with showsSendLine. */
+  leftOut: SendLine[];
+  /**
+   * The lines the event had something for when this was written, so one it
+   * gains later can be told from one the host left out (openSendContent).
+   * Null for an email from before this was kept.
+   */
+  offered: EventLine[] | null;
+}
+
+/** A line that shows only when the event has something for it. */
+const EVENT_LINES = ["replyBy", "gifts", "signup", "exchange"] as const;
+export type EventLine = (typeof EVENT_LINES)[number];
+
+/** The lines the event has something for now. */
+function offeredLines(context: SendContext): EventLine[] {
+  const has: Record<EventLine, boolean> = {
+    replyBy: context.hasReplyBy,
+    gifts: context.hasGifts,
+    signup: context.hasSignup ?? context.hasExtras,
+    exchange: context.hasExchange ?? context.hasExtras,
+  };
+  return EVENT_LINES.filter((line) => has[line]);
+}
+
+/** Whether the email has this line, when the event has something for it. */
+export function showsSendLine(content: SendContent, line: SendLine): boolean {
+  if (line === "greeting" || line === "replyBy" || line === "gifts") return content[line];
+  if ((line === "signup" || line === "exchange") && !content.extras) return false;
+  return !content.leftOut.includes(line);
+}
+
+/** The content with one line left out, or put back. The host's words for it stay either way. */
+export function setSendLine(content: SendContent, line: SendLine, on: boolean): SendContent {
+  if (line === "greeting" || line === "replyBy" || line === "gifts") return { ...content, [line]: on };
+  const leftOut = new Set(content.leftOut);
+  if (on) leftOut.delete(line);
+  else leftOut.add(line);
+  if (on && !content.extras && (line === "signup" || line === "exchange")) {
+    // `extras` turns on both lines, and the host only asked for this one.
+    leftOut.add(line === "signup" ? "exchange" : "signup");
+    return { ...content, extras: true, leftOut: [...leftOut] };
+  }
+  return { ...content, leftOut: [...leftOut] };
 }
 
 /** What the event has, which sets what the composer offers and its defaults. */
@@ -125,6 +194,9 @@ export interface SendContext {
   giftsByDefault: boolean;
   /** The event has a sign-up sheet or a gift exchange. */
   hasExtras: boolean;
+  /** Which of the two it has. Older servers leave these out. */
+  hasSignup?: boolean;
+  hasExchange?: boolean;
 }
 
 /** The email a send starts with, before the host changes anything. */
@@ -140,7 +212,10 @@ export function defaultSendContent(kind: SendKind, context: SendContext): SendCo
     extras: context.hasExtras,
     button: "",
     from: "",
+    replyTo: null,
     words: { ...NO_SEND_WORDS },
+    leftOut: [],
+    offered: offeredLines(context),
   };
   if (kind === "save_the_date") {
     // A save the date goes out before the details are settled: just the
@@ -177,6 +252,40 @@ export function sendFromName(content: Pick<SendContent, "from">, hostName: strin
   return cleanFromName(content.from) || hostName;
 }
 
+/** The most hosts one email's replies go to. */
+export const MAX_REPLY_HOSTS = 10;
+
+/**
+ * The hosts a reply reaches. An empty list means nobody. Someone who stopped
+ * hosting since is left out, and when that leaves no one the host asked for,
+ * it's the sender again.
+ */
+export function replyHostIds(content: Pick<SendContent, "replyTo">, senderId: string, hostIds: readonly string[]): string[] {
+  if (!content.replyTo) return [senderId];
+  if (content.replyTo.length === 0) return [];
+  const still = content.replyTo.filter((id) => hostIds.includes(id));
+  return still.length > 0 ? still : [senderId];
+}
+
+/** The content with a host added to the replies, or taken off. Only the sender is the same as no choice. */
+export function setReplyHost(content: SendContent, hostId: string, on: boolean, senderId: string, hostIds: readonly string[]): SendContent {
+  const now = new Set(replyHostIds(content, senderId, hostIds));
+  if (on) now.add(hostId);
+  else now.delete(hostId);
+  const ids = hostIds.filter((id) => now.has(id));
+  return { ...content, replyTo: ids.length === 1 && ids[0] === senderId ? null : ids };
+}
+
+/**
+ * The names in "Reply to reach …", for the last line. Null for the usual
+ * one, which names the host, and empty when nobody gets replies.
+ */
+export function replyNames(content: Pick<SendContent, "replyTo">, senderId: string, hosts: readonly { id: string; name: string }[]): string[] | null {
+  if (!content.replyTo) return null;
+  const ids = replyHostIds(content, senderId, hosts.map((h) => h.id));
+  return hosts.filter((h) => ids.includes(h.id)).map((h) => h.name);
+}
+
 const text = (value: unknown, max: number): string => (typeof value === "string" ? cutTo(value.trim(), max) : "");
 
 /**
@@ -192,8 +301,8 @@ function isDefaultButton(button: string, kind: SendKind): boolean {
  * A send's content from what a form or the database holds, starting from the
  * defaults and keeping only values it knows. A line the event can't show,
  * such as the reply-by line with no reply-by date, stays off. Content from
- * before `from` and `words`, or from an older app build, has neither and gets
- * the defaults.
+ * before `from`, `words` and `leftOut`, or from an older app build, has none
+ * of them and gets the defaults.
  */
 export function cleanSendContent(value: unknown, kind: SendKind, context: SendContext): SendContent {
   const content = defaultSendContent(kind, context);
@@ -212,16 +321,45 @@ export function cleanSendContent(value: unknown, kind: SendKind, context: SendCo
   content.button = text(input.button, MAX_SEND_BUTTON_LENGTH);
   if (isDefaultButton(content.button, kind)) content.button = "";
   if (typeof input.from === "string") content.from = cleanFromName(input.from);
+  if (Array.isArray(input.replyTo)) {
+    content.replyTo = [...new Set(input.replyTo.filter((id): id is string => typeof id === "string"))].slice(0, MAX_REPLY_HOSTS);
+  }
   if (input.words && typeof input.words === "object") {
     const words = input.words as Record<string, unknown>;
     for (const key of Object.keys(NO_SEND_WORDS) as SendWord[]) content.words[key] = text(words[key], MAX_SEND_WORDS[key]);
   }
+  const leftOut = input.leftOut;
+  if (Array.isArray(leftOut)) content.leftOut = NO_SWITCH.filter((line) => leftOut.includes(line));
+  // A line the event lost since isn't the host's choice, so it's forgotten here and comes back on with the event's.
+  const { offered } = input;
+  content.offered = Array.isArray(offered) ? offeredLines(context).filter((line) => offered.includes(line)) : null;
   return content;
 }
 
 /**
+ * An earlier email as the next one starts from it: the same, plus the lines
+ * the event has gained since, such as a sign-up sheet added after the
+ * invitations went out. A line the host left out stays out. Only lines a new
+ * email of this kind would show are added. An email from before `offered`
+ * can't tell the two apart, so it stays as it was. Emails already sent or
+ * scheduled never change; read those with cleanSendContent.
+ */
+export function openSendContent(value: unknown, kind: SendKind, context: SendContext): SendContent {
+  let content = cleanSendContent(value, kind, context);
+  const usual = defaultSendContent(kind, context);
+  const had = content.offered;
+  if (had) {
+    for (const line of offeredLines(context)) {
+      if (!had.includes(line) && showsSendLine(usual, line)) content = setSendLine(content, line, true);
+    }
+  }
+  return { ...content, offered: usual.offered };
+}
+
+/**
  * The content when the host picks another kind in the composer: the new
- * kind's own words, with the look, the From name and the greeting kept.
+ * kind's own words. The look, the From name, who gets replies, the greeting,
+ * the "Hosted by" line and the last line are kept.
  */
 export function switchSendKind(current: SendContent, next: SendContent): SendContent {
   return {
@@ -229,7 +367,9 @@ export function switchSendKind(current: SendContent, next: SendContent): SendCon
     hero: current.hero,
     greeting: current.greeting,
     from: current.from,
-    words: { ...next.words, greeting: current.words.greeting },
+    replyTo: current.replyTo,
+    words: { ...next.words, greeting: current.words.greeting, hosted: current.words.hosted, footer: current.words.footer },
+    leftOut: NO_SWITCH.filter((line) => (line === "hosted" || line === "footer" ? current : next).leftOut.includes(line)),
   };
 }
 
@@ -248,6 +388,57 @@ export function reminderFromInvitation(invitation: unknown, message?: string): R
     message,
     ...(words && { words: { ...words, eyebrow: "", heading: "" } }),
   };
+}
+
+/** What the composer opens an email with (sendStart). */
+export interface SendStart {
+  content: SendContent;
+  /** The host's unsent copy it came from. Sending or saving takes its place. */
+  draftId: string | null;
+  /** Whether the host has written one of this kind, so it opens exactly as they left it. */
+  own: boolean;
+}
+
+/**
+ * What a new email starts from: exactly what the host last had for this kind,
+ * since the next group of guests most likely gets the same one. Lines the
+ * event has gained since are added (openSendContent).
+ *
+ * Closing the composer with changes, or undoing a send, keeps the email as a
+ * draft with no guests: the host's unsent copy. That one opens first. Without
+ * it, the latest one they sent, scheduled or saved as a draft does. Emails
+ * Regibee sent by itself don't count. The first reminder starts from the
+ * latest invitation, like the one Regibee sends before the reply-by date.
+ */
+export function sendStart(kind: SendKind, sends: readonly EventSendSummary[], context: SendContext): SendStart {
+  const when = (s: EventSendSummary) =>
+    Date.parse((s.status === "sent" ? s.sentAt : s.updatedAt) ?? s.createdAt) || 0;
+  const newest = (list: EventSendSummary[]) =>
+    list.reduce<EventSendSummary | null>((best, s) => (!best || when(s) > when(best) ? s : best), null);
+  const lastOf = (k: SendKind) => {
+    const ours = sends.filter((s) => s.kind === k && !s.automatic);
+    return newest(ours.filter(isUnsentCopy)) ?? newest(ours);
+  };
+  const last = lastOf(kind);
+  if (last) {
+    return { content: openSendContent(last.content, kind, context), draftId: isUnsentCopy(last) ? last.id : null, own: true };
+  }
+  const invitation = kind === "reminder" ? lastOf("invitation") : null;
+  return {
+    content: openSendContent(invitation && reminderFromInvitation(invitation.content), kind, context),
+    draftId: null,
+    own: false,
+  };
+}
+
+/** A draft with no guests: the email as the host left it, for whoever they pick next. */
+export function isUnsentCopy(send: Pick<EventSendSummary, "status" | "guestIds">): boolean {
+  return send.status === "draft" && send.guestIds.length === 0;
+}
+
+/** Whether two emails say and show the same. */
+export function sameSendContent(a: SendContent, b: SendContent): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 /** The subject when the host leaves it empty. */
@@ -327,15 +518,40 @@ export interface SendGifts {
   note: string | null;
   /** What each list is called: "Wishlist", "Baby registry" (listKindLabel). Older servers leave it out. */
   kinds?: string[];
+  /** Each list's own link name (/r/<slug>), for sendGiftsPath. Older servers leave it out. */
+  slugs?: string[];
 }
 
-/** The link to the gift lists, which are on the guest's invitation: "See the registry". */
+/** The id of the gift row on the invitation, which the email's gift link opens when there are several lists. */
+export const INVITATION_GIFTS_ID = "gifts";
+
+/**
+ * Where the email's gift link goes. With one list, it opens that list, by the
+ * guest's own gift link, so a gift there is matched to their RSVP. With
+ * several, it opens the gift row on their invitation, where each list has its
+ * own link. Without a token, as in a host's test, it's the same for anyone.
+ */
+export function sendGiftsPath(eventSlug: string, guestToken: string | null, gifts: SendGifts | null | undefined): string {
+  const slugs = gifts?.slugs ?? [];
+  if (slugs.length === 1) return invitationGiftPath(eventSlug, guestToken, slugs[0]);
+  return `/e/${eventSlug}${guestToken ? `?g=${encodeURIComponent(guestToken)}` : ""}#${INVITATION_GIFTS_ID}`;
+}
+
+/** What the link to the gift lists says: "See the registry". */
 function giftLinkLabel(gifts: SendGifts): string {
   const many = gifts.titles.length > 1;
   const kinds = gifts.kinds ?? [];
   if (kinds.length > 0 && kinds.every((kind) => /registry$/i.test(kind))) return many ? "See the registries" : "See the registry";
   if (kinds.length > 0 && kinds.every((kind) => /wishlist$/i.test(kind))) return many ? "See the wishlists" : "See the wishlist";
   return many ? "See the gift lists" : "See the gift list";
+}
+
+/**
+ * Whether the design on top of the email says "Hosted by", as the invitation
+ * does. Not when the host left the line out or has their own words for it.
+ */
+export function hostsOnCard(content: SendContent): boolean {
+  return showsSendLine(content, "hosted") && !content.words.hosted;
 }
 
 /** The button's words when the host leaves them empty. */
@@ -351,9 +567,18 @@ export function defaultSendButton(kind: SendKind, event: Pick<EventEmailDetails,
  */
 export function defaultSendWords(
   kind: SendKind,
-  opts: { fromName: string; event: EventEmailDetails; gifts?: SendGifts | null },
+  opts: {
+    fromName: string;
+    event: EventEmailDetails;
+    gifts?: SendGifts | null;
+    /** The host's own name, for the last line. The From name without it. */
+    hostName?: string;
+    /** Who a reply reaches (replyNames). */
+    replyNames?: string[] | null;
+  },
 ): SendWords {
-  const { fromName, event, gifts } = opts;
+  const { fromName, event, gifts, hostName = fromName } = opts;
+  const sentIt = `${kind === "save_the_date" ? "sent this" : "invited you"} on Regibee.`;
   const mealTrain = Boolean(event.signup?.mealTrain);
   return {
     eyebrow:
@@ -366,6 +591,7 @@ export function defaultSendWords(
             : `${fromName} invited you`,
     heading: event.title,
     greeting: DEFAULT_GREETING,
+    hosted: event.hostedBy && event.hostedBy !== fromName ? `Hosted by ${event.hostedBy}` : "",
     replyBy: event.rsvpBy ? DEFAULT_REPLY_BY : "",
     gifts: gifts && gifts.titles.length > 0 ? giftLinkLabel(gifts) : "",
     signup: event.signup
@@ -381,6 +607,13 @@ export function defaultSendWords(
         : "Gift exchange: join when you RSVP."
       : "",
     closing: "",
+    footer: `This link is just for you. ${
+      !opts.replyNames
+        ? `Reply to reach ${hostName}, who ${sentIt}`
+        : opts.replyNames.length > 0
+          ? `Reply to reach ${namesList(opts.replyNames)}. ${hostName} ${sentIt}`
+          : `${hostName} ${sentIt} Replies to this email won't reach them.`
+    }`,
   };
 }
 
@@ -393,41 +626,74 @@ export interface SendWordField {
   maxLength: number;
   /** The one thing the field can't show by itself. */
   hint?: string;
+  /** The line to leave out or put back (setSendLine). Missing for one that can't be left out. */
+  line?: SendLine;
+  /** Whether the email has it now. */
+  shown: boolean;
 }
 
 /**
  * The fields under "Change other words" in the composer, in the email's
- * order: only lines the email shows with these choices.
+ * order: every line the event has something for. One the host left out is
+ * there too, with `shown` false, so they can put it back.
  */
 export function sendWordFields(
   kind: SendKind,
   content: SendContent,
-  opts: { hostName: string; event: EventEmailDetails; gifts?: SendGifts | null },
+  opts: {
+    hostName: string;
+    event: EventEmailDetails;
+    gifts?: SendGifts | null;
+    context: Pick<SendContext, "hasGifts">;
+    replyNames?: string[] | null;
+  },
 ): SendWordField[] {
-  const defaults = defaultSendWords(kind, { fromName: sendFromName(content, opts.hostName), event: opts.event, gifts: opts.gifts });
-  const field = (id: SendWord, label: string, hint?: string): SendWordField => ({
+  const defaults = defaultSendWords(kind, {
+    fromName: sendFromName(content, opts.hostName),
+    event: opts.event,
+    gifts: opts.gifts,
+    hostName: opts.hostName,
+    replyNames: opts.replyNames,
+  });
+  const field = (id: SendLine, label: string, hint?: string): SendWordField => ({
     id,
     label,
     placeholder: defaults[id],
     maxLength: MAX_SEND_WORDS[id],
     ...(hint && { hint }),
+    line: id,
+    shown: showsSendLine(content, id),
   });
   const invites = kind !== "save_the_date";
+  // The design says who hosts too, so leaving the line out, or rewording it,
+  // takes it off the picture (hostsOnCard). With neither, and a From name that
+  // says it already, the email has no such line to leave out.
+  const { hostedBy } = opts.event;
+  const hosted = field("hosted", "Hosted by line");
+  const hostedField: SendWordField =
+    content.hero === "design" && hostedBy
+      ? { ...hosted, placeholder: `Hosted by ${hostedBy}` }
+      : defaults.hosted || content.words.hosted || !hosted.shown
+        ? hosted
+        : { ...hosted, line: undefined, hint: "The From name already says it." };
   return [
     field("eyebrow", "Line above the title"),
     field("heading", "Title"),
-    ...(content.greeting ? [field("greeting", "Greeting", "[name] is each guest's name.")] : []),
+    field("greeting", "Greeting", "[name] is each guest's name."),
+    ...(hostedBy || content.words.hosted ? [hostedField] : []),
     {
       id: "button" as const,
       label: "Button",
       placeholder: defaultSendButton(kind, opts.event),
       maxLength: MAX_SEND_BUTTON_LENGTH,
+      shown: true,
     },
-    ...(invites && content.replyBy && defaults.replyBy ? [field("replyBy", "Reply-by line", "[date] is your reply-by date.")] : []),
-    ...(invites && content.gifts && defaults.gifts ? [field("gifts", "Link to gifts")] : []),
-    ...(invites && content.extras && defaults.signup ? [field("signup", "Sign-up line")] : []),
-    ...(invites && content.extras && defaults.exchange ? [field("exchange", "Gift exchange line")] : []),
-    field("closing", "Closing note"),
+    ...(invites && defaults.replyBy ? [field("replyBy", "Reply-by line", "[date] is your reply-by date.")] : []),
+    ...(invites && opts.context.hasGifts && defaults.gifts ? [field("gifts", "Link to gifts")] : []),
+    ...(invites && defaults.signup ? [field("signup", "Sign-up line")] : []),
+    ...(invites && defaults.exchange ? [field("exchange", "Gift exchange line")] : []),
+    { id: "closing" as const, label: "Closing note", placeholder: "", maxLength: MAX_SEND_WORDS.closing, shown: true },
+    field("footer", "Last line"),
   ];
 }
 
@@ -488,20 +754,26 @@ export function sendAudience<G extends SendGuest>(
 ): SendAudience<G> {
   const skipped: Record<SendSkip, number> = { no_email: 0, stopped: 0, in_person: 0, replied: 0, reminded: 0 };
   const send: G[] = [];
-  const emailable = (g: G) => (Boolean(g.email) || Boolean(g.email_hidden)) && !g.email_stopped;
-  const throughFamily = (g: G) =>
-    Boolean(g.household_id) && all.some((o) => o.id !== g.id && o.household_id === g.household_id && emailable(o));
   for (const guest of guests) {
     if (guest.rsvp_status === "requested" || guest.rsvp_status === "declined") continue;
-    if (readInviteMethod(guest.invite_method)) skipped.in_person++;
-    else if (!guest.email && !guest.email_hidden && !throughFamily(guest)) skipped.no_email++;
-    else if (guest.email_stopped && !throughFamily(guest)) skipped.stopped++;
-    else if (kind === "reminder" && guest.rsvp_status !== "pending") skipped.replied++;
-    else if (kind === "reminder" && guest.reminded_at && now - Date.parse(guest.reminded_at) < REMINDER_GAP_MS) {
-      skipped.reminded++;
-    } else send.push(guest);
+    const skip = sendSkip(kind, guest, now, all);
+    if (skip) skipped[skip]++;
+    else send.push(guest);
   }
   return { send, skipped };
+}
+
+/** Why a send skips one guest, or null when it emails them (sendAudience). */
+export function sendSkip<G extends SendGuest>(kind: SendKind, guest: G, now: number, all: readonly G[]): SendSkip | null {
+  const emailable = (g: G) => (Boolean(g.email) || Boolean(g.email_hidden)) && !g.email_stopped;
+  const throughFamily = () =>
+    Boolean(guest.household_id) &&
+    all.some((o) => o.id !== guest.id && o.household_id === guest.household_id && emailable(o));
+  if (readInviteMethod(guest.invite_method)) return "in_person";
+  if (!emailable(guest) && !throughFamily()) return guest.email || guest.email_hidden ? "stopped" : "no_email";
+  if (kind !== "reminder") return null;
+  if (guest.rsvp_status !== "pending") return "replied";
+  return guest.reminded_at && now - Date.parse(guest.reminded_at) < REMINDER_GAP_MS ? "reminded" : null;
 }
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many.replace("#", String(n)));
@@ -542,6 +814,8 @@ export interface EventSendSummary {
   sendAt: string | null;
   sentAt: string | null;
   createdAt: string;
+  /** When it was last saved. Older servers leave it out. */
+  updatedAt?: string;
   /** Guests it reached. */
   sentCount: number;
   /** Emails it sent: one per address, a family's people with none reached through it. */

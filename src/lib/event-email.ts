@@ -15,24 +15,17 @@ import {
   registryLinkedHtml,
 } from "./event-email-templates";
 import { resolveRegistryLink } from "./events-server";
-import { cleanFromName } from "./event-sends";
+import { FROM, fromHost, hostReplyTo } from "./email-senders";
 
 // Emails about co-hosts, linked registries and gift exchanges. The invitation
 // and RSVP emails are in email.ts. Both send through mailer.ts, which uses
 // Resend, or Mailpit in the end-to-end tests.
-
-const FROM = "Regibee <notifications@regibee.com>";
 
 // Resend's free testing sender can only deliver to the account email.
 const TEST_RECIPIENT_OVERRIDE = process.env.RESEND_TEST_RECIPIENT;
 
 function siteUrl() {
   return process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
-}
-
-function fromHost(hostName: string): string {
-  const name = cleanFromName(hostName);
-  return name ? `"${name} via Regibee" <notifications@regibee.com>` : FROM;
 }
 
 async function nameOf(userId: string): Promise<string> {
@@ -155,7 +148,7 @@ export async function sendListRequest(opts: {
     await sendEmail({
       from: fromHost(opts.hostName),
       to: TEST_RECIPIENT_OVERRIDE || opts.toEmail,
-      ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
+      replyTo: hostReplyTo(opts.replyTo),
       subject: listRequestSubject(opts.hostName, opts.listNoun, opts.eventTitle),
       html: listRequestHtml({
         honoreeName: opts.honoreeName,
@@ -245,7 +238,7 @@ export async function sendExchangeAssignments(opts: {
       from: fromHost(opts.hostName),
       tags: guestEmailTags(opts.event.id),
       to: TEST_RECIPIENT_OVERRIDE || to,
-      ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
+      replyTo: hostReplyTo(opts.replyTo),
       subject:
         opts.reason === "reminder"
           ? `Reminder: your Secret Santa gift for ${opts.event.title}`

@@ -51,14 +51,25 @@ export function ListHeroBand({
 }
 
 /** The list's name, in the font its owner picked. */
-export function ListHeroTitle({ header, cover, children }: { header: ListHeader; cover: boolean; children: ReactNode }) {
+export function ListHeroTitle({
+  header,
+  cover,
+  ink,
+  children,
+}: {
+  header: Pick<ListHeader, "font">;
+  cover: boolean;
+  /** The words' color on a design (DesignedBand), in place of the band's own. */
+  ink?: string;
+  children: ReactNode;
+}) {
   const font = titleFontStyle(header.font);
   return (
     <h1
       className={cx(
         "max-w-full text-3xl font-bold break-words sm:text-4xl lg:text-5xl",
         !font && "tracking-tight",
-        heroWords(cover).title,
+        ink ?? heroWords(cover).title,
         cover && "[text-shadow:0_1px_12px_rgb(0_0_0/0.5)]",
       )}
       style={font}

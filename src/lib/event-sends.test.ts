@@ -12,18 +12,29 @@ import {
   defaultSendWords,
   greetingLine,
   greetingName,
+  hostsOnCard,
+  openSendContent,
   guestSendState,
   reminderFromInvitation,
+  replyHostIds,
+  replyNames,
   replyByLine,
   sendAudience,
   sendFromName,
+  sendStart,
+  sendGiftsPath,
   sendSubject,
   sendTimeProblem,
   sendWordFields,
+  setReplyHost,
+  setSendLine,
+  showsSendLine,
   skippedLines,
   switchSendKind,
   waitingForInvitation,
+  type SendContent,
   type EventEmailDetails,
+  type EventSendSummary,
   type SendContext,
 } from "./event-sends.ts";
 import { DEFAULT_REMINDER_NOTE } from "./event-updates.ts";
@@ -171,24 +182,226 @@ test("the usual words follow the From name, the kind of send and the lists", () 
   assert.equal(defaultSendButton("invitation", { signup: { title: "Meals", mealTrain: true } }), "Pick a day");
 });
 
-test("the composer offers only the words the email shows", () => {
+test("the gift link opens the list, not the RSVP", () => {
+  const lists = (...slugs: string[]) => ({ titles: slugs.map(() => "A list"), note: null, slugs });
+  // One list: straight to it, by the guest's own gift link, so their gift is matched to their RSVP.
+  assert.equal(sendGiftsPath("shower-k3m9", "to/ken", lists("remis-list-2k9d")), "/e/shower-k3m9/gifts?g=to%2Fken&to=remis-list-2k9d");
+  // A host's test has no guest.
+  assert.equal(sendGiftsPath("shower-k3m9", null, lists("remis-list-2k9d")), "/r/remis-list-2k9d");
+  // Several lists: the gift row on the invitation, which links each one.
+  assert.equal(sendGiftsPath("shower-k3m9", "token", lists("a-list-1", "b-list-2")), "/e/shower-k3m9?g=token#gifts");
+  assert.equal(sendGiftsPath("shower-k3m9", null, lists("a-list-1", "b-list-2")), "/e/shower-k3m9#gifts");
+});
+
+test("the composer offers every line the event has something for", () => {
   const opts = {
     hostName: "Linda",
     event: { ...showerEmail, signup: { title: "Food", mealTrain: false } },
     gifts: { titles: ["Registry"], note: null, kinds: ["Baby registry"] },
+    context: shower,
   };
   const content = cleanSendContent({}, "invitation", { ...shower, hasExtras: true });
   const ids = (kind: Parameters<typeof sendWordFields>[0], changes = {}) =>
     sendWordFields(kind, { ...content, ...changes }, opts).map((f) => f.id);
-  assert.deepEqual(ids("invitation"), ["eyebrow", "heading", "greeting", "button", "replyBy", "gifts", "signup", "closing"]);
-  assert.deepEqual(ids("invitation", { greeting: false, replyBy: false, gifts: false, extras: false }), [
-    "eyebrow",
-    "heading",
-    "button",
-    "closing",
-  ]);
-  assert.deepEqual(ids("save_the_date"), ["eyebrow", "heading", "greeting", "button", "closing"]);
+  assert.deepEqual(ids("invitation"), ["eyebrow", "heading", "greeting", "button", "replyBy", "gifts", "signup", "closing", "footer"]);
+  // A line that's off stays in the list, so the host can put it back.
+  const off = sendWordFields("invitation", { ...content, greeting: false, replyBy: false, gifts: false, extras: false }, opts);
+  assert.deepEqual(off.filter((f) => !f.shown).map((f) => f.id), ["greeting", "replyBy", "gifts", "signup"]);
+  // Guests reply with the button, and the closing note starts empty.
+  assert.deepEqual(off.filter((f) => !f.line).map((f) => f.id), ["button", "closing"]);
+  // When everyone gives everyone, the email has no gift link to put back.
+  const exchange = sendWordFields("invitation", content, { ...opts, context: { hasGifts: false } });
+  assert.equal(exchange.some((f) => f.id === "gifts"), false);
+  assert.deepEqual(ids("save_the_date"), ["eyebrow", "heading", "greeting", "button", "closing", "footer"]);
   assert.equal(sendWordFields("invitation", { ...content, from: "Remi&Max" }, opts)[0].placeholder, "Remi&Max invited you");
+});
+
+test("a host can leave out a line and put it back, words and all", () => {
+  const context = { ...shower, hasExtras: true };
+  const start = cleanSendContent({ words: { exchange: "Bring one wrapped gift." } }, "invitation", context);
+  const without = setSendLine(setSendLine(start, "exchange", false), "eyebrow", false);
+  const saved = cleanSendContent(JSON.parse(JSON.stringify(without)), "invitation", context);
+  assert.equal(showsSendLine(saved, "exchange"), false);
+  assert.equal(showsSendLine(saved, "eyebrow"), false);
+  assert.equal(showsSendLine(saved, "signup"), true);
+  const back = setSendLine(saved, "exchange", true);
+  assert.equal(showsSendLine(back, "exchange"), true);
+  assert.equal(back.words.exchange, "Bring one wrapped gift.");
+  // These have a switch of their own, which is what changes.
+  assert.equal(setSendLine(start, "greeting", false).greeting, false);
+  assert.deepEqual(setSendLine(start, "gifts", false).leftOut, []);
+  // Both lines were off together; only the one asked for comes back.
+  const one = setSendLine({ ...start, extras: false }, "signup", true);
+  assert.equal(showsSendLine(one, "signup"), true);
+  assert.equal(showsSendLine(one, "exchange"), false);
+  // Only lines it knows. The button and the closing note can't be left out.
+  assert.deepEqual(cleanSendContent({ leftOut: ["button", "heading", 3, "heading"] }, "invitation", context).leftOut, ["heading"]);
+  assert.deepEqual(cleanSendContent({ leftOut: "heading" }, "invitation", context).leftOut, []);
+  // A reminder Regibee sends leaves out the same lines.
+  assert.equal(showsSendLine(cleanSendContent(reminderFromInvitation(saved), "reminder", context), "exchange"), false);
+});
+
+test("the Hosted by line can be reworded, left out and put back", () => {
+  const event = { ...showerEmail, hostedBy: "Linda & Jo" };
+  const of = (content: SendContent) =>
+    sendWordFields("invitation", content, { hostName: "Linda & Jo", event, context: shower }).find((f) => f.id === "hosted");
+  const start = cleanSendContent({ from: "Remi&Max", hero: "none" }, "invitation", shower);
+  assert.equal(of(start)?.placeholder, "Hosted by Linda & Jo");
+  assert.equal(of(start)?.line, "hosted");
+  const without = cleanSendContent(setSendLine(start, "hosted", false), "invitation", shower);
+  assert.equal(showsSendLine(without, "hosted"), false);
+  assert.equal(of(without)?.shown, false);
+  // It stays out when the host picks another kind, and in the reminder Regibee sends.
+  assert.deepEqual(switchSendKind(without, defaultSendContent("reminder", shower)).leftOut, ["hosted"]);
+  assert.equal(showsSendLine(cleanSendContent(reminderFromInvitation(without), "reminder", shower), "hosted"), false);
+  // The From name says it already, so there's no line until the host writes one.
+  const same = cleanSendContent({ hero: "none" }, "invitation", shower);
+  assert.equal(of(same)?.placeholder, "");
+  assert.equal(of(same)?.line, undefined);
+  assert.equal(of({ ...same, words: { ...same.words, hosted: "Hosted with love" } })?.line, "hosted");
+  // The design says it as well, so it can be left out of the picture.
+  const design = { ...same, hero: "design" as const };
+  assert.equal(of(design)?.line, "hosted");
+  assert.equal(of(design)?.placeholder, "Hosted by Linda & Jo");
+  assert.equal(hostsOnCard(design), true);
+  assert.equal(hostsOnCard(setSendLine(design, "hosted", false)), false);
+  assert.equal(hostsOnCard({ ...design, words: { ...design.words, hosted: "Hosted with love" } }), false);
+});
+
+function summary(partial: Partial<EventSendSummary> & Pick<EventSendSummary, "id" | "status">): EventSendSummary {
+  return {
+    kind: "invitation",
+    content: cleanSendContent({ subject: partial.id }, partial.kind ?? "invitation", shower),
+    guestIds: ["g1"],
+    sendAt: null,
+    sentAt: null,
+    createdAt: "2026-02-01T00:00:00Z",
+    sentCount: 0,
+    emailCount: 0,
+    error: null,
+    automatic: false,
+    delivered: 0,
+    opened: 0,
+    bounced: 0,
+    ...partial,
+  };
+}
+
+test("replies go to the sender, the hosts they pick, or nobody", () => {
+  const hosts = [
+    { id: "linda", name: "Linda" },
+    { id: "jo", name: "Jo" },
+  ];
+  const ids = hosts.map((h) => h.id);
+  const start = cleanSendContent({}, "invitation", shower);
+  assert.deepEqual(replyHostIds(start, "linda", ids), ["linda"]);
+  const both = setReplyHost(start, "jo", true, "linda", ids);
+  assert.deepEqual(both.replyTo, ["linda", "jo"]);
+  // Only the sender is the usual, so another host who sends it next gets their own replies.
+  assert.equal(setReplyHost(both, "jo", false, "linda", ids).replyTo, null);
+  const nobody = cleanSendContent(setReplyHost(start, "linda", false, "linda", ids), "invitation", shower);
+  assert.deepEqual(replyHostIds(nobody, "linda", ids), []);
+  // Jo stopped hosting. Nobody left means the sender, not nobody.
+  assert.deepEqual(replyHostIds({ replyTo: ["jo"] }, "linda", ["linda"]), ["linda"]);
+  assert.deepEqual(cleanSendContent({ replyTo: ["jo", "jo", 3] }, "invitation", shower).replyTo, ["jo"]);
+  assert.equal(cleanSendContent({ replyTo: "jo" }, "invitation", shower).replyTo, null);
+  // The choice goes along to another kind, and to Regibee's own reminder.
+  assert.deepEqual(switchSendKind(nobody, defaultSendContent("reminder", shower)).replyTo, []);
+  assert.deepEqual(cleanSendContent(reminderFromInvitation(nobody), "reminder", shower).replyTo, []);
+
+  const footer = (content: SendContent, kind: Parameters<typeof defaultSendWords>[0] = "invitation") =>
+    defaultSendWords(kind, {
+      fromName: "Remi&Max",
+      hostName: "Linda & Jo",
+      event: showerEmail,
+      replyNames: replyNames(content, "linda", hosts),
+    }).footer;
+  assert.equal(footer(start), "This link is just for you. Reply to reach Linda & Jo, who invited you on Regibee.");
+  assert.equal(footer(start, "save_the_date"), "This link is just for you. Reply to reach Linda & Jo, who sent this on Regibee.");
+  assert.equal(
+    footer({ ...start, replyTo: ["jo"] }),
+    "This link is just for you. Reply to reach Jo. Linda & Jo invited you on Regibee.",
+  );
+  assert.equal(footer(nobody), "This link is just for you. Linda & Jo invited you on Regibee. Replies to this email won't reach them.");
+});
+
+test("the last line can be reworded or left out", () => {
+  const start = cleanSendContent({ words: { footer: "See you there!" } }, "invitation", shower);
+  assert.equal(start.words.footer, "See you there!");
+  const without = cleanSendContent(setSendLine(start, "footer", false), "invitation", shower);
+  assert.equal(showsSendLine(without, "footer"), false);
+  assert.equal(switchSendKind(without, defaultSendContent("reminder", shower)).leftOut.includes("footer"), true);
+});
+
+test("the next email opens exactly as the host last left it", () => {
+  const content = cleanSendContent(
+    setSendLine({ ...defaultSendContent("invitation", shower), from: "Remi&Max", gifts: false, message: "" }, "eyebrow", false),
+    "invitation",
+    shower,
+  );
+  const old = summary({ id: "old", status: "sent", sentAt: "2026-02-02T00:00:00Z" });
+  const sent = summary({ id: "sent", status: "sent", sentAt: "2026-02-03T00:00:00Z", content });
+  assert.deepEqual(sendStart("invitation", [old, sent], shower), { content, draftId: null, own: true });
+
+  // One waiting to go, or in its undo wait, counts already.
+  const waiting = summary({ id: "waiting", status: "scheduled", updatedAt: "2026-02-04T00:00:00Z" });
+  assert.equal(sendStart("invitation", [waiting, sent], shower).content.subject, "waiting");
+  // So does a draft for some guests, which stays theirs.
+  const forSome = summary({ id: "forSome", status: "draft", updatedAt: "2026-02-05T00:00:00Z" });
+  assert.equal(sendStart("invitation", [forSome, waiting, sent], shower).content.subject, "forSome");
+  assert.equal(sendStart("invitation", [forSome, waiting, sent], shower).draftId, null);
+  // What the host changed and didn't send comes first, and sending takes its place.
+  const unsent = summary({ id: "unsent", status: "draft", guestIds: [] });
+  assert.equal(sendStart("invitation", [forSome, waiting, sent, unsent], shower).draftId, "unsent");
+});
+
+test("a line the event gained since shows, and one the host left out stays out", () => {
+  const none = { ...shower, hasReplyBy: false, hasGifts: false, hasExtras: false, hasSignup: false, hasExchange: false };
+  const all = { ...shower, hasReplyBy: true, hasGifts: true, hasExtras: true, hasSignup: true, hasExchange: true };
+  const lines = (content: SendContent) =>
+    (["replyBy", "gifts", "signup", "exchange"] as const).filter((line) => showsSendLine(content, line));
+  const saved = (content: SendContent, context: SendContext) => cleanSendContent(JSON.parse(JSON.stringify(content)), "invitation", context);
+
+  // Sent before the event had any of them.
+  const bare = saved(defaultSendContent("invitation", none), none);
+  assert.deepEqual(lines(openSendContent(bare, "invitation", all)), ["replyBy", "gifts", "signup", "exchange"]);
+  // The email that went out stays as it was.
+  assert.deepEqual(lines(cleanSendContent(bare, "invitation", all)), []);
+  // Only the sign-up sheet came, then the gift exchange.
+  const signups = { ...none, hasExtras: true, hasSignup: true };
+  const withSignups = openSendContent(bare, "invitation", signups);
+  assert.deepEqual(lines(withSignups), ["signup"]);
+  assert.deepEqual(lines(openSendContent(saved(withSignups, signups), "invitation", all)), ["replyBy", "gifts", "signup", "exchange"]);
+
+  // The host left these out, so they stay out however often it opens.
+  const without = saved(setSendLine(setSendLine(defaultSendContent("invitation", all), "replyBy", false), "signup", false), all);
+  const opened = openSendContent(without, "invitation", all);
+  assert.deepEqual(lines(opened), ["gifts", "exchange"]);
+  assert.deepEqual(lines(openSendContent(saved(opened, all), "invitation", all)), ["gifts", "exchange"]);
+
+  // Never a line a new email wouldn't show: gifts at an event that has none by default, or any on a save the date.
+  assert.equal(openSendContent(bare, "invitation", { ...all, giftsByDefault: false }).gifts, false);
+  assert.deepEqual(lines(openSendContent(defaultSendContent("save_the_date", none), "save_the_date", all)), []);
+  // An email from before this was kept can't say why a line is off.
+  const { offered: _offered, ...older } = bare;
+  assert.deepEqual(lines(openSendContent(older, "invitation", all)), []);
+});
+
+test("a kind the host hasn't written yet starts from the usual words", () => {
+  assert.deepEqual(sendStart("invitation", [], shower), {
+    content: defaultSendContent("invitation", shower),
+    draftId: null,
+    own: false,
+  });
+  // The first reminder looks like the one Regibee sends.
+  const content = cleanSendContent({ hero: "none", from: "Remi&Max", subject: "Come!", message: "Cake" }, "invitation", shower);
+  const invitation = summary({ id: "i", status: "sent", sentAt: "2026-02-03T00:00:00Z", content });
+  const reminder = sendStart("reminder", [invitation], shower);
+  assert.deepEqual(reminder.content, openSendContent(reminderFromInvitation(content), "reminder", shower));
+  assert.equal(reminder.content.message, DEFAULT_REMINDER_NOTE);
+  // Regibee's own reminder isn't the host's.
+  const automatic = summary({ id: "auto", kind: "reminder", status: "sent", automatic: true, sentAt: "2026-02-04T00:00:00Z" });
+  assert.equal(sendStart("reminder", [automatic, invitation], shower).own, false);
 });
 
 test("another kind of send keeps the look, the From name and the greeting", () => {
@@ -221,7 +434,7 @@ test("a reminder Regibee sends keeps the invitation's lines, but not its title",
   assert.deepEqual(automatic.words, { ...NO_SEND_WORDS, greeting: "Dear [name],", closing: "Love, Remi" });
   assert.equal(cleanSendContent(reminderFromInvitation(invitation, "Coming?"), "reminder", shower).message, "Coming?");
   // An event whose invitation went out before sends existed.
-  assert.deepEqual(cleanSendContent(reminderFromInvitation(null), "reminder", shower), defaultSendContent("reminder", shower));
+  assert.deepEqual(openSendContent(reminderFromInvitation(null), "reminder", shower), defaultSendContent("reminder", shower));
 });
 
 test("cleaning cuts long words to length", () => {

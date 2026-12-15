@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Fragment, useId, useRef, useState, type ReactNode } from "react";
 import {
   closestCenter,
@@ -24,6 +25,7 @@ import { ArrowDown, ArrowUp, GripVertical, Lock, Mail, MessageCircle, Users } fr
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { GuestTagChip } from "@/components/guest-tags";
+import { CELL_DOTS, Dot } from "@/components/send-dot";
 import { PhotoAskLine } from "@/components/photo-ask-line";
 import { GuestFollowButton, type FollowActions } from "@/components/follow-button";
 import { RSVP_LABELS, type EventGuest } from "@/lib/events";
@@ -101,19 +103,6 @@ const TONE_DOTS: Record<ProgressTone, string> = {
   outline: "ring-1 ring-inset ring-fg-quaternary",
   error: "bg-error-solid",
 };
-
-const CELL_DOTS: Record<Exclude<SendCell, null>, string> = {
-  opened: "bg-fg-brand-secondary",
-  delivered: "bg-utility-brand-200",
-  sent: "ring-1 ring-inset ring-fg-quaternary",
-  bounced: "bg-error-solid rounded-[3px]",
-  skipped: "border border-dashed border-fg-quaternary",
-  scheduled: "ring-2 ring-inset ring-fg-brand-secondary",
-};
-
-function Dot({ className }: { className: string }) {
-  return <span aria-hidden="true" className={cx("inline-block size-2.5 shrink-0 rounded-full", className)} />;
-}
 
 /** A column heading that sorts the table. */
 function SortHeading({
@@ -633,7 +622,7 @@ export function GuestTable({
                             type="button"
                             onClick={main}
                             // The whole row opens the guest, so it needs no button of its own.
-                            aria-label={selecting ? undefined : onlyLook ? `See ${guest.name}` : `Edit ${guest.name}`}
+                            aria-label={selecting ? undefined : `See ${guest.name}`}
                             className={cx(
                               "card-link cursor-pointer text-left font-medium",
                               guest.unnamed ? "text-tertiary italic" : "text-primary",
@@ -641,6 +630,11 @@ export function GuestTable({
                           >
                             {guest.name}
                           </button>
+                        ) : guest.follow ? (
+                          // A co-host who can only view has no details to open, so the name opens the profile.
+                          <Link href={guest.follow.path} className="font-medium text-primary underline decoration-current/40 underline-offset-3 hover:decoration-current">
+                            {guest.name}
+                          </Link>
                         ) : (
                           <span className={cx("font-medium", guest.unnamed ? "text-tertiary italic" : "text-primary")}>{guest.name}</span>
                         )}

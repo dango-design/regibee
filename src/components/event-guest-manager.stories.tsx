@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import { EventGuestManager } from "./event-guest-manager";
-import { guestForHost } from "@/lib/events";
+import { guestForHost, type EventGuest } from "@/lib/events";
 import type { EventSendSummary } from "@/lib/event-sends";
 import {
   sampleEvent,
@@ -25,6 +25,21 @@ const ok = fn(async () => ({ error: null }));
 // Replaces a text field's value by typing, with typeInto, so it also works
 // when the preview frame doesn't have focus (see src/stories/type-into.ts).
 const fill = (field: HTMLElement, value: string) => typeInto(field, value, { replace: true });
+
+// Opens a guest's details from their row, once the dialog has faded in.
+const openGuest = async (canvas: ReturnType<typeof within>, name: string) => {
+  await userEvent.click(canvas.getByRole("button", { name: `See ${name}` }));
+  const dialog = await screen.findByRole("dialog");
+  await waitForAnimations();
+  return within(dialog);
+};
+
+// Opens a guest's details, then Edit (or "Edit Frex" on a family's row).
+const openEdit = async (canvas: ReturnType<typeof within>, name: string, button = "Edit") => {
+  const dialog = await openGuest(canvas, name);
+  await userEvent.click(dialog.getByRole("button", { name: button }));
+  return dialog;
+};
 
 // With guests on the list, Add guests starts closed below it.
 const openAdd = (canvas: ReturnType<typeof within>) =>
@@ -173,8 +188,10 @@ export const Searching: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await typeInto(await canvas.findByRole("searchbox", { name: "Search guests" }), "nessa");
-    await expect(canvas.getByText("Nessa Thropp")).toBeInTheDocument();
-    await expect(canvas.queryByText("Glinda Upland")).not.toBeInTheDocument();
+    // In the list: Activity below it names guests too.
+    const list = within(canvas.getByRole("table"));
+    await expect(list.getByText("Nessa Thropp")).toBeInTheDocument();
+    await expect(list.queryByText("Glinda Upland")).not.toBeInTheDocument();
   },
 };
 
@@ -255,16 +272,113 @@ export const TextingInvitationsSent: Story = {
   },
 };
 
-/** A guest's Edit button: their details, their RSVP, and their own link. */
-export const EditingGuest: Story = {
+/**
+ * Clicking a guest shows their details to read: their answer, gifts and
+ * timeline, with their link to copy. Changing anything waits behind Edit.
+ */
+export const GuestDetails: Story = {
+  args: {
+    guests: sampleGuests.map((g) =>
+      g.id === "g1"
+        ? { ...g, gifts: [{ id: "p1", title: "Stroller rain cover", kind: "item" as const, quantity: 1, amount: null, reserved: true, at: "2026-02-09T21:05:00Z" }] }
+        : g,
+    ),
+    guestGifts: { hidden: false, hiddenUntil: null, complete: true },
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = await openGuest(within(canvasElement), "Glinda Upland");
+    await expect(dialog.getByRole("heading", { name: "Glinda Upland" })).toBeInTheDocument();
+    await expect(dialog.getByRole("button", { name: "Copy link" })).toBeInTheDocument();
+    await expect(within(dialog.getByRole("region", { name: "Gifts" })).getByText("Stroller rain cover")).toBeInTheDocument();
+    await expect(dialog.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
+    await expect(dialog.queryByRole("radiogroup", { name: "RSVP" })).not.toBeInTheDocument();
+  },
+};
+
+/** A guest with nothing in their name says so, when the host sees every list. */
+export const GuestDetailsNoGifts: Story = {
   parameters: { storyScreenshot: { skip: true } },
+  args: { guestGifts: { hidden: false, hiddenUntil: null, complete: true } },
+  play: async ({ canvasElement }) => {
+    const dialog = await openGuest(within(canvasElement), "Glinda Upland");
+    await expect(dialog.getByText("None in their name yet")).toBeInTheDocument();
+  },
+};
+
+/**
+ * When the host's own list hides gifts from them, every guest says the same
+ * thing, so it gives nothing away about who gave.
+ */
+export const GiftsHiddenFromHost: Story = {
+  args: { guestGifts: { hidden: true, hiddenUntil: "2026-03-15", complete: false } },
+  play: async ({ canvasElement }) => {
+    const dialog = await openGuest(within(canvasElement), "Glinda Upland");
+    await expect(dialog.getByText("Gifts are hidden until Mar 15.")).toBeInTheDocument();
+    await expect(dialog.queryByText("None in their name yet")).not.toBeInTheDocument();
+  },
+};
+
+/** Edit opens the guest's form. Their RSVP stays as it is until the host chooses Change. */
+export const EditingGuest: Story = {
+  play: async ({ canvasElement }) => {
+    const dialog = await openEdit(within(canvasElement), "Glinda Upland");
+    await expect(dialog.getByRole("heading", { name: "Edit Glinda Upland" })).toBeInTheDocument();
+    await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("Glinda Upland");
+    await expect(dialog.queryByRole("radiogroup", { name: "RSVP" })).not.toBeInTheDocument();
+  },
+};
+
+/** Change shows the answers, and says the guest isn't emailed. Save sends it. */
+export const ChangingAnRsvp: Story = {
+  args: { actions: { setRsvp: fn(async () => ({ error: null })) } },
+  play: async ({ canvasElement, args }) => {
+    const dialog = await openEdit(within(canvasElement), "Glinda Upland");
+    await userEvent.click(dialog.getByRole("button", { name: "Change" }));
+    await userEvent.click(dialog.getByRole("radio", { name: "Maybe" }));
+    await expect(dialog.getByText("Replaces Glinda’s own answer. They aren’t emailed.")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(args.actions?.setRsvp).toHaveBeenCalledWith(sampleEvent.id, "g1", "maybe");
+    // Back to the details.
+    await waitFor(() => expect(dialog.getByRole("button", { name: "Copy link" })).toBeInTheDocument());
+  },
+};
+
+/**
+ * A guest's details list the host's other events the same person was invited
+ * to, with their answers. Three show, with "Show all" for the rest. A guest with no
+ * history has no such section.
+ */
+export const GuestHistory: Story = {
+  args: {
+    guests: sampleGuests.map((g) =>
+      g.id === "g1"
+        ? {
+            ...g,
+            other_events: [
+              { eventId: "h1", title: "New Year's Eve", eventDate: "2026-12-31", answer: "No reply" },
+              { eventId: "h2", title: "Housewarming", eventDate: "2026-03-07", answer: "Couldn't go" },
+              { eventId: "h3", title: "Thanksgiving with the whole family and a few of the neighbors", eventDate: "2025-11-27", answer: "Went" },
+              { eventId: "h4", title: "Game night", eventDate: "2025-06-14", answer: "Said maybe" },
+            ],
+          }
+        : g,
+    ),
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Edit Glinda Upland" }));
-    const dialog = within(await screen.findByRole("dialog"));
-    // In the document, not "visible": the dialog fades in, and Chromatic
-    // snapshots the end of the fade.
-    await expect(dialog.getByText(/token-g1/)).toBeInTheDocument();
+    const without = await openGuest(canvas, "Elphaba Thropp");
+    await expect(without.queryByRole("region", { name: "Your other events" })).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await openGuest(canvas, "Glinda Upland");
+    const history = within(await screen.findByRole("region", { name: "Your other events" }));
+    await expect(history.getAllByRole("listitem")).toHaveLength(3);
+    await expect(history.getByText("Mar 2026 · Couldn't go")).toBeInTheDocument();
+    await userEvent.click(history.getByRole("button", { name: "Show all 4" }));
+    await expect(history.getAllByRole("listitem")).toHaveLength(4);
+    // Focus stays on the button, not on a field further up.
+    await expect(history.getByRole("button", { name: "Show fewer" })).toHaveFocus();
   },
 };
 
@@ -283,16 +397,15 @@ export const Phone: Story = {
 };
 
 /**
- * A guest's details on a phone: their RSVP is a row of choices, with People
- * per RSVP under it, then their tags and their invitation's link.
+ * A guest's form on a phone: Change shows their RSVP as a row of choices,
+ * with People per RSVP under it, then their tags and how they were invited.
  */
 export const EditingGuestOnPhone: Story = {
   parameters: { chromatic: { modes: PHONE_MODES } },
   globals: { viewport: { value: "mobile1" } },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Edit Glinda Upland" }));
-    const dialog = within(await screen.findByRole("dialog"));
+    const dialog = await openEdit(within(canvasElement), "Glinda Upland");
+    await userEvent.click(dialog.getByRole("button", { name: "Change" }));
     const rsvp = dialog.getByRole("radiogroup", { name: "RSVP" });
     await expect(within(rsvp).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Going", "Maybe", "Can't go", "No reply"]);
     await expect(dialog.getByRole("button", { name: /People per RSVP/ })).toBeInTheDocument();
@@ -312,11 +425,7 @@ export const GuestPartyLimit: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/4 people per RSVP/)).toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("button", { name: "Edit Glinda Upland" }));
-    const dialogElement = await screen.findByRole("dialog");
-    // The dialog fades in, and its dropdown's list fades with it.
-    await waitFor(() => expect(dialogElement).toBeVisible());
-    const dialog = within(dialogElement);
+    const dialog = await openEdit(canvas, "Glinda Upland");
     await userEvent.click(dialog.getByRole("button", { name: /People per RSVP/ }));
     const list = within(document.body);
     // The list fades in, so an option is in the page a moment before it's visible.
@@ -517,10 +626,11 @@ export const PrivateEmail: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/Email private/)).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Edit Oz Diggs" }));
-    const dialog = within(await screen.findByRole("dialog"));
-    await expect(dialog.getByText(/Invitations still reach it/)).toBeInTheDocument();
+    const dialog = await openGuest(canvas, "Oz Diggs");
+    await expect(dialog.getByText("Private email")).toBeInTheDocument();
     await expect(dialog.getByRole("button", { name: "Send invitation" })).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Edit" }));
+    await expect(dialog.getByText(/Invitations still reach it/)).toBeInTheDocument();
   },
 };
 
@@ -585,11 +695,11 @@ export const FollowingGuests: Story = {
       ...guest,
       follow: (
         [
-          { publicId: "abcdefghjk", state: "none", followsYou: false },
-          { publicId: "bcdefghjkm", state: "none", followsYou: true },
-          { publicId: "cdefghjkmn", state: "pending", followsYou: false },
-          { publicId: "defghjkmnp", state: "approved", followsYou: false },
-          { publicId: "efghjkmnpq", state: "approved", followsYou: true },
+          { publicId: "abcdefghjk", path: "/u/abcdefghjk", state: "none", followsYou: false },
+          { publicId: "bcdefghjkm", path: "/u/bcdefghjkm", state: "none", followsYou: true },
+          { publicId: "cdefghjkmn", path: "/u/cdefghjkmn", state: "pending", followsYou: false },
+          { publicId: "defghjkmnp", path: "/u/defghjkmnp", state: "approved", followsYou: false },
+          { publicId: "efghjkmnpq", path: "/u/efghjkmnpq", state: "approved", followsYou: true },
         ] as const
       )[index],
     })),
@@ -600,6 +710,24 @@ export const FollowingGuests: Story = {
     await userEvent.click(follow);
     await expect(args.followActions?.requestAction).toHaveBeenCalledWith("abcdefghjk");
     await expect(canvas.getAllByRole("button", { name: /^Requested / })).toHaveLength(2);
+    // The name still opens the guest's details, which link to their profile.
+    await userEvent.click(canvas.getAllByRole("button", { name: /^See / })[0]);
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByRole("link", { name: /^See profile/ })).toHaveAttribute("href", "/u/abcdefghjk");
+  },
+};
+
+/**
+ * A co-host who can only view has no details to open, so the name of a guest
+ * with a profile they may be shown opens it.
+ */
+export const ViewOnlyWithProfiles: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: { ...FollowingGuests.args, readOnly: true },
+  play: async ({ canvasElement }) => {
+    const table = within(within(canvasElement).getByRole("table"));
+    await expect(table.getAllByRole("link")).toHaveLength(5);
+    await expect(table.getAllByRole("link")[0]).toHaveAttribute("href", "/u/abcdefghjk");
   },
 };
 
@@ -691,9 +819,11 @@ export const EmailBounced: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "No reply (5)" }));
     await userEvent.click(canvas.getByRole("button", { name: "Email bounced (1)" }));
-    await expect(canvas.getByText("Pfannee Ama")).toBeInTheDocument();
-    await expect(canvas.getByText("Email stopped")).toBeInTheDocument();
-    await expect(canvas.queryByText("Fiyero Tigelaar")).not.toBeInTheDocument();
+    // In the list: Activity below it names guests too.
+    const list = within(canvas.getByRole("table"));
+    await expect(list.getByText("Pfannee Ama")).toBeInTheDocument();
+    await expect(list.getByText("Email stopped")).toBeInTheDocument();
+    await expect(list.queryByText("Fiyero Tigelaar")).not.toBeInTheDocument();
   },
 };
 
@@ -705,8 +835,7 @@ export const EmailStopped: Story = {
   args: { guests: nudgeGuests },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Edit Pfannee Ama" }));
-    const dialog = within(await screen.findByRole("dialog"));
+    const dialog = await openGuest(canvas, "Pfannee Ama");
     await expect(
       dialog.getByText("Emails to this address bounced twice, so Regibee stopped sending to it. Check the address."),
     ).toBeInTheDocument();
@@ -732,7 +861,7 @@ export const ViewOnlyWithTags: Story = {
     await expect(canvas.getByRole("button", { name: /Tag$/ })).toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Select" })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Edit tags" })).not.toBeInTheDocument();
-    await expect(canvas.queryByRole("button", { name: "Edit Elphaba Thropp" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "See Elphaba Thropp" })).not.toBeInTheDocument();
   },
 };
 
@@ -817,13 +946,12 @@ export const MessagingOneGuest: Story = {
   },
 };
 
-/** A guest's Edit dialog has their tags, and a field that offers the event's other tags. */
+/** A guest's Edit form has their tags, and a field that offers the event's other tags. */
 export const EditingGuestTags: Story = {
   args: { guests: taggedGuests, tags: sampleTags },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Edit Elphaba Thropp" }));
-    const dialog = within(await screen.findByRole("dialog"));
+    const dialog = await openEdit(canvas, "Elphaba Thropp");
     await expect(dialog.getByRole("list", { name: "Elphaba Thropp's tags" })).toBeInTheDocument();
     await typeTag(dialog.getByRole("combobox", { name: "Add a tag" }), "k");
     // Family is hers already, so only the others are offered.
@@ -923,8 +1051,8 @@ export const Families: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/Frex Thropp & family · 4 people/)).toBeInTheDocument();
-    await expect(canvas.getByRole("button", { name: "Edit Shell Thropp" })).toBeInTheDocument();
-    await expect(canvas.getByRole("button", { name: "Edit Nanny" })).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "See Shell Thropp" })).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "See Nanny" })).toBeInTheDocument();
   },
 };
 
@@ -1030,18 +1158,79 @@ export const AddingAFamilySaved: Story = {
   },
 };
 
+// The Thropps once they've answered the wedding's questions: the song, asked
+// once per RSVP, is the whole family's, and each person chose their own meal.
+const throppsAnswered: EventGuest[] = thropps.map((g): EventGuest =>
+  g.id === "g8"
+    ? { ...g, rsvp_note: "Running a little late!", answers: { meal: ["Chicken"], song: "September" } }
+    : g.id === "g9"
+      ? { ...g, answers: { meal: ["Fish"], diet: [["No shellfish"]], song: "September" }, gifts: [{ id: "p2", title: "Diaper fund", kind: "fund" as const, quantity: 1, amount: 50, reserved: false, at: "2026-02-10T18:41:00Z" }] }
+      : g.id === "g10"
+        ? { ...g, answers: { meal: ["Vegetarian"] } }
+        : g,
+);
+
 /**
- * A person's dialog: their own details and answer, then their whole family
- * as one card, in the family's order, each person opening their own details.
+ * Clicking anyone in a family shows the whole family. What they answered for
+ * everyone shows once at the top, and each person's own answers on their row,
+ * with the person who was clicked marked.
  */
+export const FamilyDetails: Story = {
+  args: {
+    guests: [...sampleGuests, ...throppsAnswered],
+    askKids: true,
+    questions: weddingQuestions,
+    guestGifts: { hidden: false, hiddenUntil: null, complete: true },
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = await openGuest(within(canvasElement), "Shell Thropp");
+    await expect(dialog.getByRole("heading", { name: "Frex Thropp & family" })).toBeInTheDocument();
+    const everyone = within(dialog.getByRole("region", { name: "For the whole family" }));
+    await expect(everyone.getByText("September")).toBeInTheDocument();
+    await expect(everyone.getByText(/Running a little late!/)).toBeInTheDocument();
+    // Everyone replied the same day, so it shows once.
+    await expect(dialog.getByText("Replied Sun, Feb 8")).toBeInTheDocument();
+    const people = within(dialog.getByRole("region", { name: "People" }));
+    await expect(people.getByRole("button", { name: /^Frex Thropp/ })).toHaveTextContent("Meal choice: Chicken");
+    await expect(people.getByRole("button", { name: /^Melena Thropp/ })).toHaveTextContent("Diaper fund");
+    await expect(people.getByRole("button", { name: "Copy Melena’s link" })).toBeInTheDocument();
+  },
+};
+
+/** A person opens in place, with their contact details, actions, gifts and timeline. */
+export const FamilyPersonOpened: Story = {
+  args: FamilyDetails.args,
+  play: async ({ canvasElement }) => {
+    const dialog = await openGuest(within(canvasElement), "Melena Thropp");
+    await userEvent.click(dialog.getByRole("button", { name: /^Melena Thropp/ }));
+    await expect(dialog.getByRole("button", { name: /^Melena Thropp/ })).toHaveAttribute("aria-expanded", "true");
+    await expect(dialog.getByRole("button", { name: "Edit Melena" })).toBeInTheDocument();
+    await expect(dialog.getByText("Gave $50 on Feb 10")).toBeInTheDocument();
+    await expect(within(dialog.getByRole("region", { name: "Timeline" })).getByText("Replied Going")).toBeInTheDocument();
+  },
+};
+
+/** A person's own form, from their row in the family. */
+export const EditingAGuestInAFamily: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: { guests: withFamily, askKids: true },
+  play: async ({ canvasElement }) => {
+    const dialog = await openGuest(within(canvasElement), "Shell Thropp");
+    await userEvent.click(dialog.getByRole("button", { name: /^Shell Thropp/ }));
+    await userEvent.click(dialog.getByRole("button", { name: "Edit Shell" }));
+    await expect(dialog.getByRole("checkbox", { name: "Child" })).toBeChecked();
+    // The family's people and limit are in Edit family.
+    await expect(dialog.queryByRole("button", { name: "Add person" })).not.toBeInTheDocument();
+  },
+};
+
+/** Edit family: the family's name, its people in order, who it can add, and everyone's RSVP. */
 export const EditingAFamily: Story = {
   args: { guests: withFamily, askKids: true },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Edit Shell Thropp" }));
-    const dialog = within(await screen.findByRole("dialog"));
-    await expect(dialog.getByRole("checkbox", { name: "Child" })).toBeChecked();
-    await expect(dialog.getByRole("button", { name: "Open Nanny" })).toBeInTheDocument();
+    const dialog = await openEdit(within(canvasElement), "Frex Thropp", "Edit family");
+    await expect(dialog.getByRole("heading", { name: "Edit family" })).toBeInTheDocument();
+    await expect(dialog.getByRole("button", { name: "Move Nanny" })).toBeInTheDocument();
     await expect(dialog.getByText("Any of them can RSVP for everyone.")).toBeInTheDocument();
   },
 };
@@ -1051,9 +1240,7 @@ export const AddingToAFamilySaved: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: { guests: withFamily, askKids: true },
   play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Edit Frex Thropp" }));
-    const dialog = within(await screen.findByRole("dialog"));
+    const dialog = await openEdit(within(canvasElement), "Frex Thropp", "Edit family");
     await userEvent.click(dialog.getByRole("button", { name: "Add person" }));
     await fill(dialog.getByRole("textbox", { name: "Person 1 name" }), "Nessa Thropp");
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
@@ -1068,9 +1255,7 @@ export const NamingAFamilySaved: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: { guests: withFamily, askKids: true },
   play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Edit Frex Thropp" }));
-    const dialog = within(await screen.findByRole("dialog"));
+    const dialog = await openEdit(within(canvasElement), "Frex Thropp", "Edit family");
     const name = dialog.getByRole("textbox", { name: "Family name" });
     await expect(name).toHaveAttribute("placeholder", "Frex Thropp & family");
     await fill(name, "The Thropps");
@@ -1084,9 +1269,7 @@ export const OrderingAFamilySaved: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: { guests: withFamily, askKids: true },
   play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Edit Frex Thropp" }));
-    const dialog = within(await screen.findByRole("dialog"));
+    const dialog = await openEdit(within(canvasElement), "Frex Thropp", "Edit family");
     dialog.getByRole("button", { name: "Move Nanny" }).focus();
     await userEvent.keyboard("[Space]");
     await userEvent.keyboard("[ArrowUp]");
@@ -1097,37 +1280,30 @@ export const OrderingAFamilySaved: Story = {
 };
 
 /**
- * Setting everyone's RSVP at once waits in the family's menu, and asks
- * first: it replaces each person's own answer.
+ * Everyone's RSVP stays as it is until the host chooses Change all, which
+ * says it replaces each person's own answer.
  */
 export const SettingEveryonesRsvp: Story = {
   args: { guests: withFamily, askKids: true },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Edit Frex Thropp" }));
-    const dialog = within(await screen.findByRole("dialog"));
-    await userEvent.click(dialog.getByRole("button", { name: "Family actions" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Set RSVP for all 4…" }));
-    const everyone = within(dialog.getByRole("group", { name: "Set everyone's RSVP" }));
-    await userEvent.click(everyone.getByRole("radio", { name: "Can't go" }));
-    await expect(everyone.getByRole("button", { name: "Set all 4 to Can't go" })).toBeInTheDocument();
+    const dialog = await openEdit(within(canvasElement), "Frex Thropp", "Edit family");
+    await userEvent.click(dialog.getByRole("button", { name: "Change all" }));
+    await userEvent.click(dialog.getByRole("radio", { name: "Can't go" }));
+    await expect(dialog.getByText("Gives all 4 the same answer, in place of their own. They aren’t emailed.")).toBeInTheDocument();
   },
 };
 
-/** Confirming sets each person's answer. */
+/** Save sets the answer of each person whose answer changes, so the others keep the day they replied. */
 export const SettingEveryonesRsvpSaved: Story = {
   parameters: { storyScreenshot: { skip: true } },
-  args: { guests: withFamily, askKids: true },
+  args: { guests: withFamily, askKids: true, actions: { setRsvp: fn(async () => ({ error: null })) } },
   play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Edit Frex Thropp" }));
-    const dialog = within(await screen.findByRole("dialog"));
-    await userEvent.click(dialog.getByRole("button", { name: "Family actions" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Set RSVP for all 4…" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Set all 4 to Going" }));
-    for (const id of ["g8", "g9", "g10", "g11"]) {
-      await expect(args.actions?.setRsvp).toHaveBeenCalledWith(sampleEvent.id, id, "yes");
-    }
+    const dialog = await openEdit(within(canvasElement), "Frex Thropp", "Edit family");
+    await userEvent.click(dialog.getByRole("button", { name: "Change all" }));
+    await userEvent.click(dialog.getByRole("radio", { name: "Going" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(args.actions?.setRsvp).toHaveBeenCalledWith(sampleEvent.id, "g11", "yes");
+    await expect(args.actions?.setRsvp).toHaveBeenCalledTimes(1);
   },
 };
 
@@ -1135,9 +1311,7 @@ export const SettingEveryonesRsvpSaved: Story = {
 export const TakingSomeoneOutOfAFamily: Story = {
   args: { guests: withFamily, askKids: true },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Edit Frex Thropp" }));
-    const dialog = within(await screen.findByRole("dialog"));
+    const dialog = await openEdit(within(canvasElement), "Frex Thropp", "Edit family");
     await userEvent.click(dialog.getByRole("button", { name: "More for Nanny" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Take out of family" }));
     await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());

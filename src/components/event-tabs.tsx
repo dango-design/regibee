@@ -8,7 +8,7 @@
 // for screen readers. The open tab is kept in the address as ?tab=<id>: a
 // link can open one, a reload keeps it, and Back returns to the tab before.
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { EVENT_TAB_LABELS, readEventTab, type EventTab } from "@/lib/event-tabs";
 import { cx } from "@/lib/utils/cx";
@@ -22,10 +22,10 @@ export interface EventTabPanel {
   content: ReactNode;
 }
 
-const OpenTab = createContext<(tab: EventTab) => void>(() => {});
+const OpenTab = createContext<(tab: EventTab, part?: string) => void>(() => {});
 
-function tabHref(tab: EventTab): string {
-  return tab === "overview" ? "?" : `?tab=${tab}`;
+function tabHref(tab: EventTab, part?: string): string {
+  return `${tab === "overview" ? "?" : `?tab=${tab}`}${part ? `#${part}` : ""}`;
 }
 
 export function EventTabs({ panels, top }: { panels: EventTabPanel[]; /** Shown above every tab, like a cancelled notice. */ top?: ReactNode }) {
@@ -45,14 +45,26 @@ export function EventTabs({ panels, top }: { panels: EventTabPanel[]; /** Shown 
     show(fromAddress);
   }
 
-  const open = (next: EventTab) => {
+  // The part of the tab a link asked for, like the Guests tab's activity. The
+  // tab may not have been drawn yet, so this scrolls once it has.
+  const [part, setPart] = useState<{ id: string } | null>(null);
+  useEffect(() => {
+    if (part) document.getElementById(part.id)?.scrollIntoView();
+  }, [part]);
+
+  const open = (next: EventTab, partId?: string) => {
     show(next);
     const url = new URL(window.location.href);
     if (next === "overview") url.searchParams.delete("tab");
     else url.searchParams.set("tab", next);
     // Only for the page it was opened with, like ?image=failed.
     url.searchParams.delete("image");
+    url.hash = partId ?? "";
     window.history.pushState(null, "", url);
+    if (partId) {
+      setPart({ id: partId });
+      return;
+    }
     // From a link low on the Overview, start the new tab at its top.
     const nav = document.getElementById("event-tabs");
     if (nav && nav.getBoundingClientRect().top < 0) nav.scrollIntoView();
@@ -113,11 +125,14 @@ export function EventTabs({ panels, top }: { panels: EventTabPanel[]; /** Shown 
 /** A link inside a tab that opens another tab, like "See all guests" on the Overview. */
 export function EventTabLink({
   tab,
+  part,
   className,
   children,
   "aria-label": ariaLabel,
 }: {
   tab: EventTab;
+  /** The id of an element on that tab to scroll to. */
+  part?: string;
   className?: string;
   children: ReactNode;
   "aria-label"?: string;
@@ -125,12 +140,12 @@ export function EventTabLink({
   const open = useContext(OpenTab);
   return (
     <a
-      href={tabHref(tab)}
+      href={tabHref(tab, part)}
       aria-label={ariaLabel}
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
-        open(tab);
+        open(tab, part);
       }}
       className={className}
     >

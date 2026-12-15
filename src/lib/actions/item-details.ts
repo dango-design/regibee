@@ -8,7 +8,9 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { isUuid, parseReadProduct } from "@/lib/extension";
+import { fullLinkForShortLink } from "@/lib/retailers";
 import { listsForItems } from "@/lib/list-items";
+import { linkSide, type LinkSide } from "@/lib/link-swaps";
 import { revalidateLists } from "@/lib/item-placements";
 import {
   detailChanges,
@@ -66,7 +68,8 @@ async function itemAccess(registryId: string, itemId: string) {
  * Saves what the extension read from an item's link: fills in what's missing
  * and replaces what the store has differently, keeping the old values for the
  * review. `readUrl` is the item's link as the page had it, so a link changed
- * in the meantime isn't filled in from the old one.
+ * in the meantime isn't filled in from the old one. A short link is replaced
+ * with the address of the product page it opened.
  */
 export async function saveReadDetails(
   registryId: string,
@@ -79,8 +82,8 @@ export async function saveReadDetails(
 
 /**
  * Saves the price the extension read when the list's page checked it
- * (PriceCheck). Changes only the price, on the same rules as saveReadDetails,
- * and leaves an item alone while its last read waits for review.
+ * (PriceCheck). Changes only the price, and a short link, on the same rules as
+ * saveReadDetails, and leaves an item alone while its last read waits for review.
  */
 export async function savePriceCheck(
   registryId: string,
@@ -89,6 +92,20 @@ export async function savePriceCheck(
   read: unknown,
 ): Promise<{ error?: string; changes?: DetailChange[] }> {
   return saveRead(registryId, itemId, readUrl, read, "price");
+}
+
+/** Saves changes to an item as the signed-in manager. Returns what went wrong, or null. */
+async function updateItem(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  itemId: string,
+  update: Record<string, string | number>,
+): Promise<string | null> {
+  const { data: updated, error } = await supabase.from("registry_items").update(update).eq("id", itemId).select("id");
+  if (error) return error.message;
+  // The access rules match nothing, without an error, for someone who helps
+  // with this list but not with the list the item was first saved to.
+  if (!updated || updated.length === 0) return "Only the list's owner can change this item.";
+  return null;
 }
 
 async function saveRead(
@@ -107,6 +124,10 @@ async function saveRead(
     return { error: "The item's link changed while it was being read." };
   }
 
+  // A short link hides which product it opens, so the extension can't match
+  // the item to the owner's store registry. Save the page it opened instead.
+  const fullLink = fullLinkForShortLink(readUrl, product.url);
+  const savedUrl = fullLink ?? readUrl;
   const changes = kind === "price" ? priceChanges(item, product) : detailChanges(item, product);
 
   if (kind === "price") {
@@ -121,26 +142,29 @@ async function saveRead(
     // The store has the price the owner already switched back from. Keep that
     // read, so the next check knows it too, and count this one as a check.
     if (last && turnedDownBefore({ ...item, external_url: readUrl }, last, changes)) {
+      if (fullLink) {
+        const linkError = await updateItem(supabase, itemId, { external_url: fullLink });
+        if (linkError) return { error: linkError };
+      }
       const { error } = await supabaseAdmin
         .from("item_detail_reads")
-        .update({ read_at: new Date().toISOString() })
+        .update({ read_at: new Date().toISOString(), read_url: savedUrl })
         .eq("item_id", itemId);
       if (error) return { error: error.message };
+      if (fullLink) revalidateLists(lists);
       return { changes: [] };
     }
   }
   const update: Record<string, string | number> = {};
   for (const change of changes) update[change.field] = change.after;
+  if (fullLink) update.external_url = fullLink;
   // A barcode belongs to the link it was read from (src/lib/gtin.ts), which is
   // the item's link. It isn't shown, so it isn't part of the review.
   if (product.gtin) update.gtin = product.gtin;
 
   if (Object.keys(update).length > 0) {
-    const { data: updated, error } = await supabase.from("registry_items").update(update).eq("id", itemId).select("id");
-    if (error) return { error: error.message };
-    // The access rules match nothing, without an error, for someone who helps
-    // with this list but not with the list the item was first saved to.
-    if (!updated || updated.length === 0) return { error: "Only the list's owner can change this item." };
+    const error = await updateItem(supabase, itemId, update);
+    if (error) return { error };
   }
 
   // A read that changed nothing needs no review, and isn't offered again.
@@ -148,12 +172,21 @@ async function saveRead(
   const now = new Date().toISOString();
   const { error: readError } = await supabaseAdmin.from("item_detail_reads").upsert({
     item_id: itemId,
-    read_url: readUrl,
+    read_url: savedUrl,
     read_at: now,
     changes,
     reviewed_at: changes.length > 0 ? null : now,
   });
   if (readError) return { error: readError.message };
+  // Price checks turned off for the short link stay off: it's the same product.
+  if (fullLink) {
+    const { error } = await supabaseAdmin
+      .from("item_detail_reads")
+      .update({ price_checks_off_url: fullLink })
+      .eq("item_id", itemId)
+      .eq("price_checks_off_url", readUrl);
+    if (error) return { error: error.message };
+  }
 
   // Nothing on the page changes after a check that found the same price.
   if (Object.keys(update).length > 0 || kind === "details") revalidateLists(lists);
@@ -221,8 +254,56 @@ export async function setPriceChecks(registryId: string, itemId: string, on: boo
   return {};
 }
 
+/**
+ * Puts back the link an item had before the extension swapped in its store
+ * registry link, or uses the registry link again (src/lib/link-swaps.ts).
+ */
+export async function chooseSwappedLink(registryId: string, itemId: string, side: LinkSide): Promise<{ error?: string }> {
+  if (side !== "before" && side !== "after") return { error: "Unknown value" };
+  const access = await itemAccess(registryId, itemId);
+  if ("error" in access) return { error: access.error };
+  const { supabase, lists, item } = access;
+
+  const { data: swap } = await supabaseAdmin
+    .from("item_link_swaps")
+    .select("from_url, to_url, reviewed_at")
+    .eq("item_id", itemId)
+    .maybeSingle();
+  if (!swap || swap.reviewed_at) return { error: "There's nothing to change back here anymore." };
+  const shown = linkSide(swap, item.external_url);
+  if (shown === side) return {};
+  if (!shown) return { error: "This item was edited since. Edit it again to change it." };
+
+  // The barcode stays: both links are for the same product (src/lib/gtin.ts).
+  const { data: updated, error } = await supabase
+    .from("registry_items")
+    .update({ external_url: side === "before" ? swap.from_url : swap.to_url })
+    .eq("id", itemId)
+    // Leave it if the link changed since it was read.
+    .eq("external_url", item.external_url)
+    .select("id");
+  if (error) return { error: error.message };
+  if (!updated || updated.length === 0) return { error: "Only the list's owner can change this item." };
+
+  revalidateLists(lists);
+  return {};
+}
+
 /** Marks these items' filled-in details as reviewed, so the review goes away. */
 export async function finishDetailReview(registryId: string, itemIds: string[]): Promise<{ error?: string }> {
+  return finishReview("item_detail_reads", registryId, itemIds);
+}
+
+/** Marks these items' swapped links as reviewed, so the notice goes away. */
+export async function finishLinkReview(registryId: string, itemIds: string[]): Promise<{ error?: string }> {
+  return finishReview("item_link_swaps", registryId, itemIds);
+}
+
+async function finishReview(
+  table: "item_detail_reads" | "item_link_swaps",
+  registryId: string,
+  itemIds: string[],
+): Promise<{ error?: string }> {
   if (!isUuid(registryId) || !Array.isArray(itemIds) || itemIds.length > 1000 || !itemIds.every(isUuid)) {
     return { error: "Item not found" };
   }
@@ -237,7 +318,7 @@ export async function finishDetailReview(registryId: string, itemIds: string[]):
   const onThisList = itemIds.filter((id) => lists.get(id)?.includes(registryId));
   if (onThisList.length > 0) {
     const { error } = await supabaseAdmin
-      .from("item_detail_reads")
+      .from(table)
       .update({ reviewed_at: new Date().toISOString() })
       .in("item_id", onThisList)
       .is("reviewed_at", null);

@@ -14,6 +14,7 @@ import {
   giftPlanLabel,
   giftPlanRows,
   giftPlansFor,
+  guestPageNoun,
   listKindLabel,
   listNounFor,
   listTitleFor,
@@ -224,4 +225,11 @@ test("a list is a baby registry, a wedding registry or a wishlist, whatever its 
   assert.equal(listKindLabel("baby", null), "Baby registry");
   assert.equal(listKindLabel("personal", "wedding"), "Wedding registry");
   assert.equal(listKindLabel("personal", "christmas"), "Wishlist");
+});
+
+test("a casual get-together has an event page, and the rest have an invitation", () => {
+  assert.equal(guestPageNoun("gathering"), "event page");
+  assert.equal(guestPageNoun("potluck"), "event page");
+  assert.equal(guestPageNoun("wedding"), "invitation");
+  assert.equal(guestPageNoun("something-new"), "invitation");
 });

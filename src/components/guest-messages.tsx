@@ -14,15 +14,25 @@ import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { ReadOnly } from "@/components/read-only";
 import { WithEmailPreview } from "@/components/email-pane";
-import { guestMessageHtml } from "@/lib/email-templates";
+import { EmailRow, SentEmailDialog, type SentEmail } from "@/components/sent-email-dialog";
+import { dayBeforeReminderHtml, guestMessageHtml } from "@/lib/email-templates";
+import type { EventEmailDetails } from "@/lib/event-sends";
+import type { EventGuest } from "@/lib/events";
+import { namesOf, recipientsLine } from "@/lib/recipients";
 import { deleteEventUpdate, editEventUpdate, sendEventMessage } from "@/lib/actions/event-messages";
 import {
   MAX_MESSAGE_BODY_LENGTH,
   MAX_MESSAGE_SUBJECT_LENGTH,
   MESSAGE_AUDIENCES,
+  deleteUpdateText,
+  editUpdateText,
+  isMessageAudience,
   noEmailNotice,
   postsForEveryone,
-  showsOnInvitation,
+  reachesNobody,
+  updateNoun,
+  updateReach,
+  updateReachText,
   type EventMessage,
   type MessageAudience,
 } from "@/lib/event-updates";
@@ -43,9 +53,11 @@ type EditAction = (
 
 type DeleteAction = (eventId: string, messageId: string) => Promise<{ error: string | null }>;
 
+// "Automatic update" is the line Regibee writes when the date, time or place
+// changes, so it isn't taken for a message the host wrote.
 const KIND_LABELS: Record<EventMessage["kind"], string> = {
   message: "Message",
-  change: "New details",
+  change: "Automatic update",
   reminder: "Day-before reminder",
 };
 
@@ -53,11 +65,21 @@ function formatSent(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-/** Who a sent message went to, as the Sent list says it. */
-function sentTo(message: EventMessage): string {
-  if (message.audience === "guest") return message.guest_name ? `To ${message.guest_name}` : "To 1 guest";
-  if (message.recipients === 0 && message.kind !== "reminder") return "Invitation only";
-  return message.recipients === 1 ? "1 guest" : `${message.recipients} guests`;
+/** "Everyone going", or "Family, everyone going" for a message to a tag. */
+function audienceLabel(message: EventMessage): string | null {
+  const label = isMessageAudience(message.audience) ? MESSAGE_AUDIENCES[message.audience].label : null;
+  if (!message.tag_name) return label;
+  return label ? `${message.tag_name}, ${label.toLowerCase()}` : message.tag_name;
+}
+
+/** Who a sent message went to, as its row says it. */
+function sentTo(message: EventMessage, guests: { id: string; name: string }[]): string {
+  if (message.audience === "guest" && message.guest_name) return message.guest_name;
+  if (message.recipients === 0 && message.kind !== "reminder") return "nobody by email";
+  const names = namesOf(guests, message.guest_ids ?? []);
+  if (names.length > 0) return recipientsLine(names, message.recipients);
+  // From before names were kept: the group, and how many.
+  return [audienceLabel(message), recipientsLine([], message.recipients)].filter(Boolean).join(" · ");
 }
 
 function sentToast(sent: number | undefined, toOne: boolean, everyone: boolean, posted?: boolean): string {
@@ -302,8 +324,14 @@ export interface GuestMessagesProps {
   messages: EventMessage[];
   /** Whether the day-before reminder is on. */
   remindDayBefore: boolean;
-  /** Where Edit goes, to turn the reminder on or off. */
-  editHref: string;
+  /** Where Edit goes, to turn the reminder on or off. Null leaves the link out. */
+  editHref: string | null;
+  /** Everyone on the guest list, to name who got each message and who still sees it. */
+  guests?: EventGuest[];
+  /** The event's plain link shows no updates: it asks people to join, or hides its address. */
+  guestsOnly?: boolean;
+  /** What the day-before reminder says about the event, to show it. */
+  details?: EventEmailDetails;
   /** The event's guest tags, to send to the guests with one (src/lib/guest-tags.ts). */
   tags?: GuestTag[];
   /** For each tag's id, how many guests with an email each audience reaches among those with the tag. */
@@ -332,6 +360,9 @@ export function GuestMessages({
   messages,
   remindDayBefore,
   editHref,
+  guests = [],
+  guestsOnly = false,
+  details,
   tags = [],
   tagCounts = {},
   sendAction = sendEventMessage,
@@ -351,6 +382,47 @@ export function GuestMessages({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [working, setWorking] = useState(false);
   const [changeError, setChangeError] = useState("");
+  const [viewing, setViewing] = useState<EventMessage | null>(null);
+
+  const reachOf = (message: EventMessage) => updateReach(message, guests, { guestsOnly });
+  // Kept while a dialog closes.
+  const editingReach = editing && reachOf(editing);
+  const deletingReach = deleting && reachOf(deleting);
+
+  const emailOf = (message: EventMessage): SentEmail => {
+    const from = hostName?.trim() || "Your host";
+    const reach = reachOf(message);
+    const ids = message.guest_ids ?? (message.guest_id ? [message.guest_id] : []);
+    const recipients = guests.filter((g) => ids.includes(g.id)).map((g) => ({ id: g.id, name: g.name }));
+    const audience = audienceLabel(message);
+    return {
+      subject: message.subject,
+      kind: KIND_LABELS[message.kind],
+      from: `${from} via Regibee`,
+      when: `Sent ${formatSent(message.created_at)}`,
+      recipients,
+      recipientsNote:
+        recipients.length === 0
+          ? sentTo(message, guests).replace(/^nobody/, "Nobody")
+          : audience && `${audience} · ${recipientsLine([], message.recipients)}`,
+      notes: [
+        reach ? `${updateReachText(reach)}.` : "",
+        message.kind === "change"
+          ? "Regibee wrote this when the details changed. Only guests who replied before the change see it on their invitation."
+          : "",
+        message.edited_at && message.recipients > 0
+          ? `Edited ${formatSent(message.edited_at)}. The email guests got has the earlier words.`
+          : "",
+      ].filter(Boolean),
+      html:
+        message.kind === "message"
+          ? guestMessageHtml({ guestName: "Guest", hostName: from, eventTitle, body: message.body ?? "", rsvpUrl: "#" })
+          : message.kind === "reminder" && details
+            ? dayBeforeReminderHtml({ guestName: "Guest", hostName: from, event: details, rsvpUrl: "#" })
+            : null,
+      body: message.body,
+    };
+  };
 
   const startEdit = (message: EventMessage) => {
     setEditing(message);
@@ -375,7 +447,7 @@ export function GuestMessages({
       setChangeError(result.error);
       return;
     }
-    toast.success("Update saved");
+    toast.success(`${updateNoun(editing.kind) === "message" ? "Message" : "Update"} saved`);
     setEditOpen(false);
     router.refresh();
   };
@@ -390,60 +462,64 @@ export function GuestMessages({
       setChangeError(result.error);
       return;
     }
-    toast.success("Update deleted");
+    toast.success(`${updateNoun(deleting.kind) === "message" ? "Message" : "Update"} deleted`);
     setDeleteOpen(false);
     router.refresh();
   };
 
   return (
-    <Card className="py-0">
-      <CardContent className="flex flex-col gap-3 p-4">
-        <div className="flex items-start gap-3">
+    <Card className="gap-0 overflow-hidden py-0">
+      <CardContent className="flex flex-col gap-3 p-5">
+        <div className="flex items-start gap-3 max-sm:flex-wrap">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-primary">
             <Mail aria-hidden="true" className="size-4.5 text-brand-tertiary" />
           </span>
-          <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 flex-1 flex-col gap-1 max-sm:basis-[calc(100%-3rem)]">
             <p className="font-medium text-primary">Messages to guests</p>
             <p className="text-sm text-tertiary">
               {remindDayBefore
                 ? "Everyone going gets a reminder the day before. "
                 : "The day-before reminder is off. "}
-              <a href={editHref} className="font-medium text-brand-tertiary hover:underline">
-                Change
-              </a>
+              {editHref && (
+                <a href={editHref} className="font-medium text-brand-tertiary hover:underline">
+                  Change
+                </a>
+              )}
             </p>
           </div>
+          <ReadOnly on={readOnly} className="shrink-0 max-sm:ml-12">
+            <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+              <span className="inline-flex items-center gap-1.5">
+                <Send className="size-4" />
+                Message guests
+              </span>
+            </Button>
+          </ReadOnly>
         </div>
-        <ReadOnly on={readOnly} className="flex flex-col">
-          <Button variant="outline" onClick={() => setOpen(true)}>
-            <span className="inline-flex items-center gap-1.5">
-              <Send className="size-4" />
-              Message guests
-            </span>
-          </Button>
-        </ReadOnly>
-        {messages.length > 0 && (
-          <div className="flex flex-col gap-2 border-t border-secondary pt-3">
-            <p className="text-sm font-medium text-secondary">Sent</p>
-            <ul className="flex flex-col gap-2">
-              {messages.map((message) => (
-                <li key={message.id} className="rounded-lg bg-secondary p-3">
-                  <div className="flex items-start gap-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="font-medium break-words text-primary">{message.subject}</p>
-                      <p className="mt-0.5 text-sm text-tertiary">
-                        {KIND_LABELS[message.kind]} · {formatSent(message.created_at)} ·{" "}
-                        {message.tag_name ? `${message.tag_name} · ` : ""}
-                        {sentTo(message)}
-                      </p>
-                    </div>
-                    {showsOnInvitation(message) && (
-                      <ReadOnly on={readOnly} className="contents">
+      </CardContent>
+      {messages.length > 0 && (
+        <ul className="divide-y divide-secondary border-t border-secondary">
+          {messages.map((message) => {
+            const reach = reachOf(message);
+            return (
+              <EmailRow
+                key={message.id}
+                title={message.subject}
+                to={sentTo(message, guests)}
+                detail={`${KIND_LABELS[message.kind]} · ${formatSent(message.created_at)}`}
+                outcome={reach && updateReachText(reach)}
+                onOpen={() => setViewing(message)}
+                menu={
+                  reach && (
+                    <ReadOnly on={readOnly} className="contents">
                       <RowActionsMenu
                         label={`More actions for "${message.subject}"`}
-                        className="-mt-1 -mr-1 max-sm:size-11"
+                        className="max-sm:size-11"
                         actions={[
-                          { id: "edit", label: "Edit", icon: Pencil },
+                          // New words for an automatic update nobody sees would change nothing.
+                          ...(message.kind === "change" && reachesNobody(reach)
+                            ? []
+                            : [{ id: "edit", label: "Edit", icon: Pencil }]),
                           { id: "delete", label: "Delete", icon: Trash2, destructive: true },
                         ]}
                         onAction={(id) => {
@@ -456,18 +532,16 @@ export function GuestMessages({
                           }
                         }}
                       />
-                      </ReadOnly>
-                    )}
-                  </div>
-                  {message.body?.trim() && (
-                    <p className="mt-2 line-clamp-4 text-sm whitespace-pre-line text-secondary">{message.body}</p>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </CardContent>
+                    </ReadOnly>
+                  )
+                }
+              />
+            );
+          })}
+        </ul>
+      )}
+
+      <SentEmailDialog email={viewing && emailOf(viewing)} onClose={() => setViewing(null)} />
 
       <MessageGuestsDialog
         open={open}
@@ -486,11 +560,9 @@ export function GuestMessages({
       <Dialog open={editOpen} onOpenChange={(next) => !working && setEditOpen(next)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit update</DialogTitle>
+            <DialogTitle>Edit {editing ? updateNoun(editing.kind) : "message"}</DialogTitle>
             <DialogDescription>
-              {editing && editing.recipients > 0
-                ? "This changes the invitation. The email guests got stays the same."
-                : "This changes the invitation."}
+              {editing && editingReach && editUpdateText(editing, editingReach)}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={saveEdit} className="flex flex-col gap-4">
@@ -534,14 +606,10 @@ export function GuestMessages({
       <ConfirmDeleteDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        title="Delete this update?"
-        description={
-          deleting && deleting.recipients > 0
-            ? "It comes off the invitation. Guests keep the email they got."
-            : "It comes off the invitation."
-        }
+        title={`Delete this ${deleting ? updateNoun(deleting.kind) : "message"}?`}
+        description={deleting && deletingReach ? deleteUpdateText(deleting, deletingReach) : ""}
         phrase={null}
-        confirmLabel="Delete update"
+        confirmLabel={`Delete ${deleting ? updateNoun(deleting.kind) : "message"}`}
         working={working}
         error={changeError || undefined}
         onConfirm={confirmDelete}

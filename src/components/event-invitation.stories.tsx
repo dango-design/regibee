@@ -758,7 +758,7 @@ const sampleGuestList = {
   goingCount: 9,
   going: [
     { name: "Glinda", extra: 1, isYou: true },
-    { name: "Elphaba", extra: 0, isYou: false },
+    { name: "Elphaba", extra: 0, isYou: false, profile: "/u/elphaba-thropp-e2h6w9pa4r" },
     { name: "Nessa", extra: 2, isYou: false },
     { name: "Fiyero", extra: 0, isYou: false },
     { name: "Boq", extra: 1, isYou: false },
@@ -766,7 +766,7 @@ const sampleGuestList = {
   maybe: [{ name: "Madame Morrible", extra: 0, isYou: false }],
   maybeCount: 1,
   invited: [
-    { name: "Dorothy", extra: 0, isYou: false },
+    { name: "Dorothy", extra: 0, isYou: false, profile: "/u/dorothy-gale-d3r7k5ty9b" },
     { name: "Toto", extra: 0, isYou: false },
   ],
   invitedCount: 2,
@@ -775,7 +775,8 @@ const sampleGuestList = {
 
 /**
  * No picture, with the host's design: a color, a pattern and a font for the
- * name. A guest on their own link sees who's coming and the comments.
+ * name. A guest on their own link sees who's coming and the comments. Elphaba
+ * and Dorothy have profiles the guest may open, so their names are links.
  */
 export const DesignedWithGuestListAndComments: Story = {
   parameters: { chromatic: { disableSnapshot: false } },
@@ -819,6 +820,30 @@ export const DesignedWithGuestListAndComments: Story = {
       }
     />
   ),
+};
+
+/**
+ * A signed-in guest whose friends are going: a line above the names says
+ * which, with their faces. One has a photo, and the others show initials.
+ */
+export const FriendsGoing: Story = {
+  args: {
+    event: { ...sampleEvent, image_url: null, event_type: "birthday", title: "Max Turns 30" },
+    registry: null,
+    calendar: null,
+    guestList: {
+      ...sampleGuestList,
+      friendsGoing: [
+        { name: "Elphaba", photoUrl: "/hero/panda.svg" },
+        { name: "Nessa", photoUrl: null },
+        { name: "Fiyero", photoUrl: null },
+        { name: "Boq", photoUrl: null },
+      ],
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Elphaba, Nessa and 2 other friends are going")).toBeVisible();
+  },
 };
 
 /**

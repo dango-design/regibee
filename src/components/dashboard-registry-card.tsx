@@ -6,8 +6,8 @@ import { ManagerAvatars } from "@/components/manager-avatars";
 import { Progress } from "@/components/ui/progress";
 import type { DashboardManager } from "@/lib/dashboard-page-types";
 import { NEW_GIFTS_HIDDEN, type ListProgress } from "@/lib/gifts";
-import { HEADER_BAND, HEADER_INK, listHeaderVars } from "@/lib/list-header-style";
-import { listHeader, type HeaderChoice } from "@/lib/list-headers";
+import { listFill } from "@/components/list-cover-fill";
+import type { ListLook } from "@/lib/list-look";
 import { countdownLabel, listKindLabel } from "@/lib/occasions";
 import { copyFor } from "@/lib/registry-copy";
 import type { PersonalEventType, RegistryType } from "@/lib/types";
@@ -29,14 +29,11 @@ export interface DashboardRegistryCardProps {
   /** Gifts reserved in the last 7 days. */
   giftsThisWeek: number;
   manageHref: string;
-  /** The list's photo fills the cover. Without one, the cover is the list's header band. */
-  photoUrl?: string | null;
   /**
-   * The header the owner picked for the list's page (headerChoice of its
-   * settings). The cover draws it when there's no photo. Without one, it's
-   * the default light teal with dots.
+   * The list's photo, design and header (listLook). The cover draws the first
+   * it has. Without any, it's the default light teal with dots.
    */
-  header?: HeaderChoice | null;
+  look?: ListLook | null;
   /** Only its owner and co-managers can open it. The cover says so. */
   isPrivate?: boolean;
   /**
@@ -58,8 +55,8 @@ export interface DashboardRegistryCardProps {
 
 /**
  * A list on the My registries tab. The cover across the top is the list's
- * photo, or without one, the band from the top of the list's page in the
- * color and pattern its owner picked (src/lib/list-headers.ts). It counts
+ * photo, or without one, its design: the scene, or the color and pattern its
+ * owner picked (listFill). It counts
  * down to its date. Under it are the title, a progress bar and one
  * line about its gifts. A list someone else also manages shows their faces
  * at the cover's right (ManagerAvatars). Its total value, who gave what and the link to its
@@ -78,8 +75,7 @@ export function DashboardRegistryCard({
   progress: parts,
   giftsThisWeek,
   manageHref,
-  photoUrl,
-  header,
+  look,
   isPrivate = false,
   reservationsHidden = false,
   revealedGifts = 0,
@@ -93,20 +89,18 @@ export function DashboardRegistryCard({
   // Only while the date is ahead: once it's gone by, there's nothing to count down to.
   const countdown = eventDate && eventDate >= today ? countdownLabel(eventDate, today, registryType) : null;
 
+  const fill = listFill(look);
+
   return (
     <Card className="group/card clickable-card gap-0 overflow-hidden py-0">
       <div
-        className={cx("relative h-28 overflow-hidden", !photoUrl && HEADER_BAND)}
-        // With a photo too: the countdown on it is in the header's ink.
-        style={listHeaderVars(listHeader(header))}
+        className={cx("relative h-28 overflow-hidden", fill.className)}
+        style={fill.style}
       >
-        {photoUrl && (
-          // The title follows, so the photo needs no alt text of its own.
-          <img src={photoUrl} alt="" className="absolute inset-0 size-full object-cover" />
-        )}
+        {fill.layer}
         <div className="relative flex items-center gap-2 p-3.5">
           {countdown && (
-            <span className={cx("rounded-full bg-primary px-2.5 py-1 text-xs font-semibold", HEADER_INK)}>
+            <span className={cx("rounded-full bg-primary px-2.5 py-1 text-xs font-semibold", fill.ink)}>
               {countdown}
             </span>
           )}

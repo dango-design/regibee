@@ -111,46 +111,69 @@ export function useReplyEffect() {
   return useCallback((reply: Reply, from?: Element | null) => play?.(reply, from), [play]);
 }
 
+interface Box {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * In the designer's preview, the part of the invitation that shows in the
+ * pane right now, which stands in for a guest's window. Null on the page
+ * guests open.
+ */
+function previewWindow(from: Element | null | undefined): Box | null {
+  const invitation = from?.closest("[data-invitation-preview]")?.getBoundingClientRect();
+  if (!invitation) return null;
+  const pane = from?.closest("[data-preview-pane]")?.getBoundingClientRect() ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+  const left = Math.max(invitation.left, pane.left);
+  const top = Math.max(invitation.top, pane.top);
+  return {
+    left,
+    top,
+    width: Math.max(0, Math.min(invitation.right, pane.right) - left),
+    height: Math.max(0, Math.min(invitation.bottom, pane.bottom) - top),
+  };
+}
+
 /**
  * Around the invitation. `burst` is what falls (replyBurst in
  * src/lib/event-design.ts), or null for nothing. It plays over the whole
- * window, or over the invitation in the designer's preview (`contained`),
- * where `demo` going up plays it.
+ * window, or over what shows of the invitation in the designer's preview.
  */
 export function ReplyEffectProvider({
   burst,
   colors,
-  contained = false,
-  demo = 0,
   children,
 }: {
   burst: BurstKind | null;
   colors: string[];
-  contained?: boolean;
-  demo?: number;
   children: React.ReactNode;
 }) {
   const still = useLessMotion();
-  const [playing, setPlaying] = useState<{ id: number; amount: number; from: { x: number; y: number } | undefined } | null>(null);
+  const [playing, setPlaying] = useState<{
+    id: number;
+    amount: number;
+    from: { x: number; y: number } | undefined;
+    /** Where to draw it, when that isn't the whole window. */
+    over: Box | null;
+  } | null>(null);
   const play = useCallback(
     (reply: Reply, from?: Element | null) => {
       if (!burst || still) return;
       const box = from?.getBoundingClientRect();
+      const over = previewWindow(from);
       setPlaying((was) => ({
         id: (was?.id ?? 0) + 1,
         // Maybe gets a smaller one.
         amount: reply === "yes" ? 1 : 0.5,
-        from: box && { x: box.left + box.width / 2, y: box.top + box.height / 2 },
+        from: box && { x: box.left + box.width / 2 - (over?.left ?? 0), y: box.top + box.height / 2 - (over?.top ?? 0) },
+        over,
       }));
     },
     [burst, still],
   );
-  const lastDemo = useRef(demo);
-  useEffect(() => {
-    if (demo === lastDemo.current) return;
-    lastDemo.current = demo;
-    play("yes");
-  }, [demo, play]);
 
   const done = useCallback(() => setPlaying(null), []);
   const canvas = playing && burst && (
@@ -158,16 +181,17 @@ export function ReplyEffectProvider({
       key={playing.id}
       kind={burst}
       amount={playing.amount}
-      from={contained ? undefined : playing.from}
+      from={playing.from}
       colors={colors}
       onDone={done}
-      className={contained ? "absolute inset-x-0 top-0 z-30 h-full max-h-[110svh] w-full" : "fixed inset-0 z-50 size-full"}
+      className={cx("fixed z-50", !playing.over && "inset-0 size-full")}
+      style={playing.over ?? undefined}
     />
   );
   return (
     <ReplyEffectContext.Provider value={play}>
       {children}
-      {canvas && (contained ? canvas : createPortal(canvas, document.body))}
+      {canvas && createPortal(canvas, document.body)}
     </ReplyEffectContext.Provider>
   );
 }
@@ -179,6 +203,7 @@ function BurstCanvas({
   colors,
   onDone,
   className,
+  style,
 }: {
   kind: BurstKind;
   amount: number;
@@ -186,6 +211,7 @@ function BurstCanvas({
   colors: string[];
   onDone: () => void;
   className: string;
+  style?: React.CSSProperties;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   // One burst per mount: the provider gives each reply a new key.
@@ -194,6 +220,6 @@ function BurstCanvas({
     if (!ref.current) return;
     return playBurst(ref.current, start.kind, { from: start.from, amount: start.amount, colors: start.colors, done: onDone });
   }, [start, onDone]);
-  return <canvas ref={ref} aria-hidden="true" className={cx("pointer-events-none", className)} />;
+  return <canvas ref={ref} aria-hidden="true" className={cx("pointer-events-none", className)} style={style} />;
 }
 

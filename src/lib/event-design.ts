@@ -13,7 +13,7 @@
 // draws each with the closest font the phone has (mobile/src/lib/title-fonts.ts).
 // Only shared files here, so the phone app can share it (@shared/event-design).
 
-import { backdropColors, normalizeThemeColor, type BackdropColors } from "./event-colors.ts";
+import { backdropColors, normalizeThemeColor, themeColors, type BackdropColors } from "./event-colors.ts";
 import { HEADER_PATTERNS, patternsFor, type HeaderOccasion, type HeaderPattern } from "./list-headers.ts";
 import { DEFAULT_TITLE_FONT, TITLE_FONTS, titleFont, type TitleFont } from "./title-font-choices.ts";
 import { occasionFor, type OccasionId, type OccasionTint } from "./occasions.ts";
@@ -83,6 +83,8 @@ export function eventPatternsFor(eventType: string): HeaderPattern[] {
 //              own teal for the button (accentColor).
 //   scene      an EVENT_SCENES id (src/lib/event-scenes.ts): the picture
 //              behind the invitation, in place of the backdrop
+//   scene_motion  false to keep the scene still: nothing falls, flickers or
+//              floats on it
 //   cover      "none" for no card: the name sits straight on the background
 //   opening    an OPENINGS id: what happens when a guest first opens it
 //   cover_motion  a COVER_MOTIONS id: a small thing that keeps moving on it
@@ -298,6 +300,12 @@ export const COVER_MOTIONS: MotionChoice[] = [
   { id: "tilt", label: "Card tilts", needs: "card" },
 ];
 
+/** Whether the scene behind the invitation moves (sceneMotion). It does until the host says otherwise. */
+export const SCENE_MOTIONS: (DesignChoice & { on: boolean })[] = [
+  { id: "moving", label: "Moving", on: true },
+  { id: "still", label: "Still", on: false },
+];
+
 /** What happens when a guest replies Going or Maybe. */
 export const REPLY_EFFECTS: MotionChoice[] = [
   { id: "none", label: "None" },
@@ -501,6 +509,8 @@ export interface EventDesign {
   accent: string;
   /** An EVENT_SCENES id, or "" for none (invitationScene). */
   scene: string;
+  /** The scene's snow, lights, balloons and the like move. Off, it's only the picture. */
+  sceneMotion: boolean;
   /** Whether the name sits on a card. */
   cover: CoverKind;
   /** An OPENINGS id (playedOpening). */
@@ -526,6 +536,7 @@ export const DEFAULT_DESIGN: EventDesign = {
   photoPlacement: "top",
   accent: "",
   scene: "",
+  sceneMotion: true,
   cover: "card",
   opening: "none",
   coverMotion: "none",
@@ -587,7 +598,7 @@ export const INVITATION_STYLES: InvitationStyle[] = [
     pattern: "gingham",
     font: "handwritten",
     look: { frame: "dashed", backdrop: "cream", bodyFont: "handwritten", opening: "frame" },
-    suits: ["food", "party"],
+    suits: ["food", "party", "outdoors"],
   },
   {
     id: "game-night",
@@ -596,7 +607,7 @@ export const INVITATION_STYLES: InvitationStyle[] = [
     pattern: "games",
     font: "poster",
     look: { shape: "square", frame: "dotted", opening: "fold" },
-    suits: ["party"],
+    suits: ["party", "games"],
   },
   {
     id: "dance",
@@ -623,6 +634,7 @@ export const INVITATION_STYLES: InvitationStyle[] = [
     pattern: "beach",
     font: "handwritten",
     look: { shape: "arch", backdrop: "sand", bodyFont: "handwritten", opening: "write" },
+    suits: ["outdoors"],
   },
   {
     id: "spooky",
@@ -669,6 +681,92 @@ export function withStyle(design: EventDesign, style: InvitationStyle): EventDes
 }
 
 /**
+ * The accent that goes with each ready-made design, for a button with white
+ * words. Picked by eye from its picture: a design's own pale color, darkened,
+ * comes out gray. A new design needs one here.
+ */
+export const STYLE_ACCENTS: Record<string, string> = {
+  // Cards.
+  garden: "#1f7a5f",
+  confetti: "#c0365c",
+  sweet: "#b03a5b",
+  starry: "#5b4a9c",
+  cozy: "#2e7387",
+  simple: "#a4532a",
+  elegant: "#7a5c3a",
+  cheers: "#80500a",
+  picnic: "#b3382c",
+  "game-night": "#1a6e64",
+  dance: "#a83e72",
+  grad: "#1f5f9c",
+  beach: "#1f6f92",
+  spooky: "#5f3d91",
+  // Scenes.
+  "painted-moon": "#5b4a9c",
+  "paper-woodland": "#2f6b4c",
+  "print-stork": "#2f5f93",
+  "painted-ducks": "#1f7268",
+  "paper-mobile": "#8a5a44",
+  "print-elephants": "#ad4a2a",
+  "painted-balloons": "#b8432c",
+  "paper-garden": "#b03a5b",
+  "painted-garden": "#a83e72",
+  "painted-evening": "#4a3a7a",
+  "painted-winter": "#b3382c",
+  "painted-meadow": "#1f5f9c",
+  "paper-balloons": "#2b6a9b",
+  "print-garden": "#b03a5b",
+  "print-evening": "#6a3a86",
+  "paper-winter": "#3f5f8a",
+  "print-winter": "#b3382c",
+  "painted-night": "#3a3f85",
+  "painted-sea": "#1a5f94",
+  "paper-sea": "#ad4a2a",
+  "print-sea": "#1f6f92",
+  "painted-autumn": "#8f5010",
+  "paper-autumn": "#a04c1c",
+  "print-autumn": "#a8412a",
+  "paper-party": "#b8364f",
+  "print-dinosaurs": "#2c6b52",
+  "paper-space": "#5a3f9e",
+  "paper-ocean": "#1c6a84",
+  "painted-lavender": "#6246a0",
+  "painted-lanterns": "#a34a1c",
+  "paper-city": "#7a3a72",
+  "painted-aurora": "#1c6874",
+  "print-desert": "#a3402c",
+  "print-haunted": "#5f3d91",
+  "print-cookout": "#b3382c",
+  "paper-games": "#1a6e64",
+  "paper-pizza": "#b8321f",
+  "paper-pool": "#1c6f88",
+  "paper-court": "#b0452a",
+  "print-stadium": "#1f5f9c",
+  "paper-stage": "#a32a5c",
+  "print-movies": "#b03a44",
+  "painted-campfire": "#a8451c",
+  "painted-brunch": "#a8485c",
+  "print-cocktails": "#a8432c",
+  "painted-books": "#2c6864",
+};
+
+export const STYLE_ACCENT_COLORS = new Set(Object.values(STYLE_ACCENTS));
+
+/**
+ * The accent that goes with a ready-made design. Picking a design or a scene
+ * sets it, whatever the buttons' color was before. The host can change it after.
+ */
+export function styleAccent(style: InvitationStyle): string {
+  return STYLE_ACCENTS[style.id] ?? themeColors(style.color).ink;
+}
+
+/** The accent that goes with a scene (an EVENT_SCENES id), or "" for one it doesn't know. */
+export function sceneAccent(scene: string): string {
+  const style = SCENE_DESIGNS.find((option) => option.id === scene);
+  return style ? styleAccent(style) : "";
+}
+
+/**
  * The ready-made style the invitation looks like, if it's one of them: the
  * same color, pattern, font and look. What moves on it doesn't count, so an
  * invitation from before that existed still matches its style.
@@ -696,7 +794,16 @@ export function matchingStyle(
 
 /** The styles in the order to show for an event: the ones that suit it first. */
 export function stylesFor(eventType: string): InvitationStyle[] {
-  const occasion = EVENT_OCCASIONS[eventType];
+  return stylesForOccasion(eventOccasion(eventType));
+}
+
+/** The kind of event for the patterns, styles and scenes that suit it, or null for none of its own. */
+export function eventOccasion(eventType: string): HeaderOccasion | null {
+  return EVENT_OCCASIONS[eventType] ?? null;
+}
+
+/** The styles with the ones that suit an occasion first. A list's designer uses it too (src/lib/list-design.ts). */
+export function stylesForOccasion(occasion: HeaderOccasion | null): InvitationStyle[] {
   if (!occasion) return INVITATION_STYLES;
   const suits = INVITATION_STYLES.filter((style) => style.suits?.includes(occasion));
   return [...suits, ...INVITATION_STYLES.filter((style) => !suits.includes(style))];
@@ -704,7 +811,76 @@ export function stylesFor(eventType: string): InvitationStyle[] {
 
 /** The scenes as designs, in the order to show for an event: the ones that suit it first. */
 export function sceneDesignsFor(eventType: string): InvitationStyle[] {
-  return eventScenesFor(eventType).map((scene) => SCENE_DESIGNS.find((style) => style.id === scene.id)!);
+  return sceneDesignsForOccasion(eventOccasion(eventType));
+}
+
+export function sceneDesignsForOccasion(occasion: HeaderOccasion | null): InvitationStyle[] {
+  return scenesFor(occasion).map((scene) => SCENE_DESIGNS.find((style) => style.id === scene.id)!);
+}
+
+// ---------------------------------------------------------------------------
+// The designer's gallery. Scenes and cards are in it together: to a host, each
+// is a design.
+
+/** How many tiles the gallery shows before "See all designs". The last is the host's own photo. */
+export const GALLERY_SIZE = 6;
+
+/** The kinds of event designs suit, to narrow all of them down by. */
+export const DESIGN_KINDS: { id: HeaderOccasion; label: string }[] = [
+  { id: "baby", label: "Baby" },
+  { id: "birthday", label: "Birthday" },
+  { id: "wedding", label: "Wedding" },
+  { id: "christmas", label: "Holidays" },
+  { id: "party", label: "Party" },
+  { id: "food", label: "Food" },
+  { id: "games", label: "Games and sports" },
+  { id: "outdoors", label: "Outdoors" },
+  { id: "housewarming", label: "New home" },
+  { id: "graduation", label: "Graduation" },
+];
+
+/**
+ * Every ready-made design, the ones that suit the occasion first, and the ones
+ * made only for a baby last when it isn't for one. Two scenes, then a card,
+ * and so on, so the first few show both.
+ */
+export function galleryDesigns(occasion: HeaderOccasion | null): InvitationStyle[] {
+  const mix = (scenes: InvitationStyle[], cards: InvitationStyle[]) => {
+    const mixed: InvitationStyle[] = [];
+    for (let i = 0; i * 2 < scenes.length || i < cards.length; i++) {
+      mixed.push(...scenes.slice(i * 2, i * 2 + 2), ...cards.slice(i, i + 1));
+    }
+    return mixed;
+  };
+  const suits = (style: InvitationStyle) => Boolean(occasion && style.suits?.includes(occasion));
+  const onlyBaby = (style: InvitationStyle) => !suits(style) && style.suits?.length === 1 && style.suits[0] === "baby";
+  const others = (style: InvitationStyle) => !suits(style) && !onlyBaby(style);
+  const scenes = sceneDesignsForOccasion(occasion);
+  const cards = stylesForOccasion(occasion);
+  return [suits, others, onlyBaby].flatMap((group) => mix(scenes.filter(group), cards.filter(group)));
+}
+
+/** The first few designs, with the one that's picked always among them. */
+export function firstDesigns(designs: InvitationStyle[], count: number, pickedId: string | null): InvitationStyle[] {
+  const first = designs.slice(0, count);
+  const picked = designs.find((style) => style.id === pickedId);
+  return picked && !first.includes(picked) ? [...first.slice(0, count - 1), picked] : first;
+}
+
+/**
+ * The ready-made design an invitation has, even after the host changed a few
+ * things on it: the one it looks like exactly, the one they just picked, or
+ * its scene's. Null for a look of their own.
+ */
+export function designInUse(
+  value: { color: string; pattern: string; font: string },
+  design: EventDesign,
+  lastPicked: InvitationStyle | null,
+): InvitationStyle | null {
+  const exact = matchingStyle(value, design);
+  if (exact) return exact;
+  if (lastPicked && styleLook(lastPicked).scene === design.scene) return lastPicked;
+  return SCENE_DESIGNS.find((style) => style.id === design.scene) ?? null;
 }
 
 /** The scenes in the order to show for an event: the ones that suit it first. */
@@ -758,6 +934,7 @@ export function eventDesign(saved: unknown): EventDesign {
     photoPlacement: choice(PHOTO_PLACEMENTS, raw.photo_placement, DEFAULT_DESIGN.photoPlacement) as PhotoPlacement,
     accent: normalizeThemeColor(raw.accent) ?? DEFAULT_DESIGN.accent,
     scene: eventScene(typeof raw.scene === "string" ? raw.scene : null)?.id ?? DEFAULT_DESIGN.scene,
+    sceneMotion: raw.scene_motion !== false,
     cover: raw.cover === "none" ? "none" : "card",
     opening: choice(OPENINGS, raw.opening, DEFAULT_DESIGN.opening),
     coverMotion: choice(COVER_MOTIONS, raw.cover_motion, DEFAULT_DESIGN.coverMotion),
@@ -782,6 +959,7 @@ export function storedDesign(design: EventDesign): Record<string, unknown> | nul
   const accent = normalizeThemeColor(design.accent);
   if (accent) stored.accent = accent;
   if (design.scene) stored.scene = design.scene;
+  if (!design.sceneMotion) stored.scene_motion = false;
   if (design.cover !== DEFAULT_DESIGN.cover) stored.cover = design.cover;
   if (design.opening !== DEFAULT_DESIGN.opening) stored.opening = design.opening;
   if (design.coverMotion !== DEFAULT_DESIGN.coverMotion) stored.cover_motion = design.coverMotion;
@@ -888,6 +1066,79 @@ export function eventBackdrop(
   return backdropColors(color);
 }
 
+/** The columns of an event its look is worked out from. */
+interface LookColumns {
+  event_type: string;
+  image_url?: string | null;
+  theme_color?: string | null;
+  header_pattern?: string | null;
+  design?: unknown;
+}
+
+/**
+ * The background's color when the host chose no card, since the cover's color
+ * then shows nowhere on the invitation. Null when there's a card, a photo in
+ * its place, or no background.
+ */
+export function backdropWithoutCard(event: LookColumns): BackdropColors | null {
+  const design = eventDesign(event.design);
+  if (design.cover !== "none" || !hasDesignedCover(design, event.image_url)) return null;
+  return eventBackdrop(design, event.theme_color, event.event_type, event.image_url);
+}
+
+/**
+ * An event's look outside its invitation, for its card on the Events tab. The
+ * card draws the event's photo first, then the scene, then the background's
+ * color, then the cover's color and pattern. Older app builds know only the
+ * last two.
+ */
+export interface EventCardLook {
+  /** The cover's color (events.theme_color), or null for the occasion's. */
+  themeColor?: string | null;
+  /** The pattern on the cover (events.header_pattern), or null for dots. */
+  headerPattern?: string | null;
+  /** The cover's icon (bandIcon), or null for none. Missing from older servers: use the occasion's. */
+  icon?: string | null;
+  /** The scene behind the invitation (an EVENT_SCENES id), or null for none. Missing from older servers. */
+  scene?: string | null;
+  /** The background's color when there's no card (backdropWithoutCard). Missing from older servers. */
+  backdrop?: BackdropColors | null;
+}
+
+export function eventCardLook(event: LookColumns): Required<EventCardLook> {
+  const design = eventDesign(event.design);
+  return {
+    themeColor: event.theme_color ?? null,
+    headerPattern: event.header_pattern ?? null,
+    icon: bandIcon(design, event.event_type),
+    scene: invitationScene(design, event.image_url)?.id ?? null,
+    backdrop: backdropWithoutCard(event),
+  };
+}
+
+/**
+ * What fills the page behind an invitation, for the band at the top of the
+ * event's host page and its bar on a list's page: a photo that's behind it
+ * all, the scene, or the background's color when there's no card. With none
+ * of them, they draw the cover's color and pattern. Older servers send none.
+ */
+export interface EventBandLook {
+  /** The event's photo, when the host put it behind it all. */
+  photo?: string | null;
+  /** The scene's id (EVENT_SCENES). */
+  scene?: string | null;
+  backdrop?: BackdropColors | null;
+}
+
+export function eventBandLook(event: LookColumns): Required<EventBandLook> {
+  const design = eventDesign(event.design);
+  return {
+    photo: photoPlacement(design, event.image_url) === "behind" ? (event.image_url ?? null) : null,
+    scene: invitationScene(design, event.image_url)?.id ?? null,
+    backdrop: backdropWithoutCard(event),
+  };
+}
+
 /**
  * The order with a section moved one place up (-1) or down (1) among the
  * sections the form lists. The form lists only the sections this event can
@@ -973,6 +1224,7 @@ export function designToSend(saved: unknown, edited: EventDesign): Record<string
     ["photoPlacement", "photo_placement"],
     ["accent", "accent"],
     ["scene", "scene"],
+    ["sceneMotion", "scene_motion"],
     ["cover", "cover"],
     ["opening", "opening"],
     ["coverMotion", "cover_motion"],

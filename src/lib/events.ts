@@ -7,6 +7,8 @@ import { themeForTint, type OccasionTheme } from "./occasion-theme";
 import { OCCASIONS, OCCASION_IDS, occasionFor, type OccasionId } from "./occasions";
 import type { QuestionPreset, RsvpAnswers, RsvpQuestion } from "./rsvp-questions";
 import type { GuestFollow } from "./guest-follow-rules";
+import type { GuestHistoryEntry } from "./guest-history";
+import type { GuestGift } from "./guest-gifts";
 import type { AddressAudience } from "./exchange-addresses";
 import type { GuestMessage } from "./guest-messages";
 
@@ -254,6 +256,17 @@ export interface EventGuest {
    * Guests never see their tags, so nothing else sets this.
    */
   tag_ids?: string[];
+  /**
+   * On the host's page only: the viewer's other events this person was invited
+   * to, and what they answered (src/lib/guest-history.ts). Missing from older
+   * servers.
+   */
+  other_events?: GuestHistoryEntry[];
+  /**
+   * On the host's page only: what the guest gave through the invitation that
+   * this host may see (src/lib/guest-gifts.ts). Missing from older servers.
+   */
+  gifts?: GuestGift[];
   created_at: string;
 }
 

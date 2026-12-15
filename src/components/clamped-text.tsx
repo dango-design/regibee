@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { cx } from "@/lib/utils/cx";
 
 const CLAMP = {
@@ -21,10 +21,13 @@ export function ClampedText({
   text,
   lines = 4,
   className,
+  style,
 }: {
   text: string;
   lines?: keyof typeof CLAMP;
   className?: string;
+  /** For the text only, such as its font. The button keeps the site's. */
+  style?: CSSProperties;
 }) {
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
@@ -61,7 +64,7 @@ export function ClampedText({
 
   return (
     <div className="flex flex-col items-start gap-1.5">
-      <div id={id} ref={ref} className={cx("break-words", !open && CLAMP[lines], className)}>
+      <div id={id} ref={ref} className={cx("break-words", !open && CLAMP[lines], className)} style={style}>
         {paragraphs.map((paragraph, index) => (
           <p key={index} className={cx("whitespace-pre-line", index > 0 && "mt-2")}>
             {paragraph}

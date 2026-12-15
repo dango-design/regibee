@@ -102,6 +102,27 @@ test("reads a store link for a Regibee page and closes its tab", async ({ contex
   await expect.poll(() => context.pages().some((page) => page.url() === productUrl(1))).toBe(false);
 });
 
+test("a short link's answer has the address of the page it opened", async ({ context }) => {
+  const opened = `${productUrl(1)}?ref=cm_sw_r_cp_ud_dp_EXAMPLE`;
+  await serveProduct(context, opened, "Water Bottle Organizer");
+  // Playwright can't serve the page a real redirect leads to, so the short
+  // link's page sends the browser on itself.
+  await context.route(
+    (u) => u.href === "https://a.co/d/EXAMPLE",
+    (route) =>
+      route.fulfill({
+        contentType: "text/html; charset=utf-8",
+        body: `<!doctype html><script>location.replace(${JSON.stringify(opened)})</script>`,
+      })
+  );
+  const tab = await openRegibeeTab(context);
+
+  const answer = await read(tab, "https://a.co/d/EXAMPLE");
+
+  expect(answer.error).toBeUndefined();
+  expect(answer.product).toMatchObject({ url: opened, title: "Water Bottle Organizer" });
+});
+
 test("two Regibee tabs asking at once are both read, one after the other", async ({ context }) => {
   // The first page is slow, so the second request arrives while it's still loading.
   await serveProduct(context, productUrl(1), "Water Bottle Organizer", 1500);

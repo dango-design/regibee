@@ -50,6 +50,25 @@ export const ManageAList: Story = {
   },
 };
 
+// The same, for a list designed on a scene.
+export const ManageAListOnAScene: Story = {
+  args: {
+    ...ManageAList.args,
+    cover: (
+      <ListCover
+        title="Max's 30th Birthday"
+        look={{
+          header: { color: "peach", pattern: "balloons", font: "playful" },
+          cover: { scene: "painted-balloons", color: "#ffd2b3", pattern: "balloons", noIcon: false },
+          kind: "Wishlist",
+          icon: "gift",
+          photoUrl: null,
+        }}
+      />
+    ),
+  },
+};
+
 // Co-hosting an event, on a phone: the top of its invitation.
 export const CoHostOnPhone: Story = {
   args: {
@@ -80,6 +99,27 @@ export const CoHostOnPhone: Story = {
   },
   parameters: { chromatic: { modes: PHONE_MODES } },
   globals: { viewport: { value: "mobile1" } },
+};
+
+// An event whose invitation is on a scene.
+export const CoHostWithScene: Story = {
+  args: {
+    ...CoHostOnPhone.args,
+    cover: (
+      <EventCover
+        event={{
+          title: "Olivia's Bridal Shower",
+          event_date: "2027-05-15",
+          event_type: "bridal_shower",
+          image_url: null,
+          theme_color: "#a0e6d2",
+          header_pattern: null,
+          title_font: "classic",
+          design: { scene: "painted-winter", cover: "none" },
+        }}
+      />
+    ),
+  },
 };
 
 // A link that opens nothing: a typo, or something that's gone.

@@ -3,10 +3,12 @@
 // and only relative imports of files without imports, so the app can share
 // it through its @shared/* path.
 
+import type { EventBandLook } from "./event-design";
 import type { EventType } from "./events";
 import type { GiftProfile } from "./gift-profile";
 import type { GiftVisibility } from "./gifts";
 import type { DetailField, ShownSide } from "./item-details";
+import type { LinkSide } from "./link-swaps";
 import type { PickableList } from "./list-look";
 import type { SetupStep } from "./list-setup";
 import type { RetailerRegistry, StoreId } from "./retailers";
@@ -29,6 +31,8 @@ export interface ListPageEvent {
   theme_color?: string | null;
   header_pattern?: string | null;
   icon?: string | null;
+  /** What's behind the invitation: its photo, scene or background (eventBandLook). Missing from older servers' answers. */
+  look?: EventBandLook;
   /** Whether the viewer hosts it. Hosts open the event's dashboard; others see the guest page. */
   canManage: boolean;
   /**
@@ -122,6 +126,21 @@ export interface ListPageDetailReview {
   changes: ListPageDetailChange[];
   /** True when a manager turned off this item's price checks ("Don't check this price again"). Missing from older servers' answers. */
   priceChecksOff?: boolean;
+}
+
+/** An item whose link the browser extension swapped for its store registry link, not reviewed yet (src/lib/link-swaps.ts). */
+export interface ListPageLinkReview {
+  itemId: string;
+  title: string;
+  imageUrl: string | null;
+  /** The store the registry link is for, such as "Amazon". */
+  storeName: string;
+  /** The link before the swap. */
+  before: string;
+  /** The registry link. */
+  after: string;
+  /** Which of the two the item has now. */
+  shown: LinkSide;
 }
 
 export interface ListPageCategory {
@@ -227,6 +246,8 @@ export interface ListPageData {
   priceChecks?: ListPageMissingDetails[];
   /** Filled-in details waiting for review. */
   detailReview?: ListPageDetailReview[];
+  /** Links the browser extension swapped, waiting for review. Missing from older servers' answers. */
+  linkReview?: ListPageLinkReview[];
   /**
    * Ids of the Elfster wishlists the browser extension should sync on this
    * visit (elfsterSyncsDue in src/lib/elfster-sync-server.ts). Never what's

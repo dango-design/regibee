@@ -30,7 +30,7 @@ import type { GiftArtKey } from "@/lib/gift-art";
 import { GiftArtField } from "@/components/gift-art-picker";
 import type { PersonalEventType, RegistryType } from "@/lib/types";
 import { copyFor } from "@/lib/registry-copy";
-import { detectStore, type RetailerRegistry, type StoreId } from "@/lib/retailers";
+import { detectStore, fullLinkForShortLink, type RetailerRegistry, type StoreId } from "@/lib/retailers";
 import { findSharedLink, nameFromProductUrl } from "@/lib/shared-link";
 import { StoreLinkNotice } from "@/components/store-link-notice";
 import { TaxZipPrompt, type SavedTaxZip } from "@/components/tax-zip-prompt";
@@ -370,7 +370,15 @@ export function AddItemDialog({
       setScrapeIsError(true);
       if (options.fromTap) (currentTitle || guessedTitle ? priceRef : titleRef).current?.focus();
     } else {
-      readGtin.current = { url, gtin: result.gtin ?? null };
+      // A short link is swapped for the product page it opened, so the item
+      // matches the same product's other links. Not if the owner has typed
+      // another link meanwhile.
+      const link = fullLinkForShortLink(url, result.url) ?? url;
+      if (link !== url) {
+        setExternalUrl((current) => (normalizeUrl(current.trim()) === url ? link : current));
+        lastReadUrl.current = link;
+      }
+      readGtin.current = { url: link, gtin: result.gtin ?? null };
       // The tax added to the price shows under the price field.
       let filledAny = false;
       if (result.title && !currentTitle) {
@@ -394,7 +402,7 @@ export function AddItemDialog({
       if (candidates.length > 0) {
         setImageCandidates(candidates);
         setBrokenCandidates(new Set());
-        picturesFrom.current = url;
+        picturesFrom.current = link;
         if (!currentImage) {
           setImageUrl(candidates[0]);
           filledAny = true;

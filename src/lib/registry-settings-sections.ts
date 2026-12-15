@@ -26,3 +26,8 @@ export type RegistrySettingsSection =
 export function registrySettingsHref(registryId: string, section: RegistrySettingsSection, basePath = "") {
   return `${basePath}/dashboard/registry/${registryId}/settings#${section}`;
 }
+
+/** The same section on the support team's copy of the page. See "Support view" in CLAUDE.md. */
+export function supportSettingsHref(registryId: string, section: RegistrySettingsSection) {
+  return `/support/lists/${registryId}/settings#${section}`;
+}

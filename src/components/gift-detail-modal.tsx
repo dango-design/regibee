@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { GiftChangeDialogs, GiftDetails, type GiftActions, type GiftChange, type Purchase } from "@/components/item-gifts";
+import { cx } from "@/lib/utils/cx";
 
 export type { Purchase } from "@/components/item-gifts";
 
@@ -24,6 +25,8 @@ interface GiftDetailModalProps {
   detailsOnly?: boolean;
   /** Stories pass their own. */
   actions?: GiftActions;
+  /** The support pages pass `ph-no-capture`, since the dialog draws outside the page (.claude/rules/analytics.md). */
+  className?: string;
 }
 
 export function GiftDetailModal({
@@ -35,12 +38,13 @@ export function GiftDetailModal({
   left = 0,
   detailsOnly,
   actions,
+  className,
 }: GiftDetailModalProps) {
   const [change, setChange] = useState<GiftChange | null>(null);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg" showCloseButton={false}>
+      <DialogContent className={cx("sm:max-w-lg", className)} showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>Gifts for &ldquo;{itemTitle}&rdquo;</DialogTitle>
         </DialogHeader>

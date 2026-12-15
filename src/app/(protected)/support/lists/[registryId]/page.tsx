@@ -13,10 +13,10 @@ export default async function SupportListPage({
   searchParams,
 }: {
   params: Promise<{ registryId: string }>;
-  searchParams: Promise<{ gifts?: string }>;
+  searchParams: Promise<{ gifts?: string; tab?: string }>;
 }) {
   const support = await requireSupport();
-  const [{ registryId }, { gifts }] = await Promise.all([params, searchParams]);
+  const [{ registryId }, { gifts, tab }] = await Promise.all([params, searchParams]);
   if (!UUID.test(registryId)) notFound();
   const showHiddenGifts = gifts === "shown";
 
@@ -37,6 +37,12 @@ export default async function SupportListPage({
   });
 
   return (
-    <SupportListView page={page} facts={facts} showHiddenGifts={showHiddenGifts} ownerHidesGifts={ownerHidesGifts} />
+    <SupportListView
+      page={page}
+      facts={facts}
+      showHiddenGifts={showHiddenGifts}
+      ownerHidesGifts={ownerHidesGifts}
+      tab={tab}
+    />
   );
 }

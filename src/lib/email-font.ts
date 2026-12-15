@@ -149,6 +149,7 @@ export function emailLayout(opts: {
   colors?: EmailColors | null;
   preheader?: string | null;
   eyebrow?: string | null;
+  /** Left out when empty. */
   heading: string;
   body: string;
   footer?: string | null;
@@ -160,6 +161,9 @@ export function emailLayout(opts: {
     : "";
   const eyebrow = opts.eyebrow
     ? `<p style="margin:0 0 6px;font-size:13px;color:${EMAIL_MUTED};">${escapeHtml(opts.eyebrow)}</p>`
+    : "";
+  const heading = opts.heading
+    ? `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;font-weight:700;color:${EMAIL_TEXT};">${escapeHtml(opts.heading)}</h1>`
     : "";
   const footer = opts.footer
     ? `<tr><td style="${font}padding:16px 6px 0;font-size:13px;line-height:1.6;color:${EMAIL_MUTED};">${opts.footer}</td></tr>`
@@ -177,7 +181,7 @@ export function emailLayout(opts: {
 ${preheader}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;border-collapse:separate;">
 <tr><td style="${font}padding:0 6px 14px;font-size:20px;font-weight:700;color:${colors.link};">Regibee</td></tr>
 ${card}
-${eyebrow}<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;font-weight:700;color:${EMAIL_TEXT};">${escapeHtml(opts.heading)}</h1>
+${eyebrow}${heading}
 ${opts.body}
 </td></tr>
 ${footer}
