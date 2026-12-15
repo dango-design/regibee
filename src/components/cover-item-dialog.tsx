@@ -234,7 +234,7 @@ export function CoverItemDialog({
       <>
         {wholeCard && <CardClickLayer onClick={() => openAt("pay")} />}
         <Button
-          className={`!bg-mint-500 hover:!bg-mint-600 !ring-mint-500 !text-brand-900 ${wholeCard ? "card-action w-full" : ""}`}
+          className={wholeCard ? "card-action w-full" : undefined}
           onClick={() => openAt("pay")}
         >
           <span className="inline-flex items-center gap-1.5">

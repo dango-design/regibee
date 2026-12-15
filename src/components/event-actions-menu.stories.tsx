@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { EventActionsMenu } from "./event-actions-menu";
 import { typeInto } from "@/stories/type-into";
+import { emailPreviewHtml } from "@/stories/email-preview-html";
 
 const meta: Meta<typeof EventActionsMenu> = {
   title: "Components/EventActionsMenu",
@@ -78,7 +79,7 @@ export const Cancel: Story = {
     await choose("Cancel event")!(context);
     const dialog = within(await screen.findByRole("dialog"));
     await typeInto(dialog.getByRole("textbox", { name: /^Note to guests/ }), "We're under the weather.");
-    await expect(dialog.getByTitle("Email preview")).toHaveAttribute("srcdoc", expect.stringContaining("under the weather."));
+    await waitFor(() => expect(emailPreviewHtml(dialog.getByTitle("Email preview"))).toContain("under the weather."));
   },
 };
 

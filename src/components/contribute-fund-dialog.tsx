@@ -113,7 +113,7 @@ export function ContributeFundDialog({
   // database refuses a gift past the goal.
   const canGive = remaining == null || remaining > 0;
   const contributeButton = (
-    <Button className="!bg-mint-500 hover:!bg-mint-600 !ring-mint-500 !text-brand-900" onClick={() => setOpen(true)}>
+    <Button onClick={() => setOpen(true)}>
       <span className="inline-flex items-center gap-1.5"><DollarSign className="h-4 w-4 shrink-0" />Contribute</span>
     </Button>
   );

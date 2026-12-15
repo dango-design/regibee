@@ -180,9 +180,11 @@ test("the next email opens exactly as the host left the last one", async ({ page
   // The second group starts on who hasn't had it, with the same email.
   await page.reload();
   const second = await openComposer(page, "Send invitations");
+  await second.getByRole("button", { name: "Change guests" }).click();
   await expect(second.getByRole("button", { name: "Not sent yet (1)" })).toHaveAttribute("aria-pressed", "true");
   await expect(second.getByRole("checkbox", { name: nessa.name })).toBeChecked();
   await expect(second.getByRole("checkbox", { name: glinda.name })).toHaveCount(0);
+  await second.getByRole("button", { name: "Done" }).click();
   await expect(second.getByRole("textbox", { name: "From" })).toHaveValue("Hana");
   await expect(second.getByRole("textbox", { name: "Message" })).toHaveValue("Cake at three.");
   await expect(second.getByRole("checkbox", { name: /Please reply by/ })).not.toBeChecked();
@@ -381,4 +383,33 @@ test("a scheduled send waits, can become a draft, and goes when it's due", async
   const again = await page.request.get("/api/cron/gift-holds", { headers: { authorization: `Bearer ${CRON_SECRET}` } });
   expect(again.ok()).toBe(true);
   expect(await emailsTo(fiyero.email)).toHaveLength(1);
+});
+
+test("writing the message changes the preview in place, without loading the email again", async ({ page }) => {
+  const host = await createAccount("Paula Preview");
+  const { event } = await createShower(host.id, ["Glinda Upland"]);
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=guests`);
+  // The picture fails the first time. The preview asks for it again by itself.
+  await page.route("**/api/event-card/**", (route) => route.abort(), { times: 1 });
+  const composer = await openComposer(page, "Send invitations");
+  const email = composer.frameLocator('iframe[title="Email preview"]');
+  const picture = email.getByRole("img", { name: /invitation$/ });
+  await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+
+  // The host scrolled down to read the end of the email, then types.
+  const scrolled = () => email.locator("html").evaluate((html) => html.ownerDocument.defaultView!.scrollY);
+  await email.locator("html").evaluate((html) => html.ownerDocument.defaultView!.scrollTo(0, 120));
+  expect(await scrolled()).toBe(120);
+  let loads = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("/api/event-card/")) loads += 1;
+  });
+  await composer.getByRole("textbox", { name: "Message" }).pressSequentially("Cake at three, games at four.", { delay: 40 });
+
+  await expect(email.getByText("Cake at three, games at four.")).toBeVisible();
+  expect(loads).toBe(0);
+  expect(await scrolled()).toBe(120);
+  expect(await picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 });
