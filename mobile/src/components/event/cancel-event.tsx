@@ -7,6 +7,7 @@
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { cancellationNotice } from "@shared/event-updates";
 import { stoppedNotice } from "@shared/email-bounces";
@@ -35,6 +36,7 @@ export function CancelEventDialog({
   cancellationStopped?: number;
 }) {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { run } = useRunEventAction();
   const [note, setNote] = useState("");
   const [working, setWorking] = useState(false);
@@ -80,7 +82,12 @@ export function CancelEventDialog({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
       <KeyboardAvoidingView behavior="padding" style={styles.fill}>
-        <Pressable accessibilityLabel="Keep it" onPress={close} style={[styles.fill, styles.backdrop]}>
+        <Pressable
+          accessibilityLabel="Keep it"
+          onPress={close}
+          // Clear of the status bar, when the email preview makes it as tall as the screen.
+          style={[styles.fill, styles.backdrop, { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom + spacing.lg }]}
+        >
           {/* Taps on the card must not close the dialog. */}
           <Pressable accessible={false} onPress={() => {}} style={[styles.card, { backgroundColor: theme.surface }]}>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: spacing.md }}>

@@ -333,7 +333,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>
                 Emails we send for your event, such as invitations, reminders, your messages, updates when its
                 details change, Secret Santa names and gift list requests, reply to your email address, so people
-                who reply see it.
+                who reply see it. For an invitation, save the date or reminder, whoever sends it can choose which of
+                the event&apos;s hosts get the replies, or nobody. If a co-host chooses you, people who reply see your
+                address.
               </li>
               <li>
                 In a gift exchange that draws names, you see who has joined and how many have added a wishlist or
@@ -550,7 +552,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 <strong className="font-semibold text-primary">Notifications.</strong> After you sign in, the app
                 asks whether to send you notifications. If you allow them, it saves a token for your phone with your
                 account, so we can tell you when someone asks to follow you, replies to your event&apos;s
-                invitation, or gives a gift on your registry. A gift you hid from yourself stays hidden. We send them
+                invitation or comments on it, gives a gift on your registry, suggests an item for it, or asks for
+                your address. A notification can include what they wrote. A gift you hid from yourself stays hidden. We send them
                 through Expo, which passes them to Apple or Google to deliver. A notification shows on your lock
                 screen unless you change that in your phone&apos;s settings. Turn them off on the Account tab or in
                 your phone&apos;s settings. Signing out or turning them off deletes the token. For each notification

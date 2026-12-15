@@ -35,6 +35,7 @@ import { hostedByText } from "@shared/shown-hosts";
 import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { CancelEventDialog, CancelledBanner } from "@/components/event/cancel-event";
+import { PreviewEmailToggle } from "@/components/event/email-preview";
 import { ExchangePanel } from "@/components/event/exchange-panel";
 import { GiftsPanel } from "@/components/event/gifts-panel";
 import { GuestsPanel } from "@/components/event/guests-panel";
@@ -365,7 +366,11 @@ function EventHostScreen({
         working={deleting}
         error={deleteError}
         onConfirm={deleteEvent}
-      />
+      >
+        {!cancelled && cancellationCount > 0 ? (
+          <PreviewEmailToggle action="emailPreviews.previewEventCancelled" args={[event.id, "", true]} />
+        ) : null}
+      </ConfirmDelete>
     </>
   );
 }

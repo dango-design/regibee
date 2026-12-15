@@ -767,8 +767,21 @@ export async function notifyNewSuggestion(opts: {
     if (!managers) return;
     const allowed = managers.slice(0, await allowedCount(opts.allow, managers.length));
 
-    await Promise.all(
-      allowed.map((m) =>
+    // A push too, past the email limit like a gift's (notifyItemGiven). It
+    // opens the list's Suggestions Inbox.
+    const push = sendPush(
+      managers.map((m) => m.userId),
+      {
+        title: `💡 ${opts.suggestedByName} suggested “${opts.title}”`,
+        body: managers[0].registryTitle,
+        path: `/registry/${opts.registryId}/suggestions`,
+      },
+      "suggestion",
+    );
+
+    await Promise.all([
+      push,
+      ...allowed.map((m) =>
         sendEmail({
           from: FROM,
           to: TEST_RECIPIENT_OVERRIDE || m.email,
@@ -783,8 +796,8 @@ export async function notifyNewSuggestion(opts: {
             listUrl: `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/dashboard/registry/${m.registryId}`,
           }),
         })
-      )
-    );
+      ),
+    ]);
   } catch (err) {
     console.error("[email] Failed to send suggestion notification:", err);
   }
@@ -803,9 +816,18 @@ export async function notifyAddressRequest(opts: {
   listTitle: string;
 }) {
   try {
+    // Older app builds open Home, which lists the request under "Needs you".
+    const push = sendPush(
+      [opts.ownerId],
+      { title: `${opts.name} asked for your address`, body: opts.listTitle, path: "/", opens: addressRequestPath(opts.id) },
+      "address_request",
+    );
     const { data } = await supabaseAdmin.auth.admin.getUserById(opts.ownerId);
-    if (!data?.user?.email) return;
-    await sendEmail({
+    if (!data?.user?.email) {
+      await push;
+      return;
+    }
+    const email = sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || data.user.email,
       subject: `${opts.name} asked for your address`,
@@ -816,6 +838,7 @@ export async function notifyAddressRequest(opts: {
         answerUrl: `${siteUrl()}${addressRequestPath(opts.id)}`,
       }),
     });
+    await Promise.all([push, email]);
   } catch (err) {
     console.error("[email] Failed to send an address request:", err);
   }
@@ -1183,7 +1206,8 @@ export async function sendEventInvitations(opts: {
   /** The sign-up sheet's title, when the event has one. */
   signupTitle?: string | null;
   hostName: string;
-  replyTo: string | null;
+  /** The addresses a reply goes to. Empty for nobody. */
+  replyTo: string[];
   guests: {
     id: string;
     name: string;
@@ -1227,7 +1251,7 @@ export async function sendEventInvitations(opts: {
         chunk.map(({ guest, to }) => ({
           from: fromHost(opts.send ? sendFromName(opts.send.content, opts.hostName) : opts.hostName),
           to: TEST_RECIPIENT_OVERRIDE || to,
-          ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
+          ...(opts.replyTo.length > 0 ? { replyTo: opts.replyTo } : {}),
           subject,
           // The image records when the guest's email app opens it, and the
           // tags tie Resend's delivery events to the guest (src/lib/email-tracking.ts).
@@ -1264,8 +1288,8 @@ export async function sendEventInvitations(opts: {
 }
 
 /**
- * Emails a send to the host who's writing it, so they see it in their own
- * inbox. It's the email a guest would get, with "[Test]" before the subject,
+ * Emails a send as a test, to the host who's writing it or an address they
+ * typed. It's the email a guest would get, with "[Test]" before the subject,
  * the event's plain link in place of a guest's, and no tracking. False when
  * it didn't go.
  */
@@ -1274,8 +1298,10 @@ export async function sendTestInvitation(opts: {
   exchange?: GiftExchange | null;
   signupTitle?: string | null;
   hostName: string;
-  /** The host's own address. */
+  /** The host's own address, or one they typed. */
   to: string;
+  /** The addresses a reply goes to, as in the real email. Empty for nobody. */
+  replyTo: string[];
   send: InvitationSend;
 }): Promise<boolean> {
   const { event, send, hostName } = opts;
@@ -1283,7 +1309,7 @@ export async function sendTestInvitation(opts: {
     await sendEmail({
       from: fromHost(sendFromName(send.content, hostName)),
       to: TEST_RECIPIENT_OVERRIDE || opts.to,
-      replyTo: opts.to,
+      ...(opts.replyTo.length > 0 ? { replyTo: opts.replyTo } : {}),
       subject: `[Test] ${sendSubject(send.kind, send.content, event.title)}`,
       html: eventInvitationHtml({
         guestName: "Guest",

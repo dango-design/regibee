@@ -17,9 +17,10 @@ import { RowActionsMenu } from "@/components/row-actions-menu";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { EventSendComposer, formatSendTime, type ComposerStart, type SendActions } from "@/components/event-send-composer";
 import { eventInvitationHtml } from "@/lib/email-templates";
-import { defaultSendSubject, greetingName, sendFromName, sendKindLabel, type EventSendSummary } from "@/lib/event-sends";
+import { defaultSendSubject, greetingName, replyNames, sendFromName, sendKindLabel, type EventSendSummary } from "@/lib/event-sends";
 import { recipientsLine, sendOutcome, sendRecipients } from "@/lib/recipients";
 import type { EventGuest } from "@/lib/events";
+import type { GuestTag } from "@/lib/guest-tags";
 import type { SendSetup } from "@/lib/events-page-types";
 import { cancelEventSend, deleteSendDraft } from "@/lib/actions/event-sends";
 
@@ -54,6 +55,8 @@ export function EventOutbox({
   readOnly = false,
   actions: overrides,
   sendActions,
+  messages,
+  tags,
 }: {
   eventId: string;
   sends: EventSendSummary[];
@@ -64,6 +67,9 @@ export function EventOutbox({
   readOnly?: boolean;
   actions?: Partial<OutboxActions>;
   sendActions?: Partial<SendActions>;
+  /** For the composer's guest picker: the messages sent to guests, and the event's tags. */
+  messages?: { guest_ids?: string[] | null }[];
+  tags?: GuestTag[];
 }) {
   const router = useRouter();
   const actions = { ...DEFAULT_ACTIONS, ...overrides };
@@ -77,12 +83,6 @@ export function EventOutbox({
   const ordered = useMemo(() => {
     const rank = (s: EventSendSummary) => (s.status === "scheduled" ? 0 : s.status === "draft" ? 1 : 2);
     return [...sends].sort((a, b) => rank(a) - rank(b));
-  }, [sends]);
-
-  const latest = useMemo(() => {
-    const out: Partial<Record<EventSendSummary["kind"], EventSendSummary["content"]>> = {};
-    for (const s of sends) if (s.status === "sent" && !s.automatic && !out[s.kind]) out[s.kind] = s.content;
-    return out;
   }, [sends]);
 
   const run = async (action: () => Promise<ActionResult>, done: string) => {
@@ -128,6 +128,8 @@ export function EventOutbox({
           designUrl: setup.designUrl,
           gifts: setup.gifts,
           colors: setup.colors,
+          // "Null" is whoever sent it, whom the line names as the host.
+          replyNames: replyNames(send.content, "", setup.replyHosts ?? []),
         },
       }),
     };
@@ -241,7 +243,9 @@ export function EventOutbox({
           guests={guests}
           setup={setup}
           start={composing}
-          latest={latest}
+          sends={sends}
+          messages={messages}
+          tags={tags}
           replyToEmail={replyToEmail}
           actions={sendActions}
         />
