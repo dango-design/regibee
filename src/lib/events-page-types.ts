@@ -217,6 +217,13 @@ export interface SendSetup {
   gifts: SendGifts;
   /** The email's colors, from the event's design (src/lib/event-email-colors.ts). Missing from older servers. */
   colors?: EmailColors;
+  /**
+   * The day Regibee reminds guests who haven't replied, as "Wed, Mar 4".
+   * Null when it won't, and missing from older servers.
+   */
+  autoReminderOn?: string | null;
+  /** The event's hosts, owner first, to pick who gets guests' replies. Missing from older servers. */
+  replyHosts?: { id: string; name: string; isYou: boolean }[];
 }
 
 /** A host of the event, who the "Hosted by" line can name with a link to their profile (src/lib/shown-hosts.ts). */

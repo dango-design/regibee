@@ -43,11 +43,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ file
   const design = eventDesign(event.design);
   const title = event.title;
   const font = titleFont(event.title_font).id;
+  const search = new URL(request.url).searchParams;
+  // A host can leave "Hosted by" out of an email (hostsOnCard in src/lib/event-sends.ts).
+  const hostedBy = search.get("hosts") === "0" ? null : event.hosted_by;
   const lines = [
-    ...(event.hosted_by ? [{ text: `Hosted by ${event.hosted_by}`, size: 36, gap: 22 }] : []),
-    ...(event.event_date ? [{ text: formatEventDate(event.event_date), size: 32, gap: event.hosted_by ? 10 : 24 }] : []),
+    ...(hostedBy ? [{ text: `Hosted by ${hostedBy}`, size: 36, gap: 22 }] : []),
+    ...(event.event_date ? [{ text: formatEventDate(event.event_date), size: 32, gap: hostedBy ? 10 : 24 }] : []),
   ];
-  const height = new URL(request.url).searchParams.get("for") === "link" ? LINK_CARD_HEIGHT : EMAIL_HEIGHT;
+  const height = search.get("for") === "link" ? LINK_CARD_HEIGHT : EMAIL_HEIGHT;
   // `v` in the address changes with the design, so each picture can be kept for good.
   const headers = { "Cache-Control": "public, max-age=31536000, immutable" };
 

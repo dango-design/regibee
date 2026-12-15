@@ -59,6 +59,18 @@ export const UPDATES: Update[] = [
     date: "2026-12-14",
     size: "big",
     icon: "event",
+    title: "Emailing guests is easier",
+    body: "See what each guest has been sent as you pick who gets an email, starting with those who haven't had it. The email opens just as you left it, and the \"Hosted by\" line and the last line can change or go.",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "Send a test of an invitation to anyone, and pick which hosts get guests' replies",
+  },
+  {
+    date: "2026-12-14",
+    size: "big",
+    icon: "event",
     title: "A closer look at each guest",
     body: "Click a guest to see their whole family's answers, what they gave, when they replied and their link to copy. Changing anything, their RSVP included, waits behind Edit.",
     app: {
@@ -87,6 +99,12 @@ export const UPDATES: Update[] = [
     size: "small",
     title: "Your invitation's scene now shows on your list's page and on co-host invites",
     app: { title: "Your invitation's scene now shows at the top of your event's page and on your list" },
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "The phone app notifies you when a guest comments on your event, suggests an item or asks for your address",
+    app: { title: "Get a notification when a guest comments on your event, suggests an item or asks for your address" },
   },
   {
     date: "2026-12-14",

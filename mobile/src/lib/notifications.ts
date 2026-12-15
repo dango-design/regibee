@@ -1,6 +1,7 @@
-// Push notifications on this phone: follow requests, RSVPs to your events and
-// gifts on your lists. The website's server sends them through Expo's push
-// service (src/lib/push-server.ts) to the tokens saved in push_tokens.
+// Push notifications on this phone: follow requests, RSVPs to and comments on
+// your events, and gifts, suggestions and address requests on your lists. The
+// website's server sends them through Expo's push service
+// (src/lib/push-server.ts) to the tokens saved in push_tokens.
 //
 // - After sign-in, the app asks once for permission, gets this phone's Expo
 //   push token and saves it for the account (register_push_token).
@@ -18,10 +19,12 @@ import { router, type Href } from "expo-router";
 import { useEffect, useState } from "react";
 import { Alert, Linking, Platform } from "react-native";
 
+import { isWebViewPath } from "@shared/in-app";
 import { pushPath } from "@shared/push";
 
 import { kvStorage } from "@/lib/kv-storage";
 import { supabase } from "@/lib/supabase";
+import { openSite } from "@/lib/web";
 
 // Without a working push setup (no Apple push key yet, no Firebase on
 // Android, or an unsigned simulator build), the token request can wait
@@ -185,7 +188,10 @@ export function useOpenTappedNotification(signedIn: boolean) {
     const path = pushPath(response.notification.request.content.data);
     // Each tap opens its screen once.
     Notifications.clearLastNotificationResponse();
-    // The server only sends paths to the app's own screens.
-    if (path) router.push(path as Href);
+    if (!path) return;
+    // A page of the website, such as an address request, opens as its own
+    // screen if the app has one, and in the web view if not.
+    if (isWebViewPath(path)) openSite(path);
+    else router.push(path as Href);
   }, [signedIn, response]);
 }
