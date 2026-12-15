@@ -828,6 +828,7 @@ export function eventInvitationHtml(opts: {
       replyTo: null,
       words: NO_SEND_WORDS,
       leftOut: [],
+      offered: null,
     },
   };
   const { kind, content, gifts } = send;

@@ -23,6 +23,7 @@ import { sendResult } from "@/lib/guest-table";
 import {
   cleanSendContent,
   isSendKind,
+  openSendContent,
   reminderFromInvitation,
   replyHostIds,
   replyNames,
@@ -72,6 +73,8 @@ export function sendContextFor(
     hasGifts: exchangeKind(extras.exchange) !== "everyone" && (extras.registries > 0 || Boolean(event.gift_note?.trim())),
     giftsByDefault: usuallyHasGifts(event.event_type),
     hasExtras: extras.signup || Boolean(extras.exchange),
+    hasSignup: extras.signup,
+    hasExchange: Boolean(extras.exchange),
   };
 }
 
@@ -317,13 +320,14 @@ export async function sendRightAway(
   input: { kind: SendKind; content: unknown; guestIds: string[]; userId: string; replyTo: string | null },
 ): Promise<SendResult> {
   const now = new Date().toISOString();
+  const { context } = await loadSendContext(event);
   const { data: row, error } = await supabaseAdmin
     .from("event_sends")
     .insert({
       event_id: event.id,
       kind: input.kind,
       status: "sending",
-      content: input.content ?? {},
+      content: openSendContent(input.content, input.kind, context),
       guest_ids: input.guestIds,
       send_at: now,
       created_by: input.userId,
@@ -366,7 +370,9 @@ export async function sendAutomaticReminder(
   guestIds: string[],
   replyTo: string | null,
 ): Promise<SendResult> {
-  const content = reminderFromInvitation(await latestSendContent(event.id, "invitation"));
+  // With what the event has gained since, such as the reply-by date this reminder is for.
+  const { context } = await loadSendContext(event);
+  const content = openSendContent(reminderFromInvitation(await latestSendContent(event.id, "invitation")), "reminder", context);
   const now = new Date().toISOString();
   const { data: row, error } = await supabaseAdmin
     .from("event_sends")

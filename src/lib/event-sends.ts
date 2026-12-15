@@ -136,6 +136,27 @@ export interface SendContent {
   words: SendWords;
   /** Lines the host left out that have no switch above. Read every line with showsSendLine. */
   leftOut: SendLine[];
+  /**
+   * The lines the event had something for when this was written, so one it
+   * gains later can be told from one the host left out (openSendContent).
+   * Null for an email from before this was kept.
+   */
+  offered: EventLine[] | null;
+}
+
+/** A line that shows only when the event has something for it. */
+const EVENT_LINES = ["replyBy", "gifts", "signup", "exchange"] as const;
+export type EventLine = (typeof EVENT_LINES)[number];
+
+/** The lines the event has something for now. */
+function offeredLines(context: SendContext): EventLine[] {
+  const has: Record<EventLine, boolean> = {
+    replyBy: context.hasReplyBy,
+    gifts: context.hasGifts,
+    signup: context.hasSignup ?? context.hasExtras,
+    exchange: context.hasExchange ?? context.hasExtras,
+  };
+  return EVENT_LINES.filter((line) => has[line]);
 }
 
 /** Whether the email has this line, when the event has something for it. */
@@ -173,6 +194,9 @@ export interface SendContext {
   giftsByDefault: boolean;
   /** The event has a sign-up sheet or a gift exchange. */
   hasExtras: boolean;
+  /** Which of the two it has. Older servers leave these out. */
+  hasSignup?: boolean;
+  hasExchange?: boolean;
 }
 
 /** The email a send starts with, before the host changes anything. */
@@ -191,6 +215,7 @@ export function defaultSendContent(kind: SendKind, context: SendContext): SendCo
     replyTo: null,
     words: { ...NO_SEND_WORDS },
     leftOut: [],
+    offered: offeredLines(context),
   };
   if (kind === "save_the_date") {
     // A save the date goes out before the details are settled: just the
@@ -305,7 +330,30 @@ export function cleanSendContent(value: unknown, kind: SendKind, context: SendCo
   }
   const leftOut = input.leftOut;
   if (Array.isArray(leftOut)) content.leftOut = NO_SWITCH.filter((line) => leftOut.includes(line));
+  // A line the event lost since isn't the host's choice, so it's forgotten here and comes back on with the event's.
+  const { offered } = input;
+  content.offered = Array.isArray(offered) ? offeredLines(context).filter((line) => offered.includes(line)) : null;
   return content;
+}
+
+/**
+ * An earlier email as the next one starts from it: the same, plus the lines
+ * the event has gained since, such as a sign-up sheet added after the
+ * invitations went out. A line the host left out stays out. Only lines a new
+ * email of this kind would show are added. An email from before `offered`
+ * can't tell the two apart, so it stays as it was. Emails already sent or
+ * scheduled never change; read those with cleanSendContent.
+ */
+export function openSendContent(value: unknown, kind: SendKind, context: SendContext): SendContent {
+  let content = cleanSendContent(value, kind, context);
+  const usual = defaultSendContent(kind, context);
+  const had = content.offered;
+  if (had) {
+    for (const line of offeredLines(context)) {
+      if (!had.includes(line) && showsSendLine(usual, line)) content = setSendLine(content, line, true);
+    }
+  }
+  return { ...content, offered: usual.offered };
 }
 
 /**
@@ -353,7 +401,8 @@ export interface SendStart {
 
 /**
  * What a new email starts from: exactly what the host last had for this kind,
- * since the next group of guests most likely gets the same one.
+ * since the next group of guests most likely gets the same one. Lines the
+ * event has gained since are added (openSendContent).
  *
  * Closing the composer with changes, or undoing a send, keeps the email as a
  * draft with no guests: the host's unsent copy. That one opens first. Without
@@ -372,11 +421,11 @@ export function sendStart(kind: SendKind, sends: readonly EventSendSummary[], co
   };
   const last = lastOf(kind);
   if (last) {
-    return { content: cleanSendContent(last.content, kind, context), draftId: isUnsentCopy(last) ? last.id : null, own: true };
+    return { content: openSendContent(last.content, kind, context), draftId: isUnsentCopy(last) ? last.id : null, own: true };
   }
   const invitation = kind === "reminder" ? lastOf("invitation") : null;
   return {
-    content: cleanSendContent(invitation && reminderFromInvitation(invitation.content), kind, context),
+    content: openSendContent(invitation && reminderFromInvitation(invitation.content), kind, context),
     draftId: null,
     own: false,
   };
