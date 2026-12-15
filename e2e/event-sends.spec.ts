@@ -304,7 +304,7 @@ test("a host with no guests writes the invitation and sends a test to themself a
   await expect(page.getByText(`Sent a test to ${host.email}`)).toBeVisible();
 
   const email = await waitForEmail(host.email, `[Test] You're invited: ${event.title}`);
-  expect(email.from).toContain("Tess Tester via Regibee");
+  expect(email.from).toBe("Tess Tester via Regibee <regibee@invites.regibee.com>");
   expect(email.replyTo).toEqual([host.email]);
   expect(email.html).toContain("Hi Tess,");
   expect(email.html).toContain("Not saved anywhere yet.");
@@ -326,7 +326,7 @@ test("a host with no guests writes the invitation and sends a test to themself a
   await composer.getByRole("button", { name: "Send test" }).click();
   const toFriend = await waitForEmail(friend, `[Test] You're invited: ${event.title}`);
   expect(toFriend.html).toContain("Hi there,");
-  expect(toFriend.replyTo).toEqual([]);
+  expect(toFriend.replyTo).toEqual(["notifications@regibee.com"]);
   expect(toFriend.html).toContain("Replies to this email won&#39;t reach them.");
   const { data: countedNow } = await db.from("email_sends").select("kind, emails").eq("user_id", host.id);
   expect(countedNow).toEqual([{ kind: "test", emails: 1 }]);

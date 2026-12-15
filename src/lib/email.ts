@@ -66,12 +66,11 @@ import {
 } from "./events";
 import { hidesAddressUntilSignup, withAddressFor } from "./signups";
 import type { ChangedPart } from "./event-updates";
-import { cleanFromName, defaultSendSubject, greetingName, sendFromName, sendGiftsPath, sendSubject } from "./event-sends";
+import { FROM, fromHost, hostReplyTo } from "./email-senders";
+import { defaultSendSubject, greetingName, sendFromName, sendGiftsPath, sendSubject } from "./event-sends";
 import type { EmailAllowance } from "./email-budget";
 import { addressRequestPath } from "./address-requests";
 import type { AddressRequest } from "./address-requests-server";
-
-const FROM = "Regibee <notifications@regibee.com>";
 
 /**
  * The List-Unsubscribe header for an email the person can turn off. Mail apps
@@ -1166,13 +1165,6 @@ export function eventEmailDetails(
   };
 }
 
-// The From line shows the host's name, so guests know who the invitation is
-// from. Quotes and angle brackets would break the address, so they go.
-function fromHost(hostName: string): string {
-  const name = cleanFromName(hostName);
-  return name ? `"${name} via Regibee" <notifications@regibee.com>` : FROM;
-}
-
 // Resend takes up to 100 emails in one batch request.
 const BATCH_SIZE = 100;
 
@@ -1251,7 +1243,7 @@ export async function sendEventInvitations(opts: {
         chunk.map(({ guest, to }) => ({
           from: fromHost(opts.send ? sendFromName(opts.send.content, opts.hostName) : opts.hostName),
           to: TEST_RECIPIENT_OVERRIDE || to,
-          ...(opts.replyTo.length > 0 ? { replyTo: opts.replyTo } : {}),
+          replyTo: hostReplyTo(opts.replyTo),
           subject,
           // The image records when the guest's email app opens it, and the
           // tags tie Resend's delivery events to the guest (src/lib/email-tracking.ts).
@@ -1309,7 +1301,7 @@ export async function sendTestInvitation(opts: {
     await sendEmail({
       from: fromHost(sendFromName(send.content, hostName)),
       to: TEST_RECIPIENT_OVERRIDE || opts.to,
-      ...(opts.replyTo.length > 0 ? { replyTo: opts.replyTo } : {}),
+      replyTo: hostReplyTo(opts.replyTo),
       subject: `[Test] ${sendSubject(send.kind, send.content, event.title)}`,
       html: eventInvitationHtml({
         guestName: "Guest",
@@ -1703,7 +1695,7 @@ async function sendGuestEmails(
         chunk.map(({ to, email }) => ({
           from: fromHost(opts.hostName),
           to: TEST_RECIPIENT_OVERRIDE || to,
-          ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
+          replyTo: hostReplyTo(opts.replyTo),
           subject: email.subject,
           html: email.html,
           tags: guestEmailTags(opts.event.id),
