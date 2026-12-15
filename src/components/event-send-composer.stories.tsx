@@ -20,7 +20,7 @@ const meta: Meta<typeof EventSendComposer> = {
     guests: sampleGuests,
     setup: sampleSendSetup,
     start: { kind: "invitation", guestIds: ["g4", "g6", "g7"] },
-    replyToEmail: "linda@example.com",
+    replyToEmail: "linda.test@example.com",
     actions: {
       send: fn(async () => ({ error: null, sendId: "s9", sendAt: "2026-02-28T18:00:10Z", guests: 2, emails: 2 })),
       deliver: fn(async () => ({ error: null, sent: 2, emails: 2 })),
