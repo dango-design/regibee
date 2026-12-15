@@ -13,6 +13,7 @@
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { matchesDeletePhrase } from "@shared/delete-confirmation";
 
@@ -57,6 +58,7 @@ export function ConfirmDelete({
   onConfirm: () => void;
 }) {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const [typed, setTyped] = useState("");
 
   // Start with an empty field each time the dialog opens.
@@ -76,10 +78,15 @@ export function ConfirmDelete({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
       {/* react-native-keyboard-controller's, which works on Android too. */}
       <KeyboardAvoidingView behavior="padding" style={styles.fill}>
-        <Pressable accessibilityLabel={cancelLabel} onPress={close} style={[styles.fill, styles.backdrop]}>
+        <Pressable
+          accessibilityLabel={cancelLabel}
+          onPress={close}
+          // Clear of the status bar, when an email preview makes it as tall as the screen.
+          style={[styles.fill, styles.backdrop, { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom + spacing.lg }]}
+        >
           {/* Taps on the card must not close the dialog. */}
           <Pressable accessible={false} onPress={() => {}} style={[styles.card, { backgroundColor: theme.surface }]}>
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: spacing.md }}>
+            <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={{ gap: spacing.md }}>
               <Text variant="headline" accessibilityRole="header">
                 {title}
               </Text>
@@ -121,19 +128,20 @@ export function ConfirmDelete({
                   {error}
                 </Text>
               ) : null}
-              <View style={styles.buttons}>
-                <Button title={cancelLabel} variant="secondary" size="medium" disabled={working} onPress={close} style={{ flex: 1 }} />
-                <Button
-                  title={confirmLabel}
-                  variant={destructive ? "danger" : "primary"}
-                  size="medium"
-                  disabled={!canDelete && !working}
-                  loading={working}
-                  onPress={onConfirm}
-                  style={{ flex: 1 }}
-                />
-              </View>
             </ScrollView>
+            {/* Under the part that scrolls, so a tall one never hides them. */}
+            <View style={styles.buttons}>
+              <Button title={cancelLabel} variant="secondary" size="medium" disabled={working} onPress={close} style={{ flex: 1 }} />
+              <Button
+                title={confirmLabel}
+                variant={destructive ? "danger" : "primary"}
+                size="medium"
+                disabled={!canDelete && !working}
+                loading={working}
+                onPress={onConfirm}
+                style={{ flex: 1 }}
+              />
+            </View>
           </Pressable>
         </Pressable>
       </KeyboardAvoidingView>
@@ -145,6 +153,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   backdrop: { backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center", padding: spacing.lg },
   card: { width: "100%", maxWidth: 420, maxHeight: "100%", borderRadius: radius.lg, padding: spacing.lg },
+  scroll: { flexGrow: 0, flexShrink: 1 },
   line: { flexDirection: "row", gap: spacing.sm },
-  buttons: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.xs },
+  buttons: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.lg },
 });
