@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { FROM, fromHost, hostReplyTo } from "./email-senders.ts";
 
 test("an email in a host's name comes from the invites subdomain", () => {
-  assert.equal(fromHost("Aunt Linda"), '"Aunt Linda via Regibee" <notifications@invites.regibee.com>');
+  assert.equal(fromHost("Aunt Linda"), '"Aunt Linda via Regibee" <regibee@invites.regibee.com>');
 });
 
 test("marks that would break the From line are taken out of the host's name", () => {
@@ -12,7 +12,7 @@ test("marks that would break the From line are taken out of the host's name", ()
 });
 
 test("a host with no name still sends from the invites subdomain", () => {
-  assert.equal(fromHost("  "), "Regibee <notifications@invites.regibee.com>");
+  assert.equal(fromHost("  "), "Regibee <regibee@invites.regibee.com>");
 });
 
 test("Regibee's own emails stay on regibee.com", () => {

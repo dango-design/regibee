@@ -464,7 +464,7 @@ export const EventInvitation: Story = {
   parameters: { chromatic: { disableSnapshot: false }, ...leadsTo({ to: "pages-event-invitation-guest-view--choosing-going", via: "RSVP", kind: "email" }) },
   args: {
     subject: "You're invited: Remi's Baby Shower",
-    from: '"Aunt Linda & Grandma Jo via Regibee" <notifications@invites.regibee.com>',
+    from: '"Aunt Linda & Grandma Jo via Regibee" <regibee@invites.regibee.com>',
     html: eventInvitationHtml({
       guestName: "Glinda",
       hostName: "Aunt Linda & Grandma Jo",
@@ -484,7 +484,7 @@ export const EventInvitationFromComposer: Story = {
   ),
   args: {
     subject: "You're invited: Remi's Baby Shower",
-    from: '"Aunt Linda & Grandma Jo via Regibee" <notifications@invites.regibee.com>',
+    from: '"Aunt Linda & Grandma Jo via Regibee" <regibee@invites.regibee.com>',
     html: eventInvitationHtml({
       guestName: "Glinda Upland",
       hostName: "Aunt Linda & Grandma Jo",
@@ -523,7 +523,7 @@ export const EventInvitationFromComposer: Story = {
 export const EventInvitationInTheirWords: Story = {
   args: {
     subject: "Tea, cake & tiny socks",
-    from: '"Remi&Max 🍼 via Regibee" <notifications@invites.regibee.com>',
+    from: '"Remi&Max 🍼 via Regibee" <regibee@invites.regibee.com>',
     html: eventInvitationHtml({
       guestName: "Glinda Upland",
       hostName: "Aunt Linda & Grandma Jo",
@@ -575,7 +575,7 @@ export const EventInvitationInTheirWords: Story = {
 export const EventSaveTheDate: Story = {
   args: {
     subject: "Save the date: Remi's Baby Shower",
-    from: '"Aunt Linda & Grandma Jo via Regibee" <notifications@invites.regibee.com>',
+    from: '"Aunt Linda & Grandma Jo via Regibee" <regibee@invites.regibee.com>',
     html: eventInvitationHtml({
       guestName: "Glinda Upland",
       hostName: "Aunt Linda & Grandma Jo",
@@ -612,7 +612,7 @@ export const EventInvitationReminder: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: "Reminder: will you be at Remi's Baby Shower?",
-    from: '"Aunt Linda & Grandma Jo via Regibee" <notifications@invites.regibee.com>',
+    from: '"Aunt Linda & Grandma Jo via Regibee" <regibee@invites.regibee.com>',
     html: eventInvitationHtml({
       guestName: "Glinda",
       hostName: "Aunt Linda & Grandma Jo",
@@ -627,7 +627,7 @@ export const EventInvitationReminder: Story = {
 export const EventInvitationReminderWithNote: Story = {
   args: {
     subject: "Reminder: will you be at Remi's Baby Shower?",
-    from: '"Aunt Linda & Grandma Jo via Regibee" <notifications@invites.regibee.com>',
+    from: '"Aunt Linda & Grandma Jo via Regibee" <regibee@invites.regibee.com>',
     html: eventInvitationHtml({
       guestName: "Glinda",
       hostName: "Aunt Linda & Grandma Jo",
@@ -673,7 +673,7 @@ const sampleChristmasEmail = {
 export const ChristmasInvitation: Story = {
   args: {
     subject: "You're invited: Christmas at Aunt Linda's",
-    from: '"Aunt Linda via Regibee" <notifications@invites.regibee.com>',
+    from: '"Aunt Linda via Regibee" <regibee@invites.regibee.com>',
     html: eventInvitationHtml({
       guestName: "Glinda",
       hostName: "Aunt Linda",
@@ -794,7 +794,7 @@ export const MealTrainInvitation: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: "You're invited: Meals for Remi & Max",
-    from: '"Aunt Linda via Regibee" <notifications@invites.regibee.com>',
+    from: '"Aunt Linda via Regibee" <regibee@invites.regibee.com>',
     html: eventInvitationHtml({
       guestName: "Glinda",
       hostName: "Aunt Linda",
@@ -809,7 +809,7 @@ export const MealTrainInvitation: Story = {
 export const GuestMessage: Story = {
   args: {
     subject: "About Remi's Baby Shower",
-    from: '"Aunt Linda & Grandma Jo via Regibee" <notifications@invites.regibee.com>',
+    from: '"Aunt Linda & Grandma Jo via Regibee" <regibee@invites.regibee.com>',
     html: guestMessageHtml({
       guestName: "Glinda",
       hostName: "Aunt Linda & Grandma Jo",
@@ -824,7 +824,7 @@ export const GuestMessage: Story = {
 export const EventChanged: Story = {
   args: {
     subject: "New time and place: Remi's Baby Shower",
-    from: '"Aunt Linda & Grandma Jo via Regibee" <notifications@invites.regibee.com>',
+    from: '"Aunt Linda & Grandma Jo via Regibee" <regibee@invites.regibee.com>',
     html: eventChangedHtml({
       guestName: "Glinda",
       hostName: "Aunt Linda & Grandma Jo",
@@ -844,7 +844,7 @@ export const DayBeforeReminder: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: "Tomorrow: Friendsgiving Potluck",
-    from: '"Glinda & Elphaba via Regibee" <notifications@invites.regibee.com>',
+    from: '"Glinda & Elphaba via Regibee" <regibee@invites.regibee.com>',
     html: dayBeforeReminderHtml({
       guestName: "Fiyero",
       hostName: "Glinda & Elphaba",
@@ -892,7 +892,7 @@ export const ListRequest: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: "Linda Upland asked you to make a baby registry for Remi's Baby Shower",
-    from: '"Linda Upland via Regibee" <notifications@invites.regibee.com>',
+    from: '"Linda Upland via Regibee" <regibee@invites.regibee.com>',
     to: "remi@example.com",
     html: listRequestHtml({
       honoreeName: "Remi",
@@ -928,7 +928,7 @@ export const ExchangeAssignment: Story = {
   ),
   args: {
     subject: "Your Secret Santa name for Holiday Gift Swap",
-    from: '"Aunt Linda via Regibee" <notifications@invites.regibee.com>',
+    from: '"Aunt Linda via Regibee" <regibee@invites.regibee.com>',
     to: "boq@example.com",
     html: exchangeAssignmentHtml({
       giverName: "Boq",
@@ -950,7 +950,7 @@ export const ExchangeAssignmentRedraw: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: "New Secret Santa name for Holiday Gift Swap",
-    from: '"Aunt Linda via Regibee" <notifications@invites.regibee.com>',
+    from: '"Aunt Linda via Regibee" <regibee@invites.regibee.com>',
     to: "boq@example.com",
     html: exchangeAssignmentHtml({
       giverName: "Boq",
@@ -1082,7 +1082,7 @@ export const BirthdayReminderSeveral: Story = {
 export const EventCancelled: Story = {
   args: {
     subject: "Cancelled: Remi's Baby Shower",
-    from: '"Aunt Linda & Grandma Jo via Regibee" <notifications@invites.regibee.com>',
+    from: '"Aunt Linda & Grandma Jo via Regibee" <regibee@invites.regibee.com>',
     html: eventCancelledHtml({
       guestName: "Glinda",
       hostName: "Aunt Linda & Grandma Jo",
@@ -1096,7 +1096,7 @@ export const EventCancelled: Story = {
 export const EventCancelledWithNote: Story = {
   args: {
     subject: "Cancelled: Remi's Baby Shower",
-    from: '"Aunt Linda & Grandma Jo via Regibee" <notifications@invites.regibee.com>',
+    from: '"Aunt Linda & Grandma Jo via Regibee" <regibee@invites.regibee.com>',
     html: eventCancelledHtml({
       guestName: "Glinda",
       hostName: "Aunt Linda & Grandma Jo",
@@ -1112,7 +1112,7 @@ export const EventCancelledWithNote: Story = {
 export const SignupRemoved: Story = {
   args: {
     subject: "Change to your sign-up: Friendsgiving",
-    from: '"Aunt Linda via Regibee" <notifications@invites.regibee.com>',
+    from: '"Aunt Linda via Regibee" <regibee@invites.regibee.com>',
     html: signupRemovedHtml({
       hostName: "Aunt Linda",
       eventTitle: "Friendsgiving",
@@ -1128,7 +1128,7 @@ export const SignupSheetRemoved: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: "Change to your sign-up: Meals for Remi & Max",
-    from: '"Aunt Linda via Regibee" <notifications@invites.regibee.com>',
+    from: '"Aunt Linda via Regibee" <regibee@invites.regibee.com>',
     html: signupRemovedHtml({
       hostName: "Aunt Linda",
       eventTitle: "Meals for Remi & Max",
@@ -1351,7 +1351,7 @@ export const ExchangeReminder: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: {
     subject: "Reminder: your Secret Santa gift for Holiday Gift Swap",
-    from: '"Aunt Linda via Regibee" <notifications@invites.regibee.com>',
+    from: '"Aunt Linda via Regibee" <regibee@invites.regibee.com>',
     to: "boq@example.com",
     html: exchangeAssignmentHtml({
       giverName: "Boq",
@@ -1373,7 +1373,7 @@ export const ExchangeReminder: Story = {
 export const ExchangeWishlistAdded: Story = {
   args: {
     subject: "Elphaba added a wishlist for Holiday Gift Swap",
-    from: '"Aunt Linda via Regibee" <notifications@invites.regibee.com>',
+    from: '"Aunt Linda via Regibee" <regibee@invites.regibee.com>',
     to: "boq@example.com",
     html: exchangeAssignmentHtml({
       giverName: "Boq",

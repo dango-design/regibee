@@ -15,7 +15,7 @@ import { cleanFromName } from "./event-sends.ts";
 export const FROM = "Regibee <notifications@regibee.com>";
 
 /** The address on emails sent in a host's name. */
-export const HOST_EMAIL_ADDRESS = "notifications@invites.regibee.com";
+export const HOST_EMAIL_ADDRESS = "regibee@invites.regibee.com";
 
 /**
  * The From line for an email sent in a host's name, so guests know who it's

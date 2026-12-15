@@ -304,7 +304,7 @@ test("a host with no guests writes the invitation and sends a test to themself a
   await expect(page.getByText(`Sent a test to ${host.email}`)).toBeVisible();
 
   const email = await waitForEmail(host.email, `[Test] You're invited: ${event.title}`);
-  expect(email.from).toBe("Tess Tester via Regibee <notifications@invites.regibee.com>");
+  expect(email.from).toBe("Tess Tester via Regibee <regibee@invites.regibee.com>");
   expect(email.replyTo).toEqual([host.email]);
   expect(email.html).toContain("Hi Tess,");
   expect(email.html).toContain("Not saved anywhere yet.");
