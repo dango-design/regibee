@@ -11,6 +11,7 @@ import { ProfileAvatar } from "@/components/profile-avatar";
 import { FollowBackButton, MutualBadge } from "@/components/follow-button";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
+import { answerFrom } from "@/lib/action-answer";
 import {
   approveFollower,
   blockUser,
@@ -131,7 +132,7 @@ export function FollowLists({
   ) => {
     setBusy(key);
     setError(null);
-    const result = await action();
+    const result = await answerFrom(action());
     if (result?.error) {
       setError({ card, message: result.error });
     } else {
@@ -169,10 +170,10 @@ export function FollowLists({
     setAskError("");
     const result =
       kind === "block"
-        ? await blockAction(person.public_id)
+        ? await answerFrom(blockAction(person.public_id))
         : kind === "remove"
-          ? await removeAction(person.public_id)
-          : await cancelAction(person.public_id);
+          ? await answerFrom(removeAction(person.public_id))
+          : await answerFrom(cancelAction(person.public_id));
     setWorking(false);
     if (result?.error) {
       setAskError(result.error);

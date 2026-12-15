@@ -59,7 +59,10 @@ paths:
 
 - A toast's colors come from `src/components/ui/sonner.tsx`. Use names that are in `src/styles/theme.css`: with one that isn't, every toast is see-through (`src/lib/toast-colors.test.ts` checks).
 - When something finishes and its dialog stays open, say so in the dialog, not only in a toast, which goes away in a few seconds.
-- A server action can fail without answering: the connection drops, or the page is from before the last deploy and the server no longer knows its actions. Catch that, turn the buttons back on and say to reload, as `answer` does in `event-send-composer.tsx`. Otherwise the button stays on "Sending…".
+- In a component, call a server action through `answerFrom` (`src/lib/action-answer.ts`): `const result = await answerFrom(saveAction(input))`. An action can fail without answering: the connection drops, or the page is from before the last deploy and the server no longer knows its actions. Without `answerFrom`, code after the `await` never runs, and the button stays on "Saving…". With it, `result.error` is a message to show, and the buttons come back on.
+- When trying again would do something twice, such as adding an item or emailing guests, pass `MAY_HAVE_SAVED` or words of your own that say where to check first. A page from before a deploy always says to reload, since its action never ran. Where someone writes more than a line or two, pass `SITE_UPDATED_COPY` too, which says to copy it first.
+- `answerFrom` throws a redirect again, so an action that calls `redirect()` still opens the next page. In a `catch` of your own, use `noAnswer(thrown, message)`.
+- Use `onSubmit` for a form, not `action`. React clears a form after its `action` runs, even when it failed, and holds back "Saving…" until it's done.
 
 ## Dropdowns
 

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { FolderOpen, Plus, Pencil, Trash2, Check, X } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { RowActionsMenu } from "@/components/row-actions-menu";
@@ -14,6 +15,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { answerFrom } from "@/lib/action-answer";
 import {
   createCategory,
   updateCategory,
@@ -41,25 +43,28 @@ export function CategoryManager({
   const handleCreate = async () => {
     if (!newName.trim()) return;
     setLoading(true);
-    await createCategory(registryId, newName.trim());
-    setNewName("");
+    const result = await answerFrom(createCategory(registryId, newName.trim()));
     setLoading(false);
+    if (result.error) toast.error(result.error);
+    else setNewName("");
   };
 
   const handleUpdate = async (categoryId: string) => {
     if (!editName.trim()) return;
     setLoading(true);
-    await updateCategory(categoryId, registryId, editName.trim());
-    setEditingId(null);
+    const result = await answerFrom(updateCategory(categoryId, registryId, editName.trim()));
     setLoading(false);
+    if (result.error) toast.error(result.error);
+    else setEditingId(null);
   };
 
   const handleDelete = async () => {
     if (!deleting) return;
     setLoading(true);
-    await deleteCategory(deleting.id, registryId);
+    const result = await answerFrom(deleteCategory(deleting.id, registryId));
     setLoading(false);
     setDeleting(null);
+    if (result.error) toast.error(result.error);
   };
 
   const startEditing = (id: string, name: string) => {

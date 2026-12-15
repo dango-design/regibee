@@ -7,6 +7,7 @@ import { Check, Gift, Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
+import { MAY_HAVE_SAVED, TRY_AGAIN, answerFrom } from "@/lib/action-answer";
 import { saveEventWishlist, type EventWishlistInput } from "@/lib/actions/events";
 import { storeName } from "@/lib/events";
 import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
@@ -91,7 +92,7 @@ export function RsvpWishlistStep({
   const save = async (choice: Omit<EventWishlistInput, "slug" | "token">, key: string) => {
     setBusy(key);
     setError("");
-    const result = await saveAction({ slug, token, ...choice });
+    const result = await answerFrom(saveAction({ slug, token, ...choice }), choice.makeNew ? MAY_HAVE_SAVED : TRY_AGAIN);
     if (result.error) {
       setError(result.error);
       setBusy(null);

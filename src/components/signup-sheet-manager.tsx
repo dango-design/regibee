@@ -10,6 +10,7 @@ import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Input } from "@/components/base/input/input";
 import { QuantityField } from "@/components/base/input/quantity-field";
 import { TextArea } from "@/components/base/textarea/textarea";
+import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import {
   addSignupRows,
   deleteSignupSheet,
@@ -90,7 +91,7 @@ export function SignupSheetStarter({
 
   const choose = async (preset: SignupPreset) => {
     setBusy(preset);
-    const result = await start(eventId, preset);
+    const result = await answerFrom(start(eventId, preset), MAY_HAVE_SAVED);
     setBusy(null);
     if (result.error) {
       toast.error(result.error);
@@ -174,7 +175,7 @@ export function SignupSheetManager({ eventId, sheet, rows, mealTrain = false, ac
   const run = async (work: () => Promise<ActionResult>, success?: string) => {
     setBusy(true);
     setError("");
-    const result = await work();
+    const result = await answerFrom(work());
     setBusy(false);
     if (result.error) {
       setError(result.error);
@@ -370,7 +371,7 @@ export function SignupSheetManager({ eventId, sheet, rows, mealTrain = false, ac
             mealTrain={mealTrain}
             onCancel={rows.length > 0 ? () => setAdding(null) : undefined}
             onSubmit={async (row) => {
-              await run(() => actions.addRows(eventId, [row]));
+              await run(() => answerFrom(actions.addRows(eventId, [row]), MAY_HAVE_SAVED));
             }}
           />
         </div>
@@ -382,7 +383,7 @@ export function SignupSheetManager({ eventId, sheet, rows, mealTrain = false, ac
             mealTrain={mealTrain}
             onCancel={rows.length > 0 ? () => setAdding(null) : undefined}
             onSubmit={async (newRows) => {
-              if (await run(() => actions.addRows(eventId, newRows))) setAdding(null);
+              if (await run(() => answerFrom(actions.addRows(eventId, newRows), MAY_HAVE_SAVED))) setAdding(null);
             }}
           />
         </div>

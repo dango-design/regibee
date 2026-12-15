@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { PreviewEmailButton, type EventEmailAbout } from "@/components/email-pane";
 import { SelectField } from "@/components/base/select/select-field";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
+import { answerFrom } from "@/lib/action-answer";
 import {
   addExchangeExclusion,
   drawExchangeNames,
@@ -209,7 +210,7 @@ function DrawManager({
   const run = async (work: () => Promise<ActionResult>, success?: string) => {
     setBusy(true);
     setError("");
-    const result = await work();
+    const result = await answerFrom(work());
     setBusy(false);
     setConfirming(null);
     if (result.error) {
@@ -224,7 +225,10 @@ function DrawManager({
   const draw = async (again: boolean) => {
     setBusy(true);
     setError("");
-    const result = await actions.draw(eventId, { again });
+    const result = await answerFrom(
+      actions.draw(eventId, { again }),
+      "Names may have been drawn. Reload the page to check before you try again.",
+    );
     setBusy(false);
     setConfirming(null);
     if (result.error) {

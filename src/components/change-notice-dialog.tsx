@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { WithEmailPreview, type LoadEmail, type PreviewedEmail } from "@/components/email-pane";
+import { answerFrom } from "@/lib/action-answer";
 import { previewEventChange } from "@/lib/actions/email-previews";
 import { sendEventChange } from "@/lib/actions/events";
 import {
@@ -64,7 +65,10 @@ export function ChangeNoticeDialog({
     if (!change) return;
     setSending(true);
     setError("");
-    const result = await sendAction(eventId, { before: change.before, audience });
+    const result = await answerFrom(
+      sendAction(eventId, { before: change.before, audience }),
+      "Your email may have been sent. Look in Messages before you send it again.",
+    );
     if (result.error) {
       setError(result.error);
       setSending(false);

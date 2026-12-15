@@ -17,6 +17,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { answerFrom } from "@/lib/action-answer";
 import { suggestItem } from "@/lib/actions/registry";
 import { toWebUrl } from "@/lib/web-url";
 
@@ -49,7 +50,9 @@ export function SuggestItemDialog({ registryId, action }: SuggestItemDialogProps
       formData.set("externalUrl", `http://${externalUrl}`);
     }
 
-    const result = await (action ?? suggestItem)(formData);
+    // It may have been sent even with no answer, but this page never shows it
+    // to a guest. Two of the same suggestion are better than none.
+    const result = await answerFrom((action ?? suggestItem)(formData));
     if (result?.error) {
       setError(result.error);
     } else {
@@ -96,7 +99,15 @@ export function SuggestItemDialog({ registryId, action }: SuggestItemDialogProps
                 We&apos;ll let the list&apos;s owner know.
               </DialogDescription>
             </DialogHeader>
-            <form action={handleSubmit} className="space-y-4">
+            {/* onSubmit, not action: React resets a form after its action runs, even
+                when it failed, and what was typed would be gone. */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!loading) void handleSubmit(new FormData(e.currentTarget));
+              }}
+              className="space-y-4"
+            >
               <Input
                 label="Item name"
                 name="title"

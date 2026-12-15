@@ -7,6 +7,7 @@ import { SwitchHorizontal01 } from "@untitledui/icons";
 import { Button } from "@/components/ui/button";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { PhotoAskLine } from "@/components/photo-ask-line";
+import { answerFrom } from "@/lib/action-answer";
 import { cancelFollow, requestFollow } from "@/lib/actions/follows";
 import { offerPhotoAsk } from "@/lib/photo-ask";
 
@@ -61,7 +62,7 @@ export function useFollow<State extends FollowButtonState>({
   const follow = async () => {
     setBusy(true);
     setError("");
-    const result = await requestAction(publicId);
+    const result = await answerFrom(requestAction(publicId));
     if (result?.error) {
       setError(result.error);
     } else {
@@ -74,7 +75,7 @@ export function useFollow<State extends FollowButtonState>({
   const cancel = async () => {
     setBusy(true);
     setAskError("");
-    const result = await cancelAction(publicId);
+    const result = await answerFrom(cancelAction(publicId));
     setBusy(false);
     if (result?.error) {
       setAskError(result.error);
@@ -193,7 +194,7 @@ export function FollowBackButton({
   const followBack = async () => {
     setBusy(true);
     setError("");
-    const result = await requestAction(publicId);
+    const result = await answerFrom(requestAction(publicId));
     if (result?.error) {
       setError(result.error);
     } else {

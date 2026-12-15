@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { answerFrom } from "@/lib/action-answer";
 import { unlinkRegistryFromEvent } from "@/lib/actions/events";
 
 /**
@@ -43,7 +44,7 @@ export function UnlinkEventButton({
         disabled={saving}
         onClick={async () => {
           setSaving(true);
-          const result = await unlinkAction(eventId, registryId);
+          const result = await answerFrom(unlinkAction(eventId, registryId));
           if (result.error) {
             setError(result.error);
             setSaving(false);

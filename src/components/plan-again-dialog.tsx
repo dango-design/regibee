@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { answerFrom } from "@/lib/action-answer";
 import { planEventAgain } from "@/lib/actions/events";
 import { planChoices, yearLater, type PlanAgainEvent, type PlanAgainOptions, type PlanPart } from "@/lib/plan-again";
 
@@ -82,10 +83,13 @@ function PlanAgainForm({
     e.preventDefault();
     setWorking(true);
     setError("");
-    const result = await planAction(eventId, {
-      date: date || null,
-      bring: choices.filter((c) => bring.has(c.id)).map((c) => c.id),
-    });
+    const result = await answerFrom(
+      planAction(eventId, {
+        date: date || null,
+        bring: choices.filter((c) => bring.has(c.id)).map((c) => c.id),
+      }),
+      "The event may have been made. Check your events before you try again.",
+    );
     if (result.error !== null) {
       setError(result.error);
       setWorking(false);

@@ -15,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { answerFrom } from "@/lib/action-answer";
 import { updateCashFund, deleteCashFund } from "@/lib/actions/registry";
 import { Tag } from "@/components/ui/tag";
 import { GiftDetailModal, type Purchase } from "@/components/gift-detail-modal";
@@ -75,7 +76,7 @@ export function CashFundCard({
   const handleSubmit = async (formData: FormData) => {
     setLoading(true);
     setError("");
-    const result = await updateAction(fund.id, registryId, formData);
+    const result = await answerFrom(updateAction(fund.id, registryId, formData));
     if (result?.error) {
       setError(result.error);
     } else {
@@ -94,7 +95,7 @@ export function CashFundCard({
   const handleDelete = async () => {
     setDeleting(true);
     setDeleteError("");
-    const result = await deleteAction(fund.id, registryId);
+    const result = await answerFrom(deleteAction(fund.id, registryId));
     if (result?.error) {
       setDeleteError(result.error);
       setDeleting(false);
@@ -156,7 +157,15 @@ export function CashFundCard({
           <DialogHeader>
             <DialogTitle>Edit gift fund</DialogTitle>
           </DialogHeader>
-          <form action={handleSubmit} className="space-y-4">
+          {/* onSubmit, not action: React resets a form after its action runs, even
+              when it failed, and what was typed would be gone. */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!loading) void handleSubmit(new FormData(e.currentTarget));
+            }}
+            className="space-y-4"
+          >
             <Input
               label="Fund Name"
               name="title"

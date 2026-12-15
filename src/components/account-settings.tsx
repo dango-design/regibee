@@ -25,6 +25,7 @@ import { GiftProfileForm, type SaveGiftProfile } from "@/components/gift-profile
 import { BirthdayEmailsSetting } from "@/components/birthday-emails-setting";
 import { GiftEmailsSetting } from "@/components/gift-emails-setting";
 import { EmailChangeForm } from "@/components/email-change-form";
+import { answerFrom } from "@/lib/action-answer";
 import { EMAIL_CHANGE_WORDS, type AccountEmail } from "@/lib/account-email";
 import type { GiftEmails } from "@/lib/gift-emails";
 import { PhotoUploadButton } from "@/components/photo-upload-button";
@@ -103,7 +104,7 @@ function RegistryListingRow({
         onChange={async (next) => {
           const before = audience;
           setAudience(next);
-          const result = await action(registry.id, next);
+          const result = await answerFrom(action(registry.id, next));
           if (result?.error) setAudience(before);
           return result;
         }}
@@ -305,7 +306,7 @@ export function AccountSettings({
   // The photo saves as soon as it's uploaded or removed, apart from the form
   // below, so there's no second step to forget.
   const savePhoto = async (url: string | null) => {
-    const result = await photoAction(url);
+    const result = await answerFrom(photoAction(url));
     if (result?.error) {
       setPhotoError(result.error);
       return;
@@ -321,7 +322,7 @@ export function AccountSettings({
     setSaving(true);
     setError("");
     setSaved(false);
-    const result = await saveAction(formData);
+    const result = await answerFrom(saveAction(formData));
     if (result?.error) {
       setError(result.error);
     } else {

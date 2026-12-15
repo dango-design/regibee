@@ -19,6 +19,7 @@ import {
   type StepInfo,
   type StepNav,
 } from "@/components/step-sections";
+import { answerFrom } from "@/lib/action-answer";
 import { createRegistry } from "@/lib/actions/registry";
 import {
   DEFAULT_LIST_VISIBILITY,
@@ -211,7 +212,10 @@ export function CreateRegistryForm({
     setError("");
     // The new list's page opens at its top, not as far down as this form was.
     arriveAtTop();
-    const result = await createAction(formData);
+    const result = await answerFrom(
+      createAction(formData),
+      "Your list may have been made. Check your lists before you try again.",
+    );
     if (result?.error) {
       cancelArriveAtTop();
       setError(result.error);

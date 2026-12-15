@@ -4,6 +4,7 @@ import { useTransition } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { toast } from "sonner";
 import { RowActionsMenu } from "@/components/row-actions-menu";
+import { answerFrom } from "@/lib/action-answer";
 import { setFundsPosition } from "@/lib/actions/registry";
 import type { FundsPosition } from "@/lib/gifts";
 
@@ -35,7 +36,7 @@ export function FundsPositionMenu({
       ]}
       onAction={() =>
         startTransition(async () => {
-          const { error } = await action(registryId, next);
+          const { error } = await answerFrom(action(registryId, next));
           if (error) toast.error(error);
         })
       }

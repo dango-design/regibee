@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { answerFrom } from "@/lib/action-answer";
 import { askForAddress } from "@/lib/actions/address-requests";
 
 // Lets the gift dialogs on a list ask its owner for their address, and
@@ -35,7 +36,7 @@ export function AddressAskProvider({
         : {
             askedAs,
             ask: async (guest) => {
-              const result = await action({ slug, ...guest });
+              const result = await answerFrom(action({ slug, ...guest }));
               if (!result.error) setAskedAs(guest.email);
               return { error: result.error };
             },

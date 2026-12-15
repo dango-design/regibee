@@ -9,6 +9,7 @@ import { Input } from "@/components/base/input/input";
 import { SelectField } from "@/components/base/select/select-field";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { SECTION_SCROLL_MARGIN, SectionTitle } from "@/components/section-nav";
+import { answerFrom } from "@/lib/action-answer";
 import { updateRetailerRegistries } from "@/lib/actions/registry";
 import {
   getStore,
@@ -59,7 +60,7 @@ export function StoreRegistriesCard({
   const save = async (next: RetailerRegistry[]) => {
     setSaving(true);
     setError("");
-    const result = await saveAction(registryId, next);
+    const result = await answerFrom(saveAction(registryId, next));
     setSaving(false);
     if (result?.error) {
       setError(result.error);
