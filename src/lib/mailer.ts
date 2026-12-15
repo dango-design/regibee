@@ -45,9 +45,12 @@ function forResend(email: Email) {
   };
 }
 
+/** `name` is Resend's error code, such as "daily_quota_exceeded". Mailpit has none. */
+type SendError = { message: string; name?: string };
+
 interface Mailer {
-  send(email: Email): Promise<{ error: { message: string } | null }>;
-  sendBatch(emails: Email[]): Promise<{ error: { message: string } | null }>;
+  send(email: Email): Promise<{ error: SendError | null }>;
+  sendBatch(emails: Email[]): Promise<{ error: SendError | null }>;
 }
 
 let _resend: Resend | null = null;
@@ -116,8 +119,9 @@ export function getMailer(): Mailer {
 /**
  * Sends one email. Resend reports a rejected email in its result rather than
  * by throwing, so this throws instead, for the caller's catch block to log.
+ * The thrown error keeps Resend's error code as its name (src/lib/email-failure.ts).
  */
 export async function sendEmail(email: Email): Promise<void> {
   const { error } = await getMailer().send(email);
-  if (error) throw new Error(error.message);
+  if (error) throw Object.assign(new Error(error.message), error.name ? { name: error.name } : {});
 }
