@@ -18,7 +18,7 @@ Each line names the sections in the file. A code comment that says `see "Support
 - [event-hosting.md](.claude/rules/event-hosting.md): "Events without gifts", "Event links", "Event hosts and roles", "The event's host page", "Asking for a list", "Event places", "Gift exchange addresses".
 - [lists.md](.claude/rules/lists.md): "List occasions", "List links", "List order", "Item order", "List headers", "List designs", "Items on several lists", "Setting up a list".
 - [home-and-profiles.md](.claude/rules/home-and-profiles.md): "Home and the tabs", "The Friends tab", "Profiles and invite links", "Lists on a profile", "Gift profiles".
-- [gifts.md](.claude/rules/gifts.md): "Gift holds", "Hiding gifts from a list's owner", "Gift emails", "Items a manager bought", "Gifts a manager marks", "Fixing a gift", "Asking for an address", "Offering guests an account", "Gifts you've given".
+- [gifts.md](.claude/rules/gifts.md): "Gift holds", "Hiding gifts from a list's owner", "Gift emails", "Items a manager bought", "Paying the owners", "Gifts a manager marks", "Fixing a gift", "Asking for an address", "Offering guests an account", "Gifts you've given".
 - [gift-ideas.md](.claude/rules/gift-ideas.md): "Gift ideas" (never show a gift idea, or that one exists, to anyone but its owner).
 - [products.md](.claude/rules/products.md): "Baby checklist", "Pictures for items without a photo", "Barcode numbers", "Guessing categories", "Filling in details later", "Checking prices", "Swapped store links".
 - [support-view.md](.claude/rules/support-view.md): "Support view" (the support team's read-only pages at `/support`).

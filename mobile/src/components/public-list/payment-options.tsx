@@ -1,13 +1,7 @@
-// How a guest sends money to the list's owners: their Venmo, PayPal and Zelle
-// handles from the list's settings. The website shows the same in
-// src/components/payment-methods-display.tsx:
-//
-// - PaymentHandles lists the handles as text, in a gift fund's form, before
-//   the guest has said how much.
-// - PaymentOptions gives a card per handle with a Copy button, and a button
-//   that opens the payment app with the amount filled in where a link can be
-//   built, for covering an item the owners bought and on a gift fund's
-//   thank-you.
+// How a guest sends money to the list's owners, or to a group gift's organizer:
+// a card per handle with a Copy button, and a button that opens the payment app
+// with the amount filled in where a link can be built. The website shows the
+// same in src/components/payment-methods-display.tsx.
 
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
@@ -38,40 +32,6 @@ function PaymentMark({ service, height }: { service: PaymentService; height: num
   );
 }
 
-/** The owners' handles as plain text. */
-export function PaymentHandles({ methods }: { methods: PaymentMethods | null }) {
-  if (!hasPaymentMethod(methods)) {
-    return (
-      <Text variant="footnote" tone="tertiary">
-        Ask the owner how to pay them.
-      </Text>
-    );
-  }
-  const rows = [
-    { service: "Venmo", handle: methods.venmo },
-    { service: "PayPal", handle: methods.paypal },
-    { service: "Zelle", handle: methods.zelle },
-  ].filter((row): row is { service: PaymentService; handle: string } => Boolean(row.handle));
-  return (
-    <View style={{ gap: spacing.sm }}>
-      <Text variant="subhead" style={{ fontWeight: "600" }}>
-        Send payment via:
-      </Text>
-      {rows.map((row) => (
-        <View key={row.service} style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
-          <PaymentMark service={row.service} height={20} />
-          <Text variant="subhead" tone="tertiary" style={{ width: 60, fontWeight: "600" }}>
-            {row.service}
-          </Text>
-          <Text variant="subhead" selectable style={{ flex: 1 }}>
-            {row.handle}
-          </Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
 /**
  * A card per handle with a Copy button. Venmo, and PayPal with a PayPal.Me
  * name, also get a button that opens the app with the amount filled in.
@@ -81,13 +41,16 @@ export function PaymentOptions({
   amount,
   note,
   parentName,
+  onUse,
 }: {
   methods: PaymentMethods | null;
-  /** Filled in where the service takes an amount. Null when the item has no price. */
+  /** Filled in where the service takes an amount. Null when it's unknown. */
   amount: number | null;
   /** Filled in where the service takes a note (Venmo only). */
   note: string;
   parentName: string;
+  /** Runs when the guest copies a handle or opens a payment app. */
+  onUse?: () => void;
 }) {
   if (!hasPaymentMethod(methods)) {
     return (
@@ -101,13 +64,13 @@ export function PaymentOptions({
   return (
     <View style={{ gap: spacing.sm }}>
       {methods.venmo ? (
-        <PaymentMethodCard service="Venmo" handle={methods.venmo} url={venmoUrl} hint="Send it in the Venmo app." />
+        <PaymentMethodCard service="Venmo" handle={methods.venmo} url={venmoUrl} hint="Send it in the Venmo app." onUse={onUse} />
       ) : null}
       {methods.paypal ? (
-        <PaymentMethodCard service="PayPal" handle={methods.paypal} url={paypalUrl} hint="Send it in PayPal." />
+        <PaymentMethodCard service="PayPal" handle={methods.paypal} url={paypalUrl} hint="Send it in PayPal." onUse={onUse} />
       ) : null}
       {methods.zelle ? (
-        <PaymentMethodCard service="Zelle" handle={methods.zelle} url={null} hint="Send it from your bank's app." />
+        <PaymentMethodCard service="Zelle" handle={methods.zelle} url={null} hint="Send it from your bank's app." onUse={onUse} />
       ) : null}
     </View>
   );
@@ -119,12 +82,14 @@ function PaymentMethodCard({
   handle,
   url,
   hint,
+  onUse,
 }: {
   service: PaymentService;
   handle: string;
   url: string | null;
   /** Shown only when there's no Pay button. */
   hint: string;
+  onUse?: () => void;
 }) {
   const theme = useTheme();
   const [copied, setCopied] = useState(false);
@@ -132,11 +97,15 @@ function PaymentMethodCard({
     await Clipboard.setStringAsync(handle).catch(() => {});
     haptic();
     setCopied(true);
+    onUse?.();
     setTimeout(() => setCopied(false), 2000);
   };
   // Opened with the system, not the in-app browser, so a phone with the
   // Venmo or PayPal app opens it there.
-  const open = (link: string) => Linking.openURL(link).catch(() => {});
+  const open = (link: string) => {
+    onUse?.();
+    Linking.openURL(link).catch(() => {});
+  };
   return (
     <View
       style={{
