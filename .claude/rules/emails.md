@@ -37,6 +37,7 @@ paths:
 - A preview uses the same template and subject function as the email (`eventCancelledSubject`, `eventChangeEmail`), so the two can't drift apart. The page draws it when it has everything the email says. Otherwise, and always in the phone app, the server does, in `src/lib/actions/email-previews.ts`, which sends nothing. The app has previews for messages to guests, a new date, time or place and cancelling (`PreviewEmailToggle`, `mobile/src/components/event/email-preview.tsx`), but not yet for the emails with set words.
 - Give each email a `preheader`, the line inbox apps show under the subject, and a `footer` that says why the person got it.
 - An email someone can turn off carries a `List-Unsubscribe` header that opens the page with the switch (`unsubscribeHeaders` in `src/lib/email.ts`).
+- When Resend refuses a host's invitations, reminders, messages or test email, `sendFailedMessage` (`src/lib/email-failure.ts`) writes the error the host sees. At Resend's daily limit (100 on the free plan) it gives the time sending works again: the next midnight UTC, in the event's time zone. Resend doesn't queue or retry refused emails. Only the automatic event reminders are sent again later (see `processReminderRetries` in [event-messages-and-sends.md](event-messages-and-sends.md)).
 - Resend's batch endpoint takes no attachments, so only single sends can attach a file, like the RSVP confirmation's `.ics`. Batched event emails link to `/e/<slug>/calendar` instead.
 
 ## Account levels

@@ -320,7 +320,7 @@ export async function sendTestEmail(
     senderName(event, user.id),
     senderName({ hosted_by: null, owner_id: user.id }, user.id),
   ]);
-  const sent = await sendTestInvitation({
+  const error = await sendTestInvitation({
     event,
     exchange,
     signupTitle,
@@ -335,5 +335,5 @@ export async function sendTestEmail(
       colors: eventEmailColors(event),
     },
   });
-  return sent ? { error: null, to } : { error: "The test didn't send. Try again in a few minutes." };
+  return error === null ? { error: null, to } : { error };
 }

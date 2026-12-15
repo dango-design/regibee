@@ -152,6 +152,8 @@ export interface SendResult {
   sent: number;
   emails: number;
   error: string | null;
+  /** The guests whose email certainly didn't go because Resend refused it or a batch before it failed. */
+  unsent?: string[];
 }
 
 /**
@@ -199,7 +201,7 @@ async function runSend(
     exchange: exchange as GiftExchange | null,
   });
   const content = cleanSendContent(send.content, send.kind, context);
-  const { sentTokens, emails, error } = await sendEventInvitations({
+  const { sentTokens, emails, error, unsent } = await sendEventInvitations({
     event,
     exchange: exchange as GiftExchange | null,
     signupTitle: signups?.sheet.title ?? null,
@@ -241,6 +243,7 @@ async function runSend(
     sent: reached.length,
     emails,
     error: error ?? partlySentMessage(reached.length, audience.length),
+    unsent,
   };
 }
 
@@ -339,7 +342,8 @@ export async function sendRightAway(
 /**
  * The automatic reminder before the reply-by date, as a send: saved in the
  * Messages tab as sent by Regibee, with the latest invitation's look. Its
- * emails count against no allowance.
+ * emails count against no allowance. The caller sends the `unsent` ones again
+ * later, so the tab doesn't ask the host to.
  */
 export async function sendAutomaticReminder(
   event: EventDetails,
@@ -375,7 +379,7 @@ export async function sendAutomaticReminder(
       sent_at: new Date().toISOString(),
       sent_count: result.sent,
       email_count: result.emails,
-      error: result.sent > 0 ? result.error : null,
+      error: result.sent > 0 && !result.unsent?.length ? result.error : null,
       updated_at: new Date().toISOString(),
     })
     .eq("id", send.id);
