@@ -335,7 +335,7 @@ test("the host messages everyone going, and replies go to the host", async ({ pa
   const email = await waitForEmail(yes, `About ${event.title}`);
   expect(email.html).toContain("Parking is behind the building.");
   expect(email.replyTo).toEqual([host.email]);
-  expect(email.from).toContain("Hal Host via Regibee");
+  expect(email.from).toBe("Hal Host via Regibee <notifications@invites.regibee.com>");
   expect((await emailsTo(maybe)).map((e) => e.subject)).not.toContain(`About ${event.title}`);
   await expect(page.getByText(`About ${event.title}`)).toBeVisible();
 

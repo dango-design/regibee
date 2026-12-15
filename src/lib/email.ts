@@ -66,12 +66,11 @@ import {
 } from "./events";
 import { hidesAddressUntilSignup, withAddressFor } from "./signups";
 import type { ChangedPart } from "./event-updates";
-import { cleanFromName, defaultSendSubject, greetingName, sendFromName, sendGiftsPath, sendSubject } from "./event-sends";
+import { FROM, fromHost } from "./email-senders";
+import { defaultSendSubject, greetingName, sendFromName, sendGiftsPath, sendSubject } from "./event-sends";
 import type { EmailAllowance } from "./email-budget";
 import { addressRequestPath } from "./address-requests";
 import type { AddressRequest } from "./address-requests-server";
-
-const FROM = "Regibee <notifications@regibee.com>";
 
 /**
  * The List-Unsubscribe header for an email the person can turn off. Mail apps
@@ -1141,13 +1140,6 @@ export function eventEmailDetails(
       ? { title: signupTitle, mealTrain: hidesAddressUntilSignup(event.event_type) }
       : null,
   };
-}
-
-// The From line shows the host's name, so guests know who the invitation is
-// from. Quotes and angle brackets would break the address, so they go.
-function fromHost(hostName: string): string {
-  const name = cleanFromName(hostName);
-  return name ? `"${name} via Regibee" <notifications@regibee.com>` : FROM;
 }
 
 // Resend takes up to 100 emails in one batch request.
