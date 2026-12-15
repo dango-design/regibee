@@ -712,7 +712,8 @@ function PublicItemCard({
         looksDone
           ? "border-tertiary"
           : item.is_parent_purchased
-            ? "bg-mint-200/20 dark:bg-mint-500/10 border-primary"
+            ? // A light tint of the button's color, so it follows the list's design.
+              "bg-[color-mix(in_srgb,var(--background-color-brand-solid)_7%,var(--color-bg-primary))] border-primary"
             : "border-primary"
       }`}
     >

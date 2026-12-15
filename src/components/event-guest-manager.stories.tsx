@@ -19,6 +19,7 @@ import { defaultQuestions, newQuestion } from "@/lib/rsvp-questions";
 import { leadsTo } from "@/stories/flows/flow-edges";
 import { typeInto } from "@/stories/type-into";
 import { waitForAnimations } from "@/stories/settle";
+import { emailPreviewHtml } from "@/stories/email-preview-html";
 
 const ok = fn(async () => ({ error: null }));
 
@@ -935,7 +936,7 @@ export const MessagingOneGuest: Story = {
     const dialog = within(await screen.findByRole("dialog"));
     await expect(dialog.getByText(/^They get this by email, and see it on their invitation/)).toBeInTheDocument();
     await fill(dialog.getByRole("textbox", { name: /^Message/ }), "Are you coming?");
-    await expect(dialog.getByTitle("Email preview")).toHaveAttribute("srcdoc", expect.stringContaining("Are you coming?"));
+    await waitFor(() => expect(emailPreviewHtml(dialog.getByTitle("Email preview"))).toContain("Are you coming?"));
     await userEvent.click(dialog.getByRole("button", { name: "Send" }));
     await expect(args.actions?.sendMessage).toHaveBeenCalledWith(sampleEvent.id, {
       audience: "going",
