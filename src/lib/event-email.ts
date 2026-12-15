@@ -15,7 +15,7 @@ import {
   registryLinkedHtml,
 } from "./event-email-templates";
 import { resolveRegistryLink } from "./events-server";
-import { FROM, fromHost } from "./email-senders";
+import { FROM, fromHost, hostReplyTo } from "./email-senders";
 
 // Emails about co-hosts, linked registries and gift exchanges. The invitation
 // and RSVP emails are in email.ts. Both send through mailer.ts, which uses
@@ -148,7 +148,7 @@ export async function sendListRequest(opts: {
     await sendEmail({
       from: fromHost(opts.hostName),
       to: TEST_RECIPIENT_OVERRIDE || opts.toEmail,
-      ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
+      replyTo: hostReplyTo(opts.replyTo),
       subject: listRequestSubject(opts.hostName, opts.listNoun, opts.eventTitle),
       html: listRequestHtml({
         honoreeName: opts.honoreeName,
@@ -238,7 +238,7 @@ export async function sendExchangeAssignments(opts: {
       from: fromHost(opts.hostName),
       tags: guestEmailTags(opts.event.id),
       to: TEST_RECIPIENT_OVERRIDE || to,
-      ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
+      replyTo: hostReplyTo(opts.replyTo),
       subject:
         opts.reason === "reminder"
           ? `Reminder: your Secret Santa gift for ${opts.event.title}`

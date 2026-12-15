@@ -26,3 +26,12 @@ export function fromHost(hostName: string): string {
   const name = cleanFromName(hostName);
   return name ? `"${name} via Regibee" <${HOST_EMAIL_ADDRESS}>` : `Regibee <${HOST_EMAIL_ADDRESS}>`;
 }
+
+/**
+ * Where replies to a host's email go. With no host to reply to, they go to
+ * Regibee's own address, which no host reads. Without this they'd go to the
+ * From address and bounce, since the subdomain only sends mail.
+ */
+export function hostReplyTo(replyTo: string | string[] | null): string | string[] {
+  return replyTo && replyTo.length > 0 ? replyTo : "notifications@regibee.com";
+}

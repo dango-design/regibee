@@ -66,7 +66,7 @@ import {
 } from "./events";
 import { hidesAddressUntilSignup, withAddressFor } from "./signups";
 import type { ChangedPart } from "./event-updates";
-import { FROM, fromHost } from "./email-senders";
+import { FROM, fromHost, hostReplyTo } from "./email-senders";
 import { defaultSendSubject, greetingName, sendFromName, sendGiftsPath, sendSubject } from "./event-sends";
 import type { EmailAllowance } from "./email-budget";
 import { addressRequestPath } from "./address-requests";
@@ -1175,7 +1175,8 @@ export async function sendEventInvitations(opts: {
   /** The sign-up sheet's title, when the event has one. */
   signupTitle?: string | null;
   hostName: string;
-  replyTo: string | null;
+  /** The addresses a reply goes to. Empty for nobody. */
+  replyTo: string[];
   guests: {
     id: string;
     name: string;
@@ -1219,7 +1220,7 @@ export async function sendEventInvitations(opts: {
         chunk.map(({ guest, to }) => ({
           from: fromHost(opts.send ? sendFromName(opts.send.content, opts.hostName) : opts.hostName),
           to: TEST_RECIPIENT_OVERRIDE || to,
-          ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
+          replyTo: hostReplyTo(opts.replyTo),
           subject,
           // The image records when the guest's email app opens it, and the
           // tags tie Resend's delivery events to the guest (src/lib/email-tracking.ts).
@@ -1256,8 +1257,8 @@ export async function sendEventInvitations(opts: {
 }
 
 /**
- * Emails a send to the host who's writing it, so they see it in their own
- * inbox. It's the email a guest would get, with "[Test]" before the subject,
+ * Emails a send as a test, to the host who's writing it or an address they
+ * typed. It's the email a guest would get, with "[Test]" before the subject,
  * the event's plain link in place of a guest's, and no tracking. False when
  * it didn't go.
  */
@@ -1266,8 +1267,10 @@ export async function sendTestInvitation(opts: {
   exchange?: GiftExchange | null;
   signupTitle?: string | null;
   hostName: string;
-  /** The host's own address. */
+  /** The host's own address, or one they typed. */
   to: string;
+  /** The addresses a reply goes to, as in the real email. Empty for nobody. */
+  replyTo: string[];
   send: InvitationSend;
 }): Promise<boolean> {
   const { event, send, hostName } = opts;
@@ -1275,7 +1278,7 @@ export async function sendTestInvitation(opts: {
     await sendEmail({
       from: fromHost(sendFromName(send.content, hostName)),
       to: TEST_RECIPIENT_OVERRIDE || opts.to,
-      replyTo: opts.to,
+      replyTo: hostReplyTo(opts.replyTo),
       subject: `[Test] ${sendSubject(send.kind, send.content, event.title)}`,
       html: eventInvitationHtml({
         guestName: "Guest",
@@ -1669,7 +1672,7 @@ async function sendGuestEmails(
         chunk.map(({ to, email }) => ({
           from: fromHost(opts.hostName),
           to: TEST_RECIPIENT_OVERRIDE || to,
-          ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
+          replyTo: hostReplyTo(opts.replyTo),
           subject: email.subject,
           html: email.html,
           tags: guestEmailTags(opts.event.id),
