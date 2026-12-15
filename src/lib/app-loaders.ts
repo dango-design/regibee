@@ -7,6 +7,7 @@ import { loadDashboard } from "@/lib/dashboard-page";
 import { demoEventPage, demoEventsTab, demoFollowingTab, demoGiftsGiven, demoHome } from "@/lib/demo-app-loaders";
 import { loadGiftsGiven } from "@/lib/gifts-given-server";
 import { loadEventForm, loadEventPage, loadEventsTab, loadGroupPage, loadPlanPicker } from "@/lib/events-page";
+import { loadGroupGiftPage } from "@/lib/group-gift-page";
 import { loadInvitationPage } from "@/lib/invitation-page";
 import { loadListPage } from "@/lib/list-page";
 import { loadAccountPage, loadFollowingTab } from "@/lib/people-page";
@@ -55,6 +56,18 @@ export const APP_LOADERS = {
   // Someone's profile, as this viewer sees it (/u/<profile>). `segment` is
   // the part of the link after /u/.
   profilePage: (segment: unknown) => (typeof segment === "string" ? loadProfilePage(segment) : null),
+  // A group gift's page (/group-gift/<token>), as this viewer sees it.
+  // - `pledgeToken`: the pledge the app keeps on the phone, or the one in a
+  //   pledger's email link, in place of the website's pledges cookie.
+  // - `eventLink`: { event, token } when it was opened from a guest's
+  //   invitation, to fill in their name and email.
+  groupGiftPage: (token: unknown, pledgeToken: unknown, eventLink?: unknown) =>
+    typeof token === "string"
+      ? loadGroupGiftPage(token, {
+          pledgeToken: typeof pledgeToken === "string" ? pledgeToken : null,
+          eventLink: eventLinkFrom(eventLink),
+        })
+      : null,
   // The demo's Events and Friends tabs, Saved → Given and Home's sections
   // about events and people, from the website demo's sample data
   // (src/lib/demo-app-loaders.ts). They read nothing from the database.

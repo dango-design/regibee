@@ -227,6 +227,8 @@ export async function pledgeToGroupGift(input: {
   amount: string | number;
   name?: string;
   email?: string;
+  /** From the phone app: the pledge it keeps on the phone, in place of the website's cookie. */
+  pledgeToken?: string | null;
 }): Promise<Result<{ pledgeToken: string }>> {
   const found = await openForPledges(input.token);
   if ("error" in found) return found;
@@ -275,7 +277,7 @@ export async function pledgeToGroupGift(input: {
   ]);
   // A signed-in viewer's email is their account's, so a pledge with it is
   // theirs. Anyone else proves it with the pledge token in their cookie.
-  const remembered = await rememberedPledgeToken(gift.token);
+  const remembered = isGroupGiftToken(input.pledgeToken) ? input.pledgeToken : await rememberedPledgeToken(gift.token);
   const existing = byUser ?? (byEmail && (viewer || byEmail.token === remembered) ? byEmail : null);
   if (!existing && byEmail) {
     return { error: "Someone already chipped in with this email. Use the link in that email to change it." };

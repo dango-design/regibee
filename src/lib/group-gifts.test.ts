@@ -4,12 +4,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  groupGiftBanner,
+  groupGiftFinishedText,
+  groupGiftFinishText,
   groupGiftProgress,
   groupGiftReservationName,
   groupGiftStatus,
   groupGiftUrl,
   isGroupGiftToken,
   parseGroupGiftAmount,
+  type GroupGiftView,
 } from "./group-gifts.ts";
 import { GROUP_GIFT_HOLD_DAYS, isHeldUntilBought } from "./gifts.ts";
 
@@ -68,4 +72,40 @@ test("a group gift's reservation shows no end date, an ordinary one does", () =>
   assert.equal(isHeldUntilBought(ordinary, now), false);
   assert.equal(isHeldUntilBought(longest, now), false);
   assert.equal(isHeldUntilBought({ ...groupGift, status: "purchased" }, now), false);
+});
+
+const VIEW: GroupGiftView = {
+  token: "t",
+  status: "open",
+  item: { title: "Espresso Machine", imageUrl: null, url: null, price: 480, onList: true },
+  recipientName: "Oz",
+  listTitle: "Oz's list",
+  listSlug: "oz",
+  organizerName: "Glinda",
+  goalAmount: 480,
+  paybackNote: null,
+  pledged: 40,
+  pledges: [{ id: null, name: "Ann", amount: null, email: null, paid: false, isMine: false }],
+  event: null,
+};
+const MINE = { token: "p", name: "Ann", amount: 40, paid: false };
+
+test("groupGiftBanner says what happened, to the organizer and to the others", () => {
+  assert.equal(groupGiftBanner(VIEW, { role: "visitor", myPledge: null }), null);
+  const bought = { ...VIEW, status: "bought" as const };
+  assert.deepEqual(groupGiftBanner(bought, { role: "organizer", myPledge: null }), { kind: "bought", title: "You bought it", body: null });
+  assert.equal(groupGiftBanner(bought, { role: "pledger", myPledge: MINE })?.body, "Remember to pay Glinda back.");
+  assert.equal(groupGiftBanner(bought, { role: "pledger", myPledge: { ...MINE, paid: true } })?.body, "Thanks for chipping in.");
+  const ended = { ...VIEW, status: "ended" as const };
+  assert.equal(groupGiftBanner(ended, { role: "visitor", myPledge: null })?.body, "Nobody needs to chip in.");
+  assert.match(groupGiftBanner(ended, { role: "pledger", myPledge: { ...MINE, paid: true } })?.body ?? "", /Ask them to send it back/);
+  const offList = { ...VIEW, item: { ...VIEW.item, onList: false } };
+  assert.match(groupGiftBanner(offList, { role: "visitor", myPledge: null })?.body ?? "", /Check with Glinda before you pay/);
+});
+
+test("calling a group gift off mentions money already paid", () => {
+  assert.doesNotMatch(groupGiftFinishText("calloff", VIEW).question, /Send back/);
+  const paid = { ...VIEW, pledges: [{ ...VIEW.pledges[0], paid: true }] };
+  assert.match(groupGiftFinishText("calloff", paid).question, /Send back any money you've been paid/);
+  assert.match(groupGiftFinishedText("bought", VIEW), /Oz will hear it's from you and others/);
 });
