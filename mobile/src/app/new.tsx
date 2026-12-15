@@ -29,6 +29,7 @@ import {
 } from "@shared/occasions";
 
 import { DateField } from "@/components/date-field";
+import { PreviewEmailToggle } from "@/components/event/email-preview";
 import { Icon, type IconName } from "@/components/icon";
 import { KeyboardFooter, KeyboardScrollView, useKeyboardFooter } from "@/components/keyboard";
 import { ListPickCard } from "@/components/list-swatch";
@@ -694,6 +695,12 @@ function PlanPicker({
                 autoCorrect={false}
                 autoComplete="off"
                 hint={`We'll email them a link to make a ${occasion.list.noun}.`}
+              />
+            ) : null}
+            {state.gifts === "ask" ? (
+              <PreviewEmailToggle
+                action="emailPreviews.previewListRequest"
+                args={[{ occasion: occasion.id, name: state.name, title: state.title, date: state.date }]}
               />
             ) : null}
             {giftRows.other.length > 0 ? (
