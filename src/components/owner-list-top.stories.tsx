@@ -6,6 +6,7 @@ import { listHeader } from "@/lib/list-headers";
 import { ListDesigner } from "./list-designer";
 import { BABY_LIST, pickedDesign } from "./list-design-samples";
 import { OwnerListTop } from "./owner-list-top";
+import { eventBandLook } from "@/lib/event-design";
 import { PHONE_MODES } from "@/stories/viewports";
 import { leadsTo } from "@/stories/flows/flow-edges";
 
@@ -332,6 +333,43 @@ export const OnPhone: Story = {
   ...EverythingShowing,
   parameters: { ...EverythingShowing.parameters, chromatic: { modes: PHONE_MODES } },
   globals: { viewport: { value: "mobile1" } },
+};
+
+/** The event's bar shows its invitation's scene, or its background when there's no card. */
+export const EventsWithScenes: Story = {
+  args: {
+    ...EverythingShowing.args,
+    hidden: undefined,
+    checklist: undefined,
+    events: [
+      {
+        id: "e4",
+        title: "Woodland Baby Shower",
+        event_date: "2026-12-05",
+        event_type: "baby_shower",
+        canManage: true,
+        theme_color: "#a0e6d2",
+        look: eventBandLook({ event_type: "baby_shower", design: { scene: "paper-woodland", cover: "none" } }),
+      },
+      {
+        id: "e5",
+        slug: "sip-and-see-k2m",
+        title: "Winter Sip and See",
+        event_date: "2026-12-20",
+        event_type: "other",
+        canManage: false,
+        look: eventBandLook({ event_type: "other", design: { scene: "painted-winter", cover: "none" } }),
+      },
+      {
+        id: "e6",
+        title: "Sunday Brunch",
+        event_date: "2027-01-10",
+        event_type: "gathering",
+        canManage: true,
+        look: eventBandLook({ event_type: "gathering", design: { backdrop: "sage", cover: "none" } }),
+      },
+    ],
+  },
 };
 
 /** No events yet: a small "Planning a party?" part that goes away when dismissed. */

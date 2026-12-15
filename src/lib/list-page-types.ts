@@ -3,6 +3,7 @@
 // and only relative imports of files without imports, so the app can share
 // it through its @shared/* path.
 
+import type { EventBandLook } from "./event-design";
 import type { EventType } from "./events";
 import type { GiftProfile } from "./gift-profile";
 import type { GiftVisibility } from "./gifts";
@@ -30,6 +31,8 @@ export interface ListPageEvent {
   theme_color?: string | null;
   header_pattern?: string | null;
   icon?: string | null;
+  /** What's behind the invitation: its photo, scene or background (eventBandLook). Missing from older servers' answers. */
+  look?: EventBandLook;
   /** Whether the viewer hosts it. Hosts open the event's dashboard; others see the guest page. */
   canManage: boolean;
   /**

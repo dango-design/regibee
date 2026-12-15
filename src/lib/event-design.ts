@@ -1117,6 +1117,29 @@ export function eventCardLook(event: LookColumns): Required<EventCardLook> {
 }
 
 /**
+ * What fills the page behind an invitation, for the band at the top of the
+ * event's host page and its bar on a list's page: a photo that's behind it
+ * all, the scene, or the background's color when there's no card. With none
+ * of them, they draw the cover's color and pattern. Older servers send none.
+ */
+export interface EventBandLook {
+  /** The event's photo, when the host put it behind it all. */
+  photo?: string | null;
+  /** The scene's id (EVENT_SCENES). */
+  scene?: string | null;
+  backdrop?: BackdropColors | null;
+}
+
+export function eventBandLook(event: LookColumns): Required<EventBandLook> {
+  const design = eventDesign(event.design);
+  return {
+    photo: photoPlacement(design, event.image_url) === "behind" ? (event.image_url ?? null) : null,
+    scene: invitationScene(design, event.image_url)?.id ?? null,
+    backdrop: backdropWithoutCard(event),
+  };
+}
+
+/**
  * The order with a section moved one place up (-1) or down (1) among the
  * sections the form lists. The form lists only the sections this event can
  * show, so the move skips the rest, which keep their places around them.

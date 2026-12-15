@@ -2,7 +2,7 @@ import { findEventBySlug } from "@/lib/event-links";
 import { findListBySlug } from "@/lib/list-links";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { splitEventFamilies } from "@/lib/household-split-server";
-import { bandIcon, eventDesign } from "@/lib/event-design";
+import { bandIcon, eventBandLook, eventDesign, type EventBandLook } from "@/lib/event-design";
 import { LIST_LOOK_COLUMNS, listLook, type ListLook, type PickableList } from "@/lib/list-look";
 import { giftStatusHiddenFrom, reservationsHiddenFrom } from "@/lib/gifts";
 import { itemsHiddenFromOwner, loadItemsForLists } from "@/lib/list-items";
@@ -396,6 +396,8 @@ export type RegistryEventEntry = Pick<EventDetails, "id" | "slug" | "title" | "e
   header_pattern: string | null;
   /** The icon on the invitation's band (bandIcon), or null when the host chose none. */
   icon: string | null;
+  /** What's behind the invitation, in place of the color and pattern when it has one (eventBandLook). */
+  look: EventBandLook;
   /** Whether the viewer hosts it. Hosts open the event's dashboard; others see the guest page. */
   canManage: boolean;
   /**
@@ -434,28 +436,30 @@ export async function listEventsForRegistry(
   const [{ data }, { data: hosted }, guestRows] = await Promise.all([
     supabaseAdmin
       .from("events")
-      .select("id, slug, title, event_date, event_type, owner_id, theme_color, header_pattern, design")
+      .select("id, slug, title, event_date, event_type, owner_id, image_url, theme_color, header_pattern, design")
       .in("id", ids),
     supabaseAdmin.from("event_hosts").select("event_id").eq("user_id", viewerId).in("event_id", ids),
     guest ? findViewerGuestRows({ id: viewerId, email: guest.email }, ids) : Promise.resolve(new Map<string, ViewerGuestRow>()),
   ]);
   const events = (data || []) as (Pick<EventDetails, "id" | "slug" | "title" | "event_date" | "event_type"> & {
     owner_id: string;
+    image_url: string | null;
     theme_color: string | null;
     header_pattern: string | null;
     design: unknown;
   })[];
   const hostedIds = new Set((hosted || []).map((h) => h.event_id as string));
 
-  // The list's page draws each event in its invitation's color, pattern and
-  // icon, so it reads as the event's and not as one more fact about the list.
+  // The list's page draws each event in its invitation's look, so it reads as
+  // the event's and not as one more fact about the list.
   return events
-    .map(({ owner_id, design, ...event }) => {
+    .map(({ owner_id, image_url, design, ...event }) => {
       const canManage = owner_id === viewerId || hostedIds.has(event.id);
       const guestToken = canManage ? undefined : guestRows.get(event.id)?.token;
       return {
         ...event,
         icon: bandIcon(eventDesign(design), event.event_type),
+        look: eventBandLook({ ...event, image_url, design }),
         canManage,
         guestList: guestLists.has(event.id),
         ...(guestToken ? { guestToken } : {}),
