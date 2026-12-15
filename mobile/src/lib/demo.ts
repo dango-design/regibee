@@ -512,6 +512,7 @@ export const demo = {
       }),
       // Only the browser extension swaps links, and the demo has none.
       linkReview: [],
+      elfsterSync: null,
       // The demo has no account, so no gift profile to show.
       giftProfile: null,
       giftProfileName: "this list's owner",

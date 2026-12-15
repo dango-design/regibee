@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import * as accountEmail from "@/lib/actions/account-email";
 import * as addressRequests from "@/lib/actions/address-requests";
 import * as categories from "@/lib/actions/categories";
+import * as elfsterSync from "@/lib/actions/elfster-sync";
 import * as emailPreviews from "@/lib/actions/email-previews";
 import * as eventComments from "@/lib/actions/event-comments";
 import * as eventMessages from "@/lib/actions/event-messages";
@@ -49,6 +50,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   accountEmail,
   addressRequests,
   categories,
+  elfsterSync,
   emailPreviews,
   eventComments,
   eventMessages,
