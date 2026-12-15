@@ -68,12 +68,21 @@ test("a guest's anonymous session runs the guest loaders and actions, and nothin
 test("the guest list holds only what the website's guest pages call", () => {
   // The demo loaders read sample data only, as the website's /demo pages do for anyone.
   assert.deepEqual([...GUEST_LOADERS].sort(), [
+    // An address request opens signed out too, saying only that someone asked.
+    "addressRequest",
     "demoEventPage",
     "demoEventsTab",
     "demoFollowingTab",
     "demoGiftsGiven",
     "demoHome",
+    // The invite links say who sent them to anyone who opens them, as the website's pages do.
+    "followInvite",
+    // /group-gift/<token> opens for anyone with the link.
+    "groupGiftPage",
+    "hostInvite",
     "invitationPage",
+    "listRequest",
+    "managerInvite",
     // /u/<profile> opens for anyone with the link, showing what its owner shows everyone.
     "profilePage",
     "publicList",
@@ -86,6 +95,10 @@ test("the guest list holds only what the website's guest pages call", () => {
     "events.requestEmailChange",
     "events.saveRsvpAnswers",
     "events.submitRsvp",
+    // Chipping in takes no account, and nor does changing or taking back your own pledge, by its token.
+    "groupGifts.changePledge",
+    "groupGifts.pledgeToGroupGift",
+    "groupGifts.withdrawPledge",
     "registry.confirmGift",
     "registry.contributeToCashFund",
     "registry.coverParentPurchasedItem",
@@ -95,6 +108,22 @@ test("the guest list holds only what the website's guest pages call", () => {
   ]);
   // The website asks for an account to start a group gift, so a guest can't.
   assert.equal(GUEST_ACTIONS.includes("groupGifts.startGroupGift"), false);
+  // Answering an invite or an address request takes an account.
+  for (const name of [
+    "registry.acceptInvite",
+    "events.acceptCoHostInvite",
+    "events.acceptListRequest",
+    "followInvites.acceptFollowInvite",
+    "followInvites.declineFollowInvite",
+    "addressRequests.sendAddress",
+    "addressRequests.declineAddressRequest",
+  ]) {
+    assert.equal(GUEST_ACTIONS.includes(name), false, name);
+  }
+  // Nor can a guest do what only a group gift's organizer does.
+  for (const name of ["setPledgePaid", "markGroupGiftBought", "callOffGroupGift"]) {
+    assert.equal(GUEST_ACTIONS.includes(`groupGifts.${name}`), false);
+  }
 });
 
 test("names that only look like guest calls are refused", () => {

@@ -114,6 +114,18 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-14",
     size: "small",
+    title: "The phone app opens invite links itself, like one to co-host an event or help manage a list",
+    app: { title: "Invite links open right here, like one to co-host an event or help manage a list" },
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "The phone app opens group gifts itself, to chip in, see who's in and tick off who paid",
+    app: { title: "Group gifts open right here: chip in, see who's in and tick off who paid" },
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
     title: "The phone app opens people's profiles itself, in dark mode too, and can change your own profile's header",
     app: { title: "People's profiles open right here, in dark mode too. The paintbrush on your own changes its header" },
   },
