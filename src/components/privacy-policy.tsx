@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 14, 2026",
+  effectiveDate: "December 15, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -639,8 +639,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           <Section id="emails">
             <P>
               We send account emails, such as confirming your address, resetting your password, telling you when
-              your password changed, and one welcome email when you make an account. We also send emails from
-              notifications@regibee.com about things people do on Regibee:
+              your password changed, and one welcome email when you make an account. We also send emails
+              about things people do on Regibee. Emails in a host&apos;s name come from
+              regibee@invites.regibee.com, and the rest from notifications@regibee.com. They go:
             </P>
             <List>
               <li>
