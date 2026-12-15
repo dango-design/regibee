@@ -4,7 +4,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import path from "node:path";
 import { localSupabase, REPO_ROOT } from "./local-supabase";
-import { ALERT_EMAIL, CRON_SECRET, RESEND_WEBHOOK_SECRET, SITE_URL } from "./fixtures";
+import { ALERT_EMAIL, CRON_SECRET, PUSH_CATCHER_URL, RESEND_WEBHOOK_SECRET, SITE_URL } from "./fixtures";
 
 const supabase = localSupabase();
 // Set by GitHub Actions (.github/workflows/e2e.yml).
@@ -36,7 +36,7 @@ export default defineConfig({
     baseURL: SITE_URL,
     trace: "retain-on-failure",
   },
-  webServer: {
+  webServer: [{
     command: "npx next dev --port 3100",
     cwd: REPO_ROOT,
     url: SITE_URL,
@@ -68,6 +68,14 @@ export default defineConfig({
       // can't send even if something skipped Mailpit.
       RESEND_API_KEY: "",
       RESEND_TEST_RECIPIENT: "",
+      // Pushes to phones go to push-catcher.mjs, never to Expo.
+      EXPO_PUSH_URL: `${PUSH_CATCHER_URL}/send`,
+      EXPO_ACCESS_TOKEN: "",
     },
-  },
+  }, {
+    command: "node e2e/push-catcher.mjs",
+    cwd: REPO_ROOT,
+    url: PUSH_CATCHER_URL,
+    reuseExistingServer: false,
+  }],
 });

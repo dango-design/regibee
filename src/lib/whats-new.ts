@@ -85,6 +85,12 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-14",
     size: "small",
+    title: "The phone app notifies you when a guest comments on your event, suggests an item or asks for your address",
+    app: { title: "Get a notification when a guest comments on your event, suggests an item or asks for your address" },
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
     title: "See your list's design on its card, and in the preview when you send its link",
   },
   {

@@ -767,8 +767,21 @@ export async function notifyNewSuggestion(opts: {
     if (!managers) return;
     const allowed = managers.slice(0, await allowedCount(opts.allow, managers.length));
 
-    await Promise.all(
-      allowed.map((m) =>
+    // A push too, past the email limit like a gift's (notifyItemGiven). It
+    // opens the list's Suggestions Inbox.
+    const push = sendPush(
+      managers.map((m) => m.userId),
+      {
+        title: `💡 ${opts.suggestedByName} suggested “${opts.title}”`,
+        body: managers[0].registryTitle,
+        path: `/registry/${opts.registryId}/suggestions`,
+      },
+      "suggestion",
+    );
+
+    await Promise.all([
+      push,
+      ...allowed.map((m) =>
         sendEmail({
           from: FROM,
           to: TEST_RECIPIENT_OVERRIDE || m.email,
@@ -783,8 +796,8 @@ export async function notifyNewSuggestion(opts: {
             listUrl: `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/dashboard/registry/${m.registryId}`,
           }),
         })
-      )
-    );
+      ),
+    ]);
   } catch (err) {
     console.error("[email] Failed to send suggestion notification:", err);
   }
@@ -803,9 +816,18 @@ export async function notifyAddressRequest(opts: {
   listTitle: string;
 }) {
   try {
+    // Older app builds open Home, which lists the request under "Needs you".
+    const push = sendPush(
+      [opts.ownerId],
+      { title: `${opts.name} asked for your address`, body: opts.listTitle, path: "/", opens: addressRequestPath(opts.id) },
+      "address_request",
+    );
     const { data } = await supabaseAdmin.auth.admin.getUserById(opts.ownerId);
-    if (!data?.user?.email) return;
-    await sendEmail({
+    if (!data?.user?.email) {
+      await push;
+      return;
+    }
+    const email = sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || data.user.email,
       subject: `${opts.name} asked for your address`,
@@ -816,6 +838,7 @@ export async function notifyAddressRequest(opts: {
         answerUrl: `${siteUrl()}${addressRequestPath(opts.id)}`,
       }),
     });
+    await Promise.all([push, email]);
   } catch (err) {
     console.error("[email] Failed to send an address request:", err);
   }

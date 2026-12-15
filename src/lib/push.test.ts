@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EXPO_PUSH_BATCH, expoMessages, isExpoPushToken, pushPath, unregisteredTokens } from "./push.ts";
+import { commentPush, EXPO_PUSH_BATCH, expoMessages, isExpoPushToken, pushPath, rsvpPushBody, unregisteredTokens } from "./push.ts";
 
 const token = (n: number) => `ExponentPushToken[token-${n}]`;
 
@@ -57,4 +57,26 @@ test("pushPath only opens a path inside the app", () => {
   assert.equal(pushPath({ path: "/r/x?next=y" }), null);
   assert.equal(pushPath(null), null);
   assert.equal(pushPath({}), null);
+});
+
+test("pushPath prefers `opens`, which may name a tab, and falls back to `path`", () => {
+  assert.equal(pushPath({ path: "/events/e1", opens: "/events/e1?tab=comments" }), "/events/e1?tab=comments");
+  assert.equal(pushPath({ path: "/", opens: "/address-request/a-1" }), "/address-request/a-1");
+  for (const opens of ["https://example.com", "//example.com", "/events/e1?next=/x", "/events/e1?tab=a&next=b", 3]) {
+    assert.equal(pushPath({ path: "/events/e1", opens }), "/events/e1");
+  }
+});
+
+test("rsvpPushBody says how many people, and the guest's message", () => {
+  assert.equal(rsvpPushBody({ people: 3, message: "Can't wait!" }), "3 people · “Can't wait!”");
+  assert.equal(rsvpPushBody({ people: 1, message: " Can't wait! " }), "“Can't wait!”");
+  assert.equal(rsvpPushBody({ people: 2, message: null }), "2 people");
+  assert.equal(rsvpPushBody({ people: 0, message: "  " }), undefined);
+});
+
+test("a comment's push opens the Comments tab, and the event in an older app build", () => {
+  const [[message]] = expoMessages([token(1)], commentPush({ id: "e1", title: "Shower" }, "Glinda", "Who's bringing\n\nsnacks?"));
+  assert.equal(message.title, "Glinda commented on Shower");
+  assert.equal(message.body, "Who's bringing snacks?");
+  assert.deepEqual(message.data, { path: "/events/e1", opens: "/events/e1?tab=comments" });
 });
