@@ -10,10 +10,12 @@
 //   thank-you.
 
 import * as Clipboard from "expo-clipboard";
+import { Image } from "expo-image";
 import { useState } from "react";
 import { Linking, View } from "react-native";
 
 import { paypalPayUrl, venmoPayUrl } from "@shared/payment-links";
+import { PAYMENT_MARK_RATIO, paymentMarkUri, type PaymentService } from "@shared/payment-marks";
 import type { PaymentMethods } from "@shared/types";
 
 import { Button, haptic, Text } from "@/components/ui";
@@ -22,6 +24,18 @@ import { midSentence } from "@shared/registry-copy";
 
 function hasPaymentMethod(methods: PaymentMethods | null | undefined): methods is PaymentMethods {
   return Boolean(methods && (methods.venmo || methods.paypal || methods.zelle));
+}
+
+/** The payment service's logo tile. The name is always beside it, so screen readers skip it. */
+function PaymentMark({ service, height }: { service: PaymentService; height: number }) {
+  return (
+    <Image
+      source={{ uri: paymentMarkUri(service) }}
+      style={{ height, width: height * PAYMENT_MARK_RATIO }}
+      accessible={false}
+      accessibilityIgnoresInvertColors
+    />
+  );
 }
 
 /** The owners' handles as plain text. */
@@ -37,14 +51,15 @@ export function PaymentHandles({ methods }: { methods: PaymentMethods | null }) 
     { service: "Venmo", handle: methods.venmo },
     { service: "PayPal", handle: methods.paypal },
     { service: "Zelle", handle: methods.zelle },
-  ].filter((row): row is { service: string; handle: string } => Boolean(row.handle));
+  ].filter((row): row is { service: PaymentService; handle: string } => Boolean(row.handle));
   return (
     <View style={{ gap: spacing.sm }}>
       <Text variant="subhead" style={{ fontWeight: "600" }}>
         Send payment via:
       </Text>
       {rows.map((row) => (
-        <View key={row.service} style={{ flexDirection: "row", gap: spacing.sm }}>
+        <View key={row.service} style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+          <PaymentMark service={row.service} height={20} />
           <Text variant="subhead" tone="tertiary" style={{ width: 60, fontWeight: "600" }}>
             {row.service}
           </Text>
@@ -105,7 +120,7 @@ function PaymentMethodCard({
   url,
   hint,
 }: {
-  service: string;
+  service: PaymentService;
   handle: string;
   url: string | null;
   /** Shown only when there's no Pay button. */
@@ -135,6 +150,7 @@ function PaymentMethodCard({
       }}
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
+        <PaymentMark service={service} height={24} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="subhead" style={{ fontWeight: "600" }}>
             {service}

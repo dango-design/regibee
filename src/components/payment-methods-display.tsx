@@ -5,6 +5,7 @@ import { Check, Copy, ExternalLink } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import type { PaymentMethods } from "@/lib/types";
 import { paypalPayUrl, venmoPayUrl } from "@/lib/payment-links";
+import { paymentMarkUri, type PaymentService } from "@/lib/payment-marks";
 import { midSentence } from "@/lib/registry-copy";
 
 interface PaymentMethodsDisplayProps {
@@ -13,6 +14,12 @@ interface PaymentMethodsDisplayProps {
 
 function hasPaymentMethod(paymentMethods?: PaymentMethods): paymentMethods is PaymentMethods {
   return !!paymentMethods && !!(paymentMethods.venmo || paymentMethods.paypal || paymentMethods.zelle);
+}
+
+/** The payment service's logo tile. The name is always beside it, so it has no alt text. */
+function PaymentMark({ service, className }: { service: PaymentService; className: string }) {
+  // eslint-disable-next-line @next/next/no-img-element -- a drawing in the page itself, with nothing to optimize
+  return <img src={paymentMarkUri(service)} alt="" className={`shrink-0 ${className}`} />;
 }
 
 /** The owners' handles as plain text, in a gift fund's form before the guest says how much. */
@@ -33,6 +40,7 @@ export function PaymentMethodsDisplay({
       <div className="space-y-1.5">
         {paymentMethods.venmo && (
           <div className="flex items-center gap-2 text-sm">
+            <PaymentMark service="Venmo" className="h-5 w-[30px]" />
             <span className="font-medium text-tertiary w-14">
               Venmo
             </span>
@@ -41,6 +49,7 @@ export function PaymentMethodsDisplay({
         )}
         {paymentMethods.paypal && (
           <div className="flex items-center gap-2 text-sm">
+            <PaymentMark service="PayPal" className="h-5 w-[30px]" />
             <span className="font-medium text-tertiary w-14">
               PayPal
             </span>
@@ -49,6 +58,7 @@ export function PaymentMethodsDisplay({
         )}
         {paymentMethods.zelle && (
           <div className="flex items-center gap-2 text-sm">
+            <PaymentMark service="Zelle" className="h-5 w-[30px]" />
             <span className="font-medium text-tertiary w-14">
               Zelle
             </span>
@@ -88,7 +98,7 @@ function PayLink({ href, service, demo }: { href: string; service: string; demo?
 }
 
 /**
- * One payment method: its name, the handle with a Copy button, and a Pay
+ * One payment method: its logo and name, the handle with a Copy button, and a Pay
  * button when we can build a link. The handle is always there to copy, in
  * case the link doesn't open the app on the guest's phone.
  */
@@ -99,7 +109,7 @@ function PaymentMethodCard({
   hint,
   demo,
 }: {
-  service: string;
+  service: PaymentService;
   handle: string;
   href: string | null;
   /** Shown only when there's no Pay button. */
@@ -118,8 +128,9 @@ function PaymentMethodCard({
   };
   return (
     <div className="space-y-2 rounded-lg border border-primary px-3 py-2">
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0 text-sm">
+      <div className="flex items-center gap-3">
+        <PaymentMark service={service} className="h-6 w-9" />
+        <div className="min-w-0 flex-1 text-sm">
           <p className="font-medium text-primary">{service}</p>
           <p className="break-all text-secondary">{handle}</p>
           {!href && <p className="text-xs text-tertiary">{hint}</p>}
