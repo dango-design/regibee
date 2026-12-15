@@ -99,9 +99,11 @@ test("a host sends a save the date to some guests, then the invitation", async (
   await expect(page.getByRole("table").getByText("Save the date", { exact: true })).toHaveCount(2);
 
   // Boq is invited in person, so the invitation skips him.
-  await page.getByRole("button", { name: `Edit ${boq.name}` }).click();
+  await page.getByRole("button", { name: `See ${boq.name}` }).click();
   const guestDialog = page.getByRole("dialog");
+  await guestDialog.getByRole("button", { name: "Edit", exact: true }).click();
   await chooseOption(guestDialog, "Invited", "In person");
+  await guestDialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("table").getByText("In person", { exact: true })).toBeVisible();
   await guestDialog.getByRole("button", { name: "Close" }).first().click();
 

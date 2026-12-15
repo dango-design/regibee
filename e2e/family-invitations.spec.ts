@@ -133,8 +133,8 @@ test("a guest adds someone on the RSVP form, who becomes a guest in their family
   // The host sees each of them, the one without a name marked so.
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=guests`);
-  await expect(page.getByRole("button", { name: "Edit Henry Lu" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Edit Mimi's guest" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "See Henry Lu" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "See Mimi's guest" })).toBeVisible();
 });
 
 test("a host makes a family out of two guests, who keep their own links", async ({ page }) => {

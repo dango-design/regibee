@@ -7,6 +7,7 @@ import type { EventMessage, MessageAudience } from "./event-updates";
 import type { InvitationComments } from "./event-guest-list";
 import type { InvitationSignup } from "./invitation-page-types";
 import type { GuestTag } from "./guest-tags";
+import type { GuestGiftsInfo } from "./guest-gifts";
 import type { GroupEvent, GroupSummary } from "./groups";
 import type { PickableList } from "./list-look";
 import type { RsvpQuestion } from "./rsvp-questions";
@@ -164,6 +165,13 @@ export interface EventPageData {
   /** People asked to make a list for the event who haven't yet. */
   listRequests: PendingListRequest[];
   signupSheet: { sheet: SignupSheet; rows: HostSignupRow[] } | null;
+  /**
+   * What the guests' details can say about gifts: whether some are hidden
+   * from this host, and whether they see every list (src/lib/guest-gifts.ts).
+   * Null when the host manages none of the event's lists, or can only view.
+   * Missing from older servers.
+   */
+  guestGifts?: GuestGiftsInfo | null;
   /** What each guest signed up for, by guest id. */
   signupsByGuest?: Record<string, string[]>;
   /** A meal train hides the drop-off address until someone signs up. */
