@@ -44,6 +44,8 @@ function listSlugFrom(to: string): string | null {
  *   invitation: the list, with the event and token, so a gift is matched to
  *   the guest's RSVP.
  *
+ * - /u/<profile>: a profile (src/app/u/[profile].tsx).
+ *
  * Signed in or out: the screens work without an account, as the website's
  * pages do (the guest calls in src/lib/api.ts).
  */
@@ -71,7 +73,22 @@ export function nativeRoute(path: string): Href | null {
     const item = sharedItemParam(queryValue(query, ITEM_SHARE_PARAM));
     return item ? { pathname: "/r/[slug]", params: { slug, item } } : { pathname: "/r/[slug]", params: { slug } };
   }
+  const profile = pathname.match(/^\/u\/([^/]+)\/?$/);
+  if (profile) return { pathname: "/u/[profile]", params: { profile: decodeURIComponent(profile[1]) } };
   return null;
+}
+
+/** A native route's path with its first part filled in, such as "/r/<slug>", and the rest of its params. */
+function filledRoute(path: string): { path: string; rest: Record<string, string> } | null {
+  const route = nativeRoute(path);
+  if (!route || typeof route === "string" || !("pathname" in route)) return null;
+  const rest = { ...(route.params as Record<string, string> | undefined) };
+  const filled = route.pathname.replace(/\[(\w+)\]/, (_, name: string) => {
+    const value = rest[name] ?? "";
+    delete rest[name];
+    return value;
+  });
+  return { path: filled, rest };
 }
 
 /**
@@ -80,10 +97,7 @@ export function nativeRoute(path: string): Href | null {
  * same screen: /e/<event>/gifts?to=<list> and the /r/<list> it leads to.
  */
 export function nativeScreenKey(path: string): string | null {
-  const route = nativeRoute(path);
-  if (!route || typeof route === "string" || !("pathname" in route)) return null;
-  const slug = (route.params as { slug?: string } | undefined)?.slug ?? "";
-  return route.pathname.replace("[slug]", slug);
+  return filledRoute(path)?.path ?? null;
 }
 
 /**
@@ -91,13 +105,12 @@ export function nativeScreenKey(path: string): string | null {
  * from outside the app (+native-intent.ts), or null.
  */
 export function nativePath(path: string): string | null {
-  const route = nativeRoute(path);
-  if (!route || typeof route === "string" || !("pathname" in route)) return null;
-  const { slug, ...rest } = (route.params ?? {}) as Record<string, string>;
-  const query = Object.entries(rest)
+  const route = filledRoute(path);
+  if (!route) return null;
+  const query = Object.entries(route.rest)
     .map(([name, value]) => `${name}=${encodeURIComponent(value)}`)
     .join("&");
-  return `${route.pathname.replace("[slug]", encodeURIComponent(slug ?? ""))}${query ? `?${query}` : ""}`;
+  return `${encodeURI(route.path)}${query ? `?${query}` : ""}`;
 }
 
 /** Opens a page of the website, such as "/r/<slug>", inside the app: its own screen, or the web view. */

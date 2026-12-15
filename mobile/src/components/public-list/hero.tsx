@@ -9,12 +9,14 @@ import { Image } from "expo-image";
 import { useState } from "react";
 import { Alert, Pressable, View, type StyleProp, type TextStyle } from "react-native";
 
-import { formatBirthday, sizeSummary, type GiftProfile } from "@shared/gift-profile";
+import { audienceIcon, SEEN_BY_WORDS } from "@shared/audience-icons";
+import { formatBirthday, sizeSummary, type GiftProfile, type GiftProfileAudiences, type GiftProfileSection } from "@shared/gift-profile";
 import { listHeader } from "@shared/list-headers";
 import type { ListDesign } from "@shared/list-design";
 import type { PublicListPageData } from "@shared/public-list-page-types";
 import { offerPhotoAsk } from "@shared/photo-ask";
 
+import { AUDIENCE_ICONS } from "@/components/audience-button";
 import { DesignedListHero, longDate } from "@/components/designed-list";
 import { Icon } from "@/components/icon";
 import { hasCoverPhoto, ListBandFill, useBandTones } from "@/components/list-band";
@@ -244,34 +246,54 @@ export function GiftProfileDetails({
   profile,
   name,
   showBirthday,
+  audiences,
+  onEdit,
 }: {
   profile: GiftProfile;
   /** Whose it is, as in "About Dorothy". */
   name: string;
   showBirthday: boolean;
+  /** Who sees each part, on your own profile. Each row then shows an icon for it. */
+  audiences?: GiftProfileAudiences;
+  /** Puts an Edit link beside the heading, on your own profile. */
+  onEdit?: () => void;
 }) {
   const theme = useTheme();
   const sizes = sizeSummary(profile.sizes);
   const birthday = showBirthday && profile.birthday ? formatBirthday(profile.birthday) : null;
-  const rows: { label: string; value?: string; tags?: string[]; tone?: "like" | "skip" }[] = [];
-  if (sizes.length > 0) rows.push({ label: "Sizes", value: sizes.join(" · ") });
-  if (birthday) rows.push({ label: "Birthday", value: birthday });
-  if (profile.colors) rows.push({ label: "Favorite colors", value: profile.colors });
-  if (profile.likes?.length) rows.push({ label: "Likes", tags: profile.likes, tone: "like" });
-  if (profile.skip?.length) rows.push({ label: "Please skip", tags: profile.skip, tone: "skip" });
-  if (profile.notes) rows.push({ label: "Notes", value: profile.notes });
+  const rows: { label: string; value?: string; tags?: string[]; tone?: "like" | "skip"; section: GiftProfileSection }[] = [];
+  if (sizes.length > 0) rows.push({ label: "Sizes", value: sizes.join(" · "), section: "sizes" });
+  if (birthday) rows.push({ label: "Birthday", value: birthday, section: "birthday" });
+  if (profile.colors) rows.push({ label: "Favorite colors", value: profile.colors, section: "likes" });
+  if (profile.likes?.length) rows.push({ label: "Likes", tags: profile.likes, tone: "like", section: "likes" });
+  if (profile.skip?.length) rows.push({ label: "Please skip", tags: profile.skip, tone: "skip", section: "likes" });
+  if (profile.notes) rows.push({ label: "Notes", value: profile.notes, section: "likes" });
   if (rows.length === 0) return null;
 
   return (
     <View style={{ gap: spacing.sm }}>
-      <Text variant="caption" tone="tertiary">
-        About {name}
-      </Text>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", gap: spacing.md }}>
+        <Text variant="caption" tone="tertiary" style={{ flex: 1 }}>
+          About {name}
+        </Text>
+        {onEdit ? (
+          <Text variant="footnote" tone="tint" style={{ fontWeight: "600" }} accessibilityRole="link" onPress={onEdit} suppressHighlighting>
+            Edit
+          </Text>
+        ) : null}
+      </View>
       {rows.map((row) => (
         <View key={row.label} style={{ gap: 4 }}>
-          <Text variant="footnote" tone="tertiary">
-            {row.label}
-          </Text>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+            <Text variant="footnote" tone="tertiary">
+              {row.label}
+            </Text>
+            {audiences ? (
+              <View accessible accessibilityLabel={SEEN_BY_WORDS[audiences[row.section]]}>
+                <Icon name={AUDIENCE_ICONS[audienceIcon(audiences[row.section])]} size={14} color={theme.textTertiary} />
+              </View>
+            ) : null}
+          </View>
           {row.tags ? (
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
               {row.tags.map((tag) => (

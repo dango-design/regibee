@@ -1,7 +1,7 @@
 // The page loaders and server actions the phone app may call without a
 // signed-in account (src/app/api/app/data and action). They are the ones the
-// website already lets anyone use on its guest pages: the invitation and
-// someone else's list.
+// website already lets anyone use on its guest pages: the invitation, someone
+// else's list and a profile.
 //
 // The app shares this file through `@shared/*`, so it has no imports.
 //
@@ -27,6 +27,9 @@
 export const GUEST_LOADERS: readonly string[] = [
   "invitationPage",
   "publicList",
+  // Anyone with a profile's link can open it, and sees only what the person
+  // shows everyone.
+  "profilePage",
   "demoEventsTab",
   "demoEventPage",
   "demoFollowingTab",

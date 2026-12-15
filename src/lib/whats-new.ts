@@ -96,6 +96,12 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-14",
     size: "small",
+    title: "The phone app opens people's profiles itself, in dark mode too, and can change your own profile's header",
+    app: { title: "People's profiles open right here, in dark mode too. The paintbrush on your own changes its header" },
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
     title: "See which links the browser extension changed to registry links, and switch any of them back",
   },
   {

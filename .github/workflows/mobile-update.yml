@@ -100,6 +100,8 @@ on:
       - src/lib/occasion-theme.ts
       - src/lib/occasions.ts
       - src/lib/party-limits.ts
+      - src/lib/profile-next-up.ts
+      - src/lib/profile-page-types.ts
       - src/lib/payment-links.ts
       - src/lib/people-page-types.ts
       - src/lib/account-email.ts
