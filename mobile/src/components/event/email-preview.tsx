@@ -18,6 +18,7 @@ import type { SendContent, SendKind } from "@shared/event-sends";
 import { Button, Text } from "@/components/ui";
 import { runAction } from "@/lib/api";
 import { errorMessage } from "@/lib/data";
+import { isDemo } from "@/lib/demo";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
 // Email HTML has no viewport tag, so a phone would draw it 980 points wide and shrink it.
@@ -54,9 +55,14 @@ export function EmailPreview({
   return <ActionEmailPreview action="eventSends.previewEventSend" args={[eventId, { kind, content, guestId }]} />;
 }
 
-/** A "Preview email" button, and the email under it once tapped. It follows what's typed while it's open. */
+/**
+ * A "Preview email" button, and the email under it once tapped. It follows
+ * what's typed while it's open. The demo has none, as on the website: it
+ * sends no emails, and the server draws one only for an account.
+ */
 export function PreviewEmailToggle({ action, args }: { action: string; args: unknown[] }) {
   const [open, setOpen] = useState(false);
+  if (isDemo()) return null;
   return (
     <View style={{ gap: spacing.sm }}>
       <Button

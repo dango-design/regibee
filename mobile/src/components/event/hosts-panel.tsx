@@ -24,6 +24,7 @@ import {
 } from "@shared/event-host-roles";
 import { offerPhotoAsk } from "@shared/photo-ask";
 
+import { PreviewEmailToggle } from "@/components/event/email-preview";
 import { HeaderMenu } from "@/components/header-menu";
 import type { HeaderMenuChoice } from "@/components/header-menu";
 import { SegmentedControl } from "@/components/segmented-control";
@@ -247,6 +248,7 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
               onPress={copyLink}
             />
           </View>
+          <PreviewEmailToggle action="emailPreviews.previewCoHostInvite" args={[event.id, role]} />
         </View>
       ) : null}
       {notice ? (

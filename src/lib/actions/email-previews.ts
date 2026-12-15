@@ -2,7 +2,9 @@
 
 import { requireAccount } from "@/lib/require-account";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { getEventForEditor, getEventGuests, getSignupSheet } from "@/lib/events-server";
+import { getEventForEditor, getEventGuests, getGiftExchange, getSignupSheet } from "@/lib/events-server";
+import { isUuid } from "@/lib/extension";
+import { isRegistryManager } from "@/lib/extension-server";
 import { senderName } from "@/lib/event-sends-server";
 import { claimsByGuest, hidesAddressUntilSignup } from "@/lib/signups";
 import { eventChangeEmail, guestRsvpUrl } from "@/lib/email";
@@ -12,8 +14,18 @@ import {
   followInviteHtml,
   followInviteSubject,
   guestMessageHtml,
+  managerInviteHtml,
+  managerInviteSubject,
 } from "@/lib/email-templates";
-import { listRequestHtml, listRequestSubject } from "@/lib/event-email-templates";
+import {
+  coHostInviteHtml,
+  coHostInviteSubject,
+  exchangeAssignmentHtml,
+  exchangeDrawSubject,
+  listRequestHtml,
+  listRequestSubject,
+} from "@/lib/event-email-templates";
+import { readCoHostRole } from "@/lib/event-host-roles";
 import { withStopped } from "@/lib/email-bounces";
 import {
   MAX_MESSAGE_BODY_LENGTH,
@@ -70,8 +82,12 @@ export async function previewEventMessage(eventId: string, input: { subject: str
   };
 }
 
-/** The email guests get when the host cancels the event, with the host's note (cancelEvent). */
-export async function previewEventCancelled(eventId: string, note: string): Promise<Result> {
+/**
+ * The email guests get when the host cancels the event, with the host's note
+ * (cancelEvent), or deletes it (deleteEvent). A deleted event has no
+ * invitation left to link, and takes no note.
+ */
+export async function previewEventCancelled(eventId: string, note: string, deleting = false): Promise<Result> {
   const host = await hostOf(eventId);
   if (host.error !== null) return { error: host.error };
   const { event } = host;
@@ -84,8 +100,8 @@ export async function previewEventCancelled(eventId: string, note: string): Prom
       hostName: host.hostName,
       eventTitle: event.title,
       date: event.event_date ? formatEventDate(event.event_date) : null,
-      note: typeof note === "string" ? note.slice(0, 1000) : null,
-      invitationUrl: guestRsvpUrl(event.slug, "preview"),
+      note: typeof note === "string" && !deleting ? note.slice(0, 1000) : null,
+      invitationUrl: deleting ? null : guestRsvpUrl(event.slug, "preview"),
     }),
   };
 }
@@ -187,5 +203,74 @@ export async function previewFollowInvite(): Promise<Result> {
     from: "Regibee",
     subject: followInviteSubject(inviterName),
     html: followInviteHtml({ inviterName, inviteUrl: `${SAMPLE_SITE}/follow-invite/…` }),
+  };
+}
+
+/** The email inviting someone to co-host the event (inviteCoHost). */
+export async function previewCoHostInvite(eventId: string, role: unknown): Promise<Result> {
+  const host = await hostOf(eventId);
+  if (host.error !== null) return { error: host.error };
+  return {
+    error: null,
+    from: "Regibee",
+    subject: coHostInviteSubject(host.hostName, host.event.title),
+    html: coHostInviteHtml({
+      inviterName: host.hostName,
+      eventTitle: host.event.title,
+      inviteUrl: `${SAMPLE_SITE}/host-invite/…`,
+      role: readCoHostRole(role),
+    }),
+  };
+}
+
+/**
+ * The email each person in a gift exchange gets when names are drawn
+ * (drawExchangeNames). No real name is in it: names aren't drawn yet, and the
+ * host never sees who drew whom.
+ */
+export async function previewExchangeDraw(eventId: string, input?: { again?: boolean }): Promise<Result> {
+  const host = await hostOf(eventId);
+  if (host.error !== null) return { error: host.error };
+  const { event, hostName } = host;
+  const exchange = await getGiftExchange(eventId);
+  if (!exchange) return { error: "This event has no gift exchange." };
+  const redraw = input?.again === true;
+  return {
+    error: null,
+    from: host.from,
+    subject: exchangeDrawSubject(event.title, redraw),
+    html: exchangeAssignmentHtml({
+      giverName: "Guest",
+      gifteeName: "[Name]",
+      eventTitle: event.title,
+      hostName,
+      budget: exchange.budget,
+      eventDate: event.event_date ? formatEventDate(event.event_date) : null,
+      mailed: exchange.mailed,
+      wishlist: { url: "#", title: "[Name]'s wishlist" },
+      shippingAddress: exchange.mailed ? "[Their address]" : null,
+      pageUrl: "#",
+      redraw,
+    }),
+  };
+}
+
+/** The email inviting someone to help manage a list (inviteManagerByEmail). */
+export async function previewManagerInvite(registryId: string): Promise<Result> {
+  const { user, error } = await requireAccount();
+  if (!user) return { error: error ?? "You need an account to do this." };
+  if (!isUuid(registryId) || !(await isRegistryManager(user.id, registryId))) return { error: "You don't manage this list." };
+  const { data: registry } = await supabaseAdmin
+    .from("registries")
+    .select("title, parent_names, honoree_names")
+    .eq("id", registryId)
+    .maybeSingle();
+  if (!registry) return { error: "List not found." };
+  const inviterName = registry.honoree_names || registry.parent_names || "Someone";
+  return {
+    error: null,
+    from: "Regibee",
+    subject: managerInviteSubject(inviterName, registry.title),
+    html: managerInviteHtml({ inviterName, registryTitle: registry.title, inviteUrl: `${SAMPLE_SITE}/invite/…` }),
   };
 }

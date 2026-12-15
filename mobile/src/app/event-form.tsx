@@ -434,6 +434,7 @@ function EventForm({
   const [budget, setBudget] = useState(exchange?.budget ?? "");
   const [drawBy, setDrawBy] = useState(exchange?.draw_by ?? "");
   const [mailed, setMailed] = useState(exchange?.mailed ?? false);
+  const [familyCanDraw, setFamilyCanDraw] = useState(exchange?.family_can_draw ?? false);
   const [addresses, setAddresses] = useState<AddressAudience>(addressAudience(exchange));
   const drawn = Boolean(exchange?.drawn_at);
   // Choosing an occasion on a new event sets its defaults, but never undoes
@@ -686,6 +687,7 @@ function EventForm({
     exchangeBudget: budget,
     exchangeDrawBy: drawBy,
     exchangeMailed: String(mailed),
+    exchangeFamilyCanDraw: String(familyCanDraw),
     exchangeAddresses: addresses,
   });
 
@@ -1463,6 +1465,16 @@ function EventForm({
           </Text>
         ) : null}
         <Section>
+          {kind === "draw" ? (
+            <>
+              <ToggleRow
+                label="People in the same family can draw each other"
+                value={familyCanDraw}
+                onValueChange={setFamilyCanDraw}
+              />
+              <Divider inset={spacing.lg} />
+            </>
+          ) : null}
           <ToggleRow
             label="There's no get-together: gifts are mailed"
             hint={

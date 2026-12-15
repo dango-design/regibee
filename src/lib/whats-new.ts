@@ -174,7 +174,6 @@ export const UPDATES: Update[] = [
     date: "2026-12-13",
     size: "small",
     title: "See an email before you send it, like a message to guests or a co-host invite",
-    app: { title: "See a message to your guests before you send it" },
   },
   {
     date: "2026-12-13",
@@ -259,8 +258,6 @@ export const UPDATES: Update[] = [
     date: "2026-12-12",
     size: "small",
     title: "A list kept in sync with Elfster shows when it last synced, and you can stop it there",
-    // The phone app's list screen doesn't show the sync.
-    app: false,
   },
   {
     date: "2026-12-11",
