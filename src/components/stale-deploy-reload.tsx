@@ -5,8 +5,9 @@ import { isStaleDeployError, reloadForNewDeploy } from "@/lib/stale-deploy";
 
 /**
  * Reloads the page when a server action fails because the site was deployed
- * after the page loaded. This covers actions called from click handlers,
- * whose errors don't reach an error page. `global-error.tsx` covers the rest.
+ * after the page loaded and nothing caught the error. Components that use
+ * `answerFrom` (src/lib/action-answer.ts) say to reload instead, which keeps
+ * what was typed on screen. `global-error.tsx` covers errors while drawing.
  */
 export function StaleDeployReload() {
   useEffect(() => {

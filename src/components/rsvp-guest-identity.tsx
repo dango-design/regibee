@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Input } from "@/components/base/input/input";
 import { Button } from "@/components/ui/button";
+import { answerFrom } from "@/lib/action-answer";
 import { requestEmailChange, type EmailChangeInput } from "@/lib/actions/events";
 import { canAskForEmailChange, emailChangeProblem } from "@/lib/guest-email-change";
 import type { RsvpGuest } from "@/lib/invitation-page-types";
@@ -44,7 +45,7 @@ export function RsvpGuestIdentity({
     }
     setSending(true);
     setError("");
-    const result = await requestAction({ slug, token: token ?? "", email: next });
+    const result = await answerFrom(requestAction({ slug, token: token ?? "", email: next }));
     setSending(false);
     if (result.error) {
       setError(result.error);

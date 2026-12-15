@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { DeadLink, InviteCard, InviteText, PersonCover } from "@/components/invite-card";
 import { FollowBackButton } from "@/components/follow-button";
 import { PhotoAskLine } from "@/components/photo-ask-line";
+import { answerFrom } from "@/lib/action-answer";
 import { acceptFollowInvite, declineFollowInvite } from "@/lib/actions/follow-invites";
 import { requestFollow } from "@/lib/actions/follows";
 import type { FollowInviteView } from "@/lib/invite-page-types";
@@ -52,7 +53,7 @@ export function FollowInviteCard({
   const answer = async (action: typeof acceptAction, next: "accepted" | "declined") => {
     setBusy(true);
     setError("");
-    const result = await action(token);
+    const result = await answerFrom(action(token));
     if (result?.error) {
       setError(result.error);
     } else {

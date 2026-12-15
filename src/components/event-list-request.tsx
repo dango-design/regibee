@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { PreviewEmailButton } from "@/components/email-pane";
 import { RowActionsMenu } from "@/components/row-actions-menu";
+import { answerFrom } from "@/lib/action-answer";
 import { previewListRequest } from "@/lib/actions/email-previews";
 import { cancelListRequest, resendListRequest } from "@/lib/actions/events";
 import type { PendingListRequest } from "@/lib/events-page-types";
@@ -41,7 +42,7 @@ export function EventListRequest({
   const run = async (action: Action, done: string) => {
     setBusy(true);
     setError("");
-    const result = await action(eventId, request.id);
+    const result = await answerFrom(action(eventId, request.id));
     setBusy(false);
     if (result.error) {
       setError(result.error);

@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ItemPhotoPanel } from "@/components/item-image";
+import { answerFrom } from "@/lib/action-answer";
 import { startGroupGift } from "@/lib/actions/group-gifts";
 import { formatPrice } from "@/lib/money";
 import { PAYBACK_NOTE_MAX, groupGiftPath, parseGroupGiftAmount } from "@/lib/group-gifts";
@@ -70,23 +71,21 @@ export function StartGroupGiftDialog({
     }
     setPending(true);
     setError("");
-    try {
-      const result = await action({
+    const result = await answerFrom(
+      action({
         registryId,
         itemId: item.id,
         goalAmount: goal.trim() || null,
         paybackNote: payback,
-      });
-      if (result.error !== undefined) {
-        setError(result.error);
-        setPending(false);
-        return;
-      }
-      router.push(groupGiftPath(result.token, basePath));
-    } catch {
-      setError("Something went wrong. Try again in a moment.");
+      }),
+      "The group gift may have been started. Reload the page to check before you try again.",
+    );
+    if (result.error !== undefined) {
+      setError(result.error);
       setPending(false);
+      return;
     }
+    router.push(groupGiftPath(result.token, basePath));
   }
 
   const loginHref = `/login?redirect=${encodeURIComponent(returnTo)}`;

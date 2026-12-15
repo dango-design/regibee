@@ -16,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { answerFrom } from "@/lib/action-answer";
 import {
   confirmGift,
   releaseGift,
@@ -375,7 +376,10 @@ export function ReserveItemDialog({
     setGiverEmail(String(formData.get("buyerEmail") ?? "").trim() || null);
     setGiverName(String(formData.get("buyerName") ?? "").trim() || null);
 
-    const result = await act.reserve(formData);
+    const result = await answerFrom(
+      act.reserve(formData),
+      "Your gift may have been saved. Reload the page to check before you try again.",
+    );
     setLoading(false);
     if (!result || "error" in result) {
       setError(result?.error ?? "Couldn't save this gift. Try again.");
@@ -421,7 +425,7 @@ export function ReserveItemDialog({
     if (!gift) return;
     setLoading(true);
     setError("");
-    const result = await act.confirm(gift.purchaseId);
+    const result = await answerFrom(act.confirm(gift.purchaseId));
     setLoading(false);
     if (result?.error) {
       setError(result.error);
@@ -435,7 +439,7 @@ export function ReserveItemDialog({
     if (!gift || loading) return;
     setLoading(true);
     setError("");
-    const result = await act.confirm(gift.purchaseId);
+    const result = await answerFrom(act.confirm(gift.purchaseId));
     setLoading(false);
     if (result?.error) {
       setError(result.error);
@@ -453,7 +457,7 @@ export function ReserveItemDialog({
     if (!gift) return;
     setLoading(true);
     setError("");
-    const result = await act.release(gift.purchaseId);
+    const result = await answerFrom(act.release(gift.purchaseId));
     setLoading(false);
     if (result?.error) {
       setError(result.error);

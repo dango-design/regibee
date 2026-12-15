@@ -15,6 +15,7 @@ import { Popover } from "@/components/base/select/popover";
 import { SelectContext } from "@/components/base/select/select-context";
 import { SelectItem } from "@/components/base/select/select-item";
 import { useResizeObserver } from "@/hooks/use-resize-observer";
+import { noAnswer } from "@/lib/action-answer";
 import { cn } from "@/lib/utils";
 
 interface Category {
@@ -90,8 +91,8 @@ export function CategoryField({ label = "Category", categories, value, onChange,
     let message: string | null;
     try {
       message = await onCreate(newName);
-    } catch {
-      message = "We couldn't add that category. Try again.";
+    } catch (thrown) {
+      message = noAnswer(thrown, "We couldn't add that category. Try again.");
     }
     setCreating(false);
     if (message) setError(message);

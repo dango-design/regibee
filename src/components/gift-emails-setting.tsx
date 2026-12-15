@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { SelectField } from "@/components/base/select/select-field";
 import { SavedStatus, useSavedFlash } from "@/components/saved-status";
+import { answerFrom } from "@/lib/action-answer";
 import { setGiftEmails } from "@/lib/actions/gift-profile";
 import { GIFT_EMAIL_CHOICES, GIFT_EMAILS_HINT, parseGiftEmails, type GiftEmails } from "@/lib/gift-emails";
 
@@ -30,7 +31,7 @@ export function GiftEmailsSetting({
     setChoice(value);
     setSaving(true);
     setError("");
-    const result = await action(value);
+    const result = await answerFrom(action(value));
     if (result?.error) {
       setChoice(before);
       setError(result.error);

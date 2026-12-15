@@ -15,6 +15,7 @@ import { RowActionsMenu } from "@/components/row-actions-menu";
 import { ReadOnly } from "@/components/read-only";
 import { WithEmailPreview } from "@/components/email-pane";
 import { EmailRow, SentEmailDialog, type SentEmail } from "@/components/sent-email-dialog";
+import { answerFrom } from "@/lib/action-answer";
 import { dayBeforeReminderHtml, guestMessageHtml } from "@/lib/email-templates";
 import type { EventEmailDetails } from "@/lib/event-sends";
 import type { EventGuest } from "@/lib/events";
@@ -179,12 +180,15 @@ export function MessageGuestsDialog({
     }
     setSending(true);
     setError("");
-    const result = await sendAction(eventId, {
-      audience,
-      subject,
-      body,
-      ...(guest ? { guestId: guest.id } : tag ? { tagId: tag.id } : {}),
-    });
+    const result = await answerFrom(
+      sendAction(eventId, {
+        audience,
+        subject,
+        body,
+        ...(guest ? { guestId: guest.id } : tag ? { tagId: tag.id } : {}),
+      }),
+      "Your message may have been sent. Copy it, reload the page and look in Messages before you send it again.",
+    );
     setSending(false);
     if (result.error) {
       setError(result.error);
@@ -437,11 +441,11 @@ export function GuestMessages({
     if (!editing) return;
     setWorking(true);
     setChangeError("");
-    const result = await editAction(
+    const result = await answerFrom(editAction(
       eventId,
       editing.id,
       editing.kind === "message" ? { subject: editSubject, body: editBody } : { body: editBody },
-    );
+    ));
     setWorking(false);
     if (result.error) {
       setChangeError(result.error);
@@ -456,7 +460,7 @@ export function GuestMessages({
     if (!deleting) return;
     setWorking(true);
     setChangeError("");
-    const result = await deleteAction(eventId, deleting.id);
+    const result = await answerFrom(deleteAction(eventId, deleting.id));
     setWorking(false);
     if (result.error) {
       setChangeError(result.error);

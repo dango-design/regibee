@@ -2,11 +2,13 @@
 
 import { useState, useRef, useEffect, useTransition } from "react";
 import { CircleOff, ExternalLink, Gift, HandCoins, Share2, ShoppingBag, Undo2 } from "lucide-react";
+import { toast } from "sonner";
 import { ItemImage } from "@/components/item-image";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tag } from "@/components/ui/tag";
 import { UsedConditionTag } from "@/components/ui/used-condition-tag";
+import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import { setBoughtItemChoice, toggleParentPurchased, type BoughtTax } from "@/lib/actions/registry";
 import { EditItemDialog } from "@/components/edit-item-dialog";
 import { GiftDetailModal, type Purchase } from "@/components/gift-detail-modal";
@@ -132,10 +134,16 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
   const handleToggleParentPurchased = () => {
     startToggle(async () => {
       if (item.is_parent_purchased) {
-        const result = await toggleParentPurchased(item.id, registryId, false, { removeTax: addedTax });
-        if (!("error" in result)) setAddedTax(null);
+        const result = await answerFrom(toggleParentPurchased(item.id, registryId, false, { removeTax: addedTax }));
+        if ("error" in result) toast.error(result.error);
+        else setAddedTax(null);
       } else {
-        const result = await toggleParentPurchased(item.id, registryId, true, { addTax: true });
+        // Trying again could add the tax to the price twice.
+        const result = await answerFrom(
+          toggleParentPurchased(item.id, registryId, true, { addTax: true }),
+          MAY_HAVE_SAVED,
+        );
+        if ("error" in result) toast.error(result.error);
         setAddedTax("tax" in result && result.tax ? result.tax : null);
       }
     });
@@ -145,7 +153,8 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
   // counts as gifted (src/lib/gifts.ts). Either can change at any time.
   const handleBoughtChoice = (choice: { guestsCanCover?: boolean; markedGifted?: boolean }) => {
     startToggle(async () => {
-      await setBoughtItemChoice(item.id, registryId, choice);
+      const result = await answerFrom(setBoughtItemChoice(item.id, registryId, choice));
+      if (result.error) toast.error(result.error);
     });
   };
 

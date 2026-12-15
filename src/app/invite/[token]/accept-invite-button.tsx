@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { answerFrom } from "@/lib/action-answer";
 import { acceptInvite } from "@/lib/actions/registry";
 
 export function AcceptInviteButton({ token }: { token: string }) {
@@ -13,7 +14,7 @@ export function AcceptInviteButton({ token }: { token: string }) {
   const handleAccept = async () => {
     setLoading(true);
     setError("");
-    const result = await acceptInvite(token);
+    const result = await answerFrom(acceptInvite(token));
     if (result.error) {
       setError(result.error);
       setLoading(false);

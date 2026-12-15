@@ -11,6 +11,7 @@ import { NavBar } from "@/components/nav-bar";
 import { OwnerChip } from "@/components/owner-chip";
 import { PreviewWindow } from "@/components/preview-window";
 import { PublicRegistryGrid } from "@/components/public-registry-grid";
+import { noAnswer } from "@/lib/action-answer";
 import { setListDesign, updateRegistryPhoto } from "@/lib/actions/registry";
 import { HEADER_COLORS, listHeader, type HeaderChoice, type HeaderOccasion } from "@/lib/list-headers";
 import { designFromHeader, designOccasion, headerFromDesign, sameListDesign, storeListDesign, type ListDesign } from "@/lib/list-design";
@@ -222,8 +223,8 @@ function Designer({
         if (result.error) return setError(result.error);
       }
       onClose();
-    } catch {
-      setError("We couldn't save that. Try again.");
+    } catch (thrown) {
+      setError(noAnswer(thrown, "We couldn't save that. Try again."));
     } finally {
       setSaving(false);
     }

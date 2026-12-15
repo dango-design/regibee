@@ -16,6 +16,7 @@ import { EmailRow, SentEmailDialog, type SentEmail } from "@/components/sent-ema
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { EventSendComposer, formatSendTime, type ComposerStart, type SendActions } from "@/components/event-send-composer";
+import { answerFrom } from "@/lib/action-answer";
 import { eventInvitationHtml } from "@/lib/email-templates";
 import { defaultSendSubject, greetingName, replyNames, sendFromName, sendKindLabel, type EventSendSummary } from "@/lib/event-sends";
 import { recipientsLine, sendOutcome, sendRecipients } from "@/lib/recipients";
@@ -87,7 +88,7 @@ export function EventOutbox({
 
   const run = async (action: () => Promise<ActionResult>, done: string) => {
     setWorking(true);
-    const result = await action();
+    const result = await answerFrom(action());
     setWorking(false);
     if (result.error) toast.error(result.error);
     else toast.success(done);

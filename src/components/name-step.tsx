@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Input } from "@/components/base/input/input";
 import { Button } from "@/components/ui/button";
+import { answerFrom } from "@/lib/action-answer";
 import { saveProfile } from "@/lib/actions/profile";
 
 /** The name step for a new account that signed in with Apple (src/app/(protected)/dashboard/name). */
@@ -19,7 +20,7 @@ export function NameStep({ next }: { next: string }) {
     setError("");
     const form = new FormData();
     form.set("fullName", name);
-    const result = await saveProfile(form);
+    const result = await answerFrom(saveProfile(form));
     if (result?.error) {
       setError(result.error);
       setSaving(false);

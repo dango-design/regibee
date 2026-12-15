@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Input } from "@/components/base/input/input";
+import { answerFrom } from "@/lib/action-answer";
 import { saveTaxZip } from "@/lib/actions/registry";
 import { fiveDigitZip } from "@/lib/list-setup";
 
@@ -42,9 +43,10 @@ export function TaxZipPrompt({ registryId, price, onSaved, saveAction = saveTaxZ
     if (!full) return;
     setSaving(true);
     const amount = parseFloat(price);
-    const result = await saveAction(registryId, full, amount > 0 ? amount : null).catch(() => ({
-      error: "Couldn't save the zip code. Try again.",
-    }));
+    const result = await answerFrom(
+      saveAction(registryId, full, amount > 0 ? amount : null),
+      "Couldn't save the zip code. Try again.",
+    );
     if (latest.current !== text) return;
     setSaving(false);
     if (result.error !== null) {

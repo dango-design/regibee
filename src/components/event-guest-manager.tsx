@@ -27,6 +27,7 @@ import { SelectField } from "@/components/base/select/select-field";
 import { SegmentedControl } from "@/components/segmented-control";
 import { EventResponses } from "@/components/event-responses";
 import { GuestActivity } from "@/components/guest-activity";
+import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import { guestActivity } from "@/lib/guest-activity";
 import type { InvitationComments } from "@/lib/event-guest-list";
 import { GuestTable, type GuestTableView } from "@/components/guest-table";
@@ -436,7 +437,7 @@ export function EventGuestManager({
       order: next.order ?? before?.order ?? null,
       positions: next.positions ? { ...before?.positions, ...next.positions } : (before?.positions ?? null),
     });
-    const result = await save();
+    const result = await answerFrom(save());
     if (result.error) {
       toast.error(result.error);
       setMoved(before);
@@ -530,7 +531,7 @@ export function EventGuestManager({
   const add = async (list: ParsedGuest[]) => {
     setAdding(true);
     setAddError("");
-    const result = await actions.addGuests(eventId, list);
+    const result = await answerFrom(actions.addGuests(eventId, list), MAY_HAVE_SAVED);
     setAdding(false);
     if (result.error) {
       setAddError(result.error);
@@ -558,7 +559,10 @@ export function EventGuestManager({
 
   // One guest's invitation, from their details, where there's no composer (the demo).
   const sendOne = async (guest: EventGuest) => {
-    const result = await actions.sendInvites(eventId, [guest.id]);
+    const result = await answerFrom(
+      actions.sendInvites(eventId, [guest.id]),
+      "The invitation may have been sent. Reload the page to check before you send it again.",
+    );
     if (result.error) toast.error(result.error);
     else toast.success(`Sent the invitation to ${guest.name}`);
     router.refresh();
@@ -566,7 +570,10 @@ export function EventGuestManager({
 
   const sendInvites = async () => {
     setSending(true);
-    const result = await actions.sendInvites(eventId);
+    const result = await answerFrom(
+      actions.sendInvites(eventId),
+      "Some invitations may have been sent. Reload the page to check before you send them again.",
+    );
     setSending(false);
     setConfirming(null);
     if (result.error) {
@@ -582,7 +589,7 @@ export function EventGuestManager({
     if (!sourceEventId) return;
     setAdding(true);
     setAddError("");
-    const result = await actions.copyGuests(eventId, sourceEventId);
+    const result = await answerFrom(actions.copyGuests(eventId, sourceEventId), MAY_HAVE_SAVED);
     setAdding(false);
     if (result.error) {
       setAddError(result.error);
@@ -598,7 +605,7 @@ export function EventGuestManager({
 
   const inviteFollowed = async (publicIds: string[]) => {
     setAddError("");
-    const result = await actions.inviteFollowed(eventId, publicIds);
+    const result = await answerFrom(actions.inviteFollowed(eventId, publicIds), MAY_HAVE_SAVED);
     if (result.error) {
       toast.error(result.error);
       return false;
@@ -616,7 +623,7 @@ export function EventGuestManager({
     if (!groupId) return;
     setAdding(true);
     setAddError("");
-    const result = await actions.inviteGroup(eventId, groupId);
+    const result = await answerFrom(actions.inviteGroup(eventId, groupId), MAY_HAVE_SAVED);
     setAdding(false);
     if (result.error) {
       setAddError(result.error);
@@ -1057,7 +1064,7 @@ export function EventGuestManager({
             }
             onTag={async (name) => {
               setTagging(true);
-              const result = await actions.tagGuests(eventId, [...selected], name);
+              const result = await answerFrom(actions.tagGuests(eventId, [...selected], name));
               setTagging(false);
               if (result.error) {
                 toast.error(result.error);
@@ -1070,7 +1077,7 @@ export function EventGuestManager({
             }}
             onUntag={async (tag) => {
               setTagging(true);
-              const result = await actions.untagGuests(eventId, [...selected], tag.id);
+              const result = await answerFrom(actions.untagGuests(eventId, [...selected], tag.id));
               setTagging(false);
               if (result.error) {
                 toast.error(result.error);
@@ -1165,7 +1172,7 @@ export function EventGuestManager({
           everyone={guests}
           onClose={() => setCombining(false)}
           onCombine={async () => {
-            const result = await actions.combineGuests(eventId, selectedGuests.map((g) => g.id));
+            const result = await answerFrom(actions.combineGuests(eventId, selectedGuests.map((g) => g.id)));
             if (result.error) return result;
             setCombining(false);
             setSelected(new Set());
@@ -1184,7 +1191,7 @@ export function EventGuestManager({
           onClose={() => setTakingOut(false)}
           onTakeOut={async (ids) => {
             for (const id of ids) {
-              const result = await actions.leaveFamily(eventId, id);
+              const result = await answerFrom(actions.leaveFamily(eventId, id));
               if (result.error) return result;
             }
             setTakingOut(false);
@@ -1204,7 +1211,10 @@ export function EventGuestManager({
           defaultName={filteringTag?.name ?? eventTitle}
           onClose={() => setAddingToGroup(false)}
           onAdd={async (groupId, name) => {
-            const result = await actions.addToGroup(eventId, selectedGuests.map((g) => g.id), groupId, name);
+            const result = await answerFrom(
+              actions.addToGroup(eventId, selectedGuests.map((g) => g.id), groupId, name),
+              "The group may have been made. Check your Events tab before you try again.",
+            );
             if (result.error || !result.groupId) return { error: result.error ?? "They weren't added. Try again." };
             const target = result.groupId;
             const groupName = groups.find((g) => g.id === target)?.name ?? name?.trim() ?? "the group";
@@ -1300,7 +1310,10 @@ export function EventGuestManager({
           stopped={remindStopped}
           replyToEmail={replyToEmail}
           onSend={async (note) => {
-            const result = await actions.sendReminders(eventId, { note });
+            const result = await answerFrom(
+              actions.sendReminders(eventId, { note }),
+              "Some reminders may have been sent. Reload the page to check before you send them again.",
+            );
             if (result.error) return result.error;
             const sent = result.sent ?? 0;
             toast.success(`Sent ${sent === 1 ? "1 reminder" : `${sent} reminders`}`);
@@ -1811,7 +1824,10 @@ function SaveGroupDialog({
     event.preventDefault();
     setBusy(true);
     setError("");
-    const result = await saveAsGroup(eventId, name, tag?.id ?? null);
+    const result = await answerFrom(
+      saveAsGroup(eventId, name, tag?.id ?? null),
+      "The group may have been made. Check your Events tab before you try again.",
+    );
     setBusy(false);
     if (result.error || !result.groupId) {
       setError(result.error ?? "The group wasn't made. Try again.");

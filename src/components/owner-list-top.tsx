@@ -37,6 +37,7 @@ import { RegistryAvatar } from "@/components/registry-avatar";
 import { UnlinkEventButton } from "@/components/unlink-event-button";
 import { GiftProfileAbout, ListNote, SizeList, giftProfileSummary } from "@/components/wish-list-hero";
 import type { BannerEvent } from "@/components/registry-events-banner";
+import { answerFrom } from "@/lib/action-answer";
 import { dismissEventPrompt, updateListSharing } from "@/lib/actions/registry";
 import { trackClick } from "@/lib/analytics-client";
 import { eventTheme, eventTypeLabel, formatShortEventDate } from "@/lib/events";
@@ -301,7 +302,7 @@ export function OwnerListTop({
               title="Dismiss"
               onClick={async () => {
                 setPromptHidden(true);
-                const result = await dismissAction(registryId);
+                const result = await answerFrom(dismissAction(registryId));
                 // Bring it back if saving failed, so it doesn't vanish now
                 // and reappear on the next visit.
                 if (result.error) setPromptHidden(false);
@@ -617,7 +618,7 @@ function ShareButton({
     // Show the choice at once, and put it back if saving fails.
     setVisibility(change.visibility);
     if (change.profileAudience) setAudience(change.profileAudience);
-    const result = await shareAction(registryId, change);
+    const result = await answerFrom(shareAction(registryId, change));
     if (result.error !== null) {
       setVisibility(before.visibility);
       setAudience(before.audience);

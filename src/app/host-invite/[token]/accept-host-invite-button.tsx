@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { answerFrom } from "@/lib/action-answer";
 import { acceptCoHostInvite } from "@/lib/actions/events";
 
 export function AcceptHostInviteButton({ token }: { token: string }) {
@@ -14,7 +15,7 @@ export function AcceptHostInviteButton({ token }: { token: string }) {
   const accept = async () => {
     setSaving(true);
     setError("");
-    const result = await acceptCoHostInvite(token);
+    const result = await answerFrom(acceptCoHostInvite(token));
     if (result.error !== null) {
       setError(result.error);
       setSaving(false);

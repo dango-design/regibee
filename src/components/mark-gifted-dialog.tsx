@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import { recordGift } from "@/lib/actions/registry";
 import { RECORDED_GIFT_LIMITS, type RecordedGiftInput } from "@/lib/gifts";
 
@@ -56,12 +57,15 @@ export function MarkGiftedDialog({ open, onOpenChange, item, registryId, left, a
   const submit = async (form: FormData) => {
     setSaving(true);
     setError("");
-    const result = await action(item.id, registryId, {
-      name: String(form.get("name") ?? ""),
-      email: String(form.get("email") ?? ""),
-      note: String(form.get("note") ?? ""),
-      quantity,
-    });
+    const result = await answerFrom(
+      action(item.id, registryId, {
+        name: String(form.get("name") ?? ""),
+        email: String(form.get("email") ?? ""),
+        note: String(form.get("note") ?? ""),
+        quantity,
+      }),
+      MAY_HAVE_SAVED,
+    );
     setSaving(false);
     if ("error" in result) {
       setError(result.error);

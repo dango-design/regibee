@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, ExternalLink, Info, Package } from "lucide-react";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { answerFrom } from "@/lib/action-answer";
 import { updateStorePerks } from "@/lib/actions/registry";
 import { cn } from "@/lib/utils";
 import type { StoreId } from "@/lib/retailers";
@@ -102,7 +103,7 @@ export function StorePerksCard({
     setDone(next);
     setSaving(true);
     setError("");
-    const result = await saveAction(registryId, { welcomeBoxDone: { store, done: isDone } });
+    const result = await answerFrom(saveAction(registryId, { welcomeBoxDone: { store, done: isDone } }));
     setSaving(false);
     if (result?.error) {
       setDone(previous);
@@ -114,7 +115,7 @@ export function StorePerksCard({
     setEmails(on);
     setSaving(true);
     setError("");
-    const result = await saveAction(registryId, { emails: on });
+    const result = await answerFrom(saveAction(registryId, { emails: on }));
     setSaving(false);
     if (result?.error) {
       setEmails(!on);

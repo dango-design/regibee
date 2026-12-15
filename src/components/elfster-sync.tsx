@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
+import { answerFrom } from "@/lib/action-answer";
 import { stopElfsterSync } from "@/lib/actions/elfster-sync";
 import { extensionCanSyncElfster, syncElfsterWithExtension } from "@/lib/elfster-sync-client";
 import { elfsterSyncLine, STOP_ELFSTER_SYNC } from "@/lib/elfster-sync-words";
@@ -98,7 +99,7 @@ export function ElfsterSync({
 
   const confirmStop = () =>
     startStopping(async () => {
-      const result = await stop(registryId).catch(() => ({ error: "Couldn't stop syncing. Try again." }));
+      const result = await answerFrom(stop(registryId), "Couldn't stop syncing. Try again.");
       if (result.error) {
         setError(result.error);
         return;

@@ -14,6 +14,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Check, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { noAnswer } from "@/lib/action-answer";
 import { cx } from "@/lib/utils/cx";
 
 export type SaveStatus = "idle" | "saving" | "saved";
@@ -39,8 +40,8 @@ export function useSaveStatus() {
     try {
       const result = await save();
       message = result?.error ?? "";
-    } catch {
-      message = "We couldn't save that. Try again.";
+    } catch (thrown) {
+      message = noAnswer(thrown, "We couldn't save that. Try again.");
     }
     if (message) {
       setError(message);
