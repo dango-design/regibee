@@ -51,6 +51,7 @@ import { showEmailTo } from "@/lib/guest-emails";
 import { guestFollowsFor } from "@/lib/guest-follows";
 import { accountsToCheck, guestHistories } from "@/lib/guest-history";
 import { otherHostedGuests } from "@/lib/guest-history-server";
+import { loadGuestGifts } from "@/lib/guest-gifts-server";
 import { audienceCounts as countAudiences, MESSAGE_AUDIENCES, messageRecipients, type MessageAudience } from "@/lib/event-updates";
 import { answerCounts, storedQuestions } from "@/lib/rsvp-questions";
 import { eventCardLook } from "@/lib/event-design";
@@ -300,7 +301,13 @@ async function buildEventPage(
     signup: Boolean(signupSheet),
     exchange,
   });
-  const [sends, hostName] = await Promise.all([getEventSends(event.id, sendContext), senderName(event, viewer.id)]);
+  const [sends, hostName, gifts] = await Promise.all([
+    getEventSends(event.id, sendContext),
+    senderName(event, viewer.id),
+    // What each guest gave, as far as this host may see (src/lib/guest-gifts.ts).
+    // A co-host who can only view has no details to open.
+    canEdit ? loadGuestGifts(event, registries.map((r) => r.id), viewer.id) : { byGuest: new Map(), info: null },
+  ]);
 
   return {
     event,
@@ -318,6 +325,7 @@ async function buildEventPage(
         follow: follows.get(g.id) ?? null,
         message: messagesByGuest.get(g.id) ?? null,
         other_events: histories.get(g.id) ?? [],
+        gifts: gifts.byGuest.get(g.id) ?? [],
         // Whether Regibee has stopped emailing the guest's address (src/lib/email-bounces.ts).
         email_stopped: emailStopped(g, event),
       };
@@ -344,6 +352,7 @@ async function buildEventPage(
         }
       : null,
     signupsByGuest,
+    guestGifts: gifts.info,
     mealTrain: hidesAddressUntilSignup(event.event_type),
     questions: storedQuestions(event.rsvp_questions),
     audienceCounts,

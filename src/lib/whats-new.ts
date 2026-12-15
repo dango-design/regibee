@@ -58,6 +58,14 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-14",
     size: "big",
+    icon: "event",
+    title: "A closer look at each guest",
+    body: "Click a guest to see their whole family's answers, what they gave, when they replied and their link to copy. Changing anything, their RSVP included, waits behind Edit.",
+    app: false,
+  },
+  {
+    date: "2026-12-14",
+    size: "big",
     icon: "palette",
     title: "Twelve designs for get-togethers",
     body: "Pick a design made for a cookout, game night, the big game, pizza, brunch, cocktails, karaoke, a movie, book club, a campfire, a pool party or a day on the court. They work on your lists too.",

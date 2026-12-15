@@ -8,6 +8,7 @@ import { OCCASIONS, OCCASION_IDS, occasionFor, type OccasionId } from "./occasio
 import type { QuestionPreset, RsvpAnswers, RsvpQuestion } from "./rsvp-questions";
 import type { GuestFollow } from "./guest-follow-rules";
 import type { GuestHistoryEntry } from "./guest-history";
+import type { GuestGift } from "./guest-gifts";
 import type { AddressAudience } from "./exchange-addresses";
 import type { GuestMessage } from "./guest-messages";
 
@@ -261,6 +262,11 @@ export interface EventGuest {
    * servers.
    */
   other_events?: GuestHistoryEntry[];
+  /**
+   * On the host's page only: what the guest gave through the invitation that
+   * this host may see (src/lib/guest-gifts.ts). Missing from older servers.
+   */
+  gifts?: GuestGift[];
   created_at: string;
 }
 

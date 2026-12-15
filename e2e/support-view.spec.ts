@@ -243,9 +243,9 @@ test("the support team sees any account and list, read only, and each look is re
   // A guest's details open as the host sees them, with nothing to change.
   await page.getByRole("button", { name: "See Gus Guest" }).click();
   const details = page.getByRole("dialog", { name: "Gus Guest" });
-  await expect(details.locator('input[value="Gus Guest"]')).toBeAttached();
+  await expect(details.getByRole("heading", { name: "Gus Guest" })).toBeVisible();
   await expect(details.getByText("Remove guest")).toHaveCount(0);
-  await expect(details.locator("[inert]").getByText("Their invitation")).toBeVisible();
+  await expect(details.locator("[inert]").getByRole("button", { name: "Copy link" })).toBeVisible();
   expect(await liveEditButtons(page)).toEqual([]);
   await details.getByRole("button", { name: "Close", exact: true }).first().click();
   await expect(details).toHaveCount(0);

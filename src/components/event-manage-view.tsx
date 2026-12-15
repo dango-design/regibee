@@ -156,6 +156,7 @@ export function EventManageView({
         eventTitle={event.title}
         signups={signupsByGuest}
         questions={questions}
+        guestGifts={data.guestGifts ?? null}
         capacity={event.capacity ?? null}
         spotsLeft={spotsLeft(event.capacity, guests)}
         hostedBy={event.hosted_by}

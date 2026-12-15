@@ -1,5 +1,6 @@
 ---
 paths:
+  - "src/lib/guest-gifts*"
   - "src/app/r/**"
   - "mobile/src/app/*tabs*/saved/**"
   - "src/app/api/cron/gift-*/**"
@@ -103,6 +104,8 @@ paths:
 - The list cards on Home and the Gift lists tab, on the website and in the app, follow the same rule (`cardGiftCounts` in `src/lib/gifts.ts`). At Hidden, a card says what's been reserved is hidden until something is revealed. Then it counts only the revealed gifts ("2 of 8 gifted · New gifts hidden", `revealedGifts` on each card).
 - When an item is also on another list that hides gifts, a gift from a list's own link waits while that other list has an event coming (`revealedThroughForItem` in `src/lib/reveal.ts`). Another list with no event coming holds nothing back, and an event made after the gift was revealed doesn't hide it again. The list's page, the cards and the count in the "gifts are revealed" email all follow this, and so does the database's access rule for gifts on items (`item_gift_hidden_from_owner`). The server still has to filter them, since it reads many gifts with the service-role client. On a "What's been gifted" list, an item that's also on a Hidden list shows only its revealed gifts.
 - The gift check-in (`src/lib/gift-checkin.ts`, which the phone app shares). Every 6 months after hiding started, the last reveal or the owner's last answer, the owner is asked "See what's been reserved?" on Home and on the list's page (`GiftCheckInCard` on the website and in the app). It's never asked while an event the list is on hasn't revealed its gifts, or from a month before the owner's birthday to a month after it (their gift profile's birthday): they may have a party then, and a question right after a birthday would point at gifts that may not have come. "Show gifts" (`showHiddenGifts`) saves a row in `gift_reveals` with no event, then the card lists the items still open, each with Gifted, Bought and Remove. "Not now" (`dismissGiftCheckIn`) asks again in 6 months. Both save `gift_check_in_at` in the list's settings. The tidy-up says how many gifts were reserved only when there were some.
+
+- A host sees a guest's gifts in the guest's details on the Guests tab only by these rules too: see "The guest list" in [event-guest-list.md](event-guest-list.md) (`src/lib/guest-gifts.ts`).
 
 ## Gift emails
 
