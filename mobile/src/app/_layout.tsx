@@ -175,6 +175,13 @@ function RootNavigator({ ready }: { ready: boolean }) {
         <Stack.Screen name="u/[profile]" options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
         {/* A group gift, at the website's own path, signed in or out. */}
         <Stack.Screen name="group-gift/[token]" options={{ title: "Group gift", headerBackButtonDisplayMode: "minimal" }} />
+        {/* Emailed and shared links, at the website's own paths. Signed out,
+            they say what they're for and ask to sign in. */}
+        <Stack.Screen name="invite/[token]" options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
+        <Stack.Screen name="host-invite/[token]" options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
+        <Stack.Screen name="follow-invite/[token]" options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
+        <Stack.Screen name="list-request/[token]" options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
+        <Stack.Screen name="address-request/[id]" options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="sign-in" options={{ headerShown: false }} />
           <Stack.Screen name="sign-up" options={{ title: "Create an account" }} />

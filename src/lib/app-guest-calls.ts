@@ -1,7 +1,8 @@
 // The page loaders and server actions the phone app may call without a
 // signed-in account (src/app/api/app/data and action). They are the ones the
 // website already lets anyone use on its guest pages: the invitation, someone
-// else's list, a profile and a group gift.
+// else's list, a profile, a group gift and the invite
+// links.
 //
 // The app shares this file through `@shared/*`, so it has no imports.
 //
@@ -32,6 +33,13 @@ export const GUEST_LOADERS: readonly string[] = [
   "profilePage",
   // Anyone with a group gift's link can see it and chip in.
   "groupGiftPage",
+  // An invite's link says who sent it and what it's for, signed in or not.
+  // Accepting needs an account. An address request says nothing signed out.
+  "managerInvite",
+  "hostInvite",
+  "followInvite",
+  "listRequest",
+  "addressRequest",
   "demoEventsTab",
   "demoEventPage",
   "demoFollowingTab",

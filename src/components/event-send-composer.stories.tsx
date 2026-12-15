@@ -29,7 +29,7 @@ const meta: Meta<typeof EventSendComposer> = {
       deliver: fn(async () => ({ error: null, sent: 2, emails: 2 })),
       cancel: fn(async () => ({ error: null })),
       saveDraft: fn(async () => ({ error: null, sendId: "s9" })),
-      sendTest: fn(async () => ({ error: null, to: "linda@example.com" })),
+      sendTest: fn(async (_eventId: string, input: { to?: string }) => ({ error: null, to: input.to })),
     },
   },
 };
@@ -275,6 +275,34 @@ export const NoGuestsYet: Story = {
       }),
     );
     await expect(args.actions!.saveDraft).not.toHaveBeenCalled();
+    // It says so next to the button, on screen, and stays there.
+    const sent = await dialog.findByText("Sent a test to jo@example.com");
+    await waitFor(() => expect(sent.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight));
+    await expect(dialog.getByRole("button", { name: "Send test" })).toBeEnabled();
+  },
+};
+
+/** The server never answered, as on a page from before the site's last update. The composer says so and still works. */
+export const NoAnswer: Story = {
+  args: {
+    actions: {
+      ...meta.args!.actions!,
+      sendTest: fn(async () => {
+        throw new Error("Server Action was not found on the server.");
+      }),
+    },
+  },
+  play: async () => {
+    const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
+    await waitForAnimations();
+    await userEvent.click(dialog.getByRole("button", { name: "Send a test" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Send test" }));
+    const problem = await dialog.findByRole("alert");
+    await expect(problem).toHaveTextContent(/^Something went wrong/);
+    await waitFor(() => expect(problem.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight));
+    await expect(dialog.getByRole("button", { name: "Send test" })).toBeEnabled();
+    await expect(dialog.getByRole("button", { name: "Save draft" })).toBeEnabled();
+    await expect(dialog.queryByText(/^Sent a test/)).toBeNull();
   },
 };
 
