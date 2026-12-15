@@ -333,7 +333,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>
                 Emails we send for your event, such as invitations, reminders, your messages, updates when its
                 details change, Secret Santa names and gift list requests, reply to your email address, so people
-                who reply see it.
+                who reply see it. For an invitation, save the date or reminder, whoever sends it can choose which of
+                the event&apos;s hosts get the replies, or nobody. If a co-host chooses you, people who reply see your
+                address.
               </li>
               <li>
                 In a gift exchange that draws names, you see who has joined and how many have added a wishlist or
