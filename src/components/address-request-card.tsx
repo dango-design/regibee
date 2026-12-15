@@ -8,20 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { declineAddressRequest, sendAddress } from "@/lib/actions/address-requests";
-import { MAX_ADDRESS_LENGTH, addressRequestPath, cleanAddress, type AddressRequestStatus } from "@/lib/address-requests";
-
-/** What a list's owner needs to answer a request for their address. */
-export interface AddressRequestView {
-  id: string;
-  name: string;
-  email: string;
-  status: AddressRequestStatus;
-  listTitle: string;
-  /** Fills in the address: the one saved on the account, or on another of their lists. */
-  address: string;
-  /** `address` is already saved on the account. */
-  saved: boolean;
-}
+import { MAX_ADDRESS_LENGTH, addressRequestPath, cleanAddress } from "@/lib/address-requests";
+import type { AddressRequestView } from "@/lib/invite-page-types";
 
 /**
  * Where the email about a request leads. The owner sends their address to the
