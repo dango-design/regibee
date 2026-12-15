@@ -55,6 +55,12 @@ paths:
 - The site's fonts are files in `src/assets/fonts`, loaded with `next/font/local`. Don't use `next/font/google`: it downloads fonts from Google while a page compiles, and Turbopack now and then failed on what Google sent back, which broke every page using that font. [src/assets/fonts/README.md](../../src/assets/fonts/README.md) covers how they load.
 - `src/app/site-font-faces.ts` and `src/app/invitation-font-faces.ts` are made by `npm run fonts:update`. To add or change a font, change the list in `src/assets/fonts/update.mjs` and run it.
 
+## Toasts and failed requests
+
+- A toast's colors come from `src/components/ui/sonner.tsx`. Use names that are in `src/styles/theme.css`: with one that isn't, every toast is see-through (`src/lib/toast-colors.test.ts` checks).
+- When something finishes and its dialog stays open, say so in the dialog, not only in a toast, which goes away in a few seconds.
+- A server action can fail without answering: the connection drops, or the page is from before the last deploy and the server no longer knows its actions. Catch that, turn the buttons back on and say to reload, as `answer` does in `event-send-composer.tsx`. Otherwise the button stays on "Sending…".
+
 ## Dropdowns
 
 - A popover that animates in with `duration-150` needs `transition-none` too. Without it, its height limit changes slowly, React Aria measures it too small, and a menu near the bottom of the window is squeezed instead of opening upward.

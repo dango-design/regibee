@@ -26,12 +26,17 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }}
       style={
         {
-          "--normal-bg": "var(--popover)",
-          "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "var(--border)",
+          // Colors from src/styles/theme.css, which follow dark mode. A name that
+          // isn't there leaves a toast see-through.
+          "--normal-bg": "var(--color-bg-primary_alt)",
+          "--normal-text": "var(--color-text-primary)",
+          "--normal-border": "var(--color-border-secondary)",
           "--border-radius": "var(--radius)",
         } as React.CSSProperties
       }
+      // sonner picks this color from the device's setting, which the site's own
+      // Light and Dark choice can differ from.
+      toastOptions={{ classNames: { description: "!text-secondary" } }}
       {...props}
     />
   )

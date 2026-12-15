@@ -8,7 +8,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarClock, ChevronDown, Loader2, Send } from "lucide-react";
+import { CalendarClock, Check, ChevronDown, Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -92,6 +92,23 @@ const DEFAULT_ACTIONS: SendActions = {
   sendTest: sendTestEmail,
 };
 
+/**
+ * What an action answered, or an error to show when it never answered: the
+ * connection dropped, or the page is from before the site was last updated
+ * and the server no longer knows its actions. Without this the composer would
+ * stay on "Sending…" with every button off.
+ */
+async function answer<T extends ActionResult>(action: Promise<T>, error: string): Promise<T | (ActionResult & Partial<T>)> {
+  try {
+    return await action;
+  } catch {
+    return { error } as ActionResult & Partial<T>;
+  }
+}
+
+// Reloading loses what closing the composer would have saved, so these say to copy it.
+const RELOAD = "Copy any words you want to keep, then reload the page";
+
 /** One kind of email in the composer. */
 interface Written {
   content: SendContent;
@@ -143,7 +160,10 @@ export function startUndoableSend(opts: {
       onClick: async () => {
         undone = true;
         clearTimeout(timer);
-        const result = await actions.cancel(eventId, sendId, { undo: true });
+        const result = await answer(
+          actions.cancel(eventId, sendId, { undo: true }),
+          "We couldn't undo that. Reload the page and look in Messages.",
+        );
         if (result.error) toast.error(result.error);
         else toast.success("Undone. Nothing was sent.");
         onDone();
@@ -153,7 +173,10 @@ export function startUndoableSend(opts: {
   const timer = setTimeout(async () => {
     if (undone) return;
     toast.dismiss(toastId);
-    const result = await actions.deliver(eventId, sendId);
+    const result = await answer(
+      actions.deliver(eventId, sendId),
+      "We couldn't check that it sent. Reload the page and look in Messages.",
+    );
     if (result.error) toast.error(result.error);
     else if (result.waiting) toast.success("It'll go out within the hour.");
     else if (result.problem) toast.error(result.problem);
@@ -341,6 +364,9 @@ export function EventSendComposer({
   // and says so, and closing again leaves without it.
   const [testing, setTesting] = useState(false);
   const [testTo, setTestTo] = useState(replyToEmail ?? "");
+  // Where the last test went. It stays on the page, unlike a toast, so the
+  // host isn't left wondering whether it was sent.
+  const [testedTo, setTestedTo] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
   const close = async () => {
     if (changed.length === 0 || leaving) {
@@ -378,13 +404,17 @@ export function EventSendComposer({
     }
     setBusy("send");
     setError("");
-    const result = await actions.send(eventId, {
-      kind,
-      content,
-      guestIds: included.map((g) => g.id),
-      sendAt,
-      draftId,
-    });
+    // It may have been saved before the answer was lost, and then it still goes out.
+    const result = await answer(
+      actions.send(eventId, {
+        kind,
+        content,
+        guestIds: included.map((g) => g.id),
+        sendAt,
+        draftId,
+      }),
+      `Something went wrong. ${RELOAD} and look in Messages before you send it again.`,
+    );
     if (result.error || !result.sendId) {
       setBusy(null);
       setError(result.error ?? "Something went wrong. Try again.");
@@ -413,12 +443,15 @@ export function EventSendComposer({
   const saveDraft = async () => {
     setBusy("draft");
     setError("");
-    const result = await actions.saveDraft(eventId, {
-      draftId,
-      kind,
-      content,
-      guestIds: included.map((g) => g.id),
-    });
+    const result = await answer(
+      actions.saveDraft(eventId, {
+        draftId,
+        kind,
+        content,
+        guestIds: included.map((g) => g.id),
+      }),
+      `Your draft wasn't saved. ${RELOAD} and try again.`,
+    );
     if (result.error) {
       setBusy(null);
       setError(result.error);
@@ -434,10 +467,14 @@ export function EventSendComposer({
   const sendTest = async () => {
     setBusy("test");
     setError("");
-    const result = await actions.sendTest(eventId, { kind, content, to: testTo.trim() });
+    setTestedTo(null);
+    const result = await answer(
+      actions.sendTest(eventId, { kind, content, to: testTo.trim() }),
+      `Something went wrong. ${RELOAD} and try again.`,
+    );
     setBusy(null);
     if (result.error) setError(result.error);
-    else toast.success(`Sent a test to ${result.to}`);
+    else setTestedTo(result.to ?? testTo.trim());
   };
 
   const count = audience.send.length;
@@ -685,7 +722,7 @@ export function EventSendComposer({
 
         {testing && (
           <form
-            className="flex items-end gap-2 sm:ml-auto sm:w-96"
+            className="flex flex-wrap items-end gap-x-2 sm:ml-auto sm:w-96"
             onSubmit={(event) => {
               event.preventDefault();
               void sendTest();
@@ -703,6 +740,18 @@ export function EventSendComposer({
             <Button type="submit" disabled={busy !== null}>
               {busy === "test" ? "Sending…" : "Send test"}
             </Button>
+            {/* Always on the page, so a screen reader reads the words when they come. */}
+            <div role="status" className="w-full text-sm text-secondary">
+              {testedTo && (
+                <p className="mt-2 flex items-start gap-1.5">
+                  <Check className="mt-0.5 size-4 shrink-0 text-success-primary" aria-hidden="true" />
+                  <span className="min-w-0 break-words">
+                    <span className="font-medium text-primary">{`Sent a test to ${testedTo}`}</span>. If you don&apos;t see
+                    it soon, check spam.
+                  </span>
+                </p>
+              )}
+            </div>
           </form>
         )}
         {error && (
