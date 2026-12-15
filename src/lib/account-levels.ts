@@ -59,6 +59,7 @@ export type VisitorEmailKind = "gift" | "suggestion" | "rsvp" | "pledge" | "addr
 /** What a send was for, as logged in email_sends.kind. */
 export type EmailKind =
   | "invitation"
+  | "test"
   | "reminder"
   | "message"
   | "change"
@@ -68,8 +69,7 @@ export type EmailKind =
   | "list_request"
   | "follow_invite"
   | "cancellation"
-  | "address_reply"
-  | "test";
+  | "address_reply";
 
 const NONE_LEFT = "You've reached today's limit for emails. Try again tomorrow.";
 

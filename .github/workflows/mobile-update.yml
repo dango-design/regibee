@@ -66,6 +66,7 @@ on:
       - src/lib/host-todos.ts
       - src/lib/groups.ts
       - src/lib/guest-activity.ts
+      - src/lib/guest-details.ts
       - src/lib/guest-emails.ts
       - src/lib/guest-email-change.ts
       - src/lib/guest-follow-rules.ts
@@ -110,6 +111,7 @@ on:
       - src/lib/public-list-page-types.ts
       - src/lib/push.ts
       - src/lib/recipients.ts
+      - src/lib/send-picks.ts
       - src/lib/registry-copy.ts
       - src/lib/registry-listing.ts
       - src/lib/registry-photos.ts

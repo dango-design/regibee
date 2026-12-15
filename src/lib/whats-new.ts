@@ -59,9 +59,23 @@ export const UPDATES: Update[] = [
     date: "2026-12-14",
     size: "big",
     icon: "event",
+    title: "Emailing guests is easier",
+    body: "See what each guest has been sent as you pick who gets an email, starting with those who haven't had it. The email opens just as you left it, and the \"Hosted by\" line and the last line can change or go.",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "Send a test of an invitation to anyone, and pick which hosts get guests' replies",
+  },
+  {
+    date: "2026-12-14",
+    size: "big",
+    icon: "event",
     title: "A closer look at each guest",
     body: "Click a guest to see their whole family's answers, what they gave, when they replied and their link to copy. Changing anything, their RSVP included, waits behind Edit.",
-    app: false,
+    app: {
+      body: "Tap a guest to see their whole family's answers, what they gave, when they replied and their link to copy. Changing anything, their RSVP included, waits behind Edit.",
+    },
   },
   {
     date: "2026-12-14",
@@ -125,7 +139,7 @@ export const UPDATES: Update[] = [
     size: "big",
     icon: "event",
     title: "Invitation emails that match your invitation",
-    body: "The whole email now takes your design's colors. Change any of its words, leave out lines you don't want, choose the name it comes from, and send a test to yourself or a co-host before it goes to guests.",
+    body: "The whole email now takes your design's colors. Change any of its words, leave out lines you don't want, choose the name it comes from, and send yourself a test before it goes to guests.",
   },
   {
     date: "2026-12-13",

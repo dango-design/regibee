@@ -143,8 +143,12 @@ function RootNavigator({ ready }: { ready: boolean }) {
           <Stack.Screen name="idea" options={{ presentation: "modal", title: "Gift idea" }} />
           <Stack.Screen name="new" options={{ presentation: "modal", title: "Start something new" }} />
           <Stack.Screen name="event-form" options={{ presentation: "modal", title: "Plan an event" }} />
-          {/* One guest on an event's guest list, opened from their row. */}
+          {/* One guest's details on an event's guest list, or their family's, opened from their row. */}
           <Stack.Screen name="event-guest" options={{ presentation: "modal", title: "Guest" }} />
+          {/* The forms behind Edit and Edit family, and an email to that guest. */}
+          <Stack.Screen name="event-guest-edit" options={{ presentation: "modal", title: "Edit guest" }} />
+          <Stack.Screen name="event-family-edit" options={{ presentation: "modal", title: "Edit family" }} />
+          <Stack.Screen name="event-guest-message" options={{ presentation: "modal", title: "Message" }} />
           {/* Dragging the guest list into the hosts' own order, from its "…" menu. */}
           <Stack.Screen name="event-guests-reorder" options={{ presentation: "modal", title: "Reorder guests" }} />
           {/* Emailing picked guests an invitation, a save the date or a reminder, and a sent one's email. */}
