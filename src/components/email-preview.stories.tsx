@@ -472,6 +472,7 @@ export const EventInvitation: Story = {
       message:
         "Join us for tea, cake and games as we celebrate Remi and the baby on the way! Bring a favorite children's book instead of a card.",
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+      giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#gifts",
     }),
   },
 };
@@ -501,6 +502,7 @@ export const EventInvitationFromComposer: Story = {
           details: true,
           replyBy: true,
           gifts: true,
+          giftsVia: "link",
           extras: false,
           button: "",
           from: "",
@@ -511,6 +513,48 @@ export const EventInvitationFromComposer: Story = {
         },
         greeting: "Glinda",
         designUrl: SAMPLE_DESIGN_CARD_URL,
+        gifts: { titles: ["Remi & Max's Baby Registry"], note: null, kinds: ["Baby registry"] },
+        colors: eventEmailColors({ event_type: "baby_shower" }),
+      },
+    }),
+  },
+};
+
+// The host mentions the registry instead of linking straight to it. The line
+// opens the gifts on the guest's invitation.
+export const EventInvitationMentionsRegistry: Story = {
+  parameters: leadsTo(
+    { to: "pages-event-invitation-guest-view--with-registries-and-gift-note", via: "The registry is on the invitation", kind: "email" },
+  ),
+  args: {
+    subject: "You're invited: Remi's Baby Shower",
+    from: '"Aunt Linda & Grandma Jo via Regibee" <regibee@invites.regibee.com>',
+    html: eventInvitationHtml({
+      guestName: "Glinda Upland",
+      hostName: "Aunt Linda & Grandma Jo",
+      event: sampleEventEmail,
+      rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+      giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#gifts",
+      send: {
+        kind: "invitation",
+        content: {
+          subject: "",
+          message: "Join us for tea, cake and games as we celebrate Remi and the baby on the way!",
+          hero: "none",
+          greeting: true,
+          details: true,
+          replyBy: true,
+          gifts: true,
+          giftsVia: "mention",
+          extras: false,
+          button: "",
+          from: "",
+          replyTo: null,
+          words: NO_SEND_WORDS,
+          leftOut: [],
+          offered: null,
+        },
+        greeting: "Glinda",
         gifts: { titles: ["Remi & Max's Baby Registry"], note: null, kinds: ["Baby registry"] },
         colors: eventEmailColors({ event_type: "baby_shower" }),
       },
@@ -540,6 +584,7 @@ export const EventInvitationInTheirWords: Story = {
           details: true,
           replyBy: true,
           gifts: true,
+          giftsVia: "link",
           extras: true,
           button: "Count me in",
           from: "Remi&Max 🍼",
@@ -551,6 +596,7 @@ export const EventInvitationInTheirWords: Story = {
             hosted: "With love from your hosts, Linda & Jo",
             replyBy: "Let us know by [date], so there's enough cake.",
             gifts: "Our lists, if you'd like ideas",
+            giftsMention: "",
             signup: "Bringing something? Pick it when you reply.",
             exchange: "",
             closing: "Can't wait to see you,\nRemi & Max",
@@ -581,6 +627,7 @@ export const EventSaveTheDate: Story = {
       hostName: "Aunt Linda & Grandma Jo",
       event: sampleEventEmail,
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+      giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#gifts",
       send: {
         kind: "save_the_date",
         content: {
@@ -591,6 +638,7 @@ export const EventSaveTheDate: Story = {
           details: true,
           replyBy: false,
           gifts: false,
+          giftsVia: "link",
           extras: false,
           button: "",
           from: "",
@@ -618,6 +666,7 @@ export const EventInvitationReminder: Story = {
       hostName: "Aunt Linda & Grandma Jo",
       event: sampleEventEmailWithGifts,
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+      giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#gifts",
       reminder: true,
     }),
   },
@@ -633,6 +682,7 @@ export const EventInvitationReminderWithNote: Story = {
       hostName: "Aunt Linda & Grandma Jo",
       event: sampleEventEmailWithGifts,
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+      giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#gifts",
       reminder: true,
       note: "Hope you can make it! Let me know if you can come.",
     }),
@@ -679,6 +729,7 @@ export const ChristmasInvitation: Story = {
       hostName: "Aunt Linda",
       event: sampleChristmasEmail,
       rsvpUrl: "https://regibee.com/e/christmas-at-aunt-lindas-k3m9q2xa?g=Q2hyaXN0bWFzIGxpbms",
+      giftsUrl: "https://regibee.com/e/christmas-at-aunt-lindas-k3m9q2xa?g=Q2hyaXN0bWFzIGxpbms#gifts",
     }),
   },
 };
@@ -801,6 +852,7 @@ export const MealTrainInvitation: Story = {
       event: { title: "Meals for Remi & Max", hostedBy: "Aunt Linda", signup: { title: "Meals", mealTrain: true } },
       message: "Remi and Max are home with the baby! Drop off between 5 and 6. They're vegetarian.",
       rsvpUrl: "https://regibee.com/e/meals-for-remi-and-max-c5h8k2pz?g=R2xpbmRhcyBsaW5r",
+      giftsUrl: "https://regibee.com/e/meals-for-remi-and-max-c5h8k2pz?g=R2xpbmRhcyBsaW5r#gifts",
     }),
   },
 };

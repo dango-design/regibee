@@ -14,7 +14,7 @@ import {
   uniqueEmail,
   waitForReact,
 } from "./fixtures";
-import { emailsTo, linkIn, waitForEmail } from "./mailbox";
+import { emailsTo, linkCalled, linkIn, waitForEmail } from "./mailbox";
 
 test("a guest reserves a gift, confirms it from the email, and the owners hear", async ({ page, browser }) => {
   const { owner, registry, item } = await createRegistryWithItem();
@@ -25,9 +25,10 @@ test("a guest reserves a gift, confirms it from the email, and the owners hear",
   const reserved = await waitForEmail(guestEmail, `You reserved "${item.title}". It's held for 24 hours`);
   expect(reserved.from).toBe("Regibee <notifications@regibee.com>");
   expect(reserved.html).toContain("123 Main St");
-  const confirmUrl = linkIn(reserved, /\/gift\/[0-9a-f-]+\?step=confirm$/);
+  const confirmUrl = linkCalled(reserved, "I bought it");
   expect(confirmUrl.startsWith(`${SITE_URL}/r/${registry.slug}/gift/`)).toBe(true);
-  linkIn(reserved, /\/gift\/[0-9a-f-]+\?step=release$/);
+  expect(confirmUrl).toMatch(/\/gift\/[0-9a-f-]+\?step=confirm$/);
+  expect(linkCalled(reserved, "Cancel reservation")).toMatch(/\/gift\/[0-9a-f-]+\?step=release$/);
 
   // The owners hear about a gift only once the guest says they bought it.
   expect(await emailsTo(owner.email)).toHaveLength(0);
@@ -45,9 +46,9 @@ test("a guest reserves a gift, confirms it from the email, and the owners hear",
   await expect(dialog.getByRole("heading", { name: "Thank you!" })).toBeVisible();
 
   const toOwner = await waitForEmail(owner.email, `🎁 Glinda Guest bought "${item.title}"`);
-  expect(toOwner.links).toContain(`${SITE_URL}/dashboard/registry/${registry.id}?highlight=${item.id}`);
+  expect(linkCalled(toOwner, "See your gifts")).toBe(`${SITE_URL}/dashboard/registry/${registry.id}?highlight=${item.id}`);
   const toGuest = await waitForEmail(guestEmail, `Your gift is confirmed — "${item.title}"`);
-  linkIn(toGuest, /\/gift\/[0-9a-f-]+\?step=release$/);
+  expect(linkCalled(toGuest, "Undo this gift")).toMatch(/\/gift\/[0-9a-f-]+\?step=release$/);
 
   const { data: purchase } = await db
     .from("purchases")
