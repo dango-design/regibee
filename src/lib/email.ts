@@ -6,8 +6,8 @@ import { parseGiftEmails, type GiftEmails } from "./gift-emails";
 import { sendPush } from "./push-server";
 import { supabaseAdmin } from "./supabase-admin";
 import { formatPrice } from "./money";
-import { SECRET_GIVER_NAME, hidesGiftStatus, hidesReservations, holdLength } from "./gifts";
-import { itemsHiddenFromOwner } from "./list-items";
+import { SECRET_GIVER_NAME, giftStatusHiddenFrom, holdLength, reservationsHiddenFrom } from "./gifts";
+import { listsForItems } from "./list-items";
 import {
   itemReservedBuyerHtml,
   itemReservationReminderBuyerHtml,
@@ -25,8 +25,10 @@ import {
   giftsRevealedOwnerHtml,
   giftsShownHostHtml,
   managerInviteHtml,
+  managerInviteSubject,
   followRequestHtml,
   followInviteHtml,
+  followInviteSubject,
   birthdayReminderHtml,
   birthdayReminderSubject,
   type BirthdayReminderEntry,
@@ -39,6 +41,7 @@ import {
   eventChangedHtml,
   dayBeforeReminderHtml,
   eventCancelledHtml,
+  eventCancelledSubject,
   signupRemovedHtml,
   waitlistAdmittedHtml,
   joinRequestHostHtml,
@@ -63,7 +66,7 @@ import {
 } from "./events";
 import { hidesAddressUntilSignup, withAddressFor } from "./signups";
 import type { ChangedPart } from "./event-updates";
-import { defaultSendSubject, greetingName, sendSubject } from "./event-sends";
+import { cleanFromName, defaultSendSubject, greetingName, sendFromName, sendGiftsPath, sendSubject } from "./event-sends";
 import type { EmailAllowance } from "./email-budget";
 import { addressRequestPath } from "./address-requests";
 import type { AddressRequest } from "./address-requests-server";
@@ -103,6 +106,8 @@ interface ManagerEmailInfo {
   name: string;
   registryTitle: string;
   registryId: string;
+  /** Every list the email is about that they manage, registryId first. */
+  managedIds: string[];
   parentNames: string;
   /** How they hear about gifts by email (profiles.gift_emails). */
   giftEmails: GiftEmails;
@@ -122,23 +127,42 @@ function giverFor(manager: Pick<ManagerEmailInfo, "anonymous">, name: string): s
   return manager.anonymous ? UNNAMED_GIVER : name;
 }
 
-/** A gift's push, with the giver's name for those who see it and "Someone" for the others. */
+/**
+ * A gift's push, with the giver's name for those who see it and "Someone" for
+ * the others. Each opens the list the person's email names.
+ */
 function sendGiftPush(
   managers: ManagerEmailInfo[],
   giver: string,
-  message: (giver: string) => { title: string; body: string; path: string },
+  message: (giver: string, list: Pick<ManagerEmailInfo, "registryId" | "registryTitle">) => { title: string; body: string; path: string },
   kind: Parameters<typeof sendPush>[2],
 ) {
-  const named = managers.filter((m) => !m.anonymous).map((m) => m.userId);
-  const unnamed = managers.filter((m) => m.anonymous).map((m) => m.userId);
-  return Promise.all([
-    named.length > 0 ? sendPush(named, message(giver), kind) : null,
-    unnamed.length > 0 ? sendPush(unnamed, message(UNNAMED_GIVER), kind) : null,
-  ]);
+  const groups = new Map<string, ManagerEmailInfo[]>();
+  for (const manager of managers) {
+    const key = `${manager.registryId} ${manager.anonymous ? "unnamed" : "named"}`;
+    groups.set(key, [...(groups.get(key) ?? []), manager]);
+  }
+  return Promise.all(
+    [...groups.values()].map((group) =>
+      sendPush(
+        group.map((m) => m.userId),
+        message(giverFor(group[0], giver), group[0]),
+        kind,
+      ),
+    ),
+  );
 }
 
+/**
+ * Everyone to tell about something on a list: its managers, or the managers of
+ * every list an item is on, since a gift shows on all of them. Each person
+ * comes once, with a list they manage: the one the gift was given through when
+ * they manage that one, then the item's home list, then any other.
+ */
 async function getRegistryManagerEmails(opts: {
   itemId?: string;
+  /** With itemId: the gift, whose given_on_list comes first. */
+  purchaseId?: string;
   fundId?: string;
   registryId?: string;
   /**
@@ -148,76 +172,76 @@ async function getRegistryManagerEmails(opts: {
    */
   giftNews?: boolean;
 }): Promise<ManagerEmailInfo[] | null> {
-  let registryId = opts.registryId;
+  let registryIds: string[] = opts.registryId ? [opts.registryId] : [];
 
   if (opts.itemId) {
-    const { data } = await supabaseAdmin
-      .from("registry_items")
-      .select("registry_id")
-      .eq("id", opts.itemId)
-      .single();
-    registryId = data?.registry_id;
+    const [lists, { data: gift }] = await Promise.all([
+      listsForItems([opts.itemId]),
+      opts.purchaseId
+        ? supabaseAdmin.from("purchases").select("given_on_list").eq("id", opts.purchaseId).maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
+    registryIds = lists.get(opts.itemId) ?? [];
+    const givenOn = gift?.given_on_list as string | null | undefined;
+    if (givenOn && registryIds.includes(givenOn)) registryIds = [givenOn, ...registryIds.filter((id) => id !== givenOn)];
   } else if (opts.fundId) {
     const { data } = await supabaseAdmin
       .from("cash_funds")
       .select("registry_id")
       .eq("id", opts.fundId)
       .single();
-    registryId = data?.registry_id;
+    registryIds = data?.registry_id ? [data.registry_id as string] : [];
   }
 
-  if (!registryId) return null;
+  if (registryIds.length === 0) return null;
 
-  const { data: registry } = await supabaseAdmin
-    .from("registries")
-    .select("title, parent_names, honoree_names, owner_id, registry_type, event_type, settings")
-    .eq("id", registryId)
-    .single();
+  const [{ data: rows }, { data: managers }] = await Promise.all([
+    supabaseAdmin
+      .from("registries")
+      .select("id, title, parent_names, honoree_names, owner_id, settings")
+      .in("id", registryIds),
+    supabaseAdmin.from("registry_managers").select("registry_id, user_id").in("registry_id", registryIds),
+  ]);
+  const registries = registryIds
+    .map((id) => (rows ?? []).find((r) => r.id === id))
+    .filter((r): r is NonNullable<typeof r> => Boolean(r));
+  if (registries.length === 0) return null;
 
-  if (!registry) return null;
-  // An item can be on several of its owner's lists, and its gifts show on all
-  // of them. If any of them hides what's been taken, the owner isn't told. If
-  // any hides only who gave it, the owner is told without the name.
-  const hiddenFor = async (what: "details" | "status") =>
-    opts.itemId
-      ? (await itemsHiddenFromOwner([opts.itemId], registry.owner_id, what).catch(() => new Set<string>())).has(opts.itemId)
-      : false;
-  const skipOwner = Boolean(opts.giftNews) && (hidesGiftStatus(registry.settings) || (await hiddenFor("status")));
-  const anonymousOwner =
-    Boolean(opts.giftNews) && !skipOwner && (hidesReservations(registry.settings) || (await hiddenFor("details")));
-
-  const parentNames =
-    registry.honoree_names || registry.parent_names || "there";
-
-  // Fetch all managers for this registry
-  const { data: managers } = await supabaseAdmin
-    .from("registry_managers")
-    .select("user_id")
-    .eq("registry_id", registryId);
-
-  // Fall back to the registry owner if registry_managers has no rows
-  const userIds = (managers && managers.length > 0
-    ? managers.map((m) => m.user_id)
-    : [registry.owner_id]
-  ).filter((uid) => !(skipOwner && uid === registry.owner_id));
+  // The lists each person manages, in the order above.
+  const listsOf = new Map<string, typeof registries>();
+  for (const registry of registries) {
+    const userIds = (managers ?? []).filter((m) => m.registry_id === registry.id).map((m) => m.user_id as string);
+    // Fall back to the registry owner if registry_managers has no rows
+    for (const uid of userIds.length > 0 ? userIds : [registry.owner_id as string]) {
+      listsOf.set(uid, [...(listsOf.get(uid) ?? []), registry]);
+    }
+  }
 
   // Look up each manager's email and name
   const results: ManagerEmailInfo[] = [];
-  for (const uid of userIds) {
+  for (const [uid, managed] of listsOf) {
+    // If any of an owner's lists with the item hides what's been taken, the
+    // owner isn't told. If any hides only who gave it, they're told without
+    // the name.
+    if (opts.giftNews && registries.some((r) => giftStatusHiddenFrom(r, uid))) continue;
+    const anonymous = Boolean(opts.giftNews) && registries.some((r) => reservationsHiddenFrom(r, uid));
     const [{ data: userData }, { data: profile }] = await Promise.all([
       supabaseAdmin.auth.admin.getUserById(uid),
       supabaseAdmin.from("profiles").select("full_name, gift_emails").eq("id", uid).single(),
     ]);
     if (userData?.user?.email) {
+      const registry = managed[0];
+      const parentNames = registry.honoree_names || registry.parent_names || "there";
       results.push({
         userId: uid,
         email: userData.user.email,
         name: profile?.full_name || parentNames,
         registryTitle: registry.title,
-        registryId,
+        registryId: registry.id,
+        managedIds: managed.map((r) => r.id as string),
         parentNames,
         giftEmails: parseGiftEmails(profile?.gift_emails),
-        ...(anonymousOwner && uid === registry.owner_id ? { anonymous: true } : {}),
+        ...(anonymous ? { anonymous: true } : {}),
       });
     }
   }
@@ -482,23 +506,26 @@ export async function notifyItemGiven(opts: {
   itemPrice?: number | null;
   message?: string | null;
   /** Set when this gift may have unlocked a store's welcome box. */
-  welcomeBox?: { storeName: string; boxName: string } | null;
+  welcomeBox?: { storeName: string; boxName: string; registryId: string } | null;
 } & Limited) {
   try {
-    const managers = await getRegistryManagerEmails({ itemId: opts.itemId, giftNews: true });
+    const managers = await getRegistryManagerEmails({ itemId: opts.itemId, purchaseId: opts.purchaseId, giftNews: true });
     if (!managers) return;
     const buyerName = opts.hideGiver ? SECRET_GIVER_NAME : opts.buyerName;
     const now = await managersToEmailNow(managers, { purchaseId: opts.purchaseId, kind: "given", shownName: buyerName });
     const allowed = now.slice(0, await allowedCount(opts.allow, now.length));
 
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
-    const dashboardLink = `${siteUrl}/dashboard/registry/${managers[0].registryId}?highlight=${opts.itemId}`;
-    const welcomeBox = opts.welcomeBox
-      ? {
-          ...opts.welcomeBox,
-          perksLink: `${siteUrl}/dashboard/registry/${managers[0].registryId}?tab=perks`,
-        }
-      : null;
+    const dashboardLink = (m: ManagerEmailInfo) => `${siteUrl}/dashboard/registry/${m.registryId}?highlight=${opts.itemId}`;
+    // Only for people who manage the baby registry the box belongs to.
+    const welcomeBoxFor = (m: ManagerEmailInfo) =>
+      opts.welcomeBox && m.managedIds.includes(opts.welcomeBox.registryId)
+        ? {
+            storeName: opts.welcomeBox.storeName,
+            boxName: opts.welcomeBox.boxName,
+            perksLink: `${siteUrl}/dashboard/registry/${opts.welcomeBox.registryId}?tab=perks`,
+          }
+        : null;
 
     // The same people get a push on their phones, past the email limit too:
     // pushes cost nothing. getRegistryManagerEmails already left out an owner
@@ -506,7 +533,7 @@ export async function notifyItemGiven(opts: {
     const push = sendGiftPush(
       managers,
       buyerName,
-      (giver) => ({ title: `🎁 ${giver} bought “${opts.itemTitle}”`, body: managers[0].registryTitle, path: `/registry/${managers[0].registryId}` }),
+      (giver, list) => ({ title: `🎁 ${giver} bought “${opts.itemTitle}”`, body: list.registryTitle, path: `/registry/${list.registryId}` }),
       "item_given",
     );
 
@@ -528,8 +555,8 @@ export async function notifyItemGiven(opts: {
             itemImageUrl: opts.itemImageUrl,
             itemPrice: opts.itemPrice,
             message: m.anonymous ? null : opts.message,
-            dashboardLink,
-            welcomeBox,
+            dashboardLink: dashboardLink(m),
+            welcomeBox: welcomeBoxFor(m),
           }),
         })
       ),
@@ -653,24 +680,24 @@ export async function notifyItemCovered(opts: {
   message?: string | null;
 } & Limited) {
   try {
-    const managers = await getRegistryManagerEmails({ itemId: opts.itemId, giftNews: true });
+    const managers = await getRegistryManagerEmails({ itemId: opts.itemId, purchaseId: opts.purchaseId, giftNews: true });
     if (!managers) return;
     const buyerName = opts.hideGiver ? SECRET_GIVER_NAME : opts.buyerName;
     const now = await managersToEmailNow(managers, { purchaseId: opts.purchaseId, kind: "covered", shownName: buyerName });
     const allowed = now.slice(0, await allowedCount(opts.allow, now.length));
 
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
-    const dashboardLink = `${siteUrl}/dashboard/registry/${managers[0].registryId}?highlight=${opts.itemId}`;
+    const dashboardLink = (m: ManagerEmailInfo) => `${siteUrl}/dashboard/registry/${m.registryId}?highlight=${opts.itemId}`;
     const sent = opts.amount != null ? formatPrice(opts.amount) : "money";
 
     // A push too, as for notifyItemGiven.
     const push = sendGiftPush(
       managers,
       buyerName,
-      (giver) => ({
+      (giver, list) => ({
         title: `🎉 ${giver} sent you ${sent} for “${opts.itemTitle}”`,
-        body: managers[0].registryTitle,
-        path: `/registry/${managers[0].registryId}`,
+        body: list.registryTitle,
+        path: `/registry/${list.registryId}`,
       }),
       "item_covered",
     );
@@ -693,7 +720,7 @@ export async function notifyItemCovered(opts: {
             amount: opts.amount,
             itemImageUrl: opts.itemImageUrl,
             message: m.anonymous ? null : opts.message,
-            dashboardLink,
+            dashboardLink: dashboardLink(m),
           }),
         })
       ),
@@ -716,7 +743,7 @@ export async function sendManagerInvite(opts: {
     await sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.toEmail,
-      subject: `${opts.inviterName} invited you to manage "${opts.registryTitle}"`,
+      subject: managerInviteSubject(opts.inviterName, opts.registryTitle),
       html: managerInviteHtml({
         inviterName: opts.inviterName,
         registryTitle: opts.registryTitle,
@@ -740,8 +767,21 @@ export async function notifyNewSuggestion(opts: {
     if (!managers) return;
     const allowed = managers.slice(0, await allowedCount(opts.allow, managers.length));
 
-    await Promise.all(
-      allowed.map((m) =>
+    // A push too, past the email limit like a gift's (notifyItemGiven). It
+    // opens the list's Suggestions Inbox.
+    const push = sendPush(
+      managers.map((m) => m.userId),
+      {
+        title: `💡 ${opts.suggestedByName} suggested “${opts.title}”`,
+        body: managers[0].registryTitle,
+        path: `/registry/${opts.registryId}/suggestions`,
+      },
+      "suggestion",
+    );
+
+    await Promise.all([
+      push,
+      ...allowed.map((m) =>
         sendEmail({
           from: FROM,
           to: TEST_RECIPIENT_OVERRIDE || m.email,
@@ -756,8 +796,8 @@ export async function notifyNewSuggestion(opts: {
             listUrl: `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/dashboard/registry/${m.registryId}`,
           }),
         })
-      )
-    );
+      ),
+    ]);
   } catch (err) {
     console.error("[email] Failed to send suggestion notification:", err);
   }
@@ -776,9 +816,18 @@ export async function notifyAddressRequest(opts: {
   listTitle: string;
 }) {
   try {
+    // Older app builds open Home, which lists the request under "Needs you".
+    const push = sendPush(
+      [opts.ownerId],
+      { title: `${opts.name} asked for your address`, body: opts.listTitle, path: "/", opens: addressRequestPath(opts.id) },
+      "address_request",
+    );
     const { data } = await supabaseAdmin.auth.admin.getUserById(opts.ownerId);
-    if (!data?.user?.email) return;
-    await sendEmail({
+    if (!data?.user?.email) {
+      await push;
+      return;
+    }
+    const email = sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || data.user.email,
       subject: `${opts.name} asked for your address`,
@@ -789,6 +838,7 @@ export async function notifyAddressRequest(opts: {
         answerUrl: `${siteUrl()}${addressRequestPath(opts.id)}`,
       }),
     });
+    await Promise.all([push, email]);
   } catch (err) {
     console.error("[email] Failed to send an address request:", err);
   }
@@ -1034,7 +1084,7 @@ export async function sendFollowInviteEmail(opts: { toEmail: string; inviterName
     await sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.toEmail,
-      subject: `${inviterName} wants to follow you on Regibee`,
+      subject: followInviteSubject(inviterName),
       html: followInviteHtml({
         inviterName,
         inviteUrl: `${siteUrl}/follow-invite/${opts.token}`,
@@ -1119,7 +1169,7 @@ export function eventEmailDetails(
 // The From line shows the host's name, so guests know who the invitation is
 // from. Quotes and angle brackets would break the address, so they go.
 function fromHost(hostName: string): string {
-  const name = hostName.replace(/["<>\\\r\n]/g, "").trim().slice(0, 60);
+  const name = cleanFromName(hostName);
   return name ? `"${name} via Regibee" <notifications@regibee.com>` : FROM;
 }
 
@@ -1156,7 +1206,8 @@ export async function sendEventInvitations(opts: {
   /** The sign-up sheet's title, when the event has one. */
   signupTitle?: string | null;
   hostName: string;
-  replyTo: string | null;
+  /** The addresses a reply goes to. Empty for nobody. */
+  replyTo: string[];
   guests: {
     id: string;
     name: string;
@@ -1198,9 +1249,9 @@ export async function sendEventInvitations(opts: {
     try {
       const { error } = await getMailer().sendBatch(
         chunk.map(({ guest, to }) => ({
-          from: fromHost(opts.hostName),
+          from: fromHost(opts.send ? sendFromName(opts.send.content, opts.hostName) : opts.hostName),
           to: TEST_RECIPIENT_OVERRIDE || to,
-          ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
+          ...(opts.replyTo.length > 0 ? { replyTo: opts.replyTo } : {}),
           subject,
           // The image records when the guest's email app opens it, and the
           // tags tie Resend's delivery events to the guest (src/lib/email-tracking.ts).
@@ -1211,6 +1262,7 @@ export async function sendEventInvitations(opts: {
               event: details,
               message: opts.event.message,
               rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
+              giftsUrl: `${siteUrl()}${sendGiftsPath(opts.event.slug, guest.token, opts.send?.gifts)}`,
               reminder: opts.reminder,
               note: opts.reminder ? opts.note : null,
               send: opts.send && { ...opts.send, greeting: greetingName(guest.name, guest.people) },
@@ -1233,6 +1285,46 @@ export async function sendEventInvitations(opts: {
   }
 
   return { sentTokens: [...sentTokens], emails, error: null };
+}
+
+/**
+ * Emails a send as a test, to the host who's writing it or an address they
+ * typed. It's the email a guest would get, with "[Test]" before the subject,
+ * the event's plain link in place of a guest's, and no tracking. False when
+ * it didn't go.
+ */
+export async function sendTestInvitation(opts: {
+  event: EventDetails;
+  exchange?: GiftExchange | null;
+  signupTitle?: string | null;
+  hostName: string;
+  /** The host's own address, or one they typed. */
+  to: string;
+  /** The addresses a reply goes to, as in the real email. Empty for nobody. */
+  replyTo: string[];
+  send: InvitationSend;
+}): Promise<boolean> {
+  const { event, send, hostName } = opts;
+  try {
+    await sendEmail({
+      from: fromHost(sendFromName(send.content, hostName)),
+      to: TEST_RECIPIENT_OVERRIDE || opts.to,
+      ...(opts.replyTo.length > 0 ? { replyTo: opts.replyTo } : {}),
+      subject: `[Test] ${sendSubject(send.kind, send.content, event.title)}`,
+      html: eventInvitationHtml({
+        guestName: "Guest",
+        hostName,
+        event: eventEmailDetails(withAddressFor(event, false), opts.exchange, opts.signupTitle ?? null),
+        rsvpUrl: `${siteUrl()}/e/${event.slug}`,
+        giftsUrl: `${siteUrl()}${sendGiftsPath(event.slug, null, send.gifts)}`,
+        send,
+      }),
+    });
+    return true;
+  } catch (err) {
+    console.error("[email] Failed to send a test invitation:", err);
+    return false;
+  }
 }
 
 /**
@@ -1664,49 +1756,63 @@ function describePart(event: EventDetails, part: ChangedPart): string {
   return eventLocationText(event) || "No place";
 }
 
-/**
- * Tells guests the date, time or place changed. A meal train's address goes
- * only to guests who signed up for a day (withAddressFor in signups.ts), so a
- * place change on a meal train reaches only them.
- */
-export async function sendEventChangeEmails(opts: {
+/** What a change to the date, time or place tells guests. */
+interface EventChange {
   before: EventDetails;
   after: EventDetails;
   parts: ChangedPart[];
   hostName: string;
-  replyTo: string | null;
-  guests: { name: string; email: string; token: string; signedUp: boolean }[];
-}): Promise<{ sent: number; emails: number; error: string | null }> {
-  const what = opts.parts.map((p) => PART_LABELS[p].toLowerCase());
-  const subject = `New ${what.length === 1 ? what[0] : `${what.slice(0, -1).join(", ")} and ${what[what.length - 1]}`}: ${opts.after.title}`;
-  const siteEventUrl = `${siteUrl()}/e/${opts.after.slug}`;
-  const emails: GuestEmail[] = [];
-  for (const guest of opts.guests) {
-    const before = withAddressFor(opts.before, guest.signedUp);
-    const after = withAddressFor(opts.after, guest.signedUp);
-    // Only the parts this guest can see: a meal train's place is for helpers.
-    const parts = opts.parts.filter(
-      (part) => part !== "place" || guest.signedUp || !hidesAddressUntilSignup(opts.after.event_type),
-    );
-    if (parts.length === 0) continue;
-    emails.push({
-      to: guest.email,
-      subject,
-      html: eventChangedHtml({
-        guestName: guest.name,
-        hostName: opts.hostName,
-        event: eventEmailDetails(after),
-        changes: parts.map((part) => ({
-          label: PART_LABELS[part],
-          before: describePart(before, part),
-          after: describePart(after, part),
-        })),
-        rsvpUrl: guestRsvpUrl(opts.after.slug, guest.token),
-        calendarUrl: parts.includes("date") || parts.includes("time") ? googleCalendarUrl(after, siteEventUrl) : null,
-        icsUrl: parts.includes("date") || parts.includes("time") ? calendarFileUrl(opts.after.slug, guest.token) : null,
-      }),
-    });
-  }
+}
+
+/**
+ * One guest's email about a change, for sending and for the host's preview.
+ * A meal train's address goes only to guests who signed up for a day
+ * (withAddressFor in signups.ts), so a place change on a meal train reaches
+ * only them: null when nothing this guest can see changed.
+ */
+export function eventChangeEmail(
+  change: EventChange,
+  guest: { name: string; token: string; signedUp: boolean },
+): { subject: string; html: string } | null {
+  const what = change.parts.map((p) => PART_LABELS[p].toLowerCase());
+  const subject = `New ${what.length === 1 ? what[0] : `${what.slice(0, -1).join(", ")} and ${what[what.length - 1]}`}: ${change.after.title}`;
+  const before = withAddressFor(change.before, guest.signedUp);
+  const after = withAddressFor(change.after, guest.signedUp);
+  // Only the parts this guest can see: a meal train's place is for helpers.
+  const parts = change.parts.filter(
+    (part) => part !== "place" || guest.signedUp || !hidesAddressUntilSignup(change.after.event_type),
+  );
+  if (parts.length === 0) return null;
+  const newTime = parts.includes("date") || parts.includes("time");
+  return {
+    subject,
+    html: eventChangedHtml({
+      guestName: guest.name,
+      hostName: change.hostName,
+      event: eventEmailDetails(after),
+      changes: parts.map((part) => ({
+        label: PART_LABELS[part],
+        before: describePart(before, part),
+        after: describePart(after, part),
+      })),
+      rsvpUrl: guestRsvpUrl(change.after.slug, guest.token),
+      calendarUrl: newTime ? googleCalendarUrl(after, `${siteUrl()}/e/${change.after.slug}`) : null,
+      icsUrl: newTime ? calendarFileUrl(change.after.slug, guest.token) : null,
+    }),
+  };
+}
+
+/** Tells guests the date, time or place changed (eventChangeEmail). */
+export async function sendEventChangeEmails(
+  opts: EventChange & {
+    replyTo: string | null;
+    guests: { name: string; email: string; token: string; signedUp: boolean }[];
+  },
+): Promise<{ sent: number; emails: number; error: string | null }> {
+  const emails = opts.guests.flatMap((guest) => {
+    const email = eventChangeEmail(opts, guest);
+    return email ? [{ to: guest.email, ...email }] : [];
+  });
   return sendGuestEmails(emails, { ...opts, event: opts.after });
 }
 
@@ -1725,7 +1831,7 @@ export async function sendEventCancelledEmails(opts: {
   return sendGuestEmails(
     opts.guests.map((guest) => ({
       to: guest.email,
-      subject: `Cancelled: ${opts.event.title}`,
+      subject: eventCancelledSubject(opts.event.title),
       html: eventCancelledHtml({
         guestName: guest.name,
         hostName: opts.hostName,

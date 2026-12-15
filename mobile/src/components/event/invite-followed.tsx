@@ -10,6 +10,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import type { InvitablePerson } from "@shared/events-page-types";
 
 import { Icon } from "@/components/icon";
+import { ProfileAvatar } from "@/components/profile-avatar";
 import { Button, Card, Field, haptic, Text } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
@@ -96,6 +97,7 @@ export function InviteFollowed({
                         : "Their email stays private"}
                   </Text>
                 </View>
+                <ProfileAvatar name={person.name} photoUrl={person.photoUrl} size={36} />
               </Pressable>
             );
           })}

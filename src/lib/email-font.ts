@@ -32,8 +32,37 @@ export const EMAIL_MUTED = "#535862";
 /** The tint behind the card, and inside info boxes. */
 export const EMAIL_TINT = "#F0FAFC";
 
+/**
+ * The colors of an email. Every email has Regibee's, except an invitation,
+ * which has its event's (eventEmailColors in src/lib/event-email-colors.ts).
+ */
+export interface EmailColors {
+  /** Links and the wordmark, on white and on the tint. */
+  link: string;
+  button: string;
+  /** The button's words. */
+  onButton: string;
+  /** A line around the button, when it's too pale to stand out on white. */
+  buttonBorder?: string | null;
+  /** Behind the card, and inside info boxes. */
+  tint: string;
+  /** The line around the card. */
+  border: string;
+}
+
+export const EMAIL_COLORS: EmailColors = {
+  link: EMAIL_BRAND,
+  button: EMAIL_BRAND,
+  onButton: "#ffffff",
+  tint: EMAIL_TINT,
+  border: "#D5E9EE",
+};
+
 /** A shaded box for facts, like an event's date and place. */
-export const EMAIL_BOX_STYLE = `background:${EMAIL_TINT};border-radius:12px;padding:14px 16px;line-height:1.6;margin:16px 0;`;
+export function emailBoxStyle(colors: EmailColors = EMAIL_COLORS): string {
+  return `background:${colors.tint};border-radius:12px;padding:14px 16px;line-height:1.6;margin:16px 0;`;
+}
+export const EMAIL_BOX_STYLE = emailBoxStyle();
 /** Small secondary text inside the card. */
 export const EMAIL_SMALL_STYLE = `color:${EMAIL_MUTED};font-size:13px;`;
 
@@ -54,13 +83,14 @@ export function multiline(value: string): string {
 }
 
 /** The email's one main action. */
-export function emailButton(href: string, label: string): string {
-  return `<p style="margin:24px 0 8px;"><a href="${escapeHtml(href)}" style="background-color:${EMAIL_BRAND};color:#ffffff;padding:12px 26px;text-decoration:none;border-radius:8px;display:inline-block;font-weight:600;">${escapeHtml(label)}</a></p>`;
+export function emailButton(href: string, label: string, colors: EmailColors = EMAIL_COLORS): string {
+  const border = colors.buttonBorder ? `border:1px solid ${colors.buttonBorder};` : "";
+  return `<p style="margin:24px 0 8px;"><a href="${escapeHtml(href)}" style="background-color:${colors.button};color:${colors.onButton};${border}padding:12px 26px;text-decoration:none;border-radius:8px;display:inline-block;font-weight:600;">${escapeHtml(label)}</a></p>`;
 }
 
 /** An inline text link. */
-export function emailLink(href: string, label: string): string {
-  return `<a href="${escapeHtml(href)}" style="color:${EMAIL_BRAND};">${escapeHtml(label)}</a>`;
+export function emailLink(href: string, label: string, colors: EmailColors = EMAIL_COLORS): string {
+  return `<a href="${escapeHtml(href)}" style="color:${colors.link};">${escapeHtml(label)}</a>`;
 }
 
 /** Secondary actions as a row of text links, for under the button. Links with no href are left out. */
@@ -110,32 +140,48 @@ export function emailQuote(text: string, byName?: string | null): string {
  * - `footer` says why the person got the email, and how to stop it where
  *   they can. It's plain HTML, already escaped.
  *
- * `top` is HTML for above the heading, such as an invitation's picture.
- * It and `body` are HTML the template has already escaped.
+ * `banner` is a picture across the top of the card, edge to edge, such as an
+ * invitation's. `colors` are for an email in its event's colors. `body` is
+ * HTML the template has already escaped.
  */
 export function emailLayout(opts: {
-  top?: string | null;
+  banner?: { src: string; alt: string; href: string } | null;
+  colors?: EmailColors | null;
   preheader?: string | null;
   eyebrow?: string | null;
+  /** Left out when empty. */
   heading: string;
   body: string;
   footer?: string | null;
 }): string {
   const font = `font-family:${EMAIL_FONT_FAMILY};`;
+  const colors = opts.colors ?? EMAIL_COLORS;
   const preheader = opts.preheader
-    ? `<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:${EMAIL_TINT};">${escapeHtml(opts.preheader)}${"&#8204;&nbsp;".repeat(40)}</div>`
+    ? `<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:${colors.tint};">${escapeHtml(opts.preheader)}${"&#8204;&nbsp;".repeat(40)}</div>`
     : "";
   const eyebrow = opts.eyebrow
     ? `<p style="margin:0 0 6px;font-size:13px;color:${EMAIL_MUTED};">${escapeHtml(opts.eyebrow)}</p>`
     : "";
+  const heading = opts.heading
+    ? `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;font-weight:700;color:${EMAIL_TEXT};">${escapeHtml(opts.heading)}</h1>`
+    : "";
   const footer = opts.footer
     ? `<tr><td style="${font}padding:16px 6px 0;font-size:13px;line-height:1.6;color:${EMAIL_MUTED};">${opts.footer}</td></tr>`
     : "";
-  return withEmailFont(`<div style="background:${EMAIL_TINT};padding:24px 12px 32px;color:${EMAIL_TEXT};font-size:15px;line-height:1.55;">
+  const text = `color:${EMAIL_TEXT};font-size:15px;line-height:1.55;`;
+  // With a banner, the card is two rows: the picture, then the words. Its
+  // corners are rounded by hand, since mail apps don't clip a picture to the
+  // card. The words under "alt" show while pictures are blocked.
+  const edge = `1px solid ${colors.border}`;
+  const card = opts.banner
+    ? `<tr><td style="${font}background:#ffffff;border:${edge};border-bottom:0;border-radius:16px 16px 0 0;padding:0;font-size:15px;line-height:1.55;"><a href="${escapeHtml(opts.banner.href)}" style="color:${colors.link};"><img src="${escapeHtml(opts.banner.src)}" alt="${escapeHtml(opts.banner.alt)}" width="558" style="display:block;width:100%;height:auto;border:0;border-radius:15px 15px 0 0;" /></a></td></tr>
+<tr><td style="${font}background:#ffffff;border:${edge};border-top:0;border-radius:0 0 16px 16px;padding:24px;${text}">`
+    : `<tr><td style="${font}background:#ffffff;border:${edge};border-radius:16px;padding:26px 24px;${text}">`;
+  return withEmailFont(`<div style="background:${colors.tint};padding:24px 12px 32px;color:${EMAIL_TEXT};font-size:15px;line-height:1.55;">
 ${preheader}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;border-collapse:separate;">
-<tr><td style="${font}padding:0 6px 14px;font-size:20px;font-weight:700;color:${EMAIL_BRAND};">Regibee</td></tr>
-<tr><td style="${font}background:#ffffff;border:1px solid #D5E9EE;border-radius:16px;padding:26px 24px;color:${EMAIL_TEXT};font-size:15px;line-height:1.55;">
-${opts.top ?? ""}${eyebrow}<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;font-weight:700;color:${EMAIL_TEXT};">${escapeHtml(opts.heading)}</h1>
+<tr><td style="${font}padding:0 6px 14px;font-size:20px;font-weight:700;color:${colors.link};">Regibee</td></tr>
+${card}
+${eyebrow}${heading}
 ${opts.body}
 </td></tr>
 ${footer}

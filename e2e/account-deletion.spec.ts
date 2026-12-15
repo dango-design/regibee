@@ -2,7 +2,7 @@
 // it can't be undone, so this checks exactly what goes and what stays
 // (src/lib/account-deletion.ts).
 
-import { expect, test } from "./test";
+import { expect, test, type Page } from "./test";
 import { createClient } from "@supabase/supabase-js";
 import {
   createAccount,
@@ -75,6 +75,122 @@ test("deleting an account removes its own lists and guests' gifts, and hands a s
   });
   const { error: signInError } = await anon.auth.signInWithPassword({ email: owner.email, password: owner.password });
   expect(signInError?.message).toBe("Invalid login credentials");
+});
+
+/** Deletes the account from its Account page, typing the sentence when it has lists. */
+async function deleteFromAccountPage(page: Page, account: { email: string; password: string }) {
+  await signIn(page, account);
+  await page.goto("/dashboard/account");
+  const open = page.getByRole("button", { name: "Delete account" });
+  await waitForReact(open);
+  await open.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Type “I want to delete my account” to confirm").fill("i want to delete my account");
+  await dialog.getByRole("button", { name: "Delete account" }).click();
+  await page.waitForURL((url) => url.pathname === "/");
+}
+
+async function addManager(registryId: string, name: string) {
+  const person = await createAccount(name);
+  const { error } = await db.from("registry_managers").insert({ registry_id: registryId, user_id: person.id, role: "manager" });
+  if (error) throw error;
+  return person;
+}
+
+test("an item from a deleted list that's also on a handed-over list keeps its gifts", async ({ page, browser }) => {
+  const { owner, registry: own, item } = await createRegistryWithItem();
+  const { registry: shared } = await createWishlist(owner.id);
+  await addManager(shared.id, "Casey Comanager");
+  await db.from("registry_item_placements").insert({ item_id: item.id, registry_id: shared.id });
+  const guest = await browser.newContext();
+  await reserveGift(await guest.newPage(), { slug: own.slug, name: "Glinda Guest", email: uniqueEmail("guest") });
+  await guest.close();
+
+  await deleteFromAccountPage(page, owner);
+
+  // The item lives on the shared list now, and Glinda's gift is still on it.
+  const { data: kept } = await db.from("registry_items").select("registry_id, quantity_fulfilled").eq("id", item.id).single();
+  expect(kept).toEqual({ registry_id: shared.id, quantity_fulfilled: 1 });
+  // The cleanup runs after the account is gone, so give it time to finish.
+  await page.waitForTimeout(1000);
+  const { data: gifts } = await db.from("purchases").select("buyer_name").eq("registry_item_id", item.id);
+  expect(gifts).toEqual([{ buyer_name: "Glinda Guest" }]);
+});
+
+test("an account with an item on two of its lists can be deleted, whichever list was made first", async ({ page }) => {
+  const maya = await createAccount("Maya Owner");
+  const { registry: first, item: firstItem } = await createWishlist(maya.id);
+  const { registry: second, item: secondItem } = await createWishlist(maya.id);
+  const { error } = await db.from("registry_item_placements").insert([
+    { item_id: firstItem.id, registry_id: second.id },
+    { item_id: secondItem.id, registry_id: first.id },
+  ]);
+  if (error) throw error;
+
+  await deleteFromAccountPage(page, maya);
+
+  const { data: user } = await db.auth.admin.getUserById(maya.id);
+  expect(user.user).toBeNull();
+  const { count } = await db
+    .from("registry_items")
+    .select("id", { count: "exact", head: true })
+    .in("id", [firstItem.id, secondItem.id]);
+  expect(count).toBe(0);
+});
+
+test("lists that share items and go to different people get an item each, unless it has a gift", async ({ page, browser }) => {
+  const maya = await createAccount("Maya Owner");
+  const { registry: one, item: plain } = await createWishlist(maya.id);
+  const { registry: two, item: own } = await createWishlist(maya.id);
+  const casey = await addManager(one.id, "Casey Comanager");
+  const dana = await addManager(two.id, "Dana Comanager");
+  const { data: gifted, error } = await db
+    .from("registry_items")
+    .insert({ registry_id: one.id, title: "Gifted Kettle", price: 30, quantity_needed: 1 })
+    .select("id")
+    .single();
+  if (error) throw error;
+  const { error: placeError } = await db.from("registry_item_placements").insert([
+    { item_id: plain.id, registry_id: two.id },
+    { item_id: gifted.id, registry_id: two.id },
+  ]);
+  if (placeError) throw placeError;
+  await db.from("registries").update({ item_order: [plain.id, own.id, gifted.id] }).eq("id", two.id);
+  const { error: giftError } = await db
+    .from("purchases")
+    .insert({ registry_item_id: gifted.id, buyer_name: "Glinda Guest", quantity: 1, status: "purchased" });
+  if (giftError) throw giftError;
+
+  await deleteFromAccountPage(page, maya);
+
+  const { data: lists } = await db.from("registries").select("id, owner_id").in("id", [one.id, two.id]);
+  expect(Object.fromEntries((lists ?? []).map((l) => [l.id, l.owner_id]))).toEqual({ [one.id]: casey.id, [two.id]: dana.id });
+  // Dana has her own copy of the item nobody has given, in the same place on the list.
+  await expect
+    .poll(async () => (await db.from("registry_items").select("id").eq("registry_id", two.id).eq("title", plain.title)).data?.length)
+    .toBe(1);
+  const { data: copy } = await db
+    .from("registry_items")
+    .select("id, price, quantity_fulfilled")
+    .eq("registry_id", two.id)
+    .eq("title", plain.title)
+    .single();
+  expect(copy).toMatchObject({ price: 40, quantity_fulfilled: 0 });
+  expect(copy!.id).not.toBe(plain.id);
+  await expect
+    .poll(async () => (await db.from("registries").select("item_order").eq("id", two.id).single()).data?.item_order)
+    .toEqual([copy!.id, own.id, gifted.id]);
+  // The one with a gift stays shared, so nobody buys it twice.
+  const { data: placements } = await db.from("registry_item_placements").select("item_id").eq("registry_id", two.id);
+  expect(placements).toEqual([{ item_id: gifted.id }]);
+
+  // Each of them can change their own.
+  const context = await browser.newContext();
+  const danaPage = await context.newPage();
+  await signIn(danaPage, dana);
+  await danaPage.goto(`/dashboard/registry/${two.id}`);
+  await expect(danaPage.getByText(plain.title).first()).toBeVisible();
+  await context.close();
 });
 
 test("deleting an account calls off the group gifts it organized and emails who chipped in", async ({ page }) => {

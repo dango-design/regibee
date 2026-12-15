@@ -5,10 +5,12 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { DeadLink, InviteCard, PersonCover } from "@/components/invite-card";
 import { FollowBackButton } from "@/components/follow-button";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { acceptFollowInvite, declineFollowInvite } from "@/lib/actions/follow-invites";
 import { requestFollow } from "@/lib/actions/follows";
 import type { PersonSummary } from "@/lib/follows";
 import { listHeader, type ListHeader } from "@/lib/list-headers";
+import { offerPhotoAsk } from "@/lib/photo-ask";
 import { displayName, profilePath } from "@/lib/profile-link";
 
 export type FollowInviteView = "signed-out" | "open" | "own" | "answered" | "expired" | "invalid";
@@ -56,6 +58,7 @@ export function FollowInviteCard({
       setError(result.error);
     } else {
       setView(next);
+      offerPhotoAsk("follow-invite", result, name);
     }
     setBusy(false);
   };
@@ -115,6 +118,7 @@ export function FollowInviteCard({
               name={name}
               status={followingInviter}
               requestAction={followAction}
+              photoAskSpot="follow-invite"
             />
           )}
           <Button variant="outline" asChild>
@@ -170,6 +174,7 @@ export function FollowInviteCard({
     >
       {body && <p className="text-secondary">{body}</p>}
       {actions && <div className="flex flex-wrap justify-center gap-3">{actions}</div>}
+      <PhotoAskLine spot="follow-invite" />
       {error && <p className="text-sm text-error-primary">{error}</p>}
     </InviteCard>
   );

@@ -22,11 +22,14 @@ import {
   readCoHostRole,
   type CoHostRole,
 } from "@shared/event-host-roles";
+import { offerPhotoAsk } from "@shared/photo-ask";
 
+import { PreviewEmailToggle } from "@/components/event/email-preview";
 import { HeaderMenu } from "@/components/header-menu";
 import type { HeaderMenuChoice } from "@/components/header-menu";
 import { SegmentedControl } from "@/components/segmented-control";
 import { Button, Card, Divider, Field, haptic, Text } from "@/components/ui";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
 import { SITE_URL } from "@/lib/supabase";
@@ -53,7 +56,7 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
     setBusy(key);
     setNotice(null);
     try {
-      await work();
+      offerPhotoAsk("co-hosts", await work());
       haptic("success");
       if (success) setNotice({ text: success, error: false });
       return true;
@@ -81,7 +84,9 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
     setBusy("link");
     setNotice(null);
     try {
-      const { token } = await run<{ token: string }>("events.createCoHostLink", event.id, role);
+      const made = await run<{ token: string }>("events.createCoHostLink", event.id, role);
+      const { token } = made;
+      offerPhotoAsk("co-hosts", made);
       await Clipboard.setStringAsync(`${SITE_URL}/host-invite/${token}`);
       haptic("success");
       setCopied(true);
@@ -243,6 +248,7 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
               onPress={copyLink}
             />
           </View>
+          <PreviewEmailToggle action="emailPreviews.previewCoHostInvite" args={[event.id, role]} />
         </View>
       ) : null}
       {notice ? (
@@ -250,6 +256,7 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
           {notice.text}
         </Text>
       ) : null}
+      <PhotoAskLine spot="co-hosts" />
     </Card>
   );
 }

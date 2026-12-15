@@ -8,6 +8,8 @@ import { expect, type Locator, type Page, type Request } from "@playwright/test"
 import { localSupabase } from "./local-supabase";
 
 export const SITE_URL = "http://localhost:3100";
+/** Stands in for Expo's push service (push-catcher.mjs). */
+export const PUSH_CATCHER_URL = "http://127.0.0.1:3101";
 export const CRON_SECRET = "e2e-cron-secret";
 /** Signs the Resend webhook calls tests send (rsvp-and-messages.spec.ts). Svix's format: "whsec_" and base64. */
 export const RESEND_WEBHOOK_SECRET = `whsec_${Buffer.from("e2e-resend-webhook-secret").toString("base64")}`;

@@ -4,9 +4,10 @@ import { useState } from "react";
 import { notFound } from "next/navigation";
 import { FollowButton } from "@/components/follow-button";
 import { PublicRegistryGrid, type GiftActions } from "@/components/public-registry-grid";
-import { PublicRegistryHero } from "@/components/public-registry-hero";
-import { WishListHero } from "@/components/wish-list-hero";
-import { headerChoice, listHeader } from "@/lib/list-headers";
+import { GuestListLayout } from "@/components/guest-list-layout";
+import { listDesign } from "@/lib/list-design";
+import { headerChoice } from "@/lib/list-headers";
+import { listLook } from "@/lib/list-look";
 import { OwnerChip } from "@/components/owner-chip";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { SuggestItemDialog } from "@/components/suggest-item-dialog";
@@ -158,58 +159,48 @@ export function DemoPublicRegistry({ slug }: { slug: string }) {
   return (
     <DemoGuestShell>
       <DemoGuestHeader />
-      {isBaby ? (
-        <PublicRegistryHero
-          isBabyRegistry
-          title={registry.title}
-          names={registry.honoree_names}
-          eventDate={registry.event_date}
-          description={registry.description}
-          fulfilledItems={fulfilledCount}
-          totalItems={items.length}
-          owner={owner}
-          header={headerChoice(registry.settings) ? listHeader(headerChoice(registry.settings)) : null}
-          followButton={
-            followState !== "self" && (
-              <FollowButton
-                publicId={registry.owner.public_id}
-                name={registry.owner.full_name}
-                state={followState}
-                returnTo={`/demo/r/${registry.slug}`}
-                requestAction={demoOk}
-                cancelAction={demoOk}
-                basePath="/demo"
-              />
-            )
-          }
-        />
-      ) : (
-        <WishListHero
-          kind={listKindLabel(registry.registry_type, registry.event_type)}
-          header={listHeader(headerChoice(registry.settings))}
-          title={registry.title}
-          description={registry.description}
-          fulfilledItems={fulfilledCount}
-          totalItems={items.length}
-          ownerName={owner?.name}
-          ownerChip={
-            owner && (
-              <OwnerChip
-                name={owner.name}
-                path={owner.path}
-                publicId={registry.owner.public_id}
-                state={followState === "self" ? null : followState}
-                returnTo={`/demo/r/${registry.slug}`}
-                requestAction={demoOk}
-                cancelAction={demoOk}
-                basePath="/demo"
-              />
-            )
-          }
-        />
-      )}
-
-      <main className="container mx-auto px-4 py-8">
+      <GuestListLayout
+        look={listDesign(registry.settings)}
+        header={headerChoice(registry.settings)}
+        isBaby={isBaby}
+        icon={listLook(registry).icon}
+        kind={listKindLabel(registry.registry_type, registry.event_type)}
+        eventDate={isBaby ? registry.event_date : null}
+        title={registry.title}
+        description={registry.description}
+        fulfilledItems={fulfilledCount}
+        totalItems={items.length}
+        ownerName={owner?.name}
+        ownerChip={
+          owner && (
+            <OwnerChip
+              name={owner.name}
+              path={owner.path}
+              publicId={registry.owner.public_id}
+              state={followState === "self" ? null : followState}
+              returnTo={`/demo/r/${registry.slug}`}
+              requestAction={demoOk}
+              cancelAction={demoOk}
+              basePath="/demo"
+            />
+          )
+        }
+        names={registry.honoree_names}
+        owner={owner}
+        followButton={
+          followState !== "self" && (
+            <FollowButton
+              publicId={registry.owner.public_id}
+              name={registry.owner.full_name}
+              state={followState}
+              returnTo={`/demo/r/${registry.slug}`}
+              requestAction={demoOk}
+              cancelAction={demoOk}
+              basePath="/demo"
+            />
+          )
+        }
+      >
         <PublicRegistryGrid
           items={items}
           categories={registry.categories}
@@ -247,7 +238,7 @@ export function DemoPublicRegistry({ slug }: { slug: string }) {
             />
           }
         />
-      </main>
+      </GuestListLayout>
 
       <ScrollToTop />
     </DemoGuestShell>

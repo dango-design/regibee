@@ -112,6 +112,13 @@ export async function getEventForEditor(
   return found?.canEdit ? found : null;
 }
 
+/** The event's owner first, then its co-hosts of either role: everyone who hears about RSVPs and comments. */
+export async function eventHostIds(event: Pick<EventDetails, "id" | "owner_id">): Promise<string[]> {
+  const { data } = await supabaseAdmin.from("event_hosts").select("user_id").eq("event_id", event.id);
+  const coHosts = (data || []).map((row) => row.user_id as string).filter((id) => id !== event.owner_id);
+  return [event.owner_id, ...coHosts];
+}
+
 /**
  * The event's guests. Requests to join ('requested' and 'declined') aren't
  * guests, so they're left out unless `withRequests` asks for them: every
@@ -797,7 +804,7 @@ export async function getSignupSheet(eventId: string): Promise<SignupSheetWithRo
 export async function getEventMessages(eventId: string, limit = 20): Promise<EventMessage[]> {
   const { data } = await supabaseAdmin
     .from("event_messages")
-    .select("id, event_id, sent_by, kind, audience, guest_id, subject, body, recipients, tag_name, created_at")
+    .select("id, event_id, sent_by, kind, audience, guest_id, subject, body, recipients, guest_ids, edited_at, tag_name, created_at")
     .eq("event_id", eventId)
     .is("removed_at", null)
     .order("created_at", { ascending: false })
@@ -854,14 +861,14 @@ export async function listOtherEventsForCopy(
 }
 
 /** People the host asked to make a gift list, who haven't yet (see startPlan). */
-export async function getPendingListRequests(eventId: string): Promise<{ name: string; email: string }[]> {
+export async function getPendingListRequests(eventId: string): Promise<{ id: string; name: string; email: string }[]> {
   const { data } = await supabaseAdmin
     .from("event_list_requests")
-    .select("name, email")
+    .select("id, name, email")
     .eq("event_id", eventId)
     .is("fulfilled_at", null)
     .order("created_at");
-  return (data || []) as { name: string; email: string }[];
+  return (data || []) as { id: string; name: string; email: string }[];
 }
 
 // ── Everyone gives everyone ──────────────────────────────────

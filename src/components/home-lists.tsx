@@ -6,7 +6,6 @@ import { DashboardRegistryCard } from "@/components/dashboard-registry-card";
 import { HomeSection } from "@/components/home-section";
 import { DragSort } from "@/components/drag-sort";
 import { ListOrderEditor, type SaveListOrder } from "@/components/list-order-editor";
-import { headerChoice } from "@/lib/list-headers";
 import { listLook } from "@/lib/list-look";
 import { orderLists } from "@/lib/list-order";
 import { cx } from "@/lib/utils/cx";
@@ -94,8 +93,7 @@ export function HomeLists({
                     progress={list.progress}
                     giftsThisWeek={list.giftsThisWeek}
                     manageHref={`${basePath}/dashboard/registry/${list.id}`}
-                    photoUrl={list.photo_url}
-                    header={headerChoice(list.settings)}
+                    look={listLook(list)}
                     isPrivate={list.is_private}
                     reservationsHidden={list.reservationsHidden}
                     revealedGifts={list.revealedGifts}

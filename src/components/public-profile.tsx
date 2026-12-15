@@ -1,18 +1,17 @@
 import Link from "next/link";
-import { Cake, Calendar, Gift } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Cake, Calendar, CalendarHeart, Gift } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ProfileHeaderPicker } from "@/components/list-header-picker";
+import { ProfileHeaderPicker } from "@/components/profile-header-picker";
 import { ProfileListCard } from "@/components/profile-list-card";
 import { PandaMark } from "@/components/panda-mark";
 import { GiftProfileCard } from "@/components/gift-profile-card";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { giftProfileAudiences, hasGiftDetails, type GiftProfile } from "@/lib/gift-profile";
 import { displayName as nameToShow } from "@/lib/profile-link";
-import { eventHasPassed, eventTheme, eventTypeLabel } from "@/lib/events";
+import { eventTheme, eventTypeLabel } from "@/lib/events";
 import { defaultEventIcon } from "@/lib/event-design";
 import { eventIconComponent } from "@/lib/event-icons";
-import type { SharedEvent } from "@/lib/shared-events";
+import { eventsTogetherLabel, splitSharedEvents, type SharedEvent } from "@/lib/shared-events";
 import { listHeader, type ListHeader } from "@/lib/list-headers";
 import { HEADER_BAND, HEADER_INK, HEADER_TINT, listHeaderVars } from "@/lib/list-header-style";
 import { nextUp } from "@/lib/profile-next-up";
@@ -20,7 +19,7 @@ import type { ListedRegistry } from "@/lib/registry-listing";
 import { cx } from "@/lib/utils/cx";
 
 /** One event the viewer and this person both go to. The whole row opens it. */
-function SharedEventCard({ event, today, basePath }: { event: SharedEvent; today: string; basePath: string }) {
+function SharedEventCard({ event, basePath }: { event: SharedEvent; basePath: string }) {
   const Icon = eventIconComponent(defaultEventIcon(event.eventType));
   const theme = eventTheme(event.eventType);
   return (
@@ -48,29 +47,61 @@ function SharedEventCard({ event, today, basePath }: { event: SharedEvent; today
           )}
         </span>
       </span>
-      {eventHasPassed({ event_date: event.eventDate }, today) && (
-        <Badge variant="secondary" className="shrink-0">
-          Past
-        </Badge>
-      )}
     </Link>
   );
 }
 
+/** The section the "events together" pill jumps to. */
+const EVENTS_TOGETHER_ID = "events-together";
+
+/**
+ * The events the viewer and this person share: the ones still coming, then
+ * the ones they've both been to.
+ */
+function EventsTogether({ events, today, basePath }: { events: SharedEvent[]; today: string; basePath: string }) {
+  const { upcoming, past } = splitSharedEvents(events, today);
+  const groups = [
+    { heading: "Coming up", events: upcoming },
+    { heading: "Past", events: past },
+  ].filter((group) => group.events.length > 0);
+  return (
+    <section id={EVENTS_TOGETHER_ID} className="scroll-mt-20">
+      <h2 className="text-xl font-semibold">Events together</h2>
+      <p className="mt-1 text-sm text-tertiary">Only you see this.</p>
+      <div className="mt-4 flex flex-col gap-6">
+        {groups.map((group) => (
+          <div key={group.heading}>
+            <h3 className="text-sm font-semibold text-secondary">{group.heading}</h3>
+            <div className="mt-3 grid gap-3">
+              {group.events.map((event) => (
+                <SharedEventCard key={event.id} event={event} basePath={basePath} />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** The look of the pills under the name, in the profile's color. */
+const PILL = cx(
+  "inline-flex max-w-full items-center gap-2 rounded-full bg-(--header-bg) px-3.5 py-1.5 text-sm font-semibold dark:bg-(--header-bg-dark)",
+  HEADER_INK,
+);
+
 /** What the next gift is for, in a pill under the name: their birthday, or a list that opens. */
 function NextUpPill({ next, basePath }: { next: NonNullable<ReturnType<typeof nextUp>>; basePath: string }) {
   const Icon = next.kind === "birthday" ? Cake : Gift;
-  const look =
-    "inline-flex max-w-full items-center gap-2 rounded-full bg-(--header-bg) px-3.5 py-1.5 text-sm font-semibold dark:bg-(--header-bg-dark)";
   const words = (
     <>
       <Icon aria-hidden="true" className="size-4 shrink-0" />
       <span className="min-w-0 text-balance break-words">{next.text}</span>
     </>
   );
-  if (next.kind === "birthday") return <p className={cx(look, HEADER_INK)}>{words}</p>;
+  if (next.kind === "birthday") return <p className={PILL}>{words}</p>;
   return (
-    <Link href={`${basePath}/r/${next.slug}`} className={cx(look, HEADER_INK, "hover:underline")}>
+    <Link href={`${basePath}/r/${next.slug}`} className={cx(PILL, "hover:underline")}>
       {words}
     </Link>
   );
@@ -170,12 +201,23 @@ export function PublicProfile({
           </div>
         </div>
 
-        {(publicNote || next) && (
+        {(publicNote || next || sharedEvents.length > 0) && (
           <div className="mt-4 flex flex-col items-center gap-3 text-center sm:items-start sm:text-left">
             {publicNote && (
               <p className="max-w-xl break-words whitespace-pre-line text-secondary">{publicNote}</p>
             )}
-            {next && <NextUpPill next={next} basePath={basePath} />}
+            {(next || sharedEvents.length > 0) && (
+              <div className="flex max-w-full flex-wrap justify-center gap-2 sm:justify-start">
+                {next && <NextUpPill next={next} basePath={basePath} />}
+                {/* The events sit under the lists, so this says they're there. */}
+                {sharedEvents.length > 0 && (
+                  <a href={`#${EVENTS_TOGETHER_ID}`} className={cx(PILL, "hover:underline")}>
+                    <CalendarHeart aria-hidden="true" className="size-4 shrink-0" />
+                    {eventsTogetherLabel(sharedEvents.length)}
+                  </a>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -249,15 +291,7 @@ export function PublicProfile({
             )}
 
             {sharedEvents.length > 0 && (
-              <section>
-                <h2 className="text-xl font-semibold">Events together</h2>
-                <p className="mt-1 text-sm text-tertiary">Only you see this.</p>
-                <div className="mt-4 grid gap-3">
-                  {sharedEvents.map((event) => (
-                    <SharedEventCard key={event.id} event={event} today={today} basePath={basePath} />
-                  ))}
-                </div>
-              </section>
+              <EventsTogether events={sharedEvents} today={today} basePath={basePath} />
             )}
           </div>
         </div>

@@ -89,7 +89,7 @@ The last job always runs, and fails when a machine was cancelled. GitHub counts 
 - On GitHub, a test that fails gets one more try. One that passes the second time shows as flaky in the log. Fix flaky tests, since a test that fails at random teaches people to ignore it.
 - On GitHub, a machine stops after 5 failed tests (`maxFailures`), so a broken site fails the check in a few minutes instead of running into the 25-minute limit. Now and then the dev server can't compile one of the invitation's Google fonts ("next/font/google queries have exactly one entry" in the log), and every page after it fails. That's a Turbopack bug, not the branch: run the failed job again.
 - When a test fails, the run keeps its trace as `e2e-test-results-<n>` on the run's page for a week, where `<n>` is the machine that ran it. It keeps the trace of a flaky test's failed try too, even though the check passes. Download it and open the trace with `npx playwright show-trace <file>.zip` to step through what the browser saw.
-- It isn't a required check yet, so a pull request can merge while it runs or fails. Once it has proven reliable, make it required in the repository's branch protection for `main`.
+- It's a required check, so a pull request can't merge while it runs or fails. The ruleset on `main` in the repository's settings sets that.
 
 ## Writing tests that don't fail at random
 
@@ -107,6 +107,7 @@ These are the causes of the flaky failures seen on GitHub so far.
 - `local-supabase.ts` refuses any Supabase or Mailpit address that isn't on this computer.
 - The test server never reuses a server already on its port, which could be using production.
 - With `EMAIL_TRANSPORT=mailpit`, `src/lib/mailer.ts` sends to Mailpit instead of Resend. The tests also blank `RESEND_API_KEY`, so Resend couldn't send even if something skipped Mailpit.
+- Pushes to phones go to `push-catcher.mjs`, on port 3101, instead of Expo (`EXPO_PUSH_URL`).
 - `e2e/db.sh` runs only local commands. Nothing in it takes `--remote`.
 
 ## Flow maps
@@ -132,6 +133,7 @@ The screenshots, a `steps.json` and the page land in `test-results/flows/<flow>/
 
 - `fixtures.ts` creates test data with the service-role key, such as an owner with a registry and an item, and has steps several tests share, such as reserving a gift.
 - `mailbox.ts` reads Mailpit. `waitForEmail(to, subject)` waits for an email, since the site sends most of them after it answers the request. `linkIn(email, pattern)` finds a link in an email to open next.
+- `pushes.ts` reads the pushes the site sent. `addPhone(userId)` gives an account a phone with notifications on, and `waitForPush(token, title)` waits for one.
 - Make every email address and slug new (`uniqueEmail`, `uniqueId`), so tests don't depend on each other or on a fresh database.
 - For something that happens later, such as a reservation running out, change the time in the database and call the cron route with `CRON_SECRET`, as `guest-reserve.spec.ts` does.
 - To test two things that overlap, such as a stop during a sync, `holdTransaction` (`held-transaction.ts`) holds a database lock, so one request waits at a known point while the test does the other. `elfster-sync.spec.ts` shows how. Don't count on timing instead.

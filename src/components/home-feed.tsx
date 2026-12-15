@@ -36,7 +36,7 @@ import { cx } from "@/lib/utils/cx";
 // The sentences come from src/lib/home-feed.ts, which the app shares.
 
 /** A sentence with its bold parts. */
-function Sentence({ parts }: { parts: TextPart[] }) {
+export function Sentence({ parts }: { parts: TextPart[] }) {
   return (
     <>
       {parts.map((part, index) =>
@@ -102,11 +102,14 @@ export function FeaturedEvent({
   event,
   when,
   basePath = "",
+  support = false,
   className,
 }: {
   event: DashboardEvent;
   when: "Today" | "Tomorrow";
   basePath?: string;
+  /** The support team's copy of Home: opens the event's support page. */
+  support?: boolean;
   className?: string;
 }) {
   const label = [when, event.time].filter(Boolean).join(" · ");
@@ -141,7 +144,7 @@ export function FeaturedEvent({
         </dl>
       )}
       <Link
-        href={eventHref(event, basePath)}
+        href={eventHref(event, basePath, support)}
         className="mt-4 flex min-h-11 items-center justify-center rounded-xl bg-brand-solid px-4 font-semibold text-primary_on-brand transition hover:bg-brand-solid_hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring sm:inline-flex"
       >
         Open event
@@ -250,11 +253,14 @@ export function ListUpdates({
   updates,
   now,
   basePath = "",
+  support = false,
   className,
 }: {
   updates: DashboardUpdate[];
   now: Date;
   basePath?: string;
+  /** The support team's copy of Home: opens the list's or event's support page. */
+  support?: boolean;
   className?: string;
 }) {
   if (updates.length === 0) return null;
@@ -264,8 +270,10 @@ export function ListUpdates({
         {updates.map((update) => {
           const href =
             update.kind === "rsvps"
-              ? `${basePath}/dashboard/events/${update.targetId}`
-              : `${basePath}/dashboard/registry/${update.targetId}`;
+              ? `${support ? "/support" : `${basePath}/dashboard`}/events/${update.targetId}`
+              : support
+                ? `/support/lists/${update.targetId}`
+                : `${basePath}/dashboard/registry/${update.targetId}`;
           const leading =
             update.kind === "items" ? (
               <ProfileAvatar size="lg" name={update.name ?? ""} photoUrl={update.photoUrl} />

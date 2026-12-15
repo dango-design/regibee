@@ -17,10 +17,18 @@ import { radius as RADIUS, useTheme } from "@/lib/theme";
 /** How far each frame line sits inside the band's edge. */
 const FRAME_INSETS = { line: [12], double: [12, 18], dashed: [12], dotted: [12] } as Record<string, number[]>;
 
+/** How to draw a band's pattern. */
+export interface PatternPaint {
+  color: string;
+  opacity: number;
+}
+
 export function BandCard({
   fill,
   ink,
   patternId,
+  pattern,
+  background,
   shape,
   frame,
   cornerRadius = RADIUS.lg,
@@ -30,6 +38,10 @@ export function BandCard({
   fill: string;
   ink: string;
   patternId: string;
+  /** The pattern's color. White when left out, faint in dark mode, as the website draws an invitation's. */
+  pattern?: PatternPaint;
+  /** Drawn in place of the pattern, such as a photo across the card. */
+  background?: ReactNode;
   shape: string;
   frame: string;
   /** The rounded shape's corners. */
@@ -61,12 +73,12 @@ export function BandCard({
       }}
       style={[{ backgroundColor: fill, overflow: "hidden" }, style, corners(0), shape === "arch" && { paddingTop: 72 }]}
     >
-      {patternId === "plain" ? null : (
-        // The pattern in white, faint in dark mode, as the website draws it.
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: theme.dark ? 0.1 : 0.7 }]}>
-          <BandPattern patternId={patternId} color="#FFFFFF" />
-        </View>
-      )}
+      {background ??
+        (patternId === "plain" ? null : (
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: pattern?.opacity ?? (theme.dark ? 0.1 : 0.7) }]}>
+            <BandPattern patternId={patternId} color={pattern?.color ?? "#FFFFFF"} />
+          </View>
+        ))}
       {(FRAME_INSETS[frame] ?? []).map((inset, index) => (
         <View
           key={inset}

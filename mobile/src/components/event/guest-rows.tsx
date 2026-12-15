@@ -1,5 +1,5 @@
 // The add form on an event's guest list and a group's screen: a name and an
-// optional email on each row, and "Add a family" for one invitation with
+// optional email on each row, a phone number too on an event's, and "Add a family" for one invitation with
 // several people (src/lib/households.ts). The website's GuestRowsForm
 // (src/components/guest-rows-form.tsx), with the same rules
 // (readGuestRows in src/lib/guest-input.ts).
@@ -7,10 +7,10 @@
 import { type ReactNode, useRef, useState } from "react";
 import { View } from "react-native";
 
-import type { ParsedGuest } from "@shared/guest-input";
+import type { GuestRowField, ParsedGuest } from "@shared/guest-input";
 import { filledGuestRows, readGuestRows } from "@shared/guest-input";
 import { parseHouseholdName } from "@shared/households";
-import { formatPhone } from "@shared/text-invites";
+import { MAX_PHONE_LENGTH } from "@shared/text-invites";
 
 import { FamilyMembersEditor, memberDraft, type MemberDraft } from "@/components/event/family-members";
 import { Button, Field, haptic, IconButton, Text } from "@/components/ui";
@@ -20,8 +20,8 @@ export interface GuestRowDraft {
   id: number;
   name: string;
   email: string;
-  /** A contact's phone number, for texting the guest their link. It isn't typed in here. */
-  phone?: string | null;
+  /** For texting a guest their link. Stays "" for a group, which has no phone field. */
+  phone: string;
   /** The people on a family's invitation, once the host lists them. Null reads them from the name. */
   members: MemberDraft[] | null;
   /** Started with "Add a family": the cursor goes to the first person. */
@@ -29,38 +29,31 @@ export interface GuestRowDraft {
 }
 
 const blank = (row: GuestRowDraft) =>
-  !row.name.trim() && !row.email.trim() && !row.members?.some((m) => m.name.trim() || m.email.trim());
+  !row.name.trim() && !row.email.trim() && !row.phone.trim() && !row.members?.some((m) => m.name.trim() || m.email.trim());
 
 /** The form's rows, and what can be done to them. */
 export function useGuestRows() {
   const nextId = useRef(1);
-  const [rows, setRows] = useState<GuestRowDraft[]>(() => [{ id: 0, name: "", email: "", members: null }]);
-  const [invalid, setInvalid] = useState<{ id: number; field: "name" | "email"; text: string } | null>(null);
+  const [rows, setRows] = useState<GuestRowDraft[]>(() => [{ id: 0, name: "", email: "", phone: "", members: null }]);
+  const [invalid, setInvalid] = useState<{ id: number; field: GuestRowField; text: string } | null>(null);
   // The row the host just added, to type in next.
   const [focusRowId, setFocusRowId] = useState<number | null>(null);
 
-  function change(id: number, field: "name" | "email", value: string) {
-    setRows((current) =>
-      current.map((row) => {
-        if (row.id !== id) return row;
-        const next = { ...row, [field]: value };
-        // A row emptied out is a new guest, so the contact's number goes with it.
-        return next.name.trim() || next.email.trim() ? next : { ...next, phone: null };
-      })
-    );
+  function change(id: number, field: GuestRowField, value: string) {
+    setRows((current) => current.map((row) => (row.id === id ? { ...row, [field]: value } : row)));
     if (invalid?.id === id && invalid.field === field) setInvalid(null);
   }
 
   function addRow() {
     const id = nextId.current++;
-    setRows((current) => [...current, { id, name: "", email: "", members: null }]);
+    setRows((current) => [...current, { id, name: "", email: "", phone: "", members: null }]);
     setFocusRowId(id);
   }
 
   /** A family's row: the last row when it's still empty, or a new one. */
   function addFamily() {
     const id = nextId.current++;
-    const row: GuestRowDraft = { id, name: "", email: "", members: [memberDraft(), memberDraft()], family: true };
+    const row: GuestRowDraft = { id, name: "", email: "", phone: "", members: [memberDraft(), memberDraft()], family: true };
     setRows((current) => {
       const last = current[current.length - 1];
       return last && blank(last) && !last.members ? [...current.slice(0, -1), row] : [...current, row];
@@ -78,7 +71,7 @@ export function useGuestRows() {
   }
 
   /** Puts a contact in the first empty row, or a new row, for the host to check and add. */
-  function fill(name: string, email: string, phone: string | null) {
+  function fill(name: string, email: string, phone: string) {
     setInvalid(null);
     setRows((current) => {
       const empty = current.find((row) => blank(row) && !row.members);
@@ -88,15 +81,16 @@ export function useGuestRows() {
   }
 
   function reset() {
-    setRows([{ id: nextId.current++, name: "", email: "", members: null }]);
+    setRows([{ id: nextId.current++, name: "", email: "", phone: "", members: null }]);
     setInvalid(null);
   }
 
-  /** The guests to add, each with its contact's number, or null after pointing at a row to fix. */
-  function read(): (ParsedGuest & { phone?: string | null })[] | null {
+  /** The guests to add, or null after pointing at a row to fix. */
+  function read(): ParsedGuest[] | null {
     const typed = rows.map((row) => ({
       name: row.name,
       email: row.email,
+      phone: row.phone,
       members: row.members && row.members.map((m) => ({ name: m.name, kid: m.kid, email: m.email.trim() || null })),
     }));
     const result = readGuestRows(typed);
@@ -106,13 +100,7 @@ export function useGuestRows() {
       return null;
     }
     setInvalid(null);
-    // readGuestRows keeps the filled rows in order and skips the blank ones,
-    // so each guest lines up with its row, and the row's number goes along.
-    const filled = rows.filter((row, index) => {
-      const t = typed[index];
-      return t.name.trim() || t.email.trim() || (t.members ?? []).filter((m) => m.name.trim()).length >= 2;
-    });
-    return result.guests.map((guest, index) => (filled[index]?.phone ? { ...guest, phone: filled[index].phone } : guest));
+    return result.guests;
   }
 
   return {
@@ -163,7 +151,7 @@ export function GuestRowsFields({
         // The first row has the fields' labels. Each row after it has a
         // heading with a button that takes it away.
         const first = index === 0;
-        const errorFor = (field: "name" | "email") => (invalid?.id === row.id && invalid.field === field ? invalid.text : null);
+        const errorFor = (field: GuestRowField) => (invalid?.id === row.id && invalid.field === field ? invalid.text : null);
         const named = row.members ? [] : parseHouseholdName(row.name);
         return (
           <View key={row.id} style={{ gap: spacing.sm }}>
@@ -205,10 +193,18 @@ export function GuestRowsFields({
               returnKeyType="done"
               onSubmitEditing={onSubmit}
             />
-            {row.phone ? (
-              <Text variant="footnote" tone="tertiary">
-                Phone: {formatPhone(row.phone)}
-              </Text>
+            {noun === "guest" ? (
+              <Field
+                label={first ? "Phone (optional)" : undefined}
+                placeholder={first ? undefined : "Phone (optional)"}
+                accessibilityLabel={first ? undefined : `${words.row} ${index + 1} phone`}
+                value={row.phone}
+                onChangeText={(value) => form.change(row.id, "phone", value)}
+                error={errorFor("phone")}
+                keyboardType="phone-pad"
+                textContentType="telephoneNumber"
+                maxLength={MAX_PHONE_LENGTH}
+              />
             ) : null}
             {named.length >= 2 ? (
               <Text variant="footnote" tone="tertiary">

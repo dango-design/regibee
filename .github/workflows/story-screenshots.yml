@@ -233,8 +233,8 @@ jobs:
           path: story-screenshots/new-baselines
           retention-days: 7
 
-      # Before, after and difference pictures for each changed story. Download
-      # it and open index.html.
+      # Before, after and difference pictures for each changed story.
+      # `npm run screenshots:view` downloads it and opens it.
       - name: Keep the report
         if: steps.gather.outcome == 'failure'
         uses: actions/upload-artifact@v7

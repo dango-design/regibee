@@ -5,8 +5,13 @@ import { comingUpStatus, daysLeftText, eventDateParts } from "@/lib/events";
 import { countdownLabel, daysUntil } from "@/lib/occasions";
 import { cx } from "@/lib/utils/cx";
 
-/** Where an event opens: its page for a host, else its invitation, on the user's own guest link when they're invited. */
-export function eventHref(event: DashboardEvent, basePath = ""): string {
+/**
+ * Where an event opens: its page for a host, else its invitation, on the
+ * user's own guest link when they're invited. The support team's copy of Home
+ * opens the event's support page, so nobody opens someone's guest link as them.
+ */
+export function eventHref(event: DashboardEvent, basePath = "", support = false): string {
+  if (support) return `/support/events/${event.id}`;
   if (event.role === "host") return `${basePath}/dashboard/events/${event.id}`;
   if (event.role === "guest" && event.guestToken) {
     return `${basePath}/e/${event.slug}?g=${encodeURIComponent(event.guestToken)}`;
@@ -29,6 +34,7 @@ export function UpcomingEvents({
   events,
   today,
   basePath = "",
+  supportUserId,
   className,
 }: {
   /** Soonest first (src/lib/upcoming-events.ts). */
@@ -37,6 +43,8 @@ export function UpcomingEvents({
   today: string;
   /** Put in front of every link. The demo passes "/demo". */
   basePath?: string;
+  /** On the support team's copy, whose Home it is. The links open support pages. */
+  supportUserId?: string;
   className?: string;
 }) {
   if (events.length === 0) return null;
@@ -45,12 +53,12 @@ export function UpcomingEvents({
     <HomeSection
       id="upcoming-events"
       title="Coming up"
-      more={{ title: "All events", href: `${basePath}/dashboard/events` }}
+      more={{ title: "All events", href: supportUserId ? `/support/users/${supportUserId}` : `${basePath}/dashboard/events` }}
       className={className}
     >
       <ul>
         {events.map((event, index) => {
-          const href = eventHref(event, basePath);
+          const href = eventHref(event, basePath, Boolean(supportUserId));
           const { month, day, weekday } = eventDateParts(event.eventDate);
           const days = daysUntil(event.eventDate, today);
           const details = [weekday, event.time, comingUpStatus(event)].filter(Boolean).join(" · ");

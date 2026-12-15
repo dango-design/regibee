@@ -15,7 +15,10 @@
 // (COMMENT_REACTIONS).
 //
 // The website's invitation and the phone app's invitation screen both show
-// these. No imports, so the phone app can share it (@shared/event-guest-list).
+// these. Imports only other shared files, so the phone app can share it
+// (@shared/event-guest-list).
+
+import { unnamedGuestName } from "./households.ts";
 
 // ── Who the guest list shows ─────────────────────────────────
 
@@ -168,16 +171,27 @@ export function commentsSummary(event: {
 /** A guest on the invitation's guest list: the name the host typed, or the one they gave. */
 export interface GuestListEntry {
   name: string;
-  /** People in their party besides them: "+2". */
+  /** People coming with them who have no name: "+2". */
   extra: number;
   /** The viewer's own entry. */
   isYou: boolean;
+  /**
+   * Their profile's path, when they have a Regibee account this signed-in
+   * viewer may be shown (src/lib/guest-follow-rules.ts). Never on the viewer's
+   * own entry.
+   */
+  profile?: string;
 }
 
 export interface InvitationGuestList {
-  /** People going, counting each party. */
+  /**
+   * People going, counting each party. 0 when the host leaves Going off the
+   * list (goingHidden): older app builds always show it, so it's always sent.
+   */
   goingCount: number;
-  /** The names, for guests and hosts. Null for someone who sees only the counts. */
+  /** The host leaves Going off the list, so nothing says who or how many. Older servers never send it. */
+  goingHidden?: boolean;
+  /** The names. Null when the viewer sees only counts, or the host leaves Going off the list. */
   going: GuestListEntry[] | null;
   /** Null when the viewer sees only counts, or the host doesn't show maybes. */
   maybe: GuestListEntry[] | null;
@@ -198,6 +212,19 @@ export interface InvitationGuestList {
   waitlistCount: number;
   /** The names show once this guest answers. */
   afterRsvp?: boolean;
+  /**
+   * The signed-in guest's friends among the guests going, in the guest
+   * list's order (friendsGoing below). Missing when there are none, or when
+   * the viewer can't see the names of guests going.
+   */
+  friendsGoing?: FriendGoing[];
+}
+
+/** A friend who's going: the name the guest list has for them, and their account's photo. */
+export interface FriendGoing {
+  name: string;
+  /** Checked with profilePhotoUrl. Null shows their initials. */
+  photoUrl: string | null;
 }
 
 type ListGuest = {
@@ -205,10 +232,37 @@ type ListGuest = {
   name: string;
   rsvp_status: string;
   party_size: number;
+  /** Their family, and whether they were added without a name (foldPlusOnes). */
+  household_id?: string | null;
+  unnamed?: boolean | null;
   /** For the invited group (isInvitedGuest). */
   invited_at?: string | null;
   first_opened_at?: string | null;
 };
+
+/**
+ * The guests to name, with the people added without a name counted on whoever
+ * they came with: "Maria +1", not "Maria" and "Maria's guest". `guests` all
+ * gave the same answer. They count on the person they're named after, or else
+ * on the first named person in their family. With nobody to count on, or when
+ * the viewer is one of them, they keep their own entry.
+ */
+export function foldPlusOnes<G extends Pick<ListGuest, "id" | "name" | "household_id" | "unnamed">>(
+  guests: G[],
+  you: string | null,
+): { guest: G; plusOnes: number }[] {
+  const plusOnes = new Map<string, number>();
+  const named = guests.filter((g) => !g.unnamed);
+  const shown = guests.filter((g) => {
+    if (!g.unnamed || !g.household_id || g.id === you) return true;
+    const family = named.filter((n) => n.household_id === g.household_id);
+    const cameWith = family.find((n) => unnamedGuestName(n.name) === g.name) ?? family[0];
+    if (!cameWith) return true;
+    plusOnes.set(cameWith.id, (plusOnes.get(cameWith.id) ?? 0) + 1);
+    return false;
+  });
+  return shown.map((guest) => ({ guest, plusOnes: plusOnes.get(guest.id) ?? 0 }));
+}
 
 /** The guest list to show, from the guests' answers. `you` is the viewer's own guest id. */
 export function invitationGuestList(
@@ -220,17 +274,19 @@ export function invitationGuestList(
     groups?: GuestListGroup[];
     /** The viewer would see names once they answer. */
     afterRsvp?: boolean;
+    /** Profile paths by guest id, for the guests whose profile this viewer may open. */
+    profiles?: ReadonlyMap<string, string>;
   },
 ): InvitationGuestList {
   const groups = opts.groups ?? DEFAULT_GUEST_LIST_GROUPS;
-  const entry = (g: ListGuest): GuestListEntry => ({
-    name: g.name,
-    extra: Math.max(g.party_size - 1, 0),
-    isYou: g.id === opts.you,
-  });
+  const entry = ({ guest: g, plusOnes }: { guest: ListGuest; plusOnes: number }): GuestListEntry => {
+    const isYou = g.id === opts.you;
+    const profile = isYou ? undefined : opts.profiles?.get(g.id);
+    return { name: g.name, extra: Math.max(g.party_size - 1, 0) + plusOnes, isYou, ...(profile && { profile }) };
+  };
   // The viewer first, then everyone else as the host's list has them.
   const byYouFirst = (a: GuestListEntry, b: GuestListEntry) => Number(b.isYou) - Number(a.isYou);
-  const names = (list: ListGuest[]) => (opts.showNames ? list.map(entry).sort(byYouFirst) : null);
+  const names = (list: ListGuest[]) => (opts.showNames ? foldPlusOnes(list, opts.you).map(entry).sort(byYouFirst) : null);
   const going = guests.filter((g) => g.rsvp_status === "yes");
   const maybe = guests.filter((g) => g.rsvp_status === "maybe");
   const cantGo = guests.filter((g) => g.rsvp_status === "no");
@@ -238,9 +294,11 @@ export function invitationGuestList(
   const invited = guests.filter((g) => isInvitedGuest(g) || (g.id === opts.you && g.rsvp_status === "pending"));
   const waiting = guests.filter((g) => g.rsvp_status === "waitlist");
   const count = (list: ListGuest[]) => list.reduce((sum, g) => sum + Math.max(g.party_size, 1), 0);
+  const listsGoing = groups.includes("yes");
   return {
-    goingCount: count(going),
-    going: names(going),
+    goingCount: listsGoing ? count(going) : 0,
+    going: listsGoing ? names(going) : null,
+    ...(!listsGoing && { goingHidden: true }),
     maybe: groups.includes("maybe") ? names(maybe) : null,
     ...(groups.includes("maybe") && { maybeCount: count(maybe) }),
     ...(groups.includes("no") && { cantGo: names(cantGo), cantGoCount: cantGo.length }),
@@ -250,18 +308,93 @@ export function invitationGuestList(
   };
 }
 
+// ── Friends going ────────────────────────────────────────────
+//
+// On a guest's own link, the guest list says which of the signed-in viewer's
+// friends are going. Friends are two accounts that follow each other, both
+// approved. The line only names people the guest list already names to this
+// viewer, so it shows nothing when the host hides the list or its Going
+// group, or waits for the guest's answer. The reads are in
+// src/lib/friends-going-server.ts.
+
+/** Whether this viewer may be told which friends are going. */
+export function seesFriendsGoing(viewer: {
+  signedIn: boolean;
+  /** The answer on the guest link they opened, or null for the plain link or a request to join. */
+  guestStatus: string | null;
+  isHost: boolean;
+  /** events.show_guest_list. */
+  showGuestList: boolean;
+  groups: GuestListGroup[];
+  afterRsvp: boolean;
+  cancelled: boolean;
+}): boolean {
+  if (!viewer.signedIn || viewer.guestStatus === null || viewer.cancelled) return false;
+  if (!viewer.showGuestList || !viewer.groups.includes("yes")) return false;
+  return seesGuestNames(viewer);
+}
+
+/**
+ * The guests going who may be the viewer's friends: everyone who said yes
+ * except the guest whose link it is, and people added without a name
+ * ("Maria's guest"), since a photo would say who they are.
+ */
+export function guestsWhoMayBeFriends<T extends { id: string; rsvp_status: string; unnamed?: boolean | null }>(
+  guests: T[],
+  you: string | null,
+): T[] {
+  return guests.filter((g) => g.rsvp_status === "yes" && g.id !== you && !g.unnamed);
+}
+
+/**
+ * The guests who are the viewer's friends, one for each account, in the
+ * order given. `accountOf` is the account behind each guest, by guest id.
+ * Nobody either side blocked counts, and nor does the viewer.
+ */
+export function friendsAmong<T extends { id: string }>(
+  guests: T[],
+  opts: {
+    viewerId: string;
+    accountOf: ReadonlyMap<string, string>;
+    /** Accounts the viewer follows that follow them back, both approved. */
+    friendIds: ReadonlySet<string>;
+    /** Accounts the viewer blocked, or that blocked the viewer. */
+    blockedIds: ReadonlySet<string>;
+  },
+): { guest: T; accountId: string }[] {
+  const seen = new Set<string>([opts.viewerId]);
+  return guests.flatMap((guest) => {
+    const accountId = opts.accountOf.get(guest.id);
+    if (!accountId || seen.has(accountId)) return [];
+    if (!opts.friendIds.has(accountId) || opts.blockedIds.has(accountId)) return [];
+    seen.add(accountId);
+    return [{ guest, accountId }];
+  });
+}
+
+/** "Glinda and Oz are going", or "Glinda, Oz and 3 other friends are going". */
+export function friendsGoingLine(friends: Pick<FriendGoing, "name">[]): string {
+  const names = friends.map((f) => f.name);
+  if (names.length > 3) return `${names[0]}, ${names[1]} and ${names.length - 2} other friends are going`;
+  return `${nameList(names)} ${names.length === 1 ? "is" : "are"} going`;
+}
+
 /** "Maya", "Maya +2". */
 export function guestListName(entry: Pick<GuestListEntry, "name" | "extra" | "isYou">): string {
   const name = entry.isYou ? `${entry.name} (you)` : entry.name;
   return entry.extra > 0 ? `${name} +${entry.extra}` : name;
 }
 
-/** "4 going · 2 maybe · 1 can't go · 3 invited · 2 on the waitlist", under the guest list's heading. */
+/**
+ * "4 going · 2 maybe · 1 can't go · 3 invited · 2 on the waitlist", under the
+ * guest list's heading. Empty when the host leaves Going off the list and
+ * nobody is in the other groups: then there's no guest list to show.
+ */
 export function guestListCounts(list: InvitationGuestList): string {
   // Older loaders sent no maybeCount, only the names.
   const maybe = list.maybeCount ?? list.maybe?.length ?? 0;
   return [
-    `${list.goingCount} going`,
+    list.goingHidden ? null : `${list.goingCount} going`,
     maybe > 0 ? `${maybe} maybe` : null,
     list.cantGoCount ? `${list.cantGoCount} can't go` : null,
     list.invitedCount ? `${list.invitedCount} invited` : null,
@@ -269,6 +402,11 @@ export function guestListCounts(list: InvitationGuestList): string {
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** Under the counts, for a guest who sees the names once they answer. */
+export function seeAfterRsvpLine(list: Pick<InvitationGuestList, "goingHidden">): string {
+  return list.goingHidden ? "RSVP to see the guest list." : "RSVP to see who's coming.";
 }
 
 // ── Comments ─────────────────────────────────────────────────

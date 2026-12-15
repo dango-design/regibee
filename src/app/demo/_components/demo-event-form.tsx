@@ -7,6 +7,7 @@ import { EventForm } from "@/components/event-form";
 import { findDemoEvent, isDemoHost } from "@/lib/demo-events";
 import { demoOwnRegistries } from "@/lib/demo-registries";
 import { listLook } from "@/lib/list-look";
+import { hidesAddressUntilSignup, signupForPreview } from "@/lib/signups";
 import { useDemoToday } from "../demo-today";
 import { DemoOwnerShell } from "./demo-shell";
 import { DEMO_NOT_SAVED } from "./demo-event-host";
@@ -45,7 +46,7 @@ export function DemoEventForm({
 }: {
   eventId?: string;
   registryId?: string;
-  /** "Change design" on the event's page opens the designer straight away. */
+  /** "Edit invitation" on the event's page opens the designer straight away. */
   openDesigner?: boolean;
 }) {
   const today = useDemoToday();
@@ -75,6 +76,7 @@ export function DemoEventForm({
               registries={registries}
               startRegistryId={event.registryId}
               exchange={event.exchange}
+              signup={event.signup && signupForPreview(event.signup, today, hidesAddressUntilSignup(event.event_type))}
               openDesigner={openDesigner}
               lookupAction={demoLookup(today)}
               updateAction={notSaved}

@@ -5,6 +5,7 @@
 import type { EventDetails, EventGuest, GiftExchange, GuestWishList } from "@/lib/events";
 import type { SignupClaim, SignupItem, SignupSheetWithRows } from "@/lib/signups";
 import { defaultSendContent, type EventSendSummary, type SendContent, type SendKind } from "@/lib/event-sends";
+import { eventEmailColors } from "@/lib/event-email-colors";
 import type { SendSetup } from "@/lib/events-page-types";
 
 export const SAMPLE_TODAY = "2026-02-28";
@@ -411,7 +412,14 @@ export const sampleSendSetup: SendSetup = {
   },
   hostName: "Aunt Linda & Grandma Jo",
   designUrl: SAMPLE_DESIGN_CARD_URL,
-  gifts: { titles: ["Remi & Max's Baby Registry"], note: null },
+  gifts: { titles: ["Remi & Max's Baby Registry"], note: null, kinds: ["Baby registry"] },
+  // The picture's own pink.
+  colors: eventEmailColors({ event_type: "baby_shower" }),
+  autoReminderOn: "Wed, Mar 4",
+  replyHosts: [
+    { id: "00000000-0000-4000-8000-000000000001", name: "Aunt Linda", isYou: true },
+    { id: "00000000-0000-4000-8000-000000000009", name: "Grandma Jo", isYou: false },
+  ],
 };
 
 const sendContent = (kind: SendKind, changes: Partial<SendContent> = {}): SendContent => ({

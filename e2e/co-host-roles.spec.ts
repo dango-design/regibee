@@ -49,7 +49,7 @@ test("a co-host who can only view sees the guest list but is refused every edit"
   await expect(page.getByText("You can see this event but not change it.")).toBeVisible();
   // Nothing that only leads to a change.
   await expect(page.getByRole("button", { name: "More actions", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Edit Gail Guest" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "See Gail Guest" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Add guests" })).toHaveCount(0);
   await expect(page.getByLabel("Invite a co-host")).toHaveCount(0);
   // Settings shows the values, with no links to the edit page.

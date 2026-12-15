@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, screen, waitFor, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { EventActionsMenu } from "./event-actions-menu";
+import { typeInto } from "@/stories/type-into";
 
 const meta: Meta<typeof EventActionsMenu> = {
   title: "Components/EventActionsMenu",
@@ -10,6 +11,19 @@ const meta: Meta<typeof EventActionsMenu> = {
     eventId: "e1",
     isOwner: true,
     guestCount: 12,
+    cancellationCount: 9,
+    emailAbout: { hostName: "Sally Owens", eventTitle: "Remi's Baby Shower", eventDate: "Saturday, March 14, 2026" },
+    today: "2026-02-20",
+    plan: {
+      date: "2026-03-14",
+      guests: 12,
+      coHosts: 1,
+      hasMessage: true,
+      hasPlace: true,
+      hasGifts: true,
+      hasSignups: false,
+      hasExchange: false,
+    },
     planAction: async () => ({ error: null, id: "e2" }),
     deleteAction: async () => ({ error: null }),
   },
@@ -33,8 +47,40 @@ const choose =
     await expect(dialog.getByRole("heading")).toBeInTheDocument();
   };
 
-/** "Plan it again" says what the copy keeps before making it. */
-export const PlanAgain: Story = { play: choose("Plan it again") };
+/** "Plan it again" asks for the new date and what comes along. It starts a year later with everything. */
+export const PlanAgain: Story = {
+  play: async (context) => {
+    await choose("Plan it again")!(context);
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByDisplayValue("2027-03-14")).toBeInTheDocument();
+  },
+};
+
+/** Leaving something behind sends only what's still ticked. */
+export const PlanAgainWithoutGuests: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: { planAction: fn(async () => ({ error: null, id: "e2" }) as const) },
+  play: async (context) => {
+    await choose("Plan it again")!(context);
+    const dialog = within(await screen.findByRole("dialog"));
+    await context.userEvent.click(dialog.getByRole("checkbox", { name: /12 guests/ }));
+    await context.userEvent.click(dialog.getByRole("button", { name: "Make the event" }));
+    await expect(context.args.planAction).toHaveBeenCalledWith("e1", {
+      date: "2027-03-14",
+      bring: ["co_hosts", "design", "message", "place", "rsvps", "gifts"],
+    });
+  },
+};
+
+/** "Cancel event" shows the email guests get, with the host's note as it's typed. */
+export const Cancel: Story = {
+  play: async (context) => {
+    await choose("Cancel event")!(context);
+    const dialog = within(await screen.findByRole("dialog"));
+    await typeInto(dialog.getByRole("textbox", { name: /^Note to guests/ }), "We're under the weather.");
+    await expect(dialog.getByTitle("Email preview")).toHaveAttribute("srcdoc", expect.stringContaining("under the weather."));
+  },
+};
 
 /**
  * "Delete event" asks first, and says how many guests go with it. An event
@@ -45,6 +91,6 @@ export const Delete: Story = { play: choose("Delete event") };
 /** An event with no guests yet asks with the buttons alone. */
 export const DeleteNewEvent: Story = {
   parameters: { storyScreenshot: { skip: true } },
-  args: { guestCount: 0 },
+  args: { guestCount: 0, cancellationCount: 0 },
   play: choose("Delete event"),
 };

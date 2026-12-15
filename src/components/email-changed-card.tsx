@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { AuthPage } from "@/components/auth-page";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Logo } from "@/components/logo";
 
 /**
  * What the link in the "Confirm your new email address" email opens
@@ -35,27 +34,16 @@ export function EmailChangedCard({
       : "Sign in with your new address from now on.";
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <Link href="/" className="mx-auto mb-4 flex items-center gap-2 font-semibold">
-            <Logo size="lg" />
-          </Link>
-          <CardTitle className="text-2xl">{title}</CardTitle>
-          <CardDescription>
-            {text}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="text-center">
-          <Button asChild>
-            {signedIn ? (
-              <Link href="/dashboard/account#email">Go to your account</Link>
-            ) : (
-              <Link href="/login?redirect=%2Fdashboard%2Faccount">Sign in</Link>
-            )}
-          </Button>
-        </CardContent>
-      </Card>
-    </div>
+    <AuthPage title={title} intro={text}>
+      <div className="text-center">
+        <Button asChild>
+          {signedIn ? (
+            <Link href="/dashboard/account#email">Go to your account</Link>
+          ) : (
+            <Link href="/login?redirect=%2Fdashboard%2Faccount">Sign in</Link>
+          )}
+        </Button>
+      </div>
+    </AuthPage>
   );
 }

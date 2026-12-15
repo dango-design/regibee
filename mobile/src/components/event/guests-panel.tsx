@@ -25,7 +25,7 @@ import { stoppedNotice } from "@shared/email-bounces";
 import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
 import { memberCountLabel } from "@shared/groups";
 import { storedAnswers } from "@shared/rsvp-questions";
-import { textQueue } from "@shared/text-invites";
+import { formatPhone, textQueue } from "@shared/text-invites";
 import {
   DEFAULT_REMINDER_NOTE,
   MAX_REMINDER_NOTE_LENGTH,
@@ -65,11 +65,12 @@ import { InviteFollowed } from "@/components/event/invite-followed";
 import { ManageTags, TagPicker } from "@/components/event/guest-tags";
 import { JoinRequests } from "@/components/event/join-requests";
 import { EmailChangeRequests } from "@/components/event/email-change-requests";
+import { ActivityList, eventActivity } from "@/components/event/activity-list";
 import { ResponsesCard } from "@/components/event/responses-card";
 import { TextInvitesCard } from "@/components/event/text-invites-card";
 import { Icon } from "@/components/icon";
 import { SegmentedControl } from "@/components/segmented-control";
-import { Button, Card, Chip, Divider, Field, haptic, Text } from "@/components/ui";
+import { Button, Card, Chip, Divider, Field, GroupHeading, haptic, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { openComposer } from "@/lib/event-sends-data";
 import { useRunEventAction } from "@/lib/events-data";
@@ -141,6 +142,9 @@ function guestListCsv(data: EventPageData) {
   return rows.map((row) => row.map(csvCell).join(",")).join("\n");
 }
 
+/** How many of the latest things guests did show on the tab. The rest have a screen. */
+const ACTIVITY_SHOWN = 5;
+
 export function GuestsPanel({ data }: { data: EventPageData }) {
   const theme = useTheme();
   const { run } = useRunEventAction();
@@ -177,7 +181,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const [seen, setSeen] = useState<"all" | SeenState>("all");
   // The note for "Remind everyone who hasn't replied", while it's open.
   const [reminderNote, setReminderNote] = useState<string | null>(null);
-  // The add guests form: a name and an optional email on each row, or a
+  // The add guests form: a name, an optional email and phone on each row, or a
   // family, like the website's GuestRowsForm (src/components/guest-rows-form.tsx).
   const form = useGuestRows();
   const [pasting, setPasting] = useState(false);
@@ -234,9 +238,11 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   // With groupFamilies, a family's people stay together under the family's name even when sorted.
   const ordered = sortGuests(shown, sort, { groupFamilies, everyone: guests });
   const selectedGuests = guests.filter((g) => selected.has(g.id));
-  const pastePreview = useMemo(() => parseGuestList(pasted), [pasted]);
+  const pastePreview = useMemo(() => parseGuestList(pasted, { phones: true }), [pasted]);
   // Opens a guest's details, as tapping their row does. A co-host who can
   // only view has no details screen to open, so names don't open anything.
+  // Under the guest list, the latest few things guests did.
+  const activity = eventActivity(data);
   const openGuest = viewOnly
     ? undefined
     : (guestId: string) => router.push({ pathname: "/event-guest", params: { eventId: event.id, guestId } });
@@ -259,7 +265,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
     }
   }
 
-  function add(list: (ParsedGuest & { phone?: string | null })[], from: "rows" | "pasted") {
+  function add(list: ParsedGuest[], from: "rows" | "pasted") {
     return attempt(
       "add",
       () => run<{ added: number; alreadyListed: number }>("events.addEventGuests", event.id, list),
@@ -278,7 +284,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   function fillRow(name: string, email: string, phone: string | null) {
     setPasting(false);
     setMessage(null);
-    form.fill(name, email, phone);
+    form.fill(name, email, phone ? formatPhone(phone) : "");
   }
 
   const contacts = useContactPicker(fillRow, (text) => setMessage({ text, error: true, from: "add" }));
@@ -520,8 +526,8 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                 value={pasted}
                 onChangeText={setPasted}
                 multiline
-                placeholder={"Glinda Upland, glinda@example.com\nElphaba Thropp <elphie@example.com>\nNessa Thropp"}
-                hint="One guest per line: name and email."
+                placeholder={"Glinda Upland, glinda@example.com\nElphaba Thropp <elphie@example.com>\nNessa Thropp, (415) 555-0134"}
+                hint="One guest per line: name, email and phone."
                 autoCapitalize="words"
                 accessibilityLabel="Guest list"
               />
@@ -1009,7 +1015,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                     sends={columns}
                     inFamily={guestInFamily}
                     familyLabel={!groupFamilies && guestInFamily ? householdName(family) : undefined}
-                    onEdit={openGuest ? () => openGuest(guest.id) : undefined}
+                    onOpen={openGuest ? () => openGuest(guest.id) : undefined}
                     selecting={selecting}
                     selected={selected.has(guest.id)}
                     onSelect={() =>
@@ -1030,6 +1036,22 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
 
       {/* Below the list, as on the website: how guests answered each question. */}
       <ResponsesCard questions={data.questions} guests={guests} onOpenGuest={openGuest} />
+
+      {activity.length > 0 ? (
+        <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
+          <GroupHeading style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xs }}>Activity</GroupHeading>
+          <ActivityList activity={activity.slice(0, ACTIVITY_SHOWN)} timeZone={event.time_zone} onOpenGuest={openGuest} />
+          {activity.length > ACTIVITY_SHOWN ? (
+            <Button
+              title="See all activity"
+              size="small"
+              variant="ghost"
+              onPress={() => router.push({ pathname: "/event-activity", params: { eventId: event.id } })}
+              style={{ alignSelf: "flex-start", margin: spacing.sm }}
+            />
+          ) : null}
+        </Card>
+      ) : null}
 
       {addFirst || viewOnly ? null : addSection}
       {addFirst || viewOnly ? null : followedPicker}

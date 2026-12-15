@@ -4,7 +4,7 @@ These tests take a screenshot of every Storybook story and compare it with a sav
 
 ## How it works
 
-- `.github/workflows/story-screenshots.yml` starts on every pull request, so the check always reports and can be required. Its first job, **Story screenshots (needed?)**, runs `reuse-result.sh`, which decides whether to take the screenshots. It takes them when the pull request changes `src/`, `public/`, `.storybook/`, this folder (except `.md` files), `package.json` or `package-lock.json`, with three exceptions:
+- `.github/workflows/story-screenshots.yml` starts on every pull request, so the check always reports. It's a required check: a pull request can't merge until it passes. Its first job, **Story screenshots (needed?)**, runs `reuse-result.sh`, which decides whether to take the screenshots. It takes them when the pull request changes `src/`, `public/`, `.storybook/`, this folder (except `.md` files), `package.json` or `package-lock.json`, with three exceptions:
   - a pull request that changes none of those passes in a few seconds,
   - a push that changes none of those reuses the previous commit's run if it passed,
   - a push that only accepts the pictures the previous commit's run took reuses that run (see "When the check fails").
@@ -22,7 +22,13 @@ These tests take a screenshot of every Storybook story and compare it with a sav
 
 The run's summary page on GitHub lists the stories that changed, have no baseline yet, or didn't render.
 
-1. Look at the pictures. Download the `story-screenshots-report` artifact from the run and open its `index.html`. Each failed story shows the baseline, the new picture and the difference.
+1. Look at the pictures:
+
+   ```bash
+   npm run screenshots:view
+   ```
+
+   That downloads the newest report for the branch you are on and opens it in your browser. Each failed story shows the baseline, the new picture and the difference. For another run, add its id: `npm run screenshots:view -- --run 123456789`. It needs the `gh` CLI. Without it, download the `story-screenshots-report` artifact from the bottom of the run's summary page, unzip it and open `index.html`. Only a failed run has a report, and GitHub keeps it for 7 days.
 2. If a change is a mistake, fix the code and push.
 3. If the changes are meant, accept them on the branch:
 
@@ -68,6 +74,7 @@ The tests need no server and no port. Playwright answers the story's requests st
 - Before the picture, the test sends the page a window resize event. React Aria places a menu once when it opens and again on a resize, so this places every open menu against the finished page. Without it, a menu in the edit item dialog landed two pixels off on some runs.
 - Chromium redraws whole tiles (`--disable-partial-raster` in `playwright.config.ts`). By default it redraws only the part of a tile that changed, clipped to that part, and a rounded corner cut by the clip comes out 1 shade of 255 lighter or darker. Which parts get redrawn depends on timing, so the same story gave two or three different pictures over a dozen loads.
 - A play function waits for things to finish opening before it clicks inside them: `await waitForAnimations()` from `src/stories/settle.ts`. A menu opened from a dialog that is still zooming in lands a pixel off, and an option picked while its menu is still fading in can leave the menu on the page, half closed, for good. Use it in a new play function that opens a dialog or a menu and then clicks inside it.
+- A full-page picture resizes the window, which can change a page's current section for a moment. The row of section links (`SectionNav`) always centers the current one, and its links keep their width, so it comes back to the same place. Before, it ended up two pixels off on some runs.
 - Confetti is hidden, since its pieces land in random places.
 - A screenshot is used only once two in a row are identical, so a menu that is still opening doesn't get captured halfway.
 
@@ -88,6 +95,7 @@ When a story shows up as unstable again and again, fix it, or add it to that lis
 | `playwright.config.ts` | Sizes, where results go. |
 | `merge.config.ts` | Merges the two GitHub machines' results into one report. |
 | `collect.mjs` | Runs after the tests on GitHub. Lists what changed and gathers the new pictures into `new-baselines/`. |
+| `view.mjs` | `npm run screenshots:view`. |
 | `accept.mjs` | `npm run screenshots:accept`. |
 | `reuse-result.sh` | Lets a push that only accepts the previous run's pictures reuse that run, for the workflow's `Story screenshots (needed?)` job. |
 | `baselines/` | The saved pictures. |

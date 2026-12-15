@@ -62,8 +62,12 @@ import { ShareLinkField } from "@/components/share-link-field";
 import { StoreRegistriesCard } from "@/components/store-registries-card";
 import { parseRetailerRegistries } from "@/lib/retailers";
 import { copyFor } from "@/lib/registry-copy";
+import { managerInviteHtml, managerInviteSubject } from "@/lib/email-templates";
 import { listNounFor } from "@/lib/occasions";
+import { PreviewEmailButton } from "@/components/email-pane";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { PhotoUploadButton } from "@/components/photo-upload-button";
+import { offerPhotoAsk } from "@/lib/photo-ask";
 import { RegistryAvatar, monogramFor } from "@/components/registry-avatar";
 import { uploadRegistryPhoto } from "@/lib/upload-registry-photo";
 import { ReservationPrivacyCard } from "@/components/reservation-privacy-card";
@@ -129,6 +133,8 @@ export function RegistrySettingsView({
   // again. Guests (anonymous sessions) have no profile page to list a registry on.
   const { categories, managers, invites, eventTitles, hasProfile } = data;
   const isOwner = registry.owner_id === data.currentUserId;
+  // Who the email inviting a manager says it's from (inviteManagerByEmail).
+  const inviterName = registry.honoree_names || registry.parent_names || "Someone";
 
   // Details: the text fields as typed, and as last saved.
   const [details, setDetails] = useState<DetailsText>(() => detailsText(data.registry));
@@ -383,6 +389,7 @@ export function RegistrySettingsView({
       setInviteEmailError(result.error);
     } else {
       setInviteEmailSuccess(true);
+      offerPhotoAsk("manager-email", result);
       setInviteEmail("");
       setTimeout(() => setInviteEmailSuccess(false), 3000);
     }
@@ -396,9 +403,10 @@ export function RegistrySettingsView({
     const result = await generateInviteLink(registryId, uses);
     if (result.error) {
       setInviteEmailError(result.error);
-    } else if (result.token) {
+    } else if ("token" in result && result.token) {
       const url = `${window.location.origin}/invite/${result.token}`;
       setGeneratedLink(url);
+      offerPhotoAsk("manager-link", result);
     }
     setGeneratingLink(false);
   };
@@ -960,6 +968,19 @@ export function RegistrySettingsView({
                 {inviteEmailError && (
                   <p className="text-sm text-error-primary">{inviteEmailError}</p>
                 )}
+                <PreviewEmailButton
+                  email={{
+                    subject: managerInviteSubject(inviterName, registry.title),
+                    html: managerInviteHtml({
+                      inviterName,
+                      registryTitle: registry.title,
+                      inviteUrl: "https://www.regibee.com/invite/…",
+                    }),
+                    from: "Regibee",
+                    to: inviteEmail.trim(),
+                  }}
+                />
+                <PhotoAskLine spot="manager-email" />
               </div>
 
               <Separator />
@@ -1013,6 +1034,7 @@ export function RegistrySettingsView({
                     </button>
                   </div>
                 )}
+                <PhotoAskLine spot="manager-link" />
               </div>
 
               {/* Active invites */}

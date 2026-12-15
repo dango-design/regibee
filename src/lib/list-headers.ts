@@ -177,6 +177,8 @@ type IconName = keyof typeof ICONS;
  * The kinds of list or event a pattern suits, so the picker can show those
  * first. "party" and "food" are only events: a get-together, a retirement, a
  * potluck or a meal train (EVENT_OCCASIONS in src/lib/event-design.ts).
+ * "games" and "outdoors" aren't any event's own kind. They only narrow down
+ * the designs (DESIGN_KINDS in the same file).
  */
 export type HeaderOccasion =
   | "baby"
@@ -186,7 +188,9 @@ export type HeaderOccasion =
   | "housewarming"
   | "graduation"
   | "party"
-  | "food";
+  | "food"
+  | "games"
+  | "outdoors";
 
 export interface HeaderPattern {
   id: string;
@@ -466,7 +470,8 @@ const CONFETTI_TILE = 72;
  * Patterns made of lines and shapes instead of icons, each one tile in the
  * pattern's color. Each tile's edges meet the next tile's, so the band shows
  * no seams. Gingham's two stripes are see-through where they cross, which
- * makes its darker squares.
+ * makes its darker squares. Each stripe has its own color and opacity: on a
+ * group around them, link previews ignore the opacity and draw solid blocks.
  */
 const SHAPES: Record<string, (color: string) => PatternTile> = {
   stripes: (color) => ({
@@ -479,7 +484,9 @@ const SHAPES: Record<string, (color: string) => PatternTile> = {
   }),
   gingham: (color) => ({
     size: 24,
-    body: `<g fill='${color}' fill-opacity='0.45'><rect width='24' height='12'/><rect width='12' height='24'/></g>`,
+    body: ["width='24' height='12'", "width='12' height='24'"]
+      .map((box) => `<rect ${box} fill='${color}' fill-opacity='0.45'/>`)
+      .join(""),
   }),
 };
 

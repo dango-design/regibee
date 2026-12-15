@@ -7,7 +7,7 @@ import { getEventForManager, getEventGuests } from "@/lib/events-server";
 import { VIEW_ONLY_ERROR } from "@/lib/event-host-roles";
 import { withStopped } from "@/lib/email-bounces";
 import { familyEmails } from "@/lib/event-updates";
-import { eventEmailDetails } from "@/lib/email";
+import { eventEmailDetails, sendTestInvitation } from "@/lib/email";
 import { eventInvitationHtml } from "@/lib/email-templates";
 import { withAddressFor } from "@/lib/signups";
 import { SEND_UNDO_SECONDS } from "@/lib/send-undo";
@@ -17,12 +17,17 @@ import {
   isSendKind,
   readInviteMethod,
   sendAudience,
+  sendGiftsPath,
   sendSubject,
   sendTimeProblem,
   type SendKind,
 } from "@/lib/event-sends";
 import { designCardUrl } from "@/lib/share-links-server";
-import { deliverSend, getSend, loadSendContext, senderName } from "@/lib/event-sends-server";
+import { eventEmailColors } from "@/lib/event-email-colors";
+import { deliverSend, getSend, loadSendContext, senderName, sendReplies, underTestLimit } from "@/lib/event-sends-server";
+import { looksLikeEmail, normalizeEmail } from "@/lib/email-address";
+import { noEmailsMessage, reserveEmails, settleEmails } from "@/lib/email-budget";
+import { withoutStopped } from "@/lib/email-bounces-server";
 import type { EventDetails } from "@/lib/events";
 
 // Sends (src/lib/event-sends.ts): a host emails an invitation, a save the
@@ -155,22 +160,23 @@ export async function deliverEventSend(
     return { error: null, sent: result.sent, emails: result.emails, problem: result.error };
   }
   const now = await getSend(eventId, sendId);
+  if (now?.status === "draft") return { error: "That email was undone." };
   if (now?.status === "sent") return { error: null, sent: now.sent_count, emails: now.email_count, problem: now.error };
   return { error: null, sent: 0, emails: 0, waiting: true };
 }
 
 /**
- * Stops a send that hasn't gone yet. With `undo`, it's gone, as if it was
- * never sent. Otherwise a scheduled send goes back to being a draft, to
- * change and send again.
+ * Stops a send that hasn't gone yet. It goes back to being a draft, to change
+ * and send again. With `undo`, the draft keeps no guests, so the composer
+ * opens with it next time, whoever the host picks (sendStart).
  */
 export async function cancelEventSend(eventId: string, sendId: string, opts?: { undo?: boolean }): Promise<Result> {
   const access = await requireEditor(eventId);
   if (access.error !== null) return { error: access.error };
-  const query = opts?.undo
-    ? supabaseAdmin.from("event_sends").delete()
-    : supabaseAdmin.from("event_sends").update({ status: "draft", send_at: null, updated_at: new Date().toISOString() });
-  const { data } = await query.eq("id", sendId).eq("event_id", eventId).eq("status", "scheduled").select("id");
+  const { data } = await supabaseAdmin
+    .from("event_sends")
+    .update({ status: "draft", send_at: null, updated_at: new Date().toISOString(), ...(opts?.undo && { guest_ids: [] }) })
+    .eq("id", sendId).eq("event_id", eventId).eq("status", "scheduled").select("id");
   revalidateEvent(access.event);
   if (!data || data.length === 0) {
     const send = await getSend(eventId, sendId);
@@ -273,18 +279,82 @@ export async function previewEventSend(
   ]);
   const guest = guests.find((g) => g.id === input.guestId) ?? null;
   const content = cleanSendContent(input.content, input.kind, context);
+  const replies = await sendReplies(event, content, user);
+  const site = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
   const html = eventInvitationHtml({
     guestName: guest?.name ?? "Guest",
     hostName,
     event: eventEmailDetails(withAddressFor(event, false), exchange, signupTitle),
-    rsvpUrl: `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/e/${event.slug}`,
+    rsvpUrl: `${site}/e/${event.slug}`,
+    giftsUrl: `${site}${sendGiftsPath(event.slug, null, gifts)}`,
     send: {
       kind: input.kind,
       content,
       greeting: guest ? greetingName(guest.name) : "Alex",
       designUrl: designCardUrl(event),
       gifts,
+      colors: eventEmailColors(event),
+      replyNames: replies.replyNames,
     },
   });
   return { error: null, subject: sendSubject(input.kind, content, event.title), html };
+}
+
+/**
+ * Emails what's in the composer, saved or not, as a test: to the host's own
+ * account address, or to `to`, so someone else can look it over. It needs no
+ * guests, saves no send and tracks nothing. One to another address counts
+ * against the host's daily emails, like any email to an address someone
+ * typed. The `to` it returns is where it went, for the page to say.
+ */
+export async function sendTestEmail(
+  eventId: string,
+  input: { kind: SendKind; content: unknown; to?: string | null },
+): Promise<Result<{ to: string }>> {
+  const access = await requireEditor(eventId);
+  if (access.error !== null) return { error: access.error };
+  const { event, user } = access;
+  if (event.cancelled_at) return { error: CANCELLED };
+  if (!isSendKind(input?.kind)) return { error: "Pick what to send." };
+  const typed = typeof input.to === "string" ? input.to.trim() : "";
+  const to = typed || user.email;
+  if (!to) return { error: "Your account has no email address." };
+  if (!looksLikeEmail(to)) return { error: "That email address doesn't look right." };
+  const own = normalizeEmail(to) === normalizeEmail(user.email ?? "");
+  if (!own && (await withoutStopped(event, [to], (address) => address)).length === 0) {
+    return { error: "Emails to that address bounced, so Regibee stopped sending to it." };
+  }
+  if (!(await underTestLimit(user.id))) {
+    return { error: "You've sent a lot of tests today. Try again tomorrow." };
+  }
+
+  const [{ context, gifts, exchange, signupTitle }, hostName, myName] = await Promise.all([
+    loadSendContext(event),
+    senderName(event, user.id),
+    senderName({ hosted_by: null, owner_id: user.id }, user.id),
+  ]);
+  const content = cleanSendContent(input.content, input.kind, context);
+  const replies = await sendReplies(event, content, user);
+  const reservation = own ? null : await reserveEmails(user.id, "test", 1);
+  if (reservation && reservation.granted === 0) return { error: noEmailsMessage(reservation) };
+  const sent = await sendTestInvitation({
+    event,
+    exchange,
+    signupTitle,
+    hostName,
+    to,
+    replyTo: replies.replyTo,
+    send: {
+      kind: input.kind,
+      content,
+      // Nobody's name is known for an address they typed.
+      greeting: own ? greetingName(myName) : "there",
+      designUrl: designCardUrl(event),
+      gifts,
+      colors: eventEmailColors(event),
+      replyNames: replies.replyNames,
+    },
+  });
+  if (reservation) await settleEmails(reservation, sent ? 1 : 0);
+  return sent ? { error: null, to } : { error: "The test didn't send. Try again in a few minutes." };
 }

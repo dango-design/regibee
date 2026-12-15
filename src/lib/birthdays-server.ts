@@ -23,6 +23,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { mutualFollowIds } from "@/lib/follows";
 import { profileAudience } from "@/lib/list-access";
 import { displayName, profilePath } from "@/lib/profile-link";
+import { profilePhotoUrl } from "@/lib/profile-photos";
 import { sendBirthdayReminder } from "@/lib/email";
 import {
   BIRTHDAYS_AHEAD_DAYS,
@@ -41,6 +42,8 @@ interface Person {
   id: string;
   public_id: string;
   full_name: string | null;
+  /** Only the Friends tab reads it. Never sent on: see profilePhotoUrl. */
+  avatar_url?: string | null;
   birthday: unknown;
   /** Who the person shows their birthday to. Null until they choose. */
   birthday_audience?: unknown;
@@ -126,6 +129,8 @@ async function birthdaysOf(people: Person[], today: string, until: string): Prom
       key: `${person.id}:${date}`,
       ownerId: person.id,
       name: displayName(person),
+      publicId: person.public_id,
+      photoUrl: profilePhotoUrl(person),
       date,
       href: list ? `/r/${list.slug}` : profilePath(person),
       linkTo: list ? "list" : "profile",
@@ -165,7 +170,7 @@ async function birthdaysOf(people: Person[], today: string, until: string): Prom
 export async function listUpcomingBirthdays(userId: string, today: string): Promise<UpcomingBirthday[]> {
   const { data, error } = await supabaseAdmin
     .from("follows")
-    .select("person:profiles!follows_followee_id_fkey(id, public_id, full_name, birthday:gift_profile->birthday, birthday_audience:gift_profile->audience->birthday)")
+    .select("person:profiles!follows_followee_id_fkey(id, public_id, full_name, avatar_url, birthday:gift_profile->birthday, birthday_audience:gift_profile->audience->birthday)")
     .eq("follower_id", userId)
     .eq("status", "approved");
   // Errors until 20261112062844_gift_profiles_and_birthday_reminders.sql has

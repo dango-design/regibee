@@ -1,8 +1,13 @@
-// A send's email as a guest gets it, for the composer's Preview and for "See
-// the email" on the Messages tab. The website draws the email itself, but its
-// template can't be shared with the app, so the app asks the website's
-// server for the HTML (previewEventSend in src/lib/actions/event-sends.ts)
-// and shows it in a web view. Links in it don't open.
+// An email as a guest gets it, before it goes out. The website draws most
+// emails itself, but its templates can't be shared with the app, so the app
+// asks the website's server for the HTML and shows it in a web view. Links in
+// it don't open.
+//
+// - EmailPreview is a send's email, for the composer's Preview and for "See
+//   the email" on the Messages tab (previewEventSend in
+//   src/lib/actions/event-sends.ts).
+// - PreviewEmailToggle is a "Preview email" button that shows any other email
+//   under it, from an action in src/lib/actions/email-previews.ts.
 
 import { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
@@ -10,9 +15,10 @@ import { WebView, type WebViewMessageEvent } from "react-native-webview";
 
 import type { SendContent, SendKind } from "@shared/event-sends";
 
-import { Text } from "@/components/ui";
+import { Button, Text } from "@/components/ui";
 import { runAction } from "@/lib/api";
 import { errorMessage } from "@/lib/data";
+import { isDemo } from "@/lib/demo";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
 // Email HTML has no viewport tag, so a phone would draw it 980 points wide and shrink it.
@@ -46,20 +52,58 @@ export function EmailPreview({
   /** The guest to draw it for, such as the first one it goes to. Null for a sample guest. */
   guestId?: string | null;
 }) {
+  return <ActionEmailPreview action="eventSends.previewEventSend" args={[eventId, { kind, content, guestId }]} />;
+}
+
+/**
+ * A "Preview email" button, and the email under it once tapped. It follows
+ * what's typed while it's open. The demo has none, as on the website: it
+ * sends no emails, and the server draws one only for an account.
+ */
+export function PreviewEmailToggle({ action, args }: { action: string; args: unknown[] }) {
+  const [open, setOpen] = useState(false);
+  if (isDemo()) return null;
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <Button
+        title={open ? "Hide preview" : "Preview email"}
+        size="small"
+        variant="ghost"
+        onPress={() => setOpen(!open)}
+        style={{ alignSelf: "flex-start" }}
+      />
+      {open ? <ActionEmailPreview action={action} args={args} showSubject /> : null}
+    </View>
+  );
+}
+
+/** The email a server action draws. */
+export function ActionEmailPreview({
+  action,
+  args,
+  showSubject = false,
+}: {
+  action: string;
+  args: unknown[];
+  /** Puts the subject above the email. The composer shows its own. */
+  showSubject?: boolean;
+}) {
   const theme = useTheme();
   const [html, setHtml] = useState<string | null>(null);
+  const [subject, setSubject] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [height, setHeight] = useState(480);
-  const key = JSON.stringify([eventId, kind, content, guestId]);
+  const key = JSON.stringify([action, args]);
 
   // Waits a moment after the last change, so typing doesn't ask the server for every letter.
   useEffect(() => {
     let stale = false;
     const timer = setTimeout(async () => {
       try {
-        const { result } = await runAction<{ html: string }>("eventSends.previewEventSend", eventId, { kind, content, guestId });
+        const { result } = await runAction<{ html: string; subject: string }>(action, ...args);
         if (stale) return;
         setHtml(withViewport(result.html));
+        setSubject(result.subject);
         setError(null);
       } catch (e) {
         if (!stale) setError(errorMessage(e));
@@ -87,7 +131,7 @@ export function EmailPreview({
       </View>
     );
   }
-  return (
+  const email = (
     <View style={[styles.frame, { height, borderColor: theme.border }]}>
       <WebView
         originWhitelist={["*"]}
@@ -103,6 +147,15 @@ export function EmailPreview({
         onShouldStartLoadWithRequest={(request): boolean => !/^https?:/i.test(request.url) || request.isTopFrame === false}
         accessibilityLabel="Email preview"
       />
+    </View>
+  );
+  if (!showSubject) return email;
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <Text variant="footnote" tone="secondary">
+        {subject}
+      </Text>
+      {email}
     </View>
   );
 }

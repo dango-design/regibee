@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import type { EventPageData } from "@/lib/events-page-types";
 import { guestForHost } from "@/lib/events";
-import { sampleEvent, sampleGuests, sampleJoinRequests } from "@/lib/event-sample-data";
+import { sampleEvent, sampleGuests, sampleJoinRequests, sampleSendSetup, sampleSends } from "@/lib/event-sample-data";
 import { PHONE_MODES } from "@/stories/viewports";
 import { EventManageView } from "./event-manage-view";
 import { leadsTo } from "@/stories/flows/flow-edges";
@@ -14,6 +15,8 @@ const meta: Meta<typeof EventManageView> = {
   title: "Pages/Event host page",
   component: EventManageView,
   parameters: { layout: "fullscreen" },
+  // A fixed day, for the countdown on the invitation.
+  args: { today: "2026-02-20" },
 };
 export default meta;
 type Story = StoryObj<typeof EventManageView>;
@@ -88,6 +91,32 @@ export const GuestsTab: Story = {
   parameters: { chromatic: { disableSnapshot: false }, ...onTab("guests") },
 };
 
+/** Who each email went to. A click on one opens it. */
+export const MessagesTab: Story = {
+  args: {
+    data: {
+      ...ownerPage,
+      sends: sampleSends,
+      sendSetup: sampleSendSetup,
+      messages: [
+        {
+          id: "m1",
+          event_id: sampleEvent.id,
+          sent_by: OWNER_ID,
+          kind: "message",
+          audience: "going",
+          subject: "Parking for Saturday",
+          body: "Parking on Sunnyside fills up fast.",
+          recipients: 2,
+          guest_ids: ["g1", "g5"],
+          created_at: "2026-02-18T19:00:00Z",
+        },
+      ],
+    } as unknown as EventPageData,
+  },
+  parameters: onTab("messages"),
+};
+
 /** Every setting with its value. Each row opens its section of the edit page. */
 export const SettingsTab: Story = {
   args: { data: ownerPage },
@@ -97,6 +126,27 @@ export const SettingsTab: Story = {
 export const GiftsTab: Story = {
   args: { data: { ...ownerPage, event: { ...ownerPage.event, gift_note: "Bring a favorite children's book instead of a card." } } },
   parameters: { ...onTab("gifts"), storyScreenshot: { skip: true } },
+};
+
+/** Someone was asked to make a list and hasn't yet. Cancelling the request asks first. */
+export const WaitingForAList: Story = {
+  args: {
+    data: {
+      ...ownerPage,
+      registries: [],
+      listRequests: [{ id: "request-1", name: "Remi", email: "remi@example.com" }],
+    } as unknown as EventPageData,
+  },
+  parameters: onTab("gifts"),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Waiting for Remi to make their list. We emailed remi@example.com.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "More actions for the request to Remi" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Cancel request" }));
+    const heading = await screen.findByRole("heading", { name: "Cancel this request?" });
+    // The dialog fades in.
+    await waitFor(() => expect(heading).toBeVisible());
+  },
 };
 
 /** A brand-new birthday with no guests or picture yet, in the host's own color. */
@@ -165,4 +215,76 @@ export const ViewOnlyCoHostPhone: Story = {
   args: { data: page },
   globals: { viewport: { value: "mobile1" } },
   parameters: { storyScreenshot: { skip: true } },
+};
+
+// A busy, bright stand-in for a host's photo, the hardest kind for white words.
+const PHOTO = "/samples/party-photo.svg";
+
+const sceneEvent = {
+  ...ownerPage.event,
+  image_url: null,
+  theme_color: "#eeb2d1",
+  header_pattern: "flowers",
+  title_font: "script",
+  design: { scene: "painted-garden", cover: "none" },
+};
+
+/** On a scene, the band and the small invitation show the scene, not the cover's color. */
+export const Scene: Story = {
+  args: { data: { ...ownerPage, event: sceneEvent } as unknown as EventPageData },
+};
+
+/** A dark scene, whose words are white. The name sits on a card on the invitation. */
+export const SceneWithCard: Story = {
+  args: {
+    data: {
+      ...ownerPage,
+      event: { ...sceneEvent, theme_color: "#f1cd78", header_pattern: "spooky", title_font: "typewriter", design: { scene: "print-haunted", cover: "card" } },
+    } as unknown as EventPageData,
+  },
+};
+
+export const ScenePhone: Story = {
+  args: Scene.args,
+  globals: { viewport: { value: "mobile1" } },
+  parameters: { chromatic: { modes: PHONE_MODES } },
+};
+
+export const SceneDark: Story = {
+  args: Scene.args,
+  parameters: { theme: "dark" },
+};
+
+/** The host's photo behind it all fills the band too. */
+export const PhotoBehind: Story = {
+  args: {
+    data: { ...ownerPage, event: { ...ownerPage.event, image_url: PHOTO, design: { photo_placement: "behind" } } } as unknown as EventPageData,
+  },
+};
+
+/** No card on a plain background: the cover's color shows nowhere on the invitation, so the band takes the background's. */
+export const NoCard: Story = {
+  args: {
+    data: { ...ownerPage, event: { ...sceneEvent, design: { cover: "none", backdrop: "sky" } } } as unknown as EventPageData,
+  },
+};
+
+/** The host's photo in a frame on a scene: the small invitation shows both. */
+export const SceneWithFramedPhoto: Story = {
+  args: {
+    data: {
+      ...ownerPage,
+      event: { ...sceneEvent, image_url: PHOTO, design: { ...sceneEvent.design, photo_placement: "frame" } },
+    } as unknown as EventPageData,
+  },
+};
+
+/** The host's photo on top, with a scene behind it. White words are hardest to read on this scene's bright clouds. */
+export const SceneWithPhotoOnTop: Story = {
+  args: {
+    data: {
+      ...ownerPage,
+      event: { ...sceneEvent, title_font: "poster", image_url: PHOTO, design: { scene: "print-sea", cover: "none" } },
+    } as unknown as EventPageData,
+  },
 };

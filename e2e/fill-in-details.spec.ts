@@ -13,6 +13,7 @@ import { expect, test, type Page } from "./test";
 import { createRegistryWithItem, db, signIn, waitForReact } from "./fixtures";
 
 const LINK = (id: string) => `https://www.amazon.com/dp/${id}`;
+const SHORT_LINK = "https://a.co/d/E2ETEST";
 const PHOTO = "https://m.media-amazon.com/images/I/e2e-photo.jpg";
 const FULL_NAME = "Hatch Rest Baby Sound Machine, Night Light & Time-to-Rise";
 
@@ -22,6 +23,7 @@ const PRODUCTS: Record<string, unknown> = {
   [LINK("B0E2ETEST2")]: { title: "Halo Sleepsack Swaddle", price: 24.99, images: [PHOTO], gtin: null },
   [LINK("B0E2ETEST3")]: { title: "Dr. Brown's Bottle Brush", price: 7.49, images: [PHOTO], gtin: null },
   [LINK("B0E2ETEST4")]: null,
+  [SHORT_LINK]: { url: `${LINK("B0E2ETEST5")}?ref=share`, title: "Bath Kneeler", price: 29.99, images: [PHOTO], gtin: null },
 };
 
 async function standInForExtension(page: Page) {
@@ -142,4 +144,36 @@ test("the list page fills in missing details and lets the owner put an old value
   await expect(dialog).toBeHidden();
   const { data: after } = await db.from("item_detail_reads").select("price_checks_off_url").eq("item_id", ids[1]).single();
   expect(after?.price_checks_off_url).toBeNull();
+});
+
+test("a short link is saved as the product page it opened", async ({ page }) => {
+  const { owner, registry, item } = await createRegistryWithItem();
+  const { error } = await db
+    .from("registry_items")
+    .update({ title: "Bath Kneeler", external_url: SHORT_LINK, price: null, image_url: null })
+    .eq("id", item.id);
+  if (error) throw error;
+  const saved = async (title: string) =>
+    (await db.from("registry_items").select("external_url").eq("registry_id", registry.id).eq("title", title).single()).data
+      ?.external_url;
+
+  await standInForExtension(page);
+  await signIn(page, owner);
+  await page.goto(`/dashboard/registry/${registry.id}`);
+
+  // Filling in an item saved with the short link.
+  const fillIn = page.getByRole("button", { name: "Fill it in" });
+  await waitForReact(fillIn);
+  await fillIn.click();
+  await expect.poll(() => saved("Bath Kneeler")).toBe(`${LINK("B0E2ETEST5")}?ref=share`);
+  // The read is kept under the new link, so the item isn't offered again.
+  const { data: read } = await db.from("item_detail_reads").select("read_url").eq("item_id", item.id).single();
+  expect(read?.read_url).toBe(`${LINK("B0E2ETEST5")}?ref=share`);
+
+  // Pasting the short link into the add item dialog.
+  await page.getByRole("button", { name: "Add Item" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Product link" }).fill(SHORT_LINK);
+  await dialog.getByRole("button", { name: "Fetch" }).click();
+  await expect(dialog.getByRole("textbox", { name: "Product link" })).toHaveValue(`${LINK("B0E2ETEST5")}?ref=share`);
 });

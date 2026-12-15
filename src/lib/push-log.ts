@@ -9,6 +9,9 @@
 // the phones' tokens only until the receipts are checked, at most a day, so
 // the check can remove a token Expo says is gone. Rows go after 30 days
 // (supabase/migrations/20261207081433_push_sends.sql).
+//
+// A new kind also needs a migration that adds it to the table's check, like
+// 20261215060959_push_comments_suggestions_addresses.sql. Until that runs, the push still goes but leaves no row.
 
 import type { ExpoPushMessage, ExpoPushTicket } from "./push";
 
@@ -18,9 +21,12 @@ export const PUSH_KINDS = [
   "rsvp",
   "join_request",
   "email_change",
+  "comment",
   "item_given",
   "item_covered",
   "fund_contribution",
+  "suggestion",
+  "address_request",
 ] as const;
 
 export type PushKind = (typeof PUSH_KINDS)[number];

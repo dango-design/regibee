@@ -144,8 +144,8 @@ function DialogContent({
   ...props
 }: Omit<React.ComponentProps<"div">, "role"> & {
   showCloseButton?: boolean
-  /** "wide" is for a dialog with two columns, like the edit item dialog. */
-  size?: "default" | "wide"
+  /** "wide" is for a dialog with two columns, like the edit item dialog. "wider" gives an email and its details room. */
+  size?: "default" | "wide" | "wider"
 }) {
   const { open, onOpenChange } = React.useContext(DialogContext)
 
@@ -166,7 +166,7 @@ function DialogContent({
         className={(state) =>
           cn(
             "max-h-full w-full outline-hidden",
-            size === "wide" ? "sm:max-w-4xl" : "sm:max-w-lg",
+            size === "wider" ? "sm:max-w-5xl" : size === "wide" ? "sm:max-w-4xl" : "sm:max-w-lg",
             state.isEntering &&
               "duration-300 ease-out animate-in max-sm:slide-in-from-bottom sm:zoom-in-95",
             state.isExiting &&
@@ -181,6 +181,9 @@ function DialogContent({
             // a long unwrapped line, like a truncated item name, and runs past
             // the dialog's edge.
             "bg-primary relative grid grid-cols-1 gap-4 rounded-2xl border border-secondary p-6 shadow-lg outline-none",
+            // Centers a dialog whose className makes it narrower than the box
+            // around it, such as sm:max-w-md.
+            "sm:mx-auto",
             "max-sm:max-h-[calc(100dvh-2rem)] max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:px-4 max-sm:pb-[calc(1rem+env(safe-area-inset-bottom))]",
             className
           )}

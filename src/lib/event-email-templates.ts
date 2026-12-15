@@ -41,6 +41,10 @@ export function registryLinkedHtml(opts: {
   });
 }
 
+export function coHostInviteSubject(inviterName: string, eventTitle: string): string {
+  return `${inviterName} asked you to co-host ${eventTitle}`;
+}
+
 /** Invites someone to co-host an event. */
 export function coHostInviteHtml(opts: {
   inviterName: string;
@@ -89,6 +93,10 @@ export function eventHandedOffHtml(opts: {
   });
 }
 
+export function listRequestSubject(hostName: string, listNoun: string, eventTitle: string): string {
+  return `${hostName} asked you to make a ${listNoun} for ${eventTitle}`;
+}
+
 /**
  * Asks the person an event is for to make a gift list. The list is linked to
  * the event as soon as they make it.
@@ -114,6 +122,29 @@ export function listRequestHtml(opts: {
       ${emailCopyLink(opts.requestUrl)}`,
     footer: `You're getting this because ${escapeHtml(opts.hostName)} entered your email address on Regibee. If you don't know them, you can ignore this email.`,
   });
+}
+
+/** Tells the host that the person they asked made their list (acceptListRequest). */
+export function listMadeHtml(opts: {
+  honoreeName: string;
+  /** "baby registry", "birthday wishlist". */
+  listNoun: string;
+  eventTitle: string;
+  eventUrl: string;
+}): string {
+  return emailLayout({
+    preheader: `It's on your invitation to ${opts.eventTitle}.`,
+    eyebrow: opts.eventTitle,
+    heading: `${opts.honoreeName} made their ${opts.listNoun}`,
+    body: `
+      <p>It's on your invitation to <strong>${escapeHtml(opts.eventTitle)}</strong>, so guests can see it when they open it.</p>
+      ${emailButton(opts.eventUrl, "Open the event")}`,
+    footer: `You're getting this because ${escapeHtml(opts.honoreeName)} was asked to make a ${escapeHtml(opts.listNoun)} for an event you host on Regibee.`,
+  });
+}
+
+export function exchangeDrawSubject(eventTitle: string, redraw: boolean): string {
+  return redraw ? `New Secret Santa name for ${eventTitle}` : `Your Secret Santa name for ${eventTitle}`;
 }
 
 /** Tells one person in a gift exchange whose name they drew. */

@@ -9,10 +9,12 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 
 import type { DashboardData } from "@shared/dashboard-page-types";
 import type { DetailField, ShownSide } from "@shared/item-details";
+import type { LinkSide } from "@shared/link-swaps";
 import type { ListPageData, ListPagePurchase } from "@shared/list-page-types";
 import { profileAudienceFields, type ListVisibility, type ProfileAudience } from "@shared/list-access";
 import { FUNDS_POSITION_SETTING, HIDDEN_GIFTS_DELETE_WARNING, type FundsPosition, type GiftEditInput, type RecordedGiftInput } from "@shared/gifts";
-import { HEADER_SETTING, type HeaderChoice } from "@shared/list-headers";
+import { DESIGN_SETTING, headerFromDesign, storeListDesign, type ListDesign } from "@shared/list-design";
+import { HEADER_SETTING } from "@shared/list-headers";
 import { UPDATES_SHOWN } from "@shared/home-feed";
 import { orderLists } from "@shared/list-order";
 import { moveInOrder, type DropTarget } from "@shared/manual-order";
@@ -212,6 +214,8 @@ export function fromListPage(data: ListPageData): RegistryDetail {
     missingDetails: data.missingDetails ?? [],
     detailReview: data.detailReview ?? [],
     // Older servers send none of these.
+    linkReview: data.linkReview ?? [],
+    elfsterSync: data.elfsterSync ?? null,
     giftProfile: data.giftProfile ?? null,
     giftProfileName: data.giftProfileName ?? "this list's owner",
     noteFrom: data.noteFrom ?? null,
@@ -859,17 +863,18 @@ export function useSetFundsPosition(registryId: string) {
   );
 }
 
-/** The band's color and pattern, from the Header picker. The website's is ListHeaderPicker. */
-export function useSetListHeader(registryId: string) {
-  return useListChange<HeaderChoice>(
+/** The list's design, from the Design screen. The header closest to it is saved beside it, which the list's cards draw. */
+export function useSetListDesign(registryId: string) {
+  const changes = (look: ListDesign) => ({ [HEADER_SETTING]: headerFromDesign(look), [DESIGN_SETTING]: storeListDesign(look) });
+  return useListChange<ListDesign>(
     () => registryId,
-    async (choice) => {
-      if (isDemo()) return demo.updateSettings(registryId, { [HEADER_SETTING]: choice });
-      await act("registry.setListHeader", registryId, choice);
+    async (look) => {
+      if (isDemo()) return demo.updateSettings(registryId, changes(look));
+      await act("registry.setListDesign", registryId, storeListDesign(look));
     },
-    (detail, choice) => ({
+    (detail, look) => ({
       ...detail,
-      registry: { ...detail.registry, settings: { ...detail.registry.settings, [HEADER_SETTING]: choice } },
+      registry: { ...detail.registry, settings: { ...detail.registry.settings, ...changes(look) } },
     })
   );
 }
@@ -1003,6 +1008,18 @@ export function useListSetup(registryId: string) {
   );
 }
 
+/** Stops keeping the list in sync with Elfster. The syncing itself is the browser extension's. */
+export function useStopElfsterSync(registryId: string) {
+  return useListChange<void>(
+    () => registryId,
+    async () => {
+      if (isDemo()) return;
+      await act("elfsterSync.stopElfsterSync", registryId);
+    },
+    (detail) => ({ ...detail, elfsterSync: null })
+  );
+}
+
 /** Takes the list off an event. */
 export function useUnlinkEvent(registryId: string) {
   return useListChange<string>(
@@ -1122,6 +1139,36 @@ export function useFinishDetailReview(registryId: string) {
       await act("itemDetails.finishDetailReview", registryId, itemIds);
     },
     (detail, itemIds) => ({ ...detail, detailReview: detail.detailReview.filter((r) => !itemIds.includes(r.itemId)) })
+  );
+}
+
+/**
+ * Switches an item between its registry link and the link it had before the
+ * browser extension swapped it. The demo has no extension, so it has none.
+ */
+export function useChooseSwappedLink(registryId: string) {
+  return useListChange<{ itemId: string; side: LinkSide }>(
+    () => registryId,
+    async ({ itemId, side }) => {
+      if (isDemo()) return;
+      await act("itemDetails.chooseSwappedLink", registryId, itemId, side);
+    },
+    (detail, { itemId, side }) => ({
+      ...detail,
+      linkReview: detail.linkReview.map((review) => (review.itemId === itemId ? { ...review, shown: side } : review)),
+    })
+  );
+}
+
+/** "Looks good" on the swapped links: the items keep the links they have now. */
+export function useFinishLinkReview(registryId: string) {
+  return useListChange<string[]>(
+    () => registryId,
+    async (itemIds) => {
+      if (isDemo()) return;
+      await act("itemDetails.finishLinkReview", registryId, itemIds);
+    },
+    (detail, itemIds) => ({ ...detail, linkReview: detail.linkReview.filter((r) => !itemIds.includes(r.itemId)) })
   );
 }
 
