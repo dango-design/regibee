@@ -708,6 +708,29 @@ export function addDays(date: string, days: number): string {
   return moved.toISOString().slice(0, 10);
 }
 
+/** Days before the reply-by date that guests who haven't replied get a reminder. */
+export const RSVP_REMINDER_DAYS = 3;
+
+/**
+ * The day Regibee reminds guests who haven't replied (processRsvpReminders),
+ * as YYYY-MM-DD. Null when it won't: no reply-by date, the host turned it
+ * off, the event is cancelled, it went already, or its day has passed.
+ */
+export function autoReminderDate(
+  event: {
+    rsvp_by: string | null;
+    time_zone: string | null;
+    auto_rsvp_reminder?: boolean | null;
+    cancelled_at?: string | null;
+    rsvp_reminded_for?: string | null;
+  },
+  now: Date = new Date(),
+): string | null {
+  if (!event.rsvp_by || event.auto_rsvp_reminder === false || event.cancelled_at || event.rsvp_reminded_for === event.rsvp_by) return null;
+  const day = addDays(event.rsvp_by, -RSVP_REMINDER_DAYS);
+  return day >= dateIn(event.time_zone, now) ? day : null;
+}
+
 /** Whether today, in the event's time zone, is `days` before `date`. */
 export function isDaysBefore(
   date: string | null,

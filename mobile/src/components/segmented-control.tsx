@@ -15,6 +15,8 @@ import { radius, useTheme } from "@/lib/theme";
 export interface SegmentOption<T extends string> {
   value: T;
   label: string;
+  /** The choice most people want, such as the invitation: wider than the rest, and in the brand's color. */
+  main?: boolean;
 }
 
 export function SegmentedControl<T extends string>({
@@ -61,7 +63,8 @@ export function SegmentedControl<T extends string>({
             }}
             style={[
               styles.segment,
-              selected && [styles.selected, { backgroundColor: theme.surface, shadowColor: theme.text }],
+              option.main && { flex: 1.3 },
+              selected && [styles.selected, { backgroundColor: option.main ? theme.tint : theme.surface, shadowColor: theme.text }],
             ]}
           >
             <Text
@@ -69,7 +72,10 @@ export function SegmentedControl<T extends string>({
               numberOfLines={1}
               adjustsFontSizeToFit
               minimumFontScale={0.8}
-              style={{ fontWeight: selected ? "600" : "500", color: selected ? theme.text : theme.textSecondary }}
+              style={{
+                fontWeight: selected || option.main ? "600" : "500",
+                color: option.main ? (selected ? theme.onTint : theme.tint) : selected ? theme.text : theme.textSecondary,
+              }}
             >
               {option.label}
             </Text>
