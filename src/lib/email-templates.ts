@@ -20,6 +20,7 @@ import {
   NO_SEND_WORDS,
   defaultSendButton,
   defaultSendWords,
+  hostsOnCard,
   greetingLine,
   replyByLine,
   sendFromName,
@@ -773,6 +774,13 @@ export interface InvitationSend {
   gifts?: SendGifts | null;
   /** The event's colors (eventEmailColors). Regibee's without them. */
   colors?: EmailColors | null;
+  /** Who a reply reaches, for the last line (replyNames). */
+  replyNames?: string[] | null;
+}
+
+/** The design's picture, without its "Hosted by" line when the host left that out (src/app/api/event-card). */
+function cardUrl(url: string, hosts: boolean): string {
+  return hosts ? url : `${url}${url.includes("?") ? "&" : "?"}hosts=0`;
 }
 
 /**
@@ -783,9 +791,10 @@ export interface InvitationSend {
  * lines show. Without it, it's the invitation or reminder as it was before
  * sends.
  *
- * The last line, under the card, is the same for every host: it says why the
- * guest got the email and who a reply reaches. It names the host, not the
- * From name they typed.
+ * The last line, under the card, says whose link it is and who a reply
+ * reaches. It names the host, not the From name they typed. They can change it
+ * or leave it out: "via Regibee" in the From line and the wordmark still say
+ * where the email came from.
  */
 export function eventInvitationHtml(opts: {
   guestName: string;
@@ -816,8 +825,10 @@ export function eventInvitationHtml(opts: {
       extras: true,
       button: "",
       from: "",
+      replyTo: null,
       words: NO_SEND_WORDS,
       leftOut: [],
+      offered: null,
     },
   };
   const { kind, content, gifts } = send;
@@ -827,13 +838,13 @@ export function eventInvitationHtml(opts: {
   const saveTheDate = kind === "save_the_date";
   const mealTrain = Boolean(event.signup?.mealTrain);
   const fromName = sendFromName(content, opts.hostName);
-  const defaults = defaultSendWords(kind, { fromName, event, gifts });
+  const defaults = defaultSendWords(kind, { fromName, event, gifts, hostName: opts.hostName, replyNames: send.replyNames });
 
   // The picture that leads the email: the design, or the host's own picture.
   // The title, date, place and button stay as text under it, since many email
   // apps hide pictures until the reader allows them.
   const picture =
-    content.hero === "design" ? send.designUrl : content.hero === "picture" ? event.imageUrl : null;
+    content.hero === "design" ? send.designUrl && cardUrl(send.designUrl, hostsOnCard(content)) : content.hero === "picture" ? event.imageUrl : null;
 
   const greeting =
     content.greeting && send.greeting ? `<p>${escapeHtml(greetingLine(words.greeting, send.greeting))}</p>` : "";
@@ -846,10 +857,8 @@ export function eventInvitationHtml(opts: {
         ? `<p>${escapeHtml(fromName)} is still looking for help.</p>`
         : `<p>${escapeHtml(fromName)} would love to know if you can make it.</p>`
       : "";
-  const hosted =
-    event.hostedBy && event.hostedBy !== fromName
-      ? `<p style="color:${EMAIL_MUTED};">Hosted by ${escapeHtml(event.hostedBy)}</p>`
-      : "";
+  const hostedWords = showsSendLine(content, "hosted") ? words.hosted || defaults.hosted : "";
+  const hosted = hostedWords ? `<p style="color:${EMAIL_MUTED};">${escapeHtml(hostedWords)}</p>` : "";
   const facts = content.details ? eventFactsBlock(event, colors) : "";
   const rsvpBy =
     content.replyBy && !saveTheDate && event.rsvpBy
@@ -890,9 +899,7 @@ export function eventInvitationHtml(opts: {
       ${giftLine}
       ${extras}
       ${words.closing ? `<p>${multiline(words.closing)}</p>` : ""}`,
-    footer: `This link is just for you. Reply to reach ${escapeHtml(opts.hostName)}, who ${
-      saveTheDate ? "sent this" : "invited you"
-    } on Regibee.`,
+    footer: showsSendLine(content, "footer") ? multiline(words.footer || defaults.footer) : null,
   });
 }
 

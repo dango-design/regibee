@@ -34,6 +34,11 @@ export interface Inviter {
 // picture sits over the edge (InviteCard), so it never covers them.
 const COVER = "relative flex min-h-44 flex-col items-center justify-center gap-3 overflow-hidden px-6 pt-6 pb-14 text-center";
 const COVER_TITLE = "line-clamp-2 max-w-full font-display text-2xl leading-tight font-bold break-words";
+// The title's shade on a scene. Cutting the title to two lines also cuts a
+// text shadow off at the edge of its box, which shows as a box behind it. A
+// filter is drawn after the cut, so it keeps its soft edge.
+const ON_SCENE_TITLE =
+  "[text-shadow:none] [filter:drop-shadow(0_0_5px_var(--scene-wash))_drop-shadow(0_0_12px_var(--scene-wash))]";
 
 /**
  * The event's picture. Without one, it's what the event's own page shows at
@@ -55,7 +60,7 @@ export function EventCover({ event }: { event: EventCoverData }) {
     return (
       <div className={cx(COVER, "isolate", SCENE_INK)} style={{ ...sceneInkVars(scene), backgroundColor: scene.wash }}>
         <CoverScene scene={scene} />
-        <p className={cx("relative", COVER_TITLE)} style={titleFontStyle(event.title_font)}>
+        <p className={cx("relative", COVER_TITLE, ON_SCENE_TITLE)} style={titleFontStyle(event.title_font)}>
           {event.title}
         </p>
         {date && <p className="relative -mt-2 text-sm">{date}</p>}
@@ -124,7 +129,7 @@ export function ListCover({ title, look }: { title: string; look: ListLook }) {
     return (
       <section className={cx(COVER, "isolate", SCENE_INK)} style={{ ...sceneInkVars(design.scene), backgroundColor: design.scene.wash }}>
         <CoverScene scene={design.scene} />
-        {inside("", "")}
+        {inside(ON_SCENE_TITLE, "")}
       </section>
     );
   }

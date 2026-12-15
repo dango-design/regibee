@@ -302,17 +302,10 @@ export interface EventGuestManagerProps {
   sendSetup?: SendSetup;
   /** The event's sends, so a new one starts from the latest of its kind. */
   sends?: EventSendSummary[];
+  /** The messages sent to guests, so the composer counts them among the emails each guest got. */
+  messages?: { guest_ids?: string[] | null }[];
   /** Stand-ins for the composer's server actions, for stories. */
   sendActions?: Partial<SendActions>;
-}
-
-/** The latest content the host sent of each kind, to start the next one from. */
-function latestContent(sends: EventSendSummary[]): Partial<Record<SendKind, SendContent>> {
-  const latest: Partial<Record<SendKind, SendContent>> = {};
-  for (const send of sends) {
-    if (send.status === "sent" && !send.automatic && !latest[send.kind]) latest[send.kind] = send.content;
-  }
-  return latest;
 }
 
 type Filter = "all" | RsvpStatus | "not_sent";
@@ -422,6 +415,7 @@ export function EventGuestManager({
   timeZone = null,
   sendSetup,
   sends = [],
+  messages,
   sendActions,
 }: EventGuestManagerProps) {
   const router = useRouter();
@@ -1273,7 +1267,9 @@ export function EventGuestManager({
           guests={guests}
           setup={sendSetup}
           start={composing}
-          latest={latestContent(sends)}
+          sends={sends}
+          messages={messages}
+          tags={tags}
           replyToEmail={replyToEmail}
           actions={sendActions}
         />

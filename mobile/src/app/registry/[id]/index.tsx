@@ -68,6 +68,7 @@ import {
 import { ListProgressBar, ListProgressKey } from "@/components/list-progress";
 import { hasCoverPhoto, ListBandFill, useBandTones } from "@/components/list-band";
 import { ListSetupCard } from "@/components/list-setup-card";
+import { ElfsterSyncRow } from "@/components/elfster-sync-row";
 import { GiftCheckInCard } from "@/components/gift-check-in-card";
 import { showToast } from "@/components/toast";
 import { GiftProfileDetails, hasGiftProfileDetails } from "@/components/public-list/hero";
@@ -668,6 +669,12 @@ function ListHeader({
               onOpenGifts={() => router.push({ pathname: "/registry/[id]/gifts", params: { id: detail.registry.id } })}
             />
           </View>
+        </View>
+      ) : null}
+
+      {detail.elfsterSync ? (
+        <View style={[column(), { marginTop: spacing.lg }]}>
+          <ElfsterSyncRow registryId={r.id} sync={detail.elfsterSync} />
         </View>
       ) : null}
 

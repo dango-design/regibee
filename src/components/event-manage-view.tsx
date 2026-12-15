@@ -167,6 +167,7 @@ export function EventManageView({
         timeZone={event.time_zone}
         sendSetup={readOnly ? undefined : data.sendSetup}
         sends={data.sends}
+        messages={messages}
       />
     ),
     messages: (
@@ -179,6 +180,8 @@ export function EventManageView({
             setup={data.sendSetup}
             replyToEmail={data.replyToEmail}
             readOnly={viewOnly || readOnly}
+            messages={messages}
+            tags={data.tags ?? []}
           />
         )}
         <GuestMessages

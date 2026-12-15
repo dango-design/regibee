@@ -36,6 +36,7 @@ on:
       - src/lib/edit-event-sections.ts
       - src/lib/email-address.ts
       - src/lib/email-font.ts
+      - src/lib/elfster-sync-words.ts
       - src/lib/event-colors.ts
       - src/lib/event-design.ts
       - src/lib/event-scene-parts.ts
@@ -116,6 +117,7 @@ on:
       - src/lib/public-list-page-types.ts
       - src/lib/push.ts
       - src/lib/recipients.ts
+      - src/lib/send-picks.ts
       - src/lib/registry-copy.ts
       - src/lib/registry-listing.ts
       - src/lib/registry-photos.ts
