@@ -10,7 +10,7 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { NO_CONFIRMATION_EMAIL } from "@shared/account-levels";
-import { paymentNote } from "@shared/payment-links";
+import { fundPayAmount, paymentNote } from "@shared/payment-links";
 import type { PublicListFund, PublicListPageData } from "@shared/public-list-page-types";
 
 import { AccountPrompt } from "@/components/account-prompt";
@@ -21,7 +21,7 @@ import { formatDollars, formatPrice, parsePrice } from "@/lib/format";
 import { useContributeToFund, type EventLink } from "@/lib/public-list-data";
 import { spacing } from "@/lib/theme";
 
-import { PaymentHandles, PaymentOptions } from "./payment-options";
+import { PaymentOptions } from "./payment-options";
 import { ErrorLine, SheetFrame } from "./sheet-frame";
 import { midSentence } from "@shared/registry-copy";
 
@@ -54,6 +54,9 @@ export function FundSheet({
   const [contributed, setContributed] = useState<number | null>(given ?? null);
   // The confirmation for the last thing saved was over a limit, so it never went.
   const [emailSkipped, setEmailSkipped] = useState(false);
+  // They copied a handle or opened a payment app from the form, so the
+  // thank-you doesn't tell them to send the money a second time.
+  const [startedPaying, setStartedPaying] = useState(false);
 
   const remaining = fund.goal_amount != null ? Math.max(0, fund.goal_amount - fund.current_amount) : null;
 
@@ -110,7 +113,11 @@ export function FundSheet({
         {hasMethods ? (
           <View style={{ gap: spacing.sm }}>
             <Text variant="subhead" style={{ fontWeight: "600" }}>
-              {contributed > 0 ? `Send ${formatPrice(contributed)} to ${midSentence(page.parentName)}` : `Send it to ${midSentence(page.parentName)}`}
+              {startedPaying
+                ? "If you haven't sent it yet:"
+                : contributed > 0
+                  ? `Send ${formatPrice(contributed)} to ${midSentence(page.parentName)}`
+                  : `Send it to ${midSentence(page.parentName)}`}
             </Text>
             <PaymentOptions methods={page.paymentMethods} amount={contributed > 0 ? contributed : null} note={paymentNote(fund.title)} parentName={page.parentName} />
           </View>
@@ -144,9 +151,6 @@ export function FundSheet({
           ) : null}
         </View>
       ) : null}
-      {/* No amount up here, as on the website: a number next to "Send
-          payment via" reads like the price to pay. */}
-      <PaymentHandles methods={page.paymentMethods} />
       <Field
         label="Amount"
         value={amountText}
@@ -158,6 +162,14 @@ export function FundSheet({
             $
           </Text>
         }
+      />
+      {/* Under the amount, so a Pay button opens with it filled in. */}
+      <PaymentOptions
+        methods={page.paymentMethods}
+        amount={fundPayAmount(parsePrice(amountText), remaining)}
+        note={paymentNote(fund.title)}
+        parentName={page.parentName}
+        onUse={() => setStartedPaying(true)}
       />
       <Field label="Your Name" value={name} onChangeText={setName} placeholder="Alex Kim" autoComplete="name" textContentType="name" returnKeyType="next" />
       <Field

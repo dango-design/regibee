@@ -26,11 +26,13 @@ import {
   type GroupGiftViewer,
 } from "@shared/group-gifts";
 import { formatAmount, formatPrice } from "@shared/money";
+import { groupGiftPayback, paymentNote } from "@shared/payment-links";
 
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { Icon } from "@/components/icon";
 import { ItemImage } from "@/components/item-image";
 import { KeyboardScrollView } from "@/components/keyboard";
+import { PaymentOptions } from "@/components/public-list/payment-options";
 import { Button, Card, Divider, EmptyState, Field, haptic, LoadingState, Pill, ProgressBar, Text } from "@/components/ui";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { errorMessage } from "@/lib/data";
@@ -249,7 +251,8 @@ function GroupGift({ view, viewer }: { view: GroupGiftView; viewer: GroupGiftVie
         {goal ? <ProgressBar value={percent / 100} /> : null}
       </View>
 
-      {open && view.paybackNote ? (
+      {/* Once someone has chipped in, how to pay is in "Your share" below. */}
+      {open && view.paybackNote && !groupGiftPayback(view, viewer) ? (
         <View style={[styles.banner, { backgroundColor: theme.surfaceAlt }]}>
           <Text variant="subhead" tone="secondary" selectable>
             {organizer ? "How people pay you back: " : `Pay ${view.organizerName} back: `}
@@ -258,7 +261,7 @@ function GroupGift({ view, viewer }: { view: GroupGiftView; viewer: GroupGiftVie
             </Text>
           </Text>
         </View>
-      ) : open && !organizer ? (
+      ) : open && !view.paybackNote && !organizer ? (
         <Text variant="subhead" tone="tertiary">
           Ask {view.organizerName} how to send your share.
         </Text>
@@ -452,6 +455,7 @@ function MyShare({
   onNotice: (text: string) => void;
 }) {
   const mine = viewer.myPledge;
+  const payback = groupGiftPayback(view, viewer);
   const organizer = viewer.role === "organizer";
   const [name, setName] = useState(viewer.prefill?.name ?? "");
   const [email, setEmail] = useState(viewer.prefill?.email ?? "");
@@ -513,6 +517,14 @@ function MyShare({
           </Text>
           {mine.paid ? <Pill label="Paid" tone="success" icon="check" /> : null}
         </View>
+        {payback ? (
+          <View style={{ gap: spacing.sm }}>
+            <Text variant="subhead" style={{ fontWeight: "600" }}>
+              {`Send ${formatAmount(mine.amount)} to ${view.organizerName}`}
+            </Text>
+            <PaymentOptions methods={payback} amount={mine.amount} note={paymentNote(view.item.title)} parentName={view.organizerName} />
+          </View>
+        ) : null}
         {mine.paid ? (
           organizer ? null : (
             <Text variant="footnote" tone="tertiary">
