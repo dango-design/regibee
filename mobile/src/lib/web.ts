@@ -45,6 +45,9 @@ function listSlugFrom(to: string): string | null {
  *   the guest's RSVP.
  *
  * - /u/<profile>: a profile (src/app/u/[profile].tsx).
+ * - /group-gift/<token>: a group gift (src/app/group-gift/[token].tsx), with
+ *   a pledger's own ?p=<pledge> from their email. From an invitation, the app
+ *   adds the event and the guest's token (groupGiftFromInvitation).
  *
  * Signed in or out: the screens work without an account, as the website's
  * pages do (the guest calls in src/lib/api.ts).
@@ -75,7 +78,22 @@ export function nativeRoute(path: string): Href | null {
   }
   const profile = pathname.match(/^\/u\/([^/]+)\/?$/);
   if (profile) return { pathname: "/u/[profile]", params: { profile: decodeURIComponent(profile[1]) } };
+  const groupGift = pathname.match(/^\/group-gift\/([^/]+)\/?$/);
+  if (groupGift) {
+    const params: Record<string, string> = {};
+    for (const name of ["p", "event", "g"]) {
+      const value = queryValue(query, name);
+      if (value) params[name] = value;
+    }
+    return { pathname: "/group-gift/[token]", params: { token: decodeURIComponent(groupGift[1]), ...params } };
+  }
   return null;
+}
+
+/** A group gift's link from a guest's invitation, so its page can fill in their name and email. */
+export function groupGiftFromInvitation(giftToken: string, event: string, guestToken: string | null): string {
+  const path = `/group-gift/${encodeURIComponent(giftToken)}`;
+  return guestToken ? `${path}?event=${encodeURIComponent(event)}&g=${encodeURIComponent(guestToken)}` : path;
 }
 
 /** A native route's path with its first part filled in, such as "/r/<slug>", and the rest of its params. */

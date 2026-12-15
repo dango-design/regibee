@@ -62,6 +62,7 @@ on:
       - src/lib/gift-note-presets.ts
       - src/lib/gift-profile.ts
       - src/lib/gifts.ts
+      - src/lib/group-gift-page-types.ts
       - src/lib/group-gifts.ts
       - src/lib/home-feed.ts
       - src/lib/host-todos.ts
