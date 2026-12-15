@@ -415,6 +415,11 @@ export const sampleSendSetup: SendSetup = {
   gifts: { titles: ["Remi & Max's Baby Registry"], note: null, kinds: ["Baby registry"] },
   // The picture's own pink.
   colors: eventEmailColors({ event_type: "baby_shower" }),
+  autoReminderOn: "Wed, Mar 4",
+  replyHosts: [
+    { id: "00000000-0000-4000-8000-000000000001", name: "Aunt Linda", isYou: true },
+    { id: "00000000-0000-4000-8000-000000000009", name: "Grandma Jo", isYou: false },
+  ],
 };
 
 const sendContent = (kind: SendKind, changes: Partial<SendContent> = {}): SendContent => ({
