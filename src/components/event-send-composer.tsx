@@ -1,24 +1,27 @@
 "use client";
 
 // The composer: the email a host sends to the guests they picked, with a
-// preview of it as each guest gets it (src/lib/event-sends.ts). The guest
+// preview of it as each guest gets it (src/lib/event-sends.ts). It fills the
+// screen, like the invitation designer: the form on one side, the email on
+// the other, each scrolling by itself, and the buttons always in view. The guest
 // list opens it with the guests chosen there, and the Messages tab opens it
 // for a draft. Sending now waits a few seconds so the host can undo it
 // (startUndoableSend); sending later saves it for the hourly job.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { useRouter } from "next/navigation";
-import { CalendarClock, Check, ChevronDown, Loader2, Send } from "lucide-react";
+import { CalendarClock, Check, ChevronDown, Loader2, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { SelectField } from "@/components/base/select/select-field";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { EmailPane } from "@/components/email-pane";
+import { Segmented } from "@/components/invitation-studio";
 import { SegmentedControl } from "@/components/segmented-control";
-import { SendGuestPicker } from "@/components/send-guest-picker";
+import { SendGuestPicker, SendGuestRow } from "@/components/send-guest-picker";
 import { eventInvitationHtml } from "@/lib/email-templates";
 import { familyEmails } from "@/lib/event-updates";
 import {
@@ -51,6 +54,7 @@ import {
   type SendLine,
   type SendWordField,
 } from "@/lib/event-sends";
+import { recipientsLine } from "@/lib/recipients";
 import { SEND_UNDO_SECONDS } from "@/lib/send-undo";
 import type { EventGuest } from "@/lib/events";
 import { namesList } from "@/lib/households";
@@ -108,13 +112,6 @@ async function answer<T extends ActionResult>(action: Promise<T>, error: string)
 
 // Reloading loses what closing the composer would have saved, so these say to copy it.
 const RELOAD = "Copy any words you want to keep, then reload the page";
-
-/**
- * Scrolls to a message when it appears. It's under the button that was just
- * pressed, which can be the last thing on the screen. Kept out of the
- * component so React calls it once per message, not on every render.
- */
-const scrollToMessage = (message: HTMLElement | null) => message?.scrollIntoView({ block: "nearest" });
 
 /** One kind of email in the composer. */
 interface Written {
@@ -267,7 +264,17 @@ export function EventSendComposer({
   const [when, setWhen] = useState<"now" | "later">("now");
   const [date, setDate] = useState(tomorrow);
   const [hour, setHour] = useState("9");
+  // A phone shows the form or the email; a wide screen shows both.
   const [view, setView] = useState<"edit" | "preview">("edit");
+  // The list of guests is open, in the form's place.
+  const [choosing, setChoosing] = useState(false);
+  const changeGuests = useRef<HTMLButtonElement>(null);
+  const wasChoosing = useRef(false);
+  useEffect(() => {
+    // Done goes away with the list, so the focus goes back to the button that opened it.
+    if (wasChoosing.current && !choosing) changeGuests.current?.focus();
+    wasChoosing.current = choosing;
+  }, [choosing]);
   const [busy, setBusy] = useState<"send" | "draft" | "test" | null>(null);
   const [error, setError] = useState("");
 
@@ -491,307 +498,354 @@ export function EventSendComposer({
       : `Send ${sendKindLabel(kind).toLowerCase()}${count > 0 ? ` to ${plural(count, "1 guest", "# guests")}` : ""}`;
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !busy && (next ? onOpenChange(true) : void close())}>
-      <DialogContent size="wider" className="lg:grid-cols-1">
-        <DialogHeader>
-          <DialogTitle>Email guests</DialogTitle>
-          <DialogDescription>
-            {count === 0 ? "No one gets" : plural(count, "1 guest gets", "# guests get")} this
-            {count === 0 ? " yet" : ""}
-            {emails !== count ? ` (${plural(emails, "1 email", "# emails")})` : ""}.
-            {replyTo ? ` ${replyTo}` : ""}
-          </DialogDescription>
-        </DialogHeader>
-
-        <SegmentedControl
-          label="Show"
-          hideLabel
-          className="lg:hidden"
-          value={view}
-          onChange={setView}
-          options={[
-            { value: "edit", label: "Edit" },
-            { value: "preview", label: "Preview" },
-          ]}
-        />
-
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-          {/* The choices */}
-          <div className={cx("flex min-w-0 flex-col gap-4", view === "preview" && "max-lg:hidden")}>
-            <SegmentedControl
-              label="What to send"
-              value={kind}
-              onChange={pickKind}
-              options={SEND_KINDS.map((k) => ({ value: k.id, label: k.label, main: k.id === "invitation" }))}
-            />
-            {kind === "reminder" && setup.autoReminderOn && (
-              <p className="-mt-2 text-sm text-tertiary">
-                Regibee sends one like this on {setup.autoReminderOn} to guests who haven&apos;t replied.
-              </p>
-            )}
-
-            {guests.length > 0 && (
-              <SendGuestPicker
-                kind={kind}
-                guests={guests}
-                sends={sends}
-                messages={messages}
-                tags={tags}
-                chosen={chosen}
-                onChange={setChosen}
-                title={
-                  <>
-                    To {plural(count, "1 guest", "# guests")}
-                    {already > 0 && (
-                      <span className="font-normal text-tertiary"> · {plural(already, "1 already got one", "# already got one")}</span>
-                    )}
-                  </>
-                }
-                notes={skipped}
-              />
-            )}
-
-            <SegmentedControl
-              label="Top of the email"
-              value={content.hero}
-              onChange={(hero) => set("hero", hero)}
+    <ModalOverlay
+      isOpen={open}
+      isDismissable={false}
+      onOpenChange={(next) => {
+        // Escape. It closes the list of guests first.
+        if (next || busy) return;
+        if (choosing) setChoosing(false);
+        else void close();
+      }}
+      className="fixed inset-0 z-50 bg-primary"
+    >
+      <Modal className="h-dvh w-full outline-hidden">
+        <Dialog className="flex h-full flex-col outline-hidden">
+          <header className="flex shrink-0 items-center gap-3 border-b border-secondary px-4 py-3 sm:px-6">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => void close()}
+              disabled={busy !== null}
+              aria-label="Close"
+              className="-ml-2"
+            >
+              <X aria-hidden="true" className="size-5" />
+            </Button>
+            <Heading slot="title" className="min-w-0 flex-1 truncate text-lg font-semibold text-primary">
+              Email guests
+            </Heading>
+            <Segmented
+              label="Show"
+              className="lg:hidden"
+              value={view}
+              onChange={setView}
               options={[
-                { value: "design", label: "Your design" },
-                ...(context.hasPicture ? [{ value: "picture" as const, label: "Your picture" }] : []),
-                { value: "none", label: "None" },
+                { value: "edit", label: "Edit" },
+                { value: "preview", label: "Preview" },
               ]}
             />
+          </header>
 
-            <Input
-              label="From"
-              value={content.from}
-              onChange={(value) => set("from", value)}
-              placeholder={setup.hostName}
-              hint={`Guests see "${fromName} via Regibee".`}
-              maxLength={MAX_SEND_FROM_LENGTH}
-            />
-            {replyHosts.length > 0 && (
-              <fieldset className="flex flex-col gap-2">
-                <legend className="mb-1 text-sm font-medium text-secondary">Guests can reply to</legend>
-                {replyHosts.map((host) => (
-                  <Checkbox
-                    key={host.id}
-                    size="sm"
-                    label={host.isYou ? "You" : host.name}
-                    isSelected={replyIds.includes(host.id)}
-                    onChange={(on) => setContent((c) => setReplyHost(c, host.id, on, you, hostIds))}
+          <div className="min-h-0 flex-1 lg:grid lg:grid-cols-[minmax(26rem,34rem)_1fr]">
+            {/* The choices, or the list of guests in their place */}
+            <div className={cx("h-full min-h-0 lg:border-r lg:border-secondary", view === "preview" && "max-lg:hidden")}>
+              {choosing && (
+                <SendGuestPicker
+                  kind={kind}
+                  guests={guests}
+                  sends={sends}
+                  messages={messages}
+                  tags={tags}
+                  chosen={chosen}
+                  onChange={setChosen}
+                  onDone={() => setChoosing(false)}
+                />
+              )}
+              <div className={cx("h-full overflow-y-auto overscroll-contain px-4 py-5 sm:px-6", choosing && "hidden")}>
+                <div className="mx-auto flex max-w-xl flex-col gap-5">
+                  <SegmentedControl
+                    label="What to send"
+                    value={kind}
+                    onChange={pickKind}
+                    options={SEND_KINDS.map((k) => ({ value: k.id, label: k.label, main: k.id === "invitation" }))}
                   />
-                ))}
-                <p className="text-sm text-tertiary">
-                  {replyIds.length === 0 ? "Replies won't reach any host." : "A guest who replies sees the email address."}
-                </p>
-              </fieldset>
-            )}
-            <Input
-              label="Subject"
-              value={content.subject}
-              onChange={(value) => set("subject", value)}
-              placeholder={defaultSendSubject(kind, setup.details.title)}
-              maxLength={MAX_SEND_SUBJECT_LENGTH}
-            />
-            <TextArea
-              label="Message"
-              value={content.message}
-              onChange={(value) => set("message", value)}
-              rows={4}
-              maxLength={MAX_SEND_MESSAGE_LENGTH}
-            />
+                  {kind === "reminder" && setup.autoReminderOn && (
+                    <p className="-mt-2 text-sm text-tertiary">
+                      Regibee sends one like this on {setup.autoReminderOn} to guests who haven&apos;t replied.
+                    </p>
+                  )}
 
-            <fieldset className="flex flex-col gap-2">
-              <legend className="mb-1 text-sm font-medium text-secondary">Show in the email</legend>
-              <Checkbox size="sm" label="Their first name" isSelected={content.greeting} onChange={(on) => set("greeting", on)} />
-              {hostedField && (hostedField.line || !hostedField.shown) && (
-                <Checkbox
-                  size="sm"
-                  label={`"${content.words.hosted || hostedField.placeholder || "Hosted by"}"`}
-                  isSelected={hostedField.shown}
-                  onChange={(on) => setLine("hosted", on)}
-                />
-              )}
-              <Checkbox size="sm" label="Date, time and place" isSelected={content.details} onChange={(on) => set("details", on)} />
-              {context.hasReplyBy && !saveTheDate && (
-                <Checkbox
-                  size="sm"
-                  label={`"Please reply by ${setup.details.rsvpBy ?? ""}"`}
-                  isSelected={content.replyBy}
-                  onChange={(on) => set("replyBy", on)}
-                />
-              )}
-              {context.hasGifts && !saveTheDate && (
-                <Checkbox size="sm" label="Gift lists" isSelected={content.gifts} onChange={(on) => set("gifts", on)} />
-              )}
-              {setup.details.signup && !saveTheDate && (
-                <Checkbox
-                  size="sm"
-                  label="Sign-ups"
-                  isSelected={showsSendLine(content, "signup")}
-                  onChange={(on) => setLine("signup", on)}
-                />
-              )}
-              {setup.details.exchange && !saveTheDate && (
-                <Checkbox
-                  size="sm"
-                  label="Gift exchange"
-                  isSelected={showsSendLine(content, "exchange")}
-                  onChange={(on) => setLine("exchange", on)}
-                />
-              )}
-              <Checkbox
-                size="sm"
-                label="Last line, about the link and replies"
-                isSelected={showsSendLine(content, "footer")}
-                onChange={(on) => setLine("footer", on)}
-              />
-            </fieldset>
+                  {guests.length > 0 && (
+                    <SendGuestRow
+                      buttonRef={changeGuests}
+                      onOpen={() => setChoosing(true)}
+                      title={
+                        <>
+                          To {plural(count, "1 guest", "# guests")}
+                          {already > 0 && (
+                            <span className="font-normal text-tertiary"> · {plural(already, "1 already got one", "# already got one")}</span>
+                          )}
+                        </>
+                      }
+                      names={count > 0 ? recipientsLine(audience.send.map((g) => g.name)) : null}
+                      notes={skipped}
+                    />
+                  )}
 
-            <div className="rounded-xl border border-secondary p-3 text-sm">
-              <button
-                type="button"
-                onClick={() => setShowWords(!showWords)}
-                aria-expanded={showWords}
-                className="flex w-full cursor-pointer items-center justify-between gap-2 text-left font-medium text-primary max-sm:min-h-11"
-              >
-                Change other words
-                <ChevronDown aria-hidden="true" className={cx("size-4 shrink-0 transition", showWords && "rotate-180")} />
-              </button>
-              {showWords && (
-                <div className="mt-3 flex flex-col gap-4">
-                  {wordFields.map((field) => {
-                    const Field = field.id === "closing" || field.id === "footer" ? TextArea : Input;
-                    const { line } = field;
-                    return (
-                      <div key={field.id} className="relative">
-                        {field.shown ? (
-                          <Field
-                            label={field.label}
-                            value={field.id === "button" ? content.button : content.words[field.id]}
-                            onChange={(value: string) => setWord(field.id, value)}
-                            placeholder={field.placeholder}
-                            maxLength={field.maxLength}
-                            hint={field.hint}
-                          />
-                        ) : (
-                          <p className="pr-20 text-tertiary">
-                            <span className="font-medium text-secondary">{field.label}</span> · Not in the email
-                          </p>
-                        )}
-                        {/* The same button both ways, so it keeps the focus. */}
-                        {line && (
-                          <button
-                            type="button"
-                            onClick={() => setLine(line, !field.shown)}
-                            aria-label={`${field.shown ? "Leave out" : "Add"}: ${field.label}`}
-                            className="absolute -top-1 right-0 cursor-pointer rounded py-1 font-semibold text-brand-secondary underline-offset-2 outline-brand hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
-                          >
-                            {field.shown ? "Leave out" : "Add"}
-                          </button>
-                        )}
+                  <Input
+                    label="Subject"
+                    value={content.subject}
+                    onChange={(value) => set("subject", value)}
+                    placeholder={defaultSendSubject(kind, setup.details.title)}
+                    maxLength={MAX_SEND_SUBJECT_LENGTH}
+                  />
+                  <TextArea
+                    label="Message"
+                    value={content.message}
+                    onChange={(value) => set("message", value)}
+                    rows={4}
+                    // Grows with the message, in browsers that can, so it doesn't scroll inside the form.
+                    textAreaClassName="field-sizing-content min-h-30"
+                    maxLength={MAX_SEND_MESSAGE_LENGTH}
+                  />
+
+                  <SegmentedControl
+                    label="Top of the email"
+                    value={content.hero}
+                    onChange={(hero) => set("hero", hero)}
+                    options={[
+                      { value: "design", label: "Your design" },
+                      ...(context.hasPicture ? [{ value: "picture" as const, label: "Your picture" }] : []),
+                      { value: "none", label: "None" },
+                    ]}
+                  />
+
+                  <fieldset className="flex flex-col gap-2">
+                    <legend className="mb-1 text-sm font-medium text-secondary">Show in the email</legend>
+                    <Checkbox size="sm" label="Their first name" isSelected={content.greeting} onChange={(on) => set("greeting", on)} />
+                    {hostedField && (hostedField.line || !hostedField.shown) && (
+                      <Checkbox
+                        size="sm"
+                        label={`"${content.words.hosted || hostedField.placeholder || "Hosted by"}"`}
+                        isSelected={hostedField.shown}
+                        onChange={(on) => setLine("hosted", on)}
+                      />
+                    )}
+                    <Checkbox size="sm" label="Date, time and place" isSelected={content.details} onChange={(on) => set("details", on)} />
+                    {context.hasReplyBy && !saveTheDate && (
+                      <Checkbox
+                        size="sm"
+                        label={`"Please reply by ${setup.details.rsvpBy ?? ""}"`}
+                        isSelected={content.replyBy}
+                        onChange={(on) => set("replyBy", on)}
+                      />
+                    )}
+                    {context.hasGifts && !saveTheDate && (
+                      <Checkbox size="sm" label="Gift lists" isSelected={content.gifts} onChange={(on) => set("gifts", on)} />
+                    )}
+                    {setup.details.signup && !saveTheDate && (
+                      <Checkbox
+                        size="sm"
+                        label="Sign-ups"
+                        isSelected={showsSendLine(content, "signup")}
+                        onChange={(on) => setLine("signup", on)}
+                      />
+                    )}
+                    {setup.details.exchange && !saveTheDate && (
+                      <Checkbox
+                        size="sm"
+                        label="Gift exchange"
+                        isSelected={showsSendLine(content, "exchange")}
+                        onChange={(on) => setLine("exchange", on)}
+                      />
+                    )}
+                    <Checkbox
+                      size="sm"
+                      label="Last line, about the link and replies"
+                      isSelected={showsSendLine(content, "footer")}
+                      onChange={(on) => setLine("footer", on)}
+                    />
+                  </fieldset>
+
+                  <div className="rounded-xl border border-secondary p-3 text-sm">
+                    <button
+                      type="button"
+                      onClick={() => setShowWords(!showWords)}
+                      aria-expanded={showWords}
+                      className="flex w-full cursor-pointer items-center justify-between gap-2 text-left font-medium text-primary max-sm:min-h-11"
+                    >
+                      Change other words
+                      <ChevronDown aria-hidden="true" className={cx("size-4 shrink-0 transition", showWords && "rotate-180")} />
+                    </button>
+                    {showWords && (
+                      <div className="mt-3 flex flex-col gap-4">
+                        {wordFields.map((field) => {
+                          const Field = field.id === "closing" || field.id === "footer" ? TextArea : Input;
+                          const { line } = field;
+                          return (
+                            <div key={field.id} className="relative">
+                              {field.shown ? (
+                                <Field
+                                  label={field.label}
+                                  value={field.id === "button" ? content.button : content.words[field.id]}
+                                  onChange={(value: string) => setWord(field.id, value)}
+                                  placeholder={field.placeholder}
+                                  maxLength={field.maxLength}
+                                  hint={field.hint}
+                                />
+                              ) : (
+                                <p className="pr-20 text-tertiary">
+                                  <span className="font-medium text-secondary">{field.label}</span> · Not in the email
+                                </p>
+                              )}
+                              {/* The same button both ways, so it keeps the focus. */}
+                              {line && (
+                                <button
+                                  type="button"
+                                  onClick={() => setLine(line, !field.shown)}
+                                  aria-label={`${field.shown ? "Leave out" : "Add"}: ${field.label}`}
+                                  className="absolute -top-1 right-0 cursor-pointer rounded py-1 font-semibold text-brand-secondary underline-offset-2 outline-brand hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+                                >
+                                  {field.shown ? "Leave out" : "Add"}
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
-                    );
-                  })}
+                    )}
+                  </div>
+
+                  <Input
+                    label="From"
+                    value={content.from}
+                    onChange={(value) => set("from", value)}
+                    placeholder={setup.hostName}
+                    hint={`Guests see "${fromName} via Regibee".`}
+                    maxLength={MAX_SEND_FROM_LENGTH}
+                  />
+                  {replyHosts.length > 0 && (
+                    <fieldset className="flex flex-col gap-2">
+                      <legend className="mb-1 text-sm font-medium text-secondary">Guests can reply to</legend>
+                      {replyHosts.map((host) => (
+                        <Checkbox
+                          key={host.id}
+                          size="sm"
+                          label={host.isYou ? "You" : host.name}
+                          isSelected={replyIds.includes(host.id)}
+                          onChange={(on) => setContent((c) => setReplyHost(c, host.id, on, you, hostIds))}
+                        />
+                      ))}
+                      <p className="text-sm text-tertiary">
+                        {replyIds.length === 0 ? "Replies won't reach any host." : "A guest who replies sees the email address."}
+                      </p>
+                    </fieldset>
+                  )}
+
+                  <div className="flex flex-col gap-3">
+                    <SegmentedControl
+                      label="When"
+                      value={when}
+                      onChange={setWhen}
+                      options={[
+                        { value: "now", label: "Now" },
+                        { value: "later", label: "Later" },
+                      ]}
+                    />
+                    {when === "later" && (
+                      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,8rem)] gap-3">
+                        <Input label="Day" type="date" value={date} onChange={setDate} min={tomorrow()} />
+                        <SelectField label="Time" value={hour} onChange={setHour} options={HOURS} />
+                      </div>
+                    )}
+                    {when === "later" && <p className="text-sm text-tertiary">It goes out within the hour after.</p>}
+                  </div>
+
+                  {!sameSendContent(content, usual) && (
+                    <Button variant="ghost" onClick={startOver} disabled={busy !== null} className="self-start">
+                      Start over
+                    </Button>
+                  )}
                 </div>
-              )}
+              </div>
             </div>
 
-            <div className="flex flex-col gap-3">
-              <SegmentedControl
-                label="When"
-                value={when}
-                onChange={setWhen}
-                options={[
-                  { value: "now", label: "Now" },
-                  { value: "later", label: "Later" },
-                ]}
-              />
-              {when === "later" && (
-                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,8rem)] gap-3">
-                  <Input label="Day" type="date" value={date} onChange={setDate} min={tomorrow()} />
-                  <SelectField label="Time" value={hour} onChange={setHour} options={HOURS} />
-                </div>
-              )}
-              {when === "later" && <p className="text-sm text-tertiary">It goes out within the hour after.</p>}
+            {/* The email as a guest gets it */}
+            <div className={cx("flex h-full min-h-0 flex-col bg-secondary px-4 py-5 sm:px-8", view === "edit" && "max-lg:hidden")}>
+              <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
+                <EmailPane email={{ subject, html, from: `${fromName} via Regibee`, to: sample?.name }} fill />
+              </div>
             </div>
           </div>
 
-          {/* The email as a guest gets it */}
-          <div className={cx("min-w-0 lg:sticky lg:top-0 lg:self-start", view === "edit" && "max-lg:hidden")}>
-            <EmailPane
-              email={{ subject, html, from: `${fromName} via Regibee`, to: sample?.name }}
-              className="h-[34rem]"
-            />
-          </div>
-        </div>
-
-        {testing && (
-          <form
-            className="flex flex-wrap items-end gap-x-2 sm:ml-auto sm:w-96"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void sendTest();
-            }}
+          {/* On a phone the list of guests takes this room, until Done. An error still shows. */}
+          <footer
+            className={cx(
+              "flex shrink-0 flex-col gap-3 border-t border-secondary px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6",
+              choosing && view === "edit" && !error && "max-lg:hidden",
+            )}
           >
-            <Input
-              label="Send a test to"
-              type="email"
-              value={testTo}
-              onChange={setTestTo}
-              placeholder={replyToEmail ?? "name@example.com"}
-              autoFocus
-              className="flex-1"
-            />
-            <Button type="submit" disabled={busy !== null}>
-              {busy === "test" ? "Sending…" : "Send test"}
-            </Button>
-            {/* Always on the page, so a screen reader reads the words when they come. */}
-            <div role="status" className="w-full text-sm text-secondary">
-              {testedTo && (
-                <p ref={scrollToMessage} className="mt-2 flex scroll-mb-6 items-start gap-1.5">
-                  <Check className="mt-0.5 size-4 shrink-0 text-success-primary" aria-hidden="true" />
-                  <span className="min-w-0 break-words">
-                    <span className="font-medium text-primary">{`Sent a test to ${testedTo}`}</span>. If you don&apos;t see
-                    it soon, check spam.
-                  </span>
-                </p>
-              )}
+            {testing && (
+              <form
+                className="flex flex-wrap items-end gap-x-2 sm:ml-auto sm:w-96"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void sendTest();
+                }}
+              >
+                <Input
+                  label="Send a test to"
+                  type="email"
+                  value={testTo}
+                  onChange={setTestTo}
+                  placeholder={replyToEmail ?? "name@example.com"}
+                  autoFocus
+                  className="flex-1"
+                />
+                <Button type="submit" disabled={busy !== null}>
+                  {busy === "test" ? "Sending…" : "Send test"}
+                </Button>
+                {/* Always on the page, so a screen reader reads the words when they come. */}
+                <div role="status" className="w-full text-sm text-secondary">
+                  {testedTo && (
+                    <p className="mt-2 flex items-start gap-1.5">
+                      <Check className="mt-0.5 size-4 shrink-0 text-success-primary" aria-hidden="true" />
+                      <span className="min-w-0 break-words">
+                        <span className="font-medium text-primary">{`Sent a test to ${testedTo}`}</span>. If you don&apos;t see
+                        it soon, check spam.
+                      </span>
+                    </p>
+                  )}
+                </div>
+              </form>
+            )}
+            {error && (
+              <p role="alert" className="text-sm text-error-primary sm:text-right">
+                {error}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-2 max-sm:[&>button]:flex-1 lg:flex-nowrap">
+              {/* A phone has no room for it here. The form says most of it. */}
+              <p className="w-full text-sm text-tertiary max-sm:hidden lg:w-auto lg:flex-1">
+                {count === 0 ? "No one gets" : plural(count, "1 guest gets", "# guests get")} this
+                {count === 0 ? " yet" : ""}
+                {emails !== count ? ` (${plural(emails, "1 email", "# emails")})` : ""}.
+                {replyTo ? ` ${replyTo}` : ""}
+              </p>
+              <Button variant="outline" aria-expanded={testing} onClick={() => setTesting(!testing)} disabled={busy !== null}>
+                Send a test
+              </Button>
+              <Button variant="outline" onClick={saveDraft} disabled={busy !== null}>
+                {busy === "draft" ? "Saving…" : "Save draft"}
+              </Button>
+              <Button onClick={send} disabled={busy !== null || count === 0} className="max-sm:basis-full">
+                <span className="inline-flex items-center gap-1.5">
+                  {busy === "send" ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : when === "later" ? (
+                    <CalendarClock className="size-4" />
+                  ) : (
+                    <Send className="size-4" />
+                  )}
+                  {sendLabel}
+                </span>
+              </Button>
             </div>
-          </form>
-        )}
-        {error && (
-          <p key={error} ref={scrollToMessage} role="alert" className="scroll-mb-6 text-sm text-error-primary">
-            {error}
-          </p>
-        )}
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          {!sameSendContent(content, usual) && (
-            <Button variant="ghost" onClick={startOver} disabled={busy !== null} className="sm:mr-auto">
-              Start over
-            </Button>
-          )}
-          <Button variant="outline" aria-expanded={testing} onClick={() => setTesting(!testing)} disabled={busy !== null}>
-            Send a test
-          </Button>
-          <Button variant="outline" onClick={saveDraft} disabled={busy !== null}>
-            {busy === "draft" ? "Saving…" : "Save draft"}
-          </Button>
-          <Button onClick={send} disabled={busy !== null || count === 0}>
-            <span className="inline-flex items-center gap-1.5">
-              {busy === "send" ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : when === "later" ? (
-                <CalendarClock className="size-4" />
-              ) : (
-                <Send className="size-4" />
-              )}
-              {sendLabel}
-            </span>
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+          </footer>
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
   );
 }
