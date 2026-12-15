@@ -11,13 +11,25 @@ import { NavBar } from "./nav-bar";
 // A list's guest page with a design its managers picked (src/lib/list-design.ts).
 // Lists with none are in "Components/WishListHero" and "Components/PublicRegistryHero".
 
-function DesignedList({ list, look, photoUrl = null }: { list: ListPreview; look: ListDesign; photoUrl?: string | null }) {
+function DesignedList({
+  list,
+  look,
+  photoUrl = null,
+  boughtEarly,
+  fund,
+}: {
+  list: ListPreview;
+  look: ListDesign;
+  photoUrl?: string | null;
+  boughtEarly?: string[];
+  fund?: string;
+}) {
   const { items, categories, ...top } = list;
   return (
     <div className="min-h-screen bg-primary">
       <NavBar account={null} returnTo="/r/x" />
       <GuestListLayout {...top} look={look} header={null} icon="gift" photoUrl={photoUrl} ownerChip={top.ownerName && sampleOwnerChip(top.ownerName)}>
-        {sampleGifts({ items, categories, ...top })}
+        {sampleGifts({ items, categories, ...top }, { boughtEarly, fund })}
       </GuestListLayout>
     </div>
   );
@@ -35,6 +47,16 @@ type Story = StoryObj<typeof DesignedList>;
 export const Scene: Story = { args: { list: BABY_LIST, look: pickedDesign("paper-woodland") } };
 
 export const SceneDark: Story = { ...Scene, parameters: { theme: "dark" } };
+
+/**
+ * The stroller was bought early, so its card has a light tint. Its button and
+ * the gift fund's match the others, in the design's color.
+ */
+export const BoughtEarly: Story = {
+  args: { ...Scene.args, boughtEarly: ["Everyday stroller"], fund: "Diaper fund" },
+};
+
+export const BoughtEarlyDark: Story = { ...BoughtEarly, parameters: { theme: "dark" } };
 
 export const SceneOnPhone: Story = {
   args: { list: CHRISTMAS_LIST, look: pickedDesign("painted-winter") },
