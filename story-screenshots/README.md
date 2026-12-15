@@ -22,7 +22,13 @@ These tests take a screenshot of every Storybook story and compare it with a sav
 
 The run's summary page on GitHub lists the stories that changed, have no baseline yet, or didn't render.
 
-1. Look at the pictures. Download the `story-screenshots-report` artifact from the run and open its `index.html`. Each failed story shows the baseline, the new picture and the difference.
+1. Look at the pictures:
+
+   ```bash
+   npm run screenshots:view
+   ```
+
+   That downloads the newest report for the branch you are on and opens it in your browser. Each failed story shows the baseline, the new picture and the difference. For another run, add its id: `npm run screenshots:view -- --run 123456789`. It needs the `gh` CLI. Without it, download the `story-screenshots-report` artifact from the bottom of the run's summary page, unzip it and open `index.html`. Only a failed run has a report, and GitHub keeps it for 7 days.
 2. If a change is a mistake, fix the code and push.
 3. If the changes are meant, accept them on the branch:
 
@@ -88,6 +94,7 @@ When a story shows up as unstable again and again, fix it, or add it to that lis
 | `playwright.config.ts` | Sizes, where results go. |
 | `merge.config.ts` | Merges the two GitHub machines' results into one report. |
 | `collect.mjs` | Runs after the tests on GitHub. Lists what changed and gathers the new pictures into `new-baselines/`. |
+| `view.mjs` | `npm run screenshots:view`. |
 | `accept.mjs` | `npm run screenshots:accept`. |
 | `reuse-result.sh` | Lets a push that only accepts the previous run's pictures reuse that run, for the workflow's `Story screenshots (needed?)` job. |
 | `baselines/` | The saved pictures. |
