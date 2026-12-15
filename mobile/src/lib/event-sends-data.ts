@@ -14,7 +14,6 @@ import { Alert } from "react-native";
 import {
   UNDO_SECONDS,
   type EventSendSummary,
-  type SendContent,
   type SendKind,
 } from "@shared/event-sends";
 import type { EventGuest } from "@shared/events";
@@ -96,18 +95,9 @@ export function messageTo(message: EventMessage, guests: EventGuest[]): string {
   return [audienceLabel(message), recipientsLine([], message.recipients)].filter(Boolean).join(" · ");
 }
 
-/** The latest content the host sent of each kind, to start the next one from. Automatic sends don't count. */
-export function latestSendContent(sends: EventSendSummary[]): Partial<Record<SendKind, SendContent>> {
-  const latest: Partial<Record<SendKind, SendContent>> = {};
-  for (const send of sends) {
-    if (send.status === "sent" && !send.automatic && !latest[send.kind]) latest[send.kind] = send.content;
-  }
-  return latest;
-}
-
 /**
- * Opens the composer for these guests, or to write the email first with none,
- * which then offers every guest. `draftId` opens a saved draft, with
+ * Opens the composer with these guests ticked, or with none, to write the
+ * email first. `draftId` opens a saved draft, with
  * its own content and guests.
  */
 export function openComposer(eventId: string, kind: SendKind, guestIds: string[], draftId?: string | null) {
