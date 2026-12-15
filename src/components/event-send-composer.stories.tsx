@@ -199,6 +199,8 @@ export const Replies: Story = {
 /** A line the host doesn't want can be left out, and put back. */
 export const LinesLeftOut: Story = {
   args: {
+    // The sample invitation went out before the event had these, so this starts from the usual email.
+    sends: [],
     setup: {
       ...sampleSendSetup,
       context: { ...sampleSendSetup.context, hasExtras: true },
