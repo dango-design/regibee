@@ -10,6 +10,10 @@ import { EVENT_GUEST_COOKIE, EVENT_GUEST_COOKIE_OPTIONS, encodeEventGuest } from
 // Santa. When everyone gives everyone, "to" can be any guest's wishlist, and
 // the registry page shows the guest what the other guests reserved there.
 //
+// An invitation email links here too (sendGiftsPath in src/lib/event-sends.ts),
+// and a guest can open it long after it was sent. When the list is gone, or
+// the host took it off the event, the guest gets their invitation instead.
+//
 // The registry's own address ends up in the address bar, so a guest who
 // copies it and sends it on doesn't send their identity along.
 //
@@ -21,6 +25,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const token = request.nextUrl.searchParams.get("g") ?? "";
   const to = registrySlugFromLink(request.nextUrl.searchParams.get("to") ?? "");
   const eventUrl = new URL(`/e/${slug}`, request.url);
+  if (token) eventUrl.searchParams.set("g", token);
   if (!to) return NextResponse.redirect(eventUrl);
 
   const registryUrl = new URL(`/r/${to}`, request.url);
@@ -28,14 +33,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   const registry = await resolveRegistryLink(to);
   // The list may have been renamed since this link was made.
-  if (registry) registryUrl.pathname = `/r/${registry.slug}`;
-  const guest = registry ? await eventGuestFromToken(slug, token, [registry.id]) : null;
-  if (!guest || !registry) return NextResponse.redirect(registryUrl);
+  if (!registry) return NextResponse.redirect(eventUrl);
+  registryUrl.pathname = `/r/${registry.slug}`;
+  const guest = await eventGuestFromToken(slug, token, [registry.id]);
+  if (!guest) return NextResponse.redirect(registryUrl);
 
   // Unless they're its Secret Santa, the registry must be one the event
   // links, or a guest's wishlist when everyone gives everyone.
   if (!guest.santa && !(await eventIncludesRegistry(guest.eventId, registry.id))) {
-    return NextResponse.redirect(registryUrl);
+    return NextResponse.redirect(eventUrl);
   }
 
   const response = NextResponse.redirect(registryUrl);

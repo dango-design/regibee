@@ -66,7 +66,7 @@ import {
 } from "./events";
 import { hidesAddressUntilSignup, withAddressFor } from "./signups";
 import type { ChangedPart } from "./event-updates";
-import { cleanFromName, defaultSendSubject, greetingName, sendFromName, sendSubject } from "./event-sends";
+import { cleanFromName, defaultSendSubject, greetingName, sendFromName, sendGiftsPath, sendSubject } from "./event-sends";
 import type { EmailAllowance } from "./email-budget";
 import { addressRequestPath } from "./address-requests";
 import type { AddressRequest } from "./address-requests-server";
@@ -1238,6 +1238,7 @@ export async function sendEventInvitations(opts: {
               event: details,
               message: opts.event.message,
               rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
+              giftsUrl: `${siteUrl()}${sendGiftsPath(opts.event.slug, guest.token, opts.send?.gifts)}`,
               reminder: opts.reminder,
               note: opts.reminder ? opts.note : null,
               send: opts.send && { ...opts.send, greeting: greetingName(guest.name, guest.people) },
@@ -1290,6 +1291,7 @@ export async function sendTestInvitation(opts: {
         hostName,
         event: eventEmailDetails(withAddressFor(event, false), opts.exchange, opts.signupTitle ?? null),
         rsvpUrl: `${siteUrl()}/e/${event.slug}`,
+        giftsUrl: `${siteUrl()}${sendGiftsPath(event.slug, null, send.gifts)}`,
         send,
       }),
     });

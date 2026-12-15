@@ -112,7 +112,7 @@ test("a wedding RSVP asks each person's meal, someone added becomes a guest, and
   await expect(responses.getByRole("heading", { name: "Meal choice" })).toBeVisible();
   await expect(responses.getByRole("button", { name: /^Chicken/ })).toContainText("1");
   await expect(responses.getByRole("button", { name: /^Vegetarian/ })).toContainText("0");
-  await expect(hostPage.getByRole("button", { name: "Edit Sam" })).toBeVisible();
+  await expect(hostPage.getByRole("button", { name: "See Sam" })).toBeVisible();
   await expect(hostPage.getByRole("table").getByText(samEmail)).toBeVisible();
   await hostPage.context().close();
 
@@ -817,12 +817,14 @@ test("the image in an invitation email marks it opened, and a new address starts
     .eq("id", reader.id)
     .select("id");
   expect(saved).toHaveLength(1);
-  await page.getByRole("button", { name: "Edit Reader" }).click();
-  const dialog = page.getByRole("dialog", { name: "Reader" });
-  await expect(dialog.getByText(/Opened email/)).toBeVisible();
+  await page.getByRole("button", { name: "See Reader" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("region", { name: "Timeline" }).getByText("Opened email")).toBeVisible();
+  await dialog.getByRole("button", { name: "Edit", exact: true }).click();
   await dialog.getByRole("textbox", { name: "Email" }).fill(uniqueEmail("reader-new"));
   await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
+  // Back to the details.
+  await expect(dialog.getByRole("button", { name: "Copy link" })).toBeVisible();
   await expect
     .poll(async () => (await db.from("event_guests").select("email_opened_at, email_delivered_at").eq("id", reader.id).single()).data)
     .toEqual({ email_opened_at: null, email_delivered_at: null });

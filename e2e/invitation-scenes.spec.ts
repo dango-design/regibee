@@ -46,6 +46,11 @@ test("a host picks a baby shower scene, and a guest sees it and replies", async 
   // The RSVP button takes the scene's color (STYLE_ACCENTS in src/lib/event-design.ts).
   expect(saved?.design).toEqual({ scene: "paper-woodland", cover: "none", opening: "words", reply_effect: "confetti", accent: "#2f6b4c" });
 
+  // The event's card on the Events tab shows the scene too.
+  await hostPage.goto("/dashboard/events");
+  await expect(hostPage.getByRole("link", { name: title, exact: true })).toBeVisible();
+  await expect(hostPage.locator('img[src*="paper-woodland-wide"]')).toBeVisible();
+
   // A guest on a phone gets the tall picture, with the name straight on it.
   const guest = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const guestPage = await guest.newPage();

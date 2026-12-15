@@ -27,7 +27,7 @@ async function addGuest(
 /** Opens a guest's details from the event's guest list. */
 async function openGuest(page: Page, eventId: string, name: string) {
   await page.goto(`/dashboard/events/${eventId}?tab=guests`);
-  const edit = page.getByRole("button", { name: `Edit ${name}` });
+  const edit = page.getByRole("button", { name: `See ${name}` });
   await waitForReact(edit);
   await edit.click();
   const dialog = page.getByRole("dialog");
@@ -103,7 +103,7 @@ test("a guest's private email isn't matched to a guest the host typed in", async
 
   await signIn(page, host);
   const ozDialog = await openGuest(page, dinner.id, "Oz Diggs");
-  await expect(ozDialog.getByText("Private to them. Invitations still reach it.")).toBeVisible();
+  await expect(ozDialog.getByText("Private email")).toBeVisible();
   await expect(ozDialog.getByRole("region", { name: "Your other events" }).getByRole("listitem")).toHaveText([
     `Concert ${id}Apr 2025 · Said maybe`,
   ]);

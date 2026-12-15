@@ -30,7 +30,8 @@ export function SegmentedControl<T extends string>({
   label: string;
   hideLabel?: boolean;
   options: SegmentOption<T>[];
-  value: T;
+  /** Null for nothing picked yet. */
+  value: T | null;
   onChange: (value: T) => void;
   disabled?: boolean;
   className?: string;

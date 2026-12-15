@@ -634,7 +634,7 @@ export function GuestTable({
                             type="button"
                             onClick={main}
                             // The whole row opens the guest, so it needs no button of its own.
-                            aria-label={selecting ? undefined : onlyLook ? `See ${guest.name}` : `Edit ${guest.name}`}
+                            aria-label={selecting ? undefined : `See ${guest.name}`}
                             className={cx(
                               "card-link cursor-pointer text-left font-medium",
                               guest.unnamed ? "text-tertiary italic" : "text-primary",

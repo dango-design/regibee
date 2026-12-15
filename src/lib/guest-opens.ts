@@ -39,6 +39,8 @@ export interface GuestProgress {
   rsvp_status: string;
   invited_at: string | null;
   reminded_at?: string | null;
+  /** When they were last sent a save the date. */
+  save_the_date_at?: string | null;
   responded_at?: string | null;
   added_by_guest?: boolean;
   first_opened_at?: string | null;
@@ -89,6 +91,8 @@ export function seenCounts(guests: GuestProgress[]): Record<SeenState, number> {
 export interface GuestStep {
   label: string;
   at: string;
+  /** The reply, or a bounce, which the guest's details draw apart from the other steps. */
+  kind?: "reply" | "bounce";
 }
 
 /**
@@ -104,21 +108,22 @@ function bouncedLabel(bounces: number | null | undefined): string {
 
 export function guestTimeline(guest: GuestProgress): GuestStep[] {
   const steps: (GuestStep | null)[] = [
+    step("Save the date", guest.save_the_date_at),
     guest.added_by_guest ? null : step("Invited", guest.invited_at),
     step("Reminded", guest.reminded_at),
     step("Delivered", guest.email_delivered_at),
-    step(bouncedLabel(guest.email_bounces), guest.email_bounced_at),
+    step(bouncedLabel(guest.email_bounces), guest.email_bounced_at, "bounce"),
     step("Opened email", guest.email_opened_at),
     step("Viewed invite", guest.first_opened_at),
-    guest.rsvp_status === "pending" ? null : step(guest.added_by_guest ? "RSVPed from the event link" : "Replied", guest.responded_at),
+    guest.rsvp_status === "pending" ? null : step(guest.added_by_guest ? "RSVPed from the event link" : "Replied", guest.responded_at, "reply"),
   ];
   return steps
     .filter((s): s is GuestStep => s !== null)
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
-function step(label: string, at: string | null | undefined): GuestStep | null {
-  return at && Number.isFinite(Date.parse(at)) ? { label, at } : null;
+function step(label: string, at: string | null | undefined, kind?: GuestStep["kind"]): GuestStep | null {
+  return at && Number.isFinite(Date.parse(at)) ? { label, at, ...(kind ? { kind } : {}) } : null;
 }
 
 /**

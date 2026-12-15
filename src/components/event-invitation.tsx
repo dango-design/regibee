@@ -21,6 +21,7 @@ import {
   type GuestWishList,
   type LinkedRegistry,
 } from "@/lib/events";
+import { INVITATION_GIFTS_ID } from "@/lib/event-sends";
 import type { InvitationUpdate } from "@/lib/event-updates";
 import { eventCountdown } from "@/lib/occasions";
 import type { InvitationEvent, InvitationRegistry } from "@/lib/invitation-page-types";
@@ -220,17 +221,20 @@ function HostedBy({ event }: { event: InvitationEvent }) {
 }
 
 function DetailRow({
+  id,
   icon: Icon,
   action,
   children,
 }: {
+  /** For a row a link opens the page at. It stops below the top bar. */
+  id?: string;
   icon: typeof CalendarDays;
   /** A round button at the end of the row, such as Add to calendar. */
   action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex gap-3">
+    <div id={id} className={cx("flex gap-3", id && "scroll-mt-24")}>
       <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary">
         <Icon aria-hidden="true" className="size-4.5 text-brand-tertiary" />
       </span>
@@ -516,7 +520,7 @@ export function EventInvitation({
             anything about gifts the host didn't. When everyone gives
             everyone, the lists are in everyone's wishlists below instead. */}
         {giftRow && (
-          <DetailRow icon={Gift}>
+          <DetailRow id={INVITATION_GIFTS_ID} icon={Gift}>
             {event.gift_note && <p className="whitespace-pre-line">{event.gift_note}</p>}
             {/* Each list as a small card with its header's color and pattern, or
                 its photo, so it looks like the list it opens. Only its title:
