@@ -199,7 +199,7 @@ export function InvitationBody({
           {design.sections.map((id) => (
             <Fragment key={id}>{sections[id]}</Fragment>
           ))}
-          <GroupGiftsSection gifts={page.groupGifts} />
+          <GroupGiftsSection gifts={page.groupGifts} slug={page.slug} guestToken={page.guestToken} />
         </SectionSurfaceProvider>
       </PartOutline>
     </AccentProvider>
