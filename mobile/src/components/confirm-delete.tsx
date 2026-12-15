@@ -6,8 +6,11 @@
 // (@shared/delete-confirmation decides which).
 //
 // A system alert can't do this: Alert.prompt only exists on iPhone.
+//
+// With `destructive` off it also asks before an email goes out, with a preview
+// of the email in it, as the website's ConfirmActionDialog does.
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 
@@ -28,6 +31,8 @@ export function ConfirmDelete({
   cancelLabel = "Cancel",
   working = false,
   error,
+  destructive = true,
+  children,
   onConfirm,
 }: {
   visible: boolean;
@@ -45,6 +50,10 @@ export function ConfirmDelete({
   /** The delete is running. The dialog stays open and its buttons are off. */
   working?: boolean;
   error?: string | null;
+  /** False for a question that deletes nothing, such as sending an email again. */
+  destructive?: boolean;
+  /** Shown above the buttons, such as a "Preview email" button. */
+  children?: ReactNode;
   onConfirm: () => void;
 }) {
   const theme = useTheme();
@@ -106,6 +115,7 @@ export function ConfirmDelete({
                   }}
                 />
               ) : null}
+              {children}
               {error ? (
                 <Text variant="footnote" tone="danger" accessibilityRole="alert">
                   {error}
@@ -115,7 +125,7 @@ export function ConfirmDelete({
                 <Button title={cancelLabel} variant="secondary" size="medium" disabled={working} onPress={close} style={{ flex: 1 }} />
                 <Button
                   title={confirmLabel}
-                  variant="danger"
+                  variant={destructive ? "danger" : "primary"}
                   size="medium"
                   disabled={!canDelete && !working}
                   loading={working}

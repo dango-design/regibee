@@ -150,7 +150,6 @@ export const UPDATES: Update[] = [
     date: "2026-12-13",
     size: "small",
     title: "See an email before you send it, like a message to guests or a co-host invite",
-    app: { title: "See a message to your guests before you send it" },
   },
   {
     date: "2026-12-13",

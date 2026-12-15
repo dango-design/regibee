@@ -11,6 +11,8 @@ import type { EventPageData } from "@shared/events-page-types";
 import { exchangeKind, formatEventDate, MIN_EXCHANGE_PARTICIPANTS } from "@shared/events";
 import { addressAudience, addressSummary } from "@shared/exchange-addresses";
 
+import { ConfirmDelete } from "@/components/confirm-delete";
+import { PreviewEmailToggle } from "@/components/event/email-preview";
 import { Icon, type IconName } from "@/components/icon";
 import { showToast } from "@/components/toast";
 import { Button, Card, Divider, GroupHeading, haptic, Tag, Text } from "@/components/ui";
@@ -184,6 +186,8 @@ function DrawPanel({
   // Which change is running, so its button can show it. Every button waits while one runs.
   const [working, setWorking] = useState<string | null>(null);
   const [error, setError] = useState("");
+  // The draw asks first, with the email each person gets to look at.
+  const [asking, setAsking] = useState({ open: false, again: false });
   const [pairA, setPairA] = useState("");
   const [pairB, setPairB] = useState("");
   const busy = working !== null;
@@ -223,24 +227,6 @@ function DrawPanel({
       haptic("success");
       showToast("The draw is undone");
     }
-  }
-
-  function confirmDraw() {
-    Alert.alert(
-      `Draw names for ${participants.length} people?`,
-      "Each gets an email with their person.",
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Draw names", onPress: () => draw(false) },
-      ]
-    );
-  }
-
-  function confirmAgain() {
-    Alert.alert("Draw again?", "Everyone gets a new person by email.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Draw names", onPress: () => draw(true) },
-    ]);
   }
 
   function confirmUndo() {
@@ -428,7 +414,7 @@ function DrawPanel({
             variant={status.stale ? "primary" : "secondary"}
             disabled={busy}
             loading={working === "draw"}
-            onPress={confirmAgain}
+            onPress={() => setAsking({ open: true, again: true })}
           />
           <Button
             title="Undo the draw"
@@ -447,7 +433,7 @@ function DrawPanel({
             size="medium"
             disabled={!enough || busy}
             loading={working === "draw"}
-            onPress={confirmDraw}
+            onPress={() => setAsking({ open: true, again: false })}
           />
           {!enough ? (
             <Text variant="footnote" tone="tertiary">
@@ -456,6 +442,22 @@ function DrawPanel({
           ) : null}
         </View>
       )}
+      <ConfirmDelete
+        visible={asking.open}
+        onClose={() => setAsking((was) => ({ ...was, open: false }))}
+        title={asking.again ? "Draw again?" : `Draw names for ${participants.length} people?`}
+        message={asking.again ? "Everyone gets a new person by email." : "Each gets an email with their person."}
+        phrase={null}
+        confirmLabel="Draw names"
+        destructive={false}
+        working={working === "draw"}
+        onConfirm={async () => {
+          await draw(asking.again);
+          setAsking((was) => ({ ...was, open: false }));
+        }}
+      >
+        <PreviewEmailToggle action="emailPreviews.previewExchangeDraw" args={[eventId, { again: asking.again }]} />
+      </ConfirmDelete>
     </PanelCard>
   );
 }
