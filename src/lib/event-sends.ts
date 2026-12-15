@@ -11,6 +11,7 @@
 // src/lib/event-sends-server.ts, and the actions in src/lib/actions/event-sends.ts.
 
 import { DEFAULT_REMINDER_NOTE, REMINDER_GAP_MS } from "./event-updates.ts";
+import { invitationGiftPath } from "./invitation-page-types.ts";
 
 export type SendKind = "invitation" | "save_the_date" | "reminder";
 
@@ -362,9 +363,26 @@ export interface SendGifts {
   note: string | null;
   /** What each list is called: "Wishlist", "Baby registry" (listKindLabel). Older servers leave it out. */
   kinds?: string[];
+  /** Each list's own link name (/r/<slug>), for sendGiftsPath. Older servers leave it out. */
+  slugs?: string[];
 }
 
-/** The link to the gift lists, which are on the guest's invitation: "See the registry". */
+/** The id of the gift row on the invitation, which the email's gift link opens when there are several lists. */
+export const INVITATION_GIFTS_ID = "gifts";
+
+/**
+ * Where the email's gift link goes. With one list, it opens that list, by the
+ * guest's own gift link, so a gift there is matched to their RSVP. With
+ * several, it opens the gift row on their invitation, where each list has its
+ * own link. Without a token, as in a host's test, it's the same for anyone.
+ */
+export function sendGiftsPath(eventSlug: string, guestToken: string | null, gifts: SendGifts | null | undefined): string {
+  const slugs = gifts?.slugs ?? [];
+  if (slugs.length === 1) return invitationGiftPath(eventSlug, guestToken, slugs[0]);
+  return `/e/${eventSlug}${guestToken ? `?g=${encodeURIComponent(guestToken)}` : ""}#${INVITATION_GIFTS_ID}`;
+}
+
+/** What the link to the gift lists says: "See the registry". */
 function giftLinkLabel(gifts: SendGifts): string {
   const many = gifts.titles.length > 1;
   const kinds = gifts.kinds ?? [];
