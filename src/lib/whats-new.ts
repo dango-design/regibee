@@ -85,6 +85,12 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-14",
     size: "small",
+    title: "Your invitation's scene now shows on your list's page and on co-host invites",
+    app: { title: "Your invitation's scene now shows at the top of your event's page and on your list" },
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
     title: "See your list's design on its card, and in the preview when you send its link",
   },
   {

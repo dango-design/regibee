@@ -1,21 +1,19 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { titleFontStyle } from "@/app/invitation-fonts";
+import { eventPaint } from "@/components/event-host-band";
 import { coverPaint } from "@/components/list-cover-fill";
 import { ListHeroBand, hasCoverPhoto, heroWords } from "@/components/list-hero-band";
 import { Logo } from "@/components/logo";
 import { PandaMark } from "@/components/panda-mark";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { Button } from "@/components/ui/button";
-import { eventPatternStyle } from "@/lib/event-band-style";
-import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
-import { bandIcon, eventDesign, eventPattern } from "@/lib/event-design";
+import { bandIcon, eventDesign, invitationScene } from "@/lib/event-design";
 import { eventIconComponent } from "@/lib/event-icons";
-import { eventTheme, formatEventDate, type EventDetails } from "@/lib/events";
-import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
+import { formatEventDate, type EventDetails } from "@/lib/events";
 import { HEADER_BAND, HEADER_INK, HEADER_TINT, listHeaderVars } from "@/lib/list-header-style";
 import { listHeader, type ListHeader } from "@/lib/list-headers";
-import { scenePicture } from "@/lib/event-scenes";
+import { scenePicture, type EventScene } from "@/lib/event-scenes";
 import { SCENE_INK, sceneInkVars } from "@/lib/invitation-style";
 import { drawnCover, type ListLook } from "@/lib/list-look";
 import { cx } from "@/lib/utils/cx";
@@ -43,14 +41,12 @@ export type EventCoverData = Pick<
   "title" | "event_date" | "event_type" | "image_url" | "theme_color" | "header_pattern" | "title_font" | "design"
 >;
 
-/** The event's picture, or its invitation's band with its name in its font. */
+/**
+ * The event's picture. Without one, it's what the event's own page shows at
+ * its top (EventHostBand), with the name in its font: the scene, the
+ * background when there's no card, or the cover's color and pattern.
+ */
 export function EventCover({ event }: { event: EventCoverData }) {
-  const theme = eventTheme(event.event_type);
-  const hostColor = normalizeThemeColor(event.theme_color);
-  const colors = hostColor ? themeColors(hostColor) : null;
-  const pattern = eventPatternStyle(eventPattern(event.header_pattern).id);
-  const iconId = bandIcon(eventDesign(event.design), event.event_type);
-  const Icon = iconId ? eventIconComponent(iconId) : null;
   if (event.image_url) {
     return (
       <div className="h-44 bg-secondary">
@@ -59,19 +55,48 @@ export function EventCover({ event }: { event: EventCoverData }) {
       </div>
     );
   }
+  const date = event.event_date && formatEventDate(event.event_date);
+  const scene = invitationScene(eventDesign(event.design), null);
+  if (scene) {
+    return (
+      <div className={cx(COVER, "isolate", SCENE_INK)} style={{ ...sceneInkVars(scene), backgroundColor: scene.wash }}>
+        <CoverScene scene={scene} />
+        <p className={cx("relative", COVER_TITLE)} style={titleFontStyle(event.title_font)}>
+          {event.title}
+        </p>
+        {date && <p className="relative -mt-2 text-sm">{date}</p>}
+      </div>
+    );
+  }
+  const paint = eventPaint(event);
+  const iconId = bandIcon(eventDesign(event.design), event.event_type);
+  const Icon = iconId ? eventIconComponent(iconId) : null;
   return (
-    <div className={cx(COVER, colors ? HOST_FILL : theme.bg)} style={colors ? hostColorVars(colors) : undefined}>
-      {pattern && <div aria-hidden="true" className="absolute inset-0 opacity-70 dark:opacity-10" style={pattern} />}
+    <div className={cx(COVER, paint.className)} style={paint.style}>
+      {paint.pattern}
       {Icon && (
         <span className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-primary">
-          <Icon aria-hidden="true" className={cx("size-5", colors ? HOST_INK : theme.icon)} />
+          <Icon aria-hidden="true" className={cx("size-5", paint.ink)} />
         </span>
       )}
       <p className={cx("relative text-primary", COVER_TITLE)} style={titleFontStyle(event.title_font)}>
         {event.title}
       </p>
-      {event.event_date && <p className="relative -mt-2 text-sm text-secondary">{formatEventDate(event.event_date)}</p>}
+      {date && <p className="relative -mt-2 text-sm text-secondary">{date}</p>}
     </div>
+  );
+}
+
+/** A scene filling a cover, behind its words. */
+function CoverScene({ scene }: { scene: EventScene }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- already the right size and format
+    <img
+      src={scenePicture(scene.id, "wide")}
+      alt=""
+      // The top of each picture is its calm part, made for words.
+      className="absolute inset-0 -z-10 size-full object-cover object-top dark:brightness-[0.58] dark:saturate-90"
+    />
   );
 }
 
@@ -104,13 +129,7 @@ export function ListCover({ title, look }: { title: string; look: ListLook }) {
   if (design?.scene) {
     return (
       <section className={cx(COVER, "isolate", SCENE_INK)} style={{ ...sceneInkVars(design.scene), backgroundColor: design.scene.wash }}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- already the right size and format */}
-        <img
-          src={scenePicture(design.scene.id, "wide")}
-          alt=""
-          // The top of each picture is its calm part, made for words.
-          className="absolute inset-0 -z-10 size-full object-cover object-top dark:brightness-[0.58] dark:saturate-90"
-        />
+        <CoverScene scene={design.scene} />
         {inside("", "")}
       </section>
     );

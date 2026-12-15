@@ -101,6 +101,27 @@ export const CoHostOnPhone: Story = {
   globals: { viewport: { value: "mobile1" } },
 };
 
+// An event whose invitation is on a scene.
+export const CoHostWithScene: Story = {
+  args: {
+    ...CoHostOnPhone.args,
+    cover: (
+      <EventCover
+        event={{
+          title: "Olivia's Bridal Shower",
+          event_date: "2027-05-15",
+          event_type: "bridal_shower",
+          image_url: null,
+          theme_color: "#a0e6d2",
+          header_pattern: null,
+          title_font: "classic",
+          design: { scene: "painted-winter", cover: "none" },
+        }}
+      />
+    ),
+  },
+};
+
 // A link that opens nothing: a typo, or something that's gone.
 export const LinkThatOpensNothing: Story = {
   render: () => (

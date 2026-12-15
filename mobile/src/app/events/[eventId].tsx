@@ -25,6 +25,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { deletePhrase } from "@shared/delete-confirmation";
+import { eventBandLook } from "@shared/event-design";
 import { canEditEvent, pageRole } from "@shared/event-host-roles";
 import type { EditEventSection } from "@shared/edit-event-sections";
 import { eventTabs, readEventTab, type EventTab } from "@shared/event-tabs";
@@ -37,6 +38,7 @@ import { CancelEventDialog, CancelledBanner } from "@/components/event/cancel-ev
 import { ExchangePanel } from "@/components/event/exchange-panel";
 import { GiftsPanel } from "@/components/event/gifts-panel";
 import { GuestsPanel } from "@/components/event/guests-panel";
+import { useEventBand } from "@/components/event/event-band";
 import { EventHostBand } from "@/components/event/host-band";
 import { EventHostTabs } from "@/components/event/host-tabs";
 import { HostsPanel } from "@/components/event/hosts-panel";
@@ -45,7 +47,6 @@ import { SendsPanel } from "@/components/event/sends-panel";
 import { OverviewPanel } from "@/components/event/overview-panel";
 import { SettingsPanel } from "@/components/event/settings-panel";
 import { SignupPanel, SignupStarter } from "@/components/event/signup-panel";
-import { useInvitationColors } from "@/components/invitation/colors";
 import { CommentWall } from "@/components/invitation/comments";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { ReadOnlyView } from "@/components/read-only-view";
@@ -95,7 +96,7 @@ function EventHostScreen({
   const [scrolled, setScrolled] = useState(false);
 
   const { event } = data;
-  const colors = useInvitationColors(event.theme_color, event.event_type);
+  const band = useEventBand({ ...event, look: eventBandLook(event) });
   const cancelled = Boolean(event.cancelled_at);
   // A co-host who can only view sees the screen read-only, like the website:
   // what only leads to changes is left out, and the panels can't be tapped.
@@ -185,7 +186,7 @@ function EventHostScreen({
   }
 
   // At the top, the header takes the band's color, so the band starts at the
-  // top of the screen. Once the tabs reach the header, it takes the page's
+  // top of the screen. Over a scene or a photo it keeps the app's own. Once the tabs reach the header, it takes the page's
   // and shows the event's name.
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     scrollY.current = e.nativeEvent.contentOffset.y;
@@ -266,8 +267,8 @@ function EventHostScreen({
       <Stack.Screen
         options={{
           title: scrolled ? event.title : "",
-          ...updatingHeader(update, scrolled ? theme.textSecondary : colors.ink),
-          headerStyle: { backgroundColor: scrolled ? theme.background : colors.fill },
+          ...updatingHeader(update, scrolled || !band.bar ? theme.textSecondary : band.bar.ink),
+          headerStyle: { backgroundColor: scrolled ? theme.background : (band.bar?.bg ?? theme.background) },
           headerRight: () => (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
               <IconButton icon="share" accessibilityLabel="Share the event link" onPress={share} />
@@ -294,8 +295,7 @@ function EventHostScreen({
             typeLabel={data.typeLabel}
             time={data.time}
             hosts={event.hosted_by || hostedByText(data.hosts)}
-            fill={colors.fill}
-            ink={colors.ink}
+            band={band}
             bleed={insets.top + 200}
             width={pageWidth}
           />
