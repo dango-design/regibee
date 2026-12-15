@@ -16,7 +16,7 @@ export interface Email {
   to: string;
   subject: string;
   html: string;
-  replyTo?: string;
+  replyTo?: string | string[];
   attachments?: EmailAttachment[];
   /** Extra headers, like List-Unsubscribe. */
   headers?: Record<string, string>;
@@ -79,7 +79,7 @@ function mailpitMailer(baseUrl: string): Mailer {
       body: JSON.stringify({
         From: mailpitAddress(email.from),
         To: [mailpitAddress(email.to)],
-        ...(email.replyTo ? { ReplyTo: [mailpitAddress(email.replyTo)] } : {}),
+        ...(email.replyTo ? { ReplyTo: [email.replyTo].flat().map(mailpitAddress) } : {}),
         Subject: email.subject,
         HTML: email.html,
         ...(email.headers ? { Headers: email.headers } : {}),

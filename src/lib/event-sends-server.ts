@@ -10,7 +10,7 @@
 
 import { designCardUrl } from "@/lib/share-links-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { getEventGuests, getEventRegistries, getGiftExchange, getSignupSheet, type EventRegistry } from "@/lib/events-server";
+import { getEventGuests, getEventHosts, getEventRegistries, getGiftExchange, getSignupSheet, type EventRegistry } from "@/lib/events-server";
 import { sendEventInvitations } from "@/lib/email";
 import { withStopped } from "@/lib/email-bounces";
 import { eventEmailColors } from "@/lib/event-email-colors";
@@ -24,6 +24,8 @@ import {
   cleanSendContent,
   isSendKind,
   reminderFromInvitation,
+  replyHostIds,
+  replyNames,
   sendAudience,
   type EventSendSummary,
   type SendContent,
@@ -50,10 +52,11 @@ export interface SendRow {
   automatic: boolean;
   created_by: string | null;
   created_at: string;
+  updated_at: string;
 }
 
 const SEND_COLUMNS =
-  "id, event_id, kind, status, content, guest_ids, send_at, sent_at, sent_count, email_count, error, automatic, created_by, created_at";
+  "id, event_id, kind, status, content, guest_ids, send_at, sent_at, sent_count, email_count, error, automatic, created_by, created_at, updated_at";
 
 /** What the event has, for the composer's choices and defaults. */
 export function sendContextFor(
@@ -81,6 +84,23 @@ export async function senderName(event: Pick<EventDetails, "hosted_by" | "owner_
     .eq("id", userId ?? event.owner_id)
     .maybeSingle();
   return (data?.full_name as string | undefined)?.trim() || "Your host";
+}
+
+/**
+ * Where a guest's reply to a send goes (content.replyTo): the addresses, and
+ * the names for the email's last line. The sender's own address without a
+ * choice. Empty when nobody gets replies.
+ */
+export async function sendReplies(
+  event: Pick<EventDetails, "id" | "owner_id">,
+  content: SendContent,
+  sender: { id: string; email?: string | null },
+): Promise<{ replyTo: string[]; replyNames: string[] | null }> {
+  if (content.replyTo?.length === 0) return { replyTo: [], replyNames: [] };
+  const hosts = content.replyTo ? (await getEventHosts(event)).map((h) => ({ id: h.userId, name: h.name })) : [];
+  const ids = replyHostIds(content, sender.id, hosts.map((h) => h.id));
+  const emails = await Promise.all(ids.map((id) => (id === sender.id && sender.email !== undefined ? sender.email : emailOf(id))));
+  return { replyTo: emails.filter((e): e is string => Boolean(e)), replyNames: replyNames(content, sender.id, hosts) };
 }
 
 async function emailOf(userId: string | null): Promise<string | null> {
@@ -188,12 +208,11 @@ async function runSend(
     : null;
   if (reservation && reservation.granted === 0) return { sent: 0, emails: 0, error: noEmailsMessage(reservation) };
 
-  const [exchange, signups, gifts, hostName, reply] = await Promise.all([
+  const [exchange, signups, gifts, hostName] = await Promise.all([
     getGiftExchange(event.id),
     getSignupSheet(event.id),
     giftsFor(event),
     senderName(event, send.created_by),
-    replyTo !== undefined ? Promise.resolve(replyTo) : emailOf(userId),
   ]);
   const context = sendContextFor(event, {
     registries: gifts.titles.length,
@@ -201,12 +220,13 @@ async function runSend(
     exchange: exchange as GiftExchange | null,
   });
   const content = cleanSendContent(send.content, send.kind, context);
+  const replies = await sendReplies(event, content, { id: userId, email: replyTo });
   const { sentTokens, emails, error, unsent } = await sendEventInvitations({
     event,
     exchange: exchange as GiftExchange | null,
     signupTitle: signups?.sheet.title ?? null,
     hostName,
-    replyTo: reply,
+    replyTo: replies.replyTo,
     guests: (reservation ? recipients.slice(0, reservation.granted) : recipients).map((r) => ({
       id: r.id,
       name: r.greeting,
@@ -214,7 +234,7 @@ async function runSend(
       token: r.token,
       people: [r, ...r.covers.filter((c) => c.id !== r.id)].map((p) => ({ name: p.name, kid: p.is_kid })),
     })),
-    send: { id: send.id, kind: send.kind, content, designUrl: designCardUrl(event), gifts, colors: eventEmailColors(event) },
+    send: { id: send.id, kind: send.kind, content, designUrl: designCardUrl(event), gifts, colors: eventEmailColors(event), replyNames: replies.replyNames },
   });
   if (reservation) await settleEmails(reservation, emails);
 
@@ -476,6 +496,7 @@ export async function getEventSends(eventId: string, context: SendContext, limit
     sendAt: r.send_at,
     sentAt: r.sent_at,
     createdAt: r.created_at,
+    updatedAt: r.updated_at,
     sentCount: r.sent_count,
     emailCount: r.email_count,
     error: r.error,

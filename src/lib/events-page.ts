@@ -52,7 +52,7 @@ import { guestFollowsFor } from "@/lib/guest-follows";
 import { accountsToCheck, guestHistories } from "@/lib/guest-history";
 import { otherHostedGuests } from "@/lib/guest-history-server";
 import { loadGuestGifts } from "@/lib/guest-gifts-server";
-import { audienceCounts as countAudiences, MESSAGE_AUDIENCES, messageRecipients, type MessageAudience } from "@/lib/event-updates";
+import { audienceCounts as countAudiences, autoReminderDate, MESSAGE_AUDIENCES, messageRecipients, type MessageAudience } from "@/lib/event-updates";
 import { answerCounts, storedQuestions } from "@/lib/rsvp-questions";
 import { eventCardLook } from "@/lib/event-design";
 import { countsByTag } from "@/lib/guest-tags";
@@ -301,6 +301,7 @@ async function buildEventPage(
     signup: Boolean(signupSheet),
     exchange,
   });
+  const autoReminder = autoReminderDate(event);
   const [sends, hostName, gifts] = await Promise.all([
     getEventSends(event.id, sendContext),
     senderName(event, viewer.id),
@@ -375,6 +376,8 @@ async function buildEventPage(
       designUrl: designCardUrl(event),
       gifts: sendGifts(event, registries),
       colors: eventEmailColors(event),
+      replyHosts: hosts.map((h) => ({ id: h.userId, name: h.name, isYou: h.userId === viewer.id })),
+      autoReminderOn: autoReminder && formatShortEventDate(autoReminder),
     },
     followedPeople: (canEdit ? followed : []).map((person) => ({
       publicId: person.public_id,

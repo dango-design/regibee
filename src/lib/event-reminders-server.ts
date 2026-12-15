@@ -23,7 +23,7 @@ import { sendDayBeforeReminders } from "@/lib/email";
 import { sendAutomaticReminder } from "@/lib/event-sends-server";
 import { sendExchangeAssignments } from "@/lib/event-email";
 import { emailedGuestIds, familyEmails } from "@/lib/event-updates";
-import { addDays, isDaysBefore, isTomorrowFor } from "@/lib/event-updates";
+import { RSVP_REMINDER_DAYS, addDays, isDaysBefore, isTomorrowFor } from "@/lib/event-updates";
 import { daysUntil, retryStillUseful, type ReminderKind } from "@/lib/event-reminder-retries";
 import { claimsByGuest, describeClaim } from "@/lib/signups";
 import type { EventDetails, EventGuest, GiftExchange } from "@/lib/events";
@@ -138,9 +138,6 @@ async function hostNameOf(event: EventDetails): Promise<string> {
   const { data } = await supabaseAdmin.from("profiles").select("full_name").eq("id", event.owner_id).single();
   return data?.full_name?.trim() || "Your host";
 }
-
-/** Days before the reply-by date that guests who haven't replied get a reminder. */
-export const RSVP_REMINDER_DAYS = 3;
 
 /** A host's manual reminder within this long means the automatic one skips that guest. */
 const RECENT_REMINDER_MS = 2 * 24 * 60 * 60 * 1000;
