@@ -16,7 +16,7 @@ import { BandPattern } from "@/components/band-pattern";
 import type { ListWords } from "@/components/designed-list";
 import { backdropFor } from "@/components/invitation/band-card";
 import { useInvitationColors } from "@/components/invitation/colors";
-import { ON_PHOTO, sceneInk } from "@/components/invitation/scene";
+import { ON_PHOTO, sceneInk, SHADOW_ROOM } from "@/components/invitation/scene";
 import { CoverPhoto } from "@/components/list-band";
 import { SITE_URL } from "@/lib/supabase";
 import { useTheme } from "@/lib/theme";
@@ -43,10 +43,10 @@ export function useEventBand(event: {
   const theme = useTheme();
   const colors = useInvitationColors(event.theme_color, event.event_type);
   const { photo, scene: sceneId, backdrop } = event.look ?? {};
-  if (photo) return { bar: null, fill: <CoverPhoto uri={photo} />, words: same(ON_PHOTO), iconInk: colors.ink };
+  if (photo) return { bar: null, fill: <CoverPhoto uri={photo} />, words: same({ ...ON_PHOTO, ...SHADOW_ROOM }), iconInk: colors.ink };
   // A scene newer than this build is null here, so the cover's color shows.
   const scene = eventScene(sceneId);
-  if (scene) return { bar: null, fill: <BandScene scene={scene} />, words: same(sceneInk(scene, theme.dark)), iconInk: colors.ink };
+  if (scene) return { bar: null, fill: <BandScene scene={scene} />, words: same({ ...sceneInk(scene, theme.dark), ...SHADOW_ROOM }), iconInk: colors.ink };
   const words: ListWords = { label: { color: colors.ink }, title: { color: theme.text }, secondary: { color: theme.textSecondary } };
   const background = backdropFor(backdrop ?? null, theme.dark);
   if (background) {
