@@ -112,12 +112,13 @@ async function emailOf(userId: string | null): Promise<string | null> {
 /** The event's gift lists and note, for the email. */
 export function sendGifts(
   event: Pick<EventDetails, "gift_note">,
-  registries: Pick<EventRegistry, "title" | "look">[],
+  registries: Pick<EventRegistry, "title" | "slug" | "look">[],
 ): SendGifts {
   return {
     titles: registries.map((r) => r.title),
     note: event.gift_note ?? null,
     kinds: registries.map((r) => r.look?.kind ?? ""),
+    slugs: registries.map((r) => r.slug),
   };
 }
 

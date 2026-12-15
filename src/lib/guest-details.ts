@@ -9,9 +9,18 @@
 // - Each person: their RSVP, the questions asked of each person, anything the
 //   family answered differently, and their gifts.
 //
-// The phone app can share this file, so it imports only other shared files.
+// The words both show for a guest's reply, contact details and timeline are
+// here too.
+//
+// The phone app shares this file (mobile/src/components/event/guest-details.tsx),
+// so it imports only other shared files.
 
-import { familySharedFacts } from "./guest-table.ts";
+import { STOPPED_LABEL } from "./email-bounces.ts";
+import { canEmail } from "./guest-emails.ts";
+import type { GuestGift } from "./guest-gifts.ts";
+import { SEEN_LABELS, guestTimeline, type GuestProgress, type GuestStep } from "./guest-opens.ts";
+import { familySharedFacts, guestProgress, lastSent, type TableGuest } from "./guest-table.ts";
+import { familyOf, firstName, namesList } from "./households.ts";
 import { messageOf, type GuestMessage } from "./guest-messages.ts";
 import { answerLines, storedAnswers, type RsvpAnswers, type RsvpQuestion } from "./rsvp-questions.ts";
 
@@ -94,4 +103,74 @@ export function familyRepliedAt(
   if (people.length < 2 || people.some((p) => p.rsvp_status === "pending" || !p.responded_at)) return null;
   const first = people[0].responded_at!;
   return people.every((p) => day(p.responded_at!) === day(first)) ? first : null;
+}
+
+/** "2 going · 1 no reply": how a family answered. `labels` is RSVP_LABELS (src/lib/events.ts). */
+export function answerCounts(people: readonly { rsvp_status: string }[], labels: Record<string, string>): string {
+  return ["yes", "maybe", "waitlist", "no", "pending"]
+    .map((status) => ({ status, n: people.filter((p) => p.rsvp_status === status).length }))
+    .filter((c) => c.n > 0)
+    .map((c) => `${c.n} ${c.status === "yes" ? "going" : c.status === "pending" ? "no reply" : labels[c.status].toLowerCase()}`)
+    .join(" · ");
+}
+
+/**
+ * "Replied Sat, Dec 5", or how far a guest who hasn't replied got. `day`
+ * writes the reply's date, and `shortDay` the date of the last thing sent.
+ */
+export function replyLine(
+  guest: TableGuest,
+  everyone: readonly TableGuest[],
+  { day, shortDay = day }: { day: (iso: string) => string; shortDay?: (iso: string) => string },
+): { text: string; error: boolean } {
+  if (guest.rsvp_status !== "pending" && guest.responded_at) return { text: `Replied ${day(guest.responded_at)}`, error: false };
+  const progress = guestProgress(guest, SEEN_LABELS, STOPPED_LABEL, everyone);
+  if (progress) return { text: progress.label, error: progress.tone === "error" };
+  const sent = lastSent(guest);
+  if (sent.none) return { text: "Not invited yet", error: false };
+  return { text: sent.at ? `${sent.label} ${shortDay(sent.at)}` : sent.label, error: false };
+}
+
+/** The guest's email and phone, or whose emails reach them when they have no address. */
+export function contactParts(guest: TableGuest, everyone: readonly TableGuest[]): string[] {
+  const parts: string[] = [];
+  if (guest.email) parts.push(guest.email);
+  else if (guest.email_hidden) parts.push("Private email");
+  else if (guest.household_id) {
+    const reachers = familyOf(guest, everyone).filter((g) => g.id !== guest.id && canEmail(g));
+    if (reachers.length > 0) parts.push(`Emails go to ${namesList(reachers.map((g) => firstName(g.name)))}`);
+  }
+  if (guest.phone) parts.push(guest.phone);
+  return parts;
+}
+
+export interface DetailStep {
+  key: string;
+  label: string;
+  at: string;
+  kind: GuestStep["kind"] | "gift" | null;
+}
+
+/** Everything that happened with the guest, oldest first, with their gifts. `labels` is RSVP_LABELS. */
+export function detailTimeline(
+  guest: GuestProgress,
+  gifts: readonly GuestGift[],
+  labels: Record<string, string>,
+): DetailStep[] {
+  const answer = labels[guest.rsvp_status];
+  const stepLabel = (step: GuestStep) => {
+    if (step.kind === "reply") return guest.added_by_guest ? `RSVPed ${answer} from the event link` : `Replied ${answer}`;
+    if (step.label === "Invited") return "Invitation sent";
+    if (step.label === "Save the date") return "Save the date sent";
+    return step.label;
+  };
+  return [
+    ...guestTimeline(guest).map((step) => ({ key: `${step.label}-${step.at}`, label: stepLabel(step), at: step.at, kind: step.kind ?? null })),
+    ...gifts.map((gift) => ({
+      key: gift.id,
+      label: gift.kind === "fund" ? "Gave to a gift fund" : gift.reserved ? "Reserved a gift" : "Gave a gift",
+      at: gift.at,
+      kind: "gift" as const,
+    })),
+  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }

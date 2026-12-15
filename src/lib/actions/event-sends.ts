@@ -17,6 +17,7 @@ import {
   isSendKind,
   readInviteMethod,
   sendAudience,
+  sendGiftsPath,
   sendSubject,
   sendTimeProblem,
   type SendKind,
@@ -279,11 +280,13 @@ export async function previewEventSend(
   const guest = guests.find((g) => g.id === input.guestId) ?? null;
   const content = cleanSendContent(input.content, input.kind, context);
   const replies = await sendReplies(event, content, user);
+  const site = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
   const html = eventInvitationHtml({
     guestName: guest?.name ?? "Guest",
     hostName,
     event: eventEmailDetails(withAddressFor(event, false), exchange, signupTitle),
-    rsvpUrl: `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/e/${event.slug}`,
+    rsvpUrl: `${site}/e/${event.slug}`,
+    giftsUrl: `${site}${sendGiftsPath(event.slug, null, gifts)}`,
     send: {
       kind: input.kind,
       content,

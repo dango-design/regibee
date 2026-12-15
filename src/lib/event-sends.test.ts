@@ -21,6 +21,7 @@ import {
   sendAudience,
   sendFromName,
   sendStart,
+  sendGiftsPath,
   sendSubject,
   sendTimeProblem,
   sendWordFields,
@@ -178,6 +179,17 @@ test("the usual words follow the From name, the kind of send and the lists", () 
   );
   assert.equal(words("invitation", { title: "Meals", signup: { title: "Meals", mealTrain: true } }).eyebrow, "Linda is asking for help");
   assert.equal(defaultSendButton("invitation", { signup: { title: "Meals", mealTrain: true } }), "Pick a day");
+});
+
+test("the gift link opens the list, not the RSVP", () => {
+  const lists = (...slugs: string[]) => ({ titles: slugs.map(() => "A list"), note: null, slugs });
+  // One list: straight to it, by the guest's own gift link, so their gift is matched to their RSVP.
+  assert.equal(sendGiftsPath("shower-k3m9", "to/ken", lists("remis-list-2k9d")), "/e/shower-k3m9/gifts?g=to%2Fken&to=remis-list-2k9d");
+  // A host's test has no guest.
+  assert.equal(sendGiftsPath("shower-k3m9", null, lists("remis-list-2k9d")), "/r/remis-list-2k9d");
+  // Several lists: the gift row on the invitation, which links each one.
+  assert.equal(sendGiftsPath("shower-k3m9", "token", lists("a-list-1", "b-list-2")), "/e/shower-k3m9?g=token#gifts");
+  assert.equal(sendGiftsPath("shower-k3m9", null, lists("a-list-1", "b-list-2")), "/e/shower-k3m9#gifts");
 });
 
 test("the composer offers every line the event has something for", () => {

@@ -29,7 +29,8 @@ export function SegmentedControl<T extends string>({
   style,
 }: {
   options: SegmentOption<T>[];
-  value: T;
+  /** Null when nothing is picked yet. */
+  value: T | null;
   onChange: (value: T) => void;
   /** Read out for the whole row, such as "RSVP". */
   accessibilityLabel: string;

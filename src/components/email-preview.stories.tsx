@@ -490,6 +490,7 @@ export const EventInvitationFromComposer: Story = {
       hostName: "Aunt Linda & Grandma Jo",
       event: sampleEventEmail,
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+      giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa/gifts?g=Qm9vayBmb3IgYSBiYWJ5&to=remi-and-max",
       send: {
         kind: "invitation",
         content: {
@@ -527,6 +528,7 @@ export const EventInvitationInTheirWords: Story = {
       hostName: "Aunt Linda & Grandma Jo",
       event: { ...sampleEventEmail, signup: { title: "Food", mealTrain: false } },
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+      giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#gifts",
       send: {
         kind: "invitation",
         content: {

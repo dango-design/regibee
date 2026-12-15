@@ -73,7 +73,9 @@ export const UPDATES: Update[] = [
     icon: "event",
     title: "A closer look at each guest",
     body: "Click a guest to see their whole family's answers, what they gave, when they replied and their link to copy. Changing anything, their RSVP included, waits behind Edit.",
-    app: false,
+    app: {
+      body: "Tap a guest to see their whole family's answers, what they gave, when they replied and their link to copy. Changing anything, their RSVP included, waits behind Edit.",
+    },
   },
   {
     date: "2026-12-14",
