@@ -11,7 +11,7 @@
 import type { CoHostRole } from "@/lib/event-host-roles";
 import { addDays, DEMO_REGISTRY, demoDueDate } from "@/lib/demo-data";
 import { demoChristmas } from "@/lib/demo-registries";
-import { bandIcon, eventDesign } from "@/lib/event-design";
+import { bandIcon, eventBandLook, eventDesign } from "@/lib/event-design";
 import {
   guestListGroups,
   guestsWhoMayBeFriends,
@@ -811,6 +811,7 @@ export function demoEventsForRegistry(today: string, registryId: string) {
       theme_color: e.theme_color ?? null,
       header_pattern: e.header_pattern ?? null,
       icon: bandIcon(eventDesign(e.design), e.event_type),
+      look: eventBandLook(e),
       canManage: isDemoHost(e),
     }));
 }

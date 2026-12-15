@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { CalendarPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { EventBandLook } from "@/lib/event-design";
 import type { EventDetails } from "@/lib/events";
 import { planEventHref } from "@/lib/plan-event-link";
 
@@ -27,6 +28,8 @@ export type BannerEvent = Pick<EventDetails, "id" | "title" | "event_date" | "ev
   header_pattern?: string | null;
   /** The icon on the invitation's band, or null when the host chose none. Left out, it's the occasion's. */
   icon?: string | null;
+  /** What's behind the invitation: its photo, scene or background. Left out, it's the color and pattern. */
+  look?: EventBandLook;
 };
 
 /**
