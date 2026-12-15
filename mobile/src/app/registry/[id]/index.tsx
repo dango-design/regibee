@@ -30,7 +30,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { formatShortEventDate, eventTypeLabel } from "@shared/events";
-import { defaultEventIcon, eventPattern, photoPlacement } from "@shared/event-design";
+import { defaultEventIcon, photoPlacement } from "@shared/event-design";
 import { LIST_ACCESS, PROFILE_AUDIENCE, listAccess, listVisibility, profileAudience } from "@shared/list-access";
 import { canShareItems, itemSharePath, itemShareMessage } from "@shared/item-share";
 import { designFromHeader, listDesign } from "@shared/list-design";
@@ -41,10 +41,9 @@ import { copyForRegistry } from "@shared/registry-copy";
 import { getStore } from "@shared/retailers";
 import { coveredQuantity, fundsPosition, listProgress, reservationsHiddenText, type FundsPosition } from "@shared/gifts";
 
-import { BandPattern } from "@/components/band-pattern";
 import { useDesignedBand, type ListWords } from "@/components/designed-list";
+import { useEventBand } from "@/components/event/event-band";
 import { ListDesigner } from "@/components/list-designer";
-import { useInvitationColors } from "@/components/invitation/colors";
 import { eventIconName } from "@/components/invitation/event-icon";
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { Icon, type IconName } from "@/components/icon";
@@ -864,7 +863,7 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
   }
 
   // Each event the list is on gets a bar across the top of the card, in the
-  // invitation's color, pattern and icon, as on the website.
+  // invitation's look, as on the website.
   const events = detail.linkedEvents.map((event) => {
     const hosted = event.canManage;
     const when = event.event_date ? formatShortEventDate(event.event_date) : eventTypeLabel(event.event_type);
@@ -1029,13 +1028,12 @@ function SummaryCard({ detail }: { detail: RegistryDetail }) {
 }
 
 /**
- * An event the list is on, as a bar in the invitation's color, pattern and
- * icon, as the website's list page draws it (EventBar in
+ * An event the list is on, as a bar in the invitation's look, with its icon, as the website's list page draws it (EventBar in
  * src/components/owner-list-top.tsx).
  */
 function EventBar({ event, when, onPress }: { event: RegistryDetail["linkedEvents"][number]; when: string; onPress: () => void }) {
   const theme = useTheme();
-  const colors = useInvitationColors(event.theme_color, event.event_type);
+  const band = useEventBand(event);
   // Older servers send no icon: the occasion's. A host who chose none gets a calendar.
   const iconId = event.icon === undefined ? defaultEventIcon(event.event_type) : event.icon;
   // Says how the list and the event are linked, as on the website.
@@ -1050,23 +1048,20 @@ function EventBar({ event, when, onPress }: { event: RegistryDetail["linkedEvent
         haptic();
         onPress();
       }}
-      style={({ pressed }) => [styles.eventBar, { backgroundColor: colors.fill, opacity: pressed ? 0.85 : 1 }]}
+      style={({ pressed }) => [styles.eventBar, { opacity: pressed ? 0.85 : 1 }]}
     >
-      {/* White over the color, as on the invitation's band. */}
-      <View style={[StyleSheet.absoluteFill, { opacity: theme.dark ? 0.1 : 0.7 }]} pointerEvents="none">
-        <BandPattern patternId={eventPattern(event.header_pattern).id} color="#FFFFFF" />
-      </View>
+      <View style={[StyleSheet.absoluteFill, { overflow: "hidden" }]}>{band.fill}</View>
       <View style={[styles.eventBarIcon, { backgroundColor: theme.surface }]}>
-        <Icon name={iconId ? eventIconName(iconId) : "calendar"} size={18} color={colors.ink} />
+        <Icon name={iconId ? eventIconName(iconId) : "calendar"} size={18} color={band.iconInk} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text variant="caption" tone="secondary" numberOfLines={1}>
+        <Text variant="caption" style={band.bar ? { color: theme.textSecondary } : band.words.secondary} numberOfLines={1}>
           {caption}
         </Text>
-        <Text variant="headline" numberOfLines={2}>
+        <Text variant="headline" style={band.words.title} numberOfLines={2}>
           {event.title}
         </Text>
-        <Text variant="caption" tone="secondary" numberOfLines={1}>
+        <Text variant="caption" style={band.words.secondary} numberOfLines={1}>
           {detail}
         </Text>
       </View>

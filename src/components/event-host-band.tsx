@@ -60,12 +60,12 @@ const SHADE = [
 ].join(" ");
 
 /**
- * The scene across the band. The band is wide and short, so it shows the part
+ * The scene across a band, here and behind an event's bar on a list's page. The band is wide and short, so it shows the part
  * a third of the way down: the top of many scenes is only sky. The words sit
  * on the left, where a scene can have a tree or a moon, so a shade of the
  * picture's own color goes behind them.
  */
-function BandScene({ scene }: { scene: EventScene }) {
+export function BandScene({ scene }: { scene: EventScene }) {
   return (
     <div aria-hidden="true" className={cx("absolute inset-0", SCENE_INK)} style={sceneInkVars(scene)}>
       {/* eslint-disable-next-line @next/next/no-img-element -- already the right size and format */}
