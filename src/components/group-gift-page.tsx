@@ -19,6 +19,9 @@ import {
   withdrawPledge,
 } from "@/lib/actions/group-gifts";
 import {
+  groupGiftBanner,
+  groupGiftFinishedText,
+  groupGiftFinishText,
   groupGiftProgress,
   parseGroupGiftAmount,
   type GroupGiftPledgeView,
@@ -294,46 +297,28 @@ export function GroupGiftPage({
       return;
     }
     setView((v) => ({ ...v, status: kind === "bought" ? "bought" : "ended" }));
-    setNotice(
-      kind === "bought"
-        ? `Marked bought. ${view.recipientName} will hear it's from you and others.`
-        : `Called off. The ${view.item.title} is open again on ${view.recipientName}'s list.`,
-    );
+    setNotice(groupGiftFinishedText(kind, view));
     router.refresh();
   }
 
+  const banner = groupGiftBanner(view, viewer);
   const statusBanner =
-    view.status === "bought" ? (
+    banner?.kind === "bought" ? (
       <div className="flex items-start gap-3 rounded-2xl border border-mint-500 bg-mint-50 dark:bg-mint-500/10 p-4">
         <Gift aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-mint-800 dark:text-mint-300" />
         <div className="min-w-0">
-          <p className="font-semibold text-primary">
-            {isOrganizer ? "You bought it" : `${view.organizerName} bought it`}
-          </p>
-          {!isOrganizer && (
-            <p className="text-sm text-secondary">
-              {mine && !mine.paid ? `Remember to pay ${view.organizerName} back.` : "Thanks for chipping in."}
-            </p>
-          )}
+          <p className="font-semibold text-primary">{banner.title}</p>
+          {banner.body && <p className="text-sm text-secondary">{banner.body}</p>}
         </div>
       </div>
-    ) : view.status === "ended" ? (
+    ) : banner?.kind === "ended" ? (
       <div className="rounded-2xl border border-secondary bg-secondary p-4">
-        <p className="font-semibold text-primary">This group gift was called off</p>
-        <p className="text-sm text-secondary">
-          {isOrganizer
-            ? view.pledges.some((p) => p.paid)
-              ? "Send the money back to anyone marked paid below."
-              : `The ${view.item.title} is open again on ${view.recipientName}'s list.`
-            : mine?.paid
-              ? `${view.organizerName} had marked your share as paid. Ask them to send it back.`
-              : "Nobody needs to chip in."}
-        </p>
+        <p className="font-semibold text-primary">{banner.title}</p>
+        <p className="text-sm text-secondary">{banner.body}</p>
       </div>
-    ) : !view.item.onList ? (
+    ) : banner ? (
       <div className="rounded-2xl border border-warning-300 dark:border-warning-800 bg-warning-primary p-4 text-sm text-primary">
-        This item was taken off {view.recipientName}&apos;s list.
-        {isOrganizer ? " You can call off the group gift below." : ` Check with ${view.organizerName} before you pay.`}
+        {banner.body}
       </div>
     ) : null;
 
@@ -595,11 +580,7 @@ export function GroupGiftPage({
               )}
             >
               <p id="finish-confirm" className="text-sm text-primary">
-                {confirming === "bought"
-                  ? `Mark the ${view.item.title} as bought? ${view.recipientName} will hear it's from you and others.`
-                  : `Call off this group gift? The ${view.item.title} opens up again on ${view.recipientName}'s list, and everyone who chipped in gets an email.${
-                      view.pledges.some((p) => p.paid) ? " Send back any money you've been paid." : ""
-                    }`}
+                {groupGiftFinishText(confirming, view).question}
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -611,12 +592,10 @@ export function GroupGiftPage({
                     ? confirming === "bought"
                       ? "Saving..."
                       : "Calling it off..."
-                    : confirming === "bought"
-                      ? "Yes, I bought it"
-                      : "Call it off"}
+                    : groupGiftFinishText(confirming, view).confirm}
                 </Button>
                 <Button variant="outline" disabled={busy} autoFocus onClick={() => setConfirming(null)}>
-                  {confirming === "bought" ? "Not yet" : "Keep it going"}
+                  {groupGiftFinishText(confirming, view).cancel}
                 </Button>
               </div>
             </div>

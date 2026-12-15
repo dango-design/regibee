@@ -73,6 +73,8 @@ test("the guest list holds only what the website's guest pages call", () => {
     "demoFollowingTab",
     "demoGiftsGiven",
     "demoHome",
+    // /group-gift/<token> opens for anyone with the link.
+    "groupGiftPage",
     "invitationPage",
     // /u/<profile> opens for anyone with the link, showing what its owner shows everyone.
     "profilePage",
@@ -86,6 +88,10 @@ test("the guest list holds only what the website's guest pages call", () => {
     "events.requestEmailChange",
     "events.saveRsvpAnswers",
     "events.submitRsvp",
+    // Chipping in takes no account, and nor does changing or taking back your own pledge, by its token.
+    "groupGifts.changePledge",
+    "groupGifts.pledgeToGroupGift",
+    "groupGifts.withdrawPledge",
     "registry.confirmGift",
     "registry.contributeToCashFund",
     "registry.coverParentPurchasedItem",
@@ -95,6 +101,10 @@ test("the guest list holds only what the website's guest pages call", () => {
   ]);
   // The website asks for an account to start a group gift, so a guest can't.
   assert.equal(GUEST_ACTIONS.includes("groupGifts.startGroupGift"), false);
+  // Nor can a guest do what only a group gift's organizer does.
+  for (const name of ["setPledgePaid", "markGroupGiftBought", "callOffGroupGift"]) {
+    assert.equal(GUEST_ACTIONS.includes(`groupGifts.${name}`), false);
+  }
 });
 
 test("names that only look like guest calls are refused", () => {
