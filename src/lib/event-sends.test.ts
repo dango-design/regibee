@@ -13,6 +13,7 @@ import {
   greetingLine,
   greetingName,
   hostsOnCard,
+  openSendContent,
   guestSendState,
   reminderFromInvitation,
   replyHostIds,
@@ -354,6 +355,38 @@ test("the next email opens exactly as the host last left it", () => {
   assert.equal(sendStart("invitation", [forSome, waiting, sent, unsent], shower).draftId, "unsent");
 });
 
+test("a line the event gained since shows, and one the host left out stays out", () => {
+  const none = { ...shower, hasReplyBy: false, hasGifts: false, hasExtras: false, hasSignup: false, hasExchange: false };
+  const all = { ...shower, hasReplyBy: true, hasGifts: true, hasExtras: true, hasSignup: true, hasExchange: true };
+  const lines = (content: SendContent) =>
+    (["replyBy", "gifts", "signup", "exchange"] as const).filter((line) => showsSendLine(content, line));
+  const saved = (content: SendContent, context: SendContext) => cleanSendContent(JSON.parse(JSON.stringify(content)), "invitation", context);
+
+  // Sent before the event had any of them.
+  const bare = saved(defaultSendContent("invitation", none), none);
+  assert.deepEqual(lines(openSendContent(bare, "invitation", all)), ["replyBy", "gifts", "signup", "exchange"]);
+  // The email that went out stays as it was.
+  assert.deepEqual(lines(cleanSendContent(bare, "invitation", all)), []);
+  // Only the sign-up sheet came, then the gift exchange.
+  const signups = { ...none, hasExtras: true, hasSignup: true };
+  const withSignups = openSendContent(bare, "invitation", signups);
+  assert.deepEqual(lines(withSignups), ["signup"]);
+  assert.deepEqual(lines(openSendContent(saved(withSignups, signups), "invitation", all)), ["replyBy", "gifts", "signup", "exchange"]);
+
+  // The host left these out, so they stay out however often it opens.
+  const without = saved(setSendLine(setSendLine(defaultSendContent("invitation", all), "replyBy", false), "signup", false), all);
+  const opened = openSendContent(without, "invitation", all);
+  assert.deepEqual(lines(opened), ["gifts", "exchange"]);
+  assert.deepEqual(lines(openSendContent(saved(opened, all), "invitation", all)), ["gifts", "exchange"]);
+
+  // Never a line a new email wouldn't show: gifts at an event that has none by default, or any on a save the date.
+  assert.equal(openSendContent(bare, "invitation", { ...all, giftsByDefault: false }).gifts, false);
+  assert.deepEqual(lines(openSendContent(defaultSendContent("save_the_date", none), "save_the_date", all)), []);
+  // An email from before this was kept can't say why a line is off.
+  const { offered: _offered, ...older } = bare;
+  assert.deepEqual(lines(openSendContent(older, "invitation", all)), []);
+});
+
 test("a kind the host hasn't written yet starts from the usual words", () => {
   assert.deepEqual(sendStart("invitation", [], shower), {
     content: defaultSendContent("invitation", shower),
@@ -364,7 +397,7 @@ test("a kind the host hasn't written yet starts from the usual words", () => {
   const content = cleanSendContent({ hero: "none", from: "Remi&Max", subject: "Come!", message: "Cake" }, "invitation", shower);
   const invitation = summary({ id: "i", status: "sent", sentAt: "2026-02-03T00:00:00Z", content });
   const reminder = sendStart("reminder", [invitation], shower);
-  assert.deepEqual(reminder.content, cleanSendContent(reminderFromInvitation(content), "reminder", shower));
+  assert.deepEqual(reminder.content, openSendContent(reminderFromInvitation(content), "reminder", shower));
   assert.equal(reminder.content.message, DEFAULT_REMINDER_NOTE);
   // Regibee's own reminder isn't the host's.
   const automatic = summary({ id: "auto", kind: "reminder", status: "sent", automatic: true, sentAt: "2026-02-04T00:00:00Z" });
@@ -401,7 +434,7 @@ test("a reminder Regibee sends keeps the invitation's lines, but not its title",
   assert.deepEqual(automatic.words, { ...NO_SEND_WORDS, greeting: "Dear [name],", closing: "Love, Remi" });
   assert.equal(cleanSendContent(reminderFromInvitation(invitation, "Coming?"), "reminder", shower).message, "Coming?");
   // An event whose invitation went out before sends existed.
-  assert.deepEqual(cleanSendContent(reminderFromInvitation(null), "reminder", shower), defaultSendContent("reminder", shower));
+  assert.deepEqual(openSendContent(reminderFromInvitation(null), "reminder", shower), defaultSendContent("reminder", shower));
 });
 
 test("cleaning cuts long words to length", () => {

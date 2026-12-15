@@ -22,6 +22,7 @@ import {
   defaultSendContent,
   defaultSendSubject,
   isSendKind,
+  openSendContent,
   replyHostIds,
   replyNames,
   MAX_SEND_FROM_LENGTH,
@@ -168,7 +169,7 @@ function Composer({
   // keeps this one's changes, and closing saves every kind that changed.
   const [written, setWritten] = useState<Partial<Record<SendKind, Written>>>(() => {
     const saved = sendStart(startKind, sends, context);
-    const opened = startContent ? cleanSendContent(startContent, startKind, context) : saved.content;
+    const opened = startContent ? openSendContent(startContent, startKind, context) : saved.content;
     return { [startKind]: { content: opened, opened, draftId: startDraftId ?? (startContent ? null : saved.draftId) } };
   });
   const { content, draftId } = written[kind]!;
