@@ -15,6 +15,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import { addCashFund } from "@/lib/actions/registry";
 import type { PaymentMethods } from "@/lib/types";
 
@@ -79,7 +80,7 @@ export function AddCashFundDialog({
     setLoading(true);
     setError("");
     if (methodsKnown && editingMethods) formData.set("savePaymentMethods", "1");
-    const result = await action(registryId, formData);
+    const result = await answerFrom(action(registryId, formData), MAY_HAVE_SAVED);
     if (result?.error) {
       setError(result.error);
     } else {
@@ -107,7 +108,15 @@ export function AddCashFundDialog({
         <DialogHeader>
           <DialogTitle>Create gift fund</DialogTitle>
         </DialogHeader>
-        <form action={handleSubmit} className="space-y-4">
+        {/* onSubmit, not action: React resets a form after its action runs, even
+            when it failed, and what was typed would be gone. */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!loading) void handleSubmit(new FormData(e.currentTarget));
+          }}
+          className="space-y-4"
+        >
           {defaults?.checklistEntry && <input type="hidden" name="checklistEntry" value={defaults.checklistEntry} />}
           <Input
             label="Fund Name"

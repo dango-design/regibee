@@ -7,6 +7,7 @@ import { ListHeroBand } from "@/components/list-hero-band";
 import { Tooltip } from "@/components/base/tooltip/tooltip";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { answerFrom } from "@/lib/action-answer";
 import { setProfileHeader } from "@/lib/actions/profile";
 import {
   HEADER_COLORS,
@@ -55,7 +56,7 @@ export function ProfileHeaderPicker({ title, header, defaultOpen = false, saveAc
   const save = async () => {
     setSaving(true);
     setError(null);
-    const result = await saveAction({ color: color.id, pattern: pattern.id });
+    const result = await answerFrom(saveAction({ color: color.id, pattern: pattern.id }));
     setSaving(false);
     if (result.error) setError(result.error);
     else setOpen(false);

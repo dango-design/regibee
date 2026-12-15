@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChevronRight, Plus, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
+import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import { createGroup } from "@/lib/actions/groups";
 import { memberCountLabel, type GroupSummary } from "@/lib/groups";
 
@@ -34,7 +35,7 @@ export function GroupsSection({
     event.preventDefault();
     setBusy(true);
     setError("");
-    const result = await createAction(name);
+    const result = await answerFrom(createAction(name), MAY_HAVE_SAVED);
     setBusy(false);
     if (result.error || !result.id) {
       setError(result.error ?? "The group wasn't made. Try again.");

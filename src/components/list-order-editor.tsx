@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, GripVertical } from "lucide-react";
 import { toast } from "sonner";
 import { ManagerAvatars } from "@/components/manager-avatars";
 import { ListSwatch } from "@/components/list-swatch";
+import { answerFrom } from "@/lib/action-answer";
 import type { DashboardManager } from "@/lib/dashboard-page-types";
 import type { ListLook } from "@/lib/list-look";
 import { moveList } from "@/lib/list-order";
@@ -53,7 +54,7 @@ export function ListOrderEditor({
     const before = order;
     onOrderChange(next);
     startTransition(async () => {
-      const result = await save(next);
+      const result = await answerFrom(save(next));
       if (result && result.error) {
         onOrderChange(before);
         toast.error(result.error);

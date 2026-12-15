@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Check, ChevronDown, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { answerFrom } from "@/lib/action-answer";
 import { approveJoinRequest, declineJoinRequest } from "@/lib/actions/events";
 import type { EventGuest } from "@/lib/events";
 import { initialsFor } from "@/lib/initials";
@@ -65,7 +66,7 @@ export function JoinRequests({
 
   const approve = async (request: EventGuest) => {
     setBusy(request.id);
-    const result = await actions.approve(eventId, request.id);
+    const result = await answerFrom(actions.approve(eventId, request.id));
     setBusy(null);
     if (result.error) {
       toast.error(result.error);
@@ -77,7 +78,7 @@ export function JoinRequests({
 
   const decline = async (request: EventGuest) => {
     setBusy(request.id);
-    const result = await actions.decline(eventId, request.id);
+    const result = await answerFrom(actions.decline(eventId, request.id));
     setBusy(null);
     if (result.error) {
       toast.error(result.error);

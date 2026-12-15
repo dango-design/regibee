@@ -7,6 +7,7 @@ import { EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { MarkGiftedDialog, type RecordGiftAction } from "@/components/mark-gifted-dialog";
+import { answerFrom } from "@/lib/action-answer";
 import { dismissGiftCheckIn, showHiddenGifts } from "@/lib/actions/gift-check-in";
 import { deleteRegistryItem, recordGift, toggleParentPurchased } from "@/lib/actions/registry";
 import { CHECK_IN_TEXT, isOpenToTidy, TIDY_UP_TEXT, tidyUpRevealedText } from "@/lib/gift-checkin";
@@ -96,7 +97,7 @@ export function GiftCheckInCard({
   async function run(key: string, action: () => Promise<Result>, after?: () => void) {
     setBusy(key);
     setError("");
-    const result = await action();
+    const result = await answerFrom(action());
     setBusy(null);
     const message = errorOf(result);
     if (message) {

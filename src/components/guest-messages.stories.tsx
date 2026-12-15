@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, fn, screen, userEvent, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import { GuestMessages } from "./guest-messages";
 import { sampleEvent, sampleGuests } from "@/lib/event-sample-data";
 import type { EventMessage } from "@/lib/event-updates";
 import { typeInto } from "@/stories/type-into";
+import { emailPreviewHtml } from "@/stories/email-preview-html";
 
 const messages: EventMessage[] = [
   {
@@ -254,7 +255,7 @@ export const WritingAMessage: Story = {
     await expect(dialog.getByRole("button", { name: "Send to 12 guests" })).toBeInTheDocument();
     // The email shows what's typed, as guests get it.
     await typeInto(dialog.getByRole("textbox", { name: /^Message/ }), "Parking is behind the building.");
-    await expect(dialog.getByTitle("Email preview")).toHaveAttribute("srcdoc", expect.stringContaining("Parking is behind the building."));
+    await waitFor(() => expect(emailPreviewHtml(dialog.getByTitle("Email preview"))).toContain("Parking is behind the building."));
   },
 };
 

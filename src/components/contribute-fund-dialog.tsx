@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { PaymentMethodsDisplay } from "@/components/payment-methods-display";
+import { answerFrom } from "@/lib/action-answer";
 import { contributeToCashFund } from "@/lib/actions/registry";
 import { CelebrationDialog } from "@/components/celebration-dialog";
 import type { PaymentMethods } from "@/lib/types";
@@ -92,7 +93,10 @@ export function ContributeFundDialog({
     setGiverEmail(String(formData.get("buyerEmail") ?? "").trim() || null);
     setGiverName(String(formData.get("buyerName") ?? "").trim() || null);
 
-    const result = await (action ?? contributeToCashFund)(formData);
+    const result = await answerFrom(
+      (action ?? contributeToCashFund)(formData),
+      "Your gift may have been saved. Reload the page to check before you try again.",
+    );
     if (result?.error) {
       setError(result.error);
     } else {
@@ -112,7 +116,7 @@ export function ContributeFundDialog({
   // database refuses a gift past the goal.
   const canGive = remaining == null || remaining > 0;
   const contributeButton = (
-    <Button className="!bg-mint-500 hover:!bg-mint-600 !ring-mint-500 !text-brand-900" onClick={() => setOpen(true)}>
+    <Button onClick={() => setOpen(true)}>
       <span className="inline-flex items-center gap-1.5"><DollarSign className="h-4 w-4 shrink-0" />Contribute</span>
     </Button>
   );
@@ -187,7 +191,15 @@ export function ContributeFundDialog({
             <PaymentMethodsDisplay paymentMethods={paymentMethods} />
           </div>
   
-          <form action={handleSubmit} className="space-y-4">
+          {/* onSubmit, not action: React resets a form after its action runs, even
+              when it failed, and what was typed would be gone. */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!loading) void handleSubmit(new FormData(e.currentTarget));
+            }}
+            className="space-y-4"
+          >
             {/* Amounts are saved in dollars, like every amount on Regibee. An
                 icon, not InputGroup's prefix: the prefix only sits inside the
                 field's border when the group also holds a select. */}

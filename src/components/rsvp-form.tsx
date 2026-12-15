@@ -8,6 +8,7 @@ import { Tooltip } from "@/components/base/tooltip/tooltip";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { Button } from "@/components/ui/button";
 import { NO_CONFIRMATION_EMAIL } from "@/lib/account-levels";
+import { answerFrom } from "@/lib/action-answer";
 import { ACCENT_BUTTON } from "@/lib/invitation-style";
 import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
@@ -744,38 +745,45 @@ export function RsvpForm({
     setSending(true);
     setError("");
     const mine = { ...Object.fromEntries(perPerson.map((q) => [q.id, replies[q.id]]).filter(([, v]) => v !== undefined)) } as RsvpAnswers;
-    const result = await submitAction({
-      slug,
-      token,
-      name: guest ? undefined : name,
-      email: guest ? undefined : email,
-      status: answer,
-      family: [
-        { id: guest?.id ?? "", status: answer, answers: mine, exchange: undefined },
-        ...people.map((card) => ({
-          ...(card.id ? { id: card.id } : {}),
-          ...(card.editable || !card.id ? { name: card.name.trim(), kid: card.kid, email: card.email.trim().toLowerCase() } : {}),
-          status: answerOf(card)!,
-          answers: card.answers,
-          exchange: exchangeFor(card),
-        })),
-      ],
-      note: privateMessage ? message : "",
-      ...(publicMessage && !asking && !privateMessage && message.trim() ? { publicMessage: message } : {}),
-      // When everyone gives everyone, the wishlist comes after, in its own step.
-      exchange: exchange && !asking
-        ? everyone
-          ? { join: inExchange, ...(exchange.mailed && inExchange ? { shippingAddress: address } : {}) }
-          : { join: inExchange, wishlistUrl, giftIdeas, shippingAddress: address }
-        : undefined,
-      signups: signup && !asking
-        ? answer === "no"
-          ? []
-          : [...picks].map(([itemId, itemNote]) => ({ itemId, note: itemNote }))
-        : undefined,
-      // The questions asked once, for everyone coming.
-      answers: Object.fromEntries(onceQuestions.map((q) => [q.id, replies[q.id]]).filter(([, v]) => v !== undefined)) as RsvpAnswers,
-    });
+    const result = await answerFrom(
+      submitAction({
+        slug,
+        token,
+        name: guest ? undefined : name,
+        email: guest ? undefined : email,
+        status: answer,
+        family: [
+          { id: guest?.id ?? "", status: answer, answers: mine, exchange: undefined },
+          ...people.map((card) => ({
+            ...(card.id ? { id: card.id } : {}),
+            ...(card.editable || !card.id ? { name: card.name.trim(), kid: card.kid, email: card.email.trim().toLowerCase() } : {}),
+            status: answerOf(card)!,
+            answers: card.answers,
+            exchange: exchangeFor(card),
+          })),
+        ],
+        note: privateMessage ? message : "",
+        ...(publicMessage && !asking && !privateMessage && message.trim() ? { publicMessage: message } : {}),
+        // When everyone gives everyone, the wishlist comes after, in its own step.
+        exchange: exchange && !asking
+          ? everyone
+            ? { join: inExchange, ...(exchange.mailed && inExchange ? { shippingAddress: address } : {}) }
+            : { join: inExchange, wishlistUrl, giftIdeas, shippingAddress: address }
+          : undefined,
+        signups: signup && !asking
+          ? answer === "no"
+            ? []
+            : [...picks].map(([itemId, itemNote]) => ({ itemId, note: itemNote }))
+          : undefined,
+        // The questions asked once, for everyone coming.
+        answers: Object.fromEntries(onceQuestions.map((q) => [q.id, replies[q.id]]).filter(([, v]) => v !== undefined)) as RsvpAnswers,
+      }),
+      // A first answer from the event's plain link shows in the guest's email,
+      // not on this page after a reload.
+      token
+        ? "Your RSVP may have been sent. Reload the page to check before you try again."
+        : "Your RSVP may have been sent. Check your email before you try again.",
+    );
     if (result.error) {
       setError(result.error);
       setSending(false);
@@ -1312,12 +1320,12 @@ function YourAnswers({
       const me = people.findIndex((p) => p.me);
       setSending(true);
       setError("");
-      const result = await saveAction({
+      const result = await answerFrom(saveAction({
         slug,
         token: token ?? "",
         answers: { ...once, ...(me >= 0 ? ownOf(me) : {}) } as RsvpAnswers,
         people: people.flatMap((p, i) => (p.me ? [] : [{ id: p.id, answers: ownOf(i) }])),
-      });
+      }));
       setSending(false);
       if (result.error) {
         setError(result.error);

@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { PaymentOptions } from "@/components/payment-methods-display";
 import { CardClickLayer, type OpenGift } from "@/components/reserve-item-dialog";
+import { answerFrom } from "@/lib/action-answer";
 import {
   coverParentPurchasedItem,
   releaseGift,
@@ -189,7 +190,10 @@ export function CoverItemDialog({
     setGiverEmail(String(formData.get("buyerEmail") ?? "").trim() || null);
     setGiverName(String(formData.get("buyerName") ?? "").trim() || null);
 
-    const result = await act.give(formData);
+    const result = await answerFrom(
+      act.give(formData),
+      "Your gift may have been saved. Reload the page to check before you try again.",
+    );
     setLoading(false);
     if (!result || "error" in result) {
       setError(result?.error ?? "Couldn't save this gift. Try again.");
@@ -204,7 +208,7 @@ export function CoverItemDialog({
     if (!gift) return;
     setLoading(true);
     setError("");
-    const result = await act.release(gift.purchaseId);
+    const result = await answerFrom(act.release(gift.purchaseId));
     setLoading(false);
     if (result?.error) {
       setError(result.error);
@@ -234,7 +238,7 @@ export function CoverItemDialog({
       <>
         {wholeCard && <CardClickLayer onClick={() => openAt("pay")} />}
         <Button
-          className={`!bg-mint-500 hover:!bg-mint-600 !ring-mint-500 !text-brand-900 ${wholeCard ? "card-action w-full" : ""}`}
+          className={wholeCard ? "card-action w-full" : undefined}
           onClick={() => openAt("pay")}
         >
           <span className="inline-flex items-center gap-1.5">

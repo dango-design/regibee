@@ -12,6 +12,7 @@ import { GiftIdeaDialog } from "@/components/gift-idea-dialog";
 import { ItemImage } from "@/components/item-image";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
+import { noAnswer } from "@/lib/action-answer";
 import { deleteGiftIdea, saveGiftIdea, setGiftIdeaBought } from "@/lib/actions/gift-ideas";
 import type { fetchProductDetails } from "@/lib/fetch-product";
 import {
@@ -245,8 +246,8 @@ export function GiftIdeas({ ideas, openWithLink, saveAction, deleteAction, setBo
     let message: string | null;
     try {
       message = errorOf(await setBoughtAction(idea.id, bought));
-    } catch {
-      message = "That didn't save. Try again in a moment.";
+    } catch (thrown) {
+      message = noAnswer(thrown, "That didn't save. Try again in a moment.");
     }
     setPendingIds((prev) => {
       const next = new Set(prev);

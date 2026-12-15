@@ -48,6 +48,8 @@ function listSlugFrom(to: string): string | null {
  * - /group-gift/<token>: a group gift (src/app/group-gift/[token].tsx), with
  *   a pledger's own ?p=<pledge> from their email. From an invitation, the app
  *   adds the event and the guest's token (groupGiftFromInvitation).
+ * - /invite, /host-invite, /follow-invite, /list-request and
+ *   /address-request: an emailed or shared link, each with a screen of its own.
  *
  * Signed in or out: the screens work without an account, as the website's
  * pages do (the guest calls in src/lib/api.ts).
@@ -87,8 +89,20 @@ export function nativeRoute(path: string): Href | null {
     }
     return { pathname: "/group-gift/[token]", params: { token: decodeURIComponent(groupGift[1]), ...params } };
   }
+  const invite = pathname.match(/^\/(invite|host-invite|follow-invite|list-request)\/([^/]+)\/?$/);
+  if (invite) return { pathname: LINK_SCREENS[invite[1] as keyof typeof LINK_SCREENS], params: { token: decodeURIComponent(invite[2]) } };
+  const addressRequest = pathname.match(/^\/address-request\/([^/]+)\/?$/);
+  if (addressRequest) return { pathname: "/address-request/[id]", params: { id: decodeURIComponent(addressRequest[1]) } };
   return null;
 }
+
+/** The screens for an emailed or shared link, each at the website's own path with the link's token or id. */
+const LINK_SCREENS = {
+  invite: "/invite/[token]",
+  "host-invite": "/host-invite/[token]",
+  "follow-invite": "/follow-invite/[token]",
+  "list-request": "/list-request/[token]",
+} as const;
 
 /** A group gift's link from a guest's invitation, so its page can fill in their name and email. */
 export function groupGiftFromInvitation(giftToken: string, event: string, guestToken: string | null): string {

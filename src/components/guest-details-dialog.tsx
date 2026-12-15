@@ -30,6 +30,7 @@ import { GuestFamilyCard } from "@/components/guest-family-card";
 import { GuestTagChip, GuestTagsField } from "@/components/guest-tags";
 import { membersToSend, type MemberDraft } from "@/components/household-members-editor";
 import type { GuestManagerActions } from "@/components/event-guest-manager";
+import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import {
   guestPartyLimitOptions,
   hostRsvpChoices,
@@ -287,7 +288,7 @@ function GuestActions({
   // Regibee can't tell whether the text went, so the guest counts as invited
   // only once the host says they sent it.
   const markTexted = async () => {
-    const result = await actions.markTexted(eventId, guest.id);
+    const result = await answerFrom(actions.markTexted(eventId, guest.id));
     setAskTexted(false);
     if (result.error) setError(result.error);
     else onSaved();
@@ -828,29 +829,29 @@ function GuestEditForm(props: GuestDetailsDialogProps & { family: EventGuest[]; 
       setBusy(null);
     };
     if (detailsChanged) {
-      const result = await actions.updateGuest(eventId, guest.id, {
+      const result = await answerFrom(actions.updateGuest(eventId, guest.id, {
         name,
         email: email.trim() || null,
         phone: phone.trim() || null,
         ...(onTheirOwn ? { maxPartySize: ownLimit } : { maxPartySize: guest.max_party_size ?? null }),
         kid: child,
-      });
+      }));
       if (result.error) return fail(result.error);
     }
     if (rsvpChanged) {
-      const result = await actions.setRsvp(eventId, guest.id, status);
+      const result = await answerFrom(actions.setRsvp(eventId, guest.id, status));
       if (result.error) return fail(result.error);
     }
     if (methodChanged) {
-      const result = await actions.setInviteMethod(eventId, guest.id, readInviteMethod(inviteMethod));
+      const result = await answerFrom(actions.setInviteMethod(eventId, guest.id, readInviteMethod(inviteMethod)));
       if (result.error) return fail(result.error);
     }
     if (familyChanged) {
-      const result = await actions.addToFamily(eventId, guest.id, typedMembers);
+      const result = await answerFrom(actions.addToFamily(eventId, guest.id, typedMembers), MAY_HAVE_SAVED);
       if (result.error) return fail(result.error);
       const named = cleanHouseholdName(familyName);
       if (named) {
-        const renamed = await actions.updateFamily(eventId, guest.id, { name: named });
+        const renamed = await answerFrom(actions.updateFamily(eventId, guest.id, { name: named }));
         if (renamed.error) return fail(renamed.error);
       }
     }
@@ -861,7 +862,7 @@ function GuestEditForm(props: GuestDetailsDialogProps & { family: EventGuest[]; 
 
   const remove = async () => {
     setBusy("remove");
-    const result = await actions.removeGuest(eventId, guest.id);
+    const result = await answerFrom(actions.removeGuest(eventId, guest.id));
     setBusy(null);
     if (result.error) {
       setError(result.error);
@@ -950,12 +951,12 @@ function GuestEditForm(props: GuestDetailsDialogProps & { family: EventGuest[]; 
         guestName={guest.name}
         tagIds={guest.tag_ids ?? []}
         onAdd={async (tagName) => {
-          const result = await actions.tagGuests(eventId, [guest.id], tagName);
+          const result = await answerFrom(actions.tagGuests(eventId, [guest.id], tagName));
           if (!result.error) onSaved();
           return result;
         }}
         onRemove={async (tagId) => {
-          const result = await actions.untagGuests(eventId, [guest.id], tagId);
+          const result = await answerFrom(actions.untagGuests(eventId, [guest.id], tagId));
           if (!result.error) onSaved();
           return result;
         }}
@@ -1045,31 +1046,31 @@ function FamilyEditForm(props: GuestDetailsDialogProps & { family: EventGuest[];
       setBusy(null);
     };
     if (typedMembers.length > 0) {
-      const result = await actions.addToFamily(eventId, guest.id, typedMembers);
+      const result = await answerFrom(actions.addToFamily(eventId, guest.id, typedMembers), MAY_HAVE_SAVED);
       if (result.error) return fail(result.error);
     }
     if (nameChanged || orderChanged) {
-      const result = await actions.updateFamily(eventId, guest.id, {
+      const result = await answerFrom(actions.updateFamily(eventId, guest.id, {
         ...(nameChanged ? { name: cleanHouseholdName(familyName) } : {}),
         ...(orderChanged ? { order } : {}),
-      });
+      }));
       if (result.error) return fail(result.error);
     }
     if (limitChanged) {
       // The family's limit is saved on everyone in it (familyLimit).
-      const result = await actions.updateGuest(eventId, guest.id, {
+      const result = await answerFrom(actions.updateGuest(eventId, guest.id, {
         name: guest.name,
         email: guest.email,
         phone: guest.phone ?? null,
         maxPartySize: ownLimit,
         kid: Boolean(guest.is_kid),
-      });
+      }));
       if (result.error) return fail(result.error);
     }
     if (rsvpChanged && everyone) {
       // Only people whose answer changes, so the others keep the day they replied.
       for (const person of answerable.filter((g) => g.rsvp_status !== everyone)) {
-        const result = await actions.setRsvp(eventId, person.id, everyone);
+        const result = await answerFrom(actions.setRsvp(eventId, person.id, everyone));
         if (result.error) return fail(result.error);
       }
     }
@@ -1082,7 +1083,7 @@ function FamilyEditForm(props: GuestDetailsDialogProps & { family: EventGuest[];
   const takeOut = async (personId: string) => {
     setBusy("family");
     setError("");
-    const result = await actions.leaveFamily(eventId, personId);
+    const result = await answerFrom(actions.leaveFamily(eventId, personId));
     setBusy(null);
     if (result.error) setError(result.error);
     else onSaved();

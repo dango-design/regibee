@@ -1,6 +1,6 @@
 # Plan: native screens for guest and follower pages
 
-Status: approved by Brian on 2026-11-25, with the whole invitation in the first PR. Steps 1 to 4 are built (the invitation, someone else's list with every guest action as a native sheet, profiles and group gifts), and so is the signed-out allowlist, so all four work signed out. The rest is not.
+Status: approved by Brian on 2026-11-25, with the whole invitation in the first PR. All of it is built: the invitation, someone else's list with every guest action as a native sheet, profiles, group gifts and the invite links, plus the signed-out allowlist, so they all open signed out.
 
 ## Why
 
@@ -14,10 +14,11 @@ The app shows other people's lists, events, profiles, group gifts and invite lin
 | Someone else's list `/r/<slug>` | Reserve an item or mark it bought, confirm or release their gift, chip in to a gift fund, cover an item the owner bought, suggest an item, start a group gift, follow the owner | `loadPublicList` in `src/lib/public-list-page.ts` (built). The page passes in the `regibee_my_gifts` cookie, a signed buyer link and the event guest cookie; the app passes the purchase ids and fund amounts it keeps, and the event and token | `registry.reserveItem`, `confirmGift`, `releaseGift`, `contributeToCashFund`, `coverParentPurchasedItem`, `suggestItem`, `groupGifts.startGroupGift`, `follows.requestFollow` / `cancelFollow` | Large |
 | Profile `/u/<profile>` | See the person's lists, note, gift profile and shared events; follow or follow back | `loadProfilePage` in `src/lib/profile-page.ts` (built) | `follows.requestFollow` / `cancelFollow` | Small to medium |
 | Group gift `/group-gift/<token>` | Pledge, change or withdraw a pledge; the organizer marks pledges paid, marks it bought or calls it off | `loadGroupGiftPage` in `src/lib/group-gift-page.ts` (built) | `groupGifts.pledgeToGroupGift`, `changePledge`, `withdrawPledge`, `setPledgePaid`, `markGroupGiftBought`, `callOffGroupGift` | Medium |
-| `/invite/<token>` (co-manage a list) | Accept | Inline | `registry.acceptInvite` | Small |
-| `/host-invite/<token>` | Accept co-hosting | Inline | `events.acceptCoHostInvite` | Small |
-| `/follow-invite/<token>` | Accept or decline, then follow back | `getFollowInvite`, `getFollowStatus` | `followInvites.acceptFollowInvite` / `declineFollowInvite`, `follows.requestFollow` | Small |
-| `/list-request/<token>` | Make the list the host asked for | Inline | `events.acceptListRequest` | Small |
+| `/invite/<token>` (co-manage a list) | Accept | `loadManagerInvite` in `src/lib/invite-pages.ts` (built) | `registry.acceptInvite` | Small |
+| `/host-invite/<token>` | Accept co-hosting | `loadHostInvite` (built) | `events.acceptCoHostInvite` | Small |
+| `/follow-invite/<token>` | Accept or decline, then follow back | `loadFollowInvite` (built) | `followInvites.acceptFollowInvite` / `declineFollowInvite`, `follows.requestFollow` | Small |
+| `/list-request/<token>` | Make the list the host asked for | `loadListRequest` (built) | `events.acceptListRequest` | Small |
+| `/address-request/<id>` | Send a guest an address for their gift, or don't | `loadAddressRequest` (built) | `addressRequests.sendAddress` / `declineAddressRequest` | Small |
 | `/privacy` | Read | Static | None | Stays a web page |
 
 ## How every native screen gets its data
@@ -33,7 +34,7 @@ The app shows other people's lists, events, profiles, group gifts and invite lin
 
 A signed-out app opens these pages from Android App Links and from links shared to it. Built: the invitation and the list are native signed out too.
 
-- The website lets the app call a short allowlist of guest loaders and actions without a signed-in account: `src/lib/app-guest-calls.ts`, which the app shares through `@shared/*`. They are the ones the website's guest pages let anyone use: the `invitationPage`, `publicList`, `profilePage` and `groupGiftPage` loaders, and `events.submitRsvp`, `registry.reserveItem`, `confirmGift`, `releaseGift`, `contributeToCashFund`, `coverParentPurchasedItem` and `suggestItem`. Everything else still needs a signed-in account, starting a group gift included, as on the website, and `src/lib/app-guest-calls.test.ts` checks every loader and action the routes know against the list.
+- The website lets the app call a short allowlist of guest loaders and actions without a signed-in account: `src/lib/app-guest-calls.ts`, which the app shares through `@shared/*`. They are the ones the website's guest pages let anyone use: the `invitationPage`, `publicList`, `profilePage` and `groupGiftPage` loaders, the five for invite links, and `events.submitRsvp`, `registry.reserveItem`, `confirmGift`, `releaseGift`, `contributeToCashFund`, `coverParentPurchasedItem` and `suggestItem`. Everything else still needs a signed-in account, starting a group gift included, as on the website, and `src/lib/app-guest-calls.test.ts` checks every loader and action the routes know against the list.
 - Who's calling: a signed-in account's token may call everything. An anonymous guest session's token may call the guest loaders and actions. No token may call the guest loaders only. `identifyAppCaller` in `src/lib/app-request.ts` tells them apart, and with no token `createClient()` returns a client with no session that still ignores cookies.
 - Why the app holds its own anonymous session for guest actions, instead of calling them with no user: the website's actions give a guest with no session a new anonymous user on the server (`reserveItem` and the gift fund, suggestion and cover actions call `signInAnonymously`). Called with no user, each app gift would make a throwaway user on the server, and Supabase limits anonymous sign-ins per IP address, which on the server is shared by every guest. A session made on the phone counts against the phone's own address, is made once per phone like a browser's, and lets the actions run unchanged, exactly as they do for a website guest. Reading a page needs no user, so loaders run with no token and only a gift or an RSVP makes the session.
 - The session is saved under its own key (`guestSupabase` in `mobile/src/lib/supabase.ts`), apart from the account's, so the app never treats it as signed in and signing in or out leaves it alone. `mobile/src/lib/api.ts` picks the token for each call.
@@ -53,8 +54,8 @@ A signed-out app opens these pages from Android App Links and from links shared 
    - **Signed out** (built): the signed-out allowlist above, so a signed-out phone gets the native list and invitation, with every sheet but starting a group gift.
 3. **Profiles** (built): `mobile/src/app/u/[profile].tsx`. The band, the photo, the note, what's coming up next, the sizes and likes, the lists and the events together, with Follow. On your own profile, the Header button picks the band's color and pattern. Signed out, Follow opens sign-in and comes back to the profile.
 4. **Group gift page** (built): `mobile/src/app/group-gift/[token].tsx`. The gift, the total, who's in, and chipping in, changing or taking back a pledge, signed in or not. The organizer shares the link, ticks people off as they pay, and marks it bought or calls it off. The list's managers see only that it's a surprise. Opened from an invitation, the form starts with the guest's name and email.
-5. **The four invite pages.** Small, one loader each. Each needs an account, so they're signed-in only.
-6. **Clean up.** The web view stays for `/privacy` and for any path that has no screen, such as a page added to the website later.
+5. **The invite pages** (built), and the address request page, which came later and fits the same pattern. One loader each, in `src/lib/invite-pages.ts`, and one card for them all (`mobile/src/components/invites/invite-card.tsx`). Answering needs an account, but the pages open signed out, as on the website: they say who asked and what for, and signing in comes back to the link.
+6. **Clean up** (done). The web view stays for `/privacy` and for any path that has no screen, such as a page added to the website later.
 
 ## Decided
 

@@ -16,6 +16,7 @@ import {
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { PreviewEmailButton, WithEmailPreview, type EventEmailAbout } from "@/components/email-pane";
 import { TextArea } from "@/components/base/textarea/textarea";
+import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import { eventCancelledHtml, eventCancelledSubject } from "@/lib/email-templates";
 import { PlanAgainDialog, type PlanAction } from "@/components/plan-again-dialog";
 import type { PlanAgainEvent } from "@/lib/plan-again";
@@ -110,7 +111,7 @@ export function EventActionsMenu({
   const cancel = async () => {
     setWorking(true);
     setError("");
-    const result = await cancelAction(eventId, note);
+    const result = await answerFrom(cancelAction(eventId, note), MAY_HAVE_SAVED);
     setWorking(false);
     if (result.error !== null) {
       setError(result.error);
@@ -123,7 +124,7 @@ export function EventActionsMenu({
   const remove = async () => {
     setWorking(true);
     setError("");
-    const result = await deleteAction(eventId);
+    const result = await answerFrom(deleteAction(eventId));
     // On success the action redirects, so only errors come back.
     if (result?.error) {
       setError(result.error);

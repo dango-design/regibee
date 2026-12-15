@@ -6,6 +6,7 @@ import { CalendarCheck, Loader2, MessageCircle, SmilePlus, Trash2 } from "lucide
 import { Button } from "@/components/ui/button";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { TextArea } from "@/components/base/textarea/textarea";
+import { SITE_UPDATED_COPY, answerFrom } from "@/lib/action-answer";
 import { deleteEventComment, postEventComment, toggleCommentReaction } from "@/lib/actions/event-comments";
 import {
   COMMENT_REACTIONS,
@@ -212,7 +213,11 @@ export function EventComments({
     }
     setPosting(true);
     setError("");
-    const result = await postAction({ slug, token, body });
+    const result = await answerFrom(
+      postAction({ slug, token, body }),
+      "Your comment may have been posted. Reload the page to check before you try again.",
+      SITE_UPDATED_COPY,
+    );
     setPosting(false);
     if (result.error !== null) {
       setError(result.error);
@@ -236,7 +241,7 @@ export function EventComments({
   const remove = async (id: string) => {
     setConfirming(null);
     setError("");
-    const result = await deleteAction({ slug, token, commentId: id });
+    const result = await answerFrom(deleteAction({ slug, token, commentId: id }));
     if (result.error !== null) {
       setError(result.error);
       return;
@@ -249,7 +254,7 @@ export function EventComments({
     const before = reacted[comment.id] ?? comment.reactions ?? [];
     setError("");
     setReacted((current) => ({ ...current, [comment.id]: toggleReaction(before, emoji) }));
-    const result = await reactAction({ slug, token, commentId: comment.id, emoji });
+    const result = await answerFrom(reactAction({ slug, token, commentId: comment.id, emoji }));
     if (result.error !== null) {
       setReacted((current) => ({ ...current, [comment.id]: before }));
       setError(result.error);

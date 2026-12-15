@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { Plus, Check } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 
 type SuggestionStatus = "pending" | "offering" | "added" | "accepted" | "declined";
 
@@ -23,8 +25,10 @@ export function SuggestionActions({
 
   const run = (action: () => Promise<unknown>) => async () => {
     setLoading(true);
-    await action();
+    const result = await answerFrom(action(), MAY_HAVE_SAVED);
     setLoading(false);
+    const error = result && typeof result === "object" && "error" in result ? result.error : null;
+    if (typeof error === "string" && error) toast.error(error);
   };
 
   if (status === "pending") {

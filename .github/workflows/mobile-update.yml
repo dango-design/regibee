@@ -87,6 +87,8 @@ on:
       - src/lib/invitation-page-types.ts
       - src/lib/item-categories.ts
       - src/lib/item-details.ts
+      - src/lib/invite-page-types.ts
+      - src/lib/invite-words.ts
       - src/lib/item-share.ts
       - src/lib/link-swaps.ts
       - src/lib/list-access.ts
