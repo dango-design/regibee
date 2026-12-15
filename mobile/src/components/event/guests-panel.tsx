@@ -1015,7 +1015,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                     sends={columns}
                     inFamily={guestInFamily}
                     familyLabel={!groupFamilies && guestInFamily ? householdName(family) : undefined}
-                    onEdit={openGuest ? () => openGuest(guest.id) : undefined}
+                    onOpen={openGuest ? () => openGuest(guest.id) : undefined}
                     selecting={selecting}
                     selected={selected.has(guest.id)}
                     onSelect={() =>

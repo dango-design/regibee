@@ -44,16 +44,22 @@ import {
   familyOf,
   firstName,
   householdName,
-  namesList,
 } from "@/lib/households";
 import { MAX_PARTY_SIZE_LIMIT } from "@/lib/party-limits";
 import { isRequest } from "@/lib/event-rsvp-rules";
 import { canEmail } from "@/lib/guest-emails";
-import { STOPPED_LABEL, bounceNote } from "@/lib/email-bounces";
-import { EMAIL_OPEN_HINT, SEEN_LABELS, guestTimeline, seenState } from "@/lib/guest-opens";
-import { guestProgress, lastSent } from "@/lib/guest-table";
-import { familyDetails, familyRepliedAt, type DetailFact } from "@/lib/guest-details";
-import { guestGiftDetail, guestGiftTitle, type GuestGift, type GuestGiftsInfo } from "@/lib/guest-gifts";
+import { bounceNote } from "@/lib/email-bounces";
+import { EMAIL_OPEN_HINT, seenState } from "@/lib/guest-opens";
+import {
+  answerCounts,
+  contactParts,
+  detailTimeline,
+  familyDetails,
+  familyRepliedAt,
+  replyLine,
+  type DetailFact,
+} from "@/lib/guest-details";
+import { guestGiftDetail, guestGiftTitle, hiddenGiftsText, type GuestGift, type GuestGiftsInfo } from "@/lib/guest-gifts";
 import { MESSAGE_SOURCE_LABELS, type GuestMessage } from "@/lib/guest-messages";
 import { INVITE_METHODS, readInviteMethod } from "@/lib/event-sends";
 import { smsLink, smsPlatform, textInviteMessage } from "@/lib/text-invites";
@@ -211,12 +217,7 @@ function ChildChip() {
  * (.claude/rules/analytics.md).
  */
 function Contact({ guest, everyone, onlyLook }: { guest: EventGuest; everyone: EventGuest[]; onlyLook: boolean }) {
-  const reachers = canEmail(guest) || !guest.household_id ? [] : familyOf(guest, everyone).filter((g) => g.id !== guest.id && canEmail(g));
-  const parts: ReactNode[] = [];
-  if (guest.email) parts.push(guest.email);
-  else if (guest.email_hidden) parts.push("Private email");
-  else if (reachers.length > 0) parts.push(`Emails go to ${namesList(reachers.map((g) => firstName(g.name)))}`);
-  if (guest.phone) parts.push(guest.phone);
+  const parts = contactParts(guest, everyone);
   return (
     <div className="ph-no-capture flex min-w-0 flex-wrap gap-x-3.5 gap-y-0.5 text-sm text-tertiary">
       {parts.map((part, i) => (
@@ -412,43 +413,9 @@ function MessageLine({ message, by }: { message: GuestMessage; by?: string | nul
   );
 }
 
-/** "Replied Sat, Dec 5", or how far a guest who hasn't replied got. */
-function replyLine(guest: EventGuest, everyone: EventGuest[], long: boolean): { text: string; error: boolean } | null {
-  if (guest.rsvp_status !== "pending" && guest.responded_at) {
-    return { text: `Replied ${long ? longDay(guest.responded_at) : shortDay(guest.responded_at)}`, error: false };
-  }
-  const progress = guestProgress(guest, SEEN_LABELS, STOPPED_LABEL, everyone);
-  if (progress) return { text: progress.label, error: progress.tone === "error" };
-  const sent = lastSent(guest);
-  if (sent.none) return { text: "Not invited yet", error: false };
-  return { text: sent.at ? `${sent.label} ${shortDay(sent.at)}` : sent.label, error: false };
-}
-
 /** Everything that happened with the guest, oldest first, with their gifts. */
 function Timeline({ guest, gifts }: { guest: EventGuest; gifts: GuestGift[] }) {
-  const steps = [
-    ...guestTimeline(guest).map((step) => ({
-      key: `${step.label}-${step.at}`,
-      at: step.at,
-      kind: step.kind ?? null,
-      label:
-        step.kind === "reply"
-          ? guest.added_by_guest
-            ? `RSVPed ${RSVP_LABELS[guest.rsvp_status]} from the event link`
-            : `Replied ${RSVP_LABELS[guest.rsvp_status]}`
-          : step.label === "Invited"
-            ? "Invitation sent"
-            : step.label === "Save the date"
-              ? "Save the date sent"
-              : step.label,
-    })),
-    ...gifts.map((gift) => ({
-      key: gift.id,
-      at: gift.at,
-      kind: "gift" as const,
-      label: gift.kind === "fund" ? "Gave to a gift fund" : gift.reserved ? "Reserved a gift" : "Gave a gift",
-    })),
-  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const steps = detailTimeline(guest, gifts, RSVP_LABELS);
   if (steps.length === 0) return null;
   return (
     <section aria-label="Timeline" className="flex flex-col gap-2">
@@ -490,12 +457,6 @@ function Timeline({ guest, gifts }: { guest: EventGuest; gifts: GuestGift[] }) {
   );
 }
 
-function hiddenText(info: GuestGiftsInfo): string {
-  if (!info.hiddenUntil) return "Gifts are hidden.";
-  const day = new Date(`${info.hiddenUntil}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-  return `Gifts are hidden until ${day}.`;
-}
-
 /**
  * What the guest gave. A hidden gift never shows, and the note about hidden
  * gifts is the same for every guest, so it gives nothing away
@@ -527,7 +488,7 @@ function Gifts({ guest, info }: { guest: EventGuest; info: GuestGiftsInfo | null
       {info.hidden ? (
         <p className="flex items-center gap-2 text-sm text-tertiary">
           <EyeOff className="size-4 shrink-0 text-fg-quaternary" aria-hidden />
-          {hiddenText(info)}
+          {hiddenGiftsText(info)}
         </p>
       ) : (
         empty && <p className="text-sm text-tertiary">None in their name yet</p>
@@ -539,7 +500,7 @@ function Gifts({ guest, info }: { guest: EventGuest; info: GuestGiftsInfo | null
 function GuestLook(props: GuestDetailsDialogProps & { onEdit: () => void }) {
   const { guest, everyone, questions, signups, giftsInfo, tags, onlyLook = false, onEdit } = props;
   const own = familyDetails([guest], questions, signups).own.get(guest.id);
-  const reply = replyLine(guest, everyone, true);
+  const reply = replyLine(guest, everyone, { day: longDay, shortDay });
   const guestTags = tags.filter((t) => guest.tag_ids?.includes(t.id));
   return (
     <>
@@ -569,7 +530,7 @@ function GuestLook(props: GuestDetailsDialogProps & { onEdit: () => void }) {
       <div className="flex flex-col gap-3 rounded-xl border border-secondary bg-secondary px-4 py-3.5">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
           <RsvpPill status={guest.rsvp_status} large />
-          {reply && <span className={cx("text-sm font-medium", reply.error ? "text-error-primary" : "text-primary")}>{reply.text}</span>}
+          <span className={cx("text-sm font-medium", reply.error ? "text-error-primary" : "text-primary")}>{reply.text}</span>
         </div>
         <Facts facts={own?.facts ?? []} />
         {own?.message && <MessageLine message={own.message} />}
@@ -588,11 +549,7 @@ function FamilyLook(
   const details = familyDetails(family, questions, signups);
   const repliedAt = familyRepliedAt(family, dayKey);
   const [openId, setOpenId] = useState<string | null>(null);
-  const counts = (["yes", "maybe", "waitlist", "no", "pending"] as const)
-    .map((status) => ({ status, n: family.filter((p) => p.rsvp_status === status).length }))
-    .filter((c) => c.n > 0)
-    .map((c) => `${c.n} ${c.status === "yes" ? "going" : c.status === "pending" ? "no reply" : RSVP_LABELS[c.status].toLowerCase()}`)
-    .join(" · ");
+  const counts = answerCounts(family, RSVP_LABELS);
   const { shared } = details;
   return (
     <>
@@ -662,7 +619,7 @@ function FamilyPersonRow({
   const { everyone, giftsInfo, linkFor, onlyLook = false, onEdit } = props;
   const { copied, copy } = useCopy(linkFor(person));
   const coming = person.rsvp_status !== "no" && person.rsvp_status !== "pending";
-  const reply = person.rsvp_status === "pending" || showReply ? replyLine(person, everyone, false) : null;
+  const reply = person.rsvp_status === "pending" || showReply ? replyLine(person, everyone, { day: shortDay }) : null;
   const gifts = person.gifts ?? [];
   const panelId = `person-${person.id}`;
   const first = firstName(person.name);
@@ -1078,11 +1035,7 @@ function FamilyEditForm(props: GuestDetailsDialogProps & { family: EventGuest[];
   const answerable = family.filter((g) => !isRequest(g.rsvp_status));
   const rsvpChanged = rsvpOpen && everyone !== null && answerable.some((g) => g.rsvp_status !== everyone);
   const changed = typedMembers.length > 0 || orderChanged || nameChanged || limitChanged || rsvpChanged;
-  const counts = (["yes", "maybe", "waitlist", "no", "pending"] as const)
-    .map((status) => ({ status, n: family.filter((p) => p.rsvp_status === status).length }))
-    .filter((c) => c.n > 0)
-    .map((c) => `${c.n} ${c.status === "yes" ? "going" : c.status === "pending" ? "no reply" : RSVP_LABELS[c.status].toLowerCase()}`)
-    .join(" · ");
+  const counts = answerCounts(family, RSVP_LABELS);
 
   const save = async () => {
     setBusy("save");
