@@ -1,5 +1,6 @@
-// Takes a screenshot of every Storybook story and compares it with the
-// story's baseline in story-screenshots/baselines. See story-screenshots/README.md.
+// Takes a screenshot of every Storybook story, or on a pull request of the ones
+// it can affect (select.mjs), and compares it with the story's baseline in
+// story-screenshots/baselines. See story-screenshots/README.md.
 
 import { expect, test, type Page } from "@playwright/test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -57,7 +58,15 @@ function stories(): IndexEntry[] {
     throw new Error("storybook-static/index.json is missing. Run npm run build-storybook first.");
   }
   const index = JSON.parse(readFileSync(indexFile, "utf8")) as { entries: Record<string, IndexEntry> };
-  return Object.values(index.entries).filter((entry) => entry.type === "story");
+  const all = Object.values(index.entries).filter((entry) => entry.type === "story");
+  // On a pull request, select.mjs lists the stories the branch can affect.
+  // Without its file, take every story.
+  const selectionFile = path.join(STORYBOOK_DIR, "story-selection.json");
+  if (!existsSync(selectionFile)) return all;
+  const selection = JSON.parse(readFileSync(selectionFile, "utf8")) as { stories?: string[] };
+  if (!selection.stories) return all;
+  const selected = new Set(selection.stories);
+  return all.filter((entry) => selected.has(entry.id));
 }
 
 // Applied while a screenshot is taken. canvas-confetti draws on a canvas it
