@@ -9,6 +9,7 @@ import { loadGiftsGiven } from "@/lib/gifts-given-server";
 import { loadEventForm, loadEventPage, loadEventsTab, loadGroupPage, loadPlanPicker } from "@/lib/events-page";
 import { loadGroupGiftPage } from "@/lib/group-gift-page";
 import { loadInvitationPage } from "@/lib/invitation-page";
+import { loadAddressRequest, loadFollowInvite, loadHostInvite, loadListRequest, loadManagerInvite } from "@/lib/invite-pages";
 import { loadListPage } from "@/lib/list-page";
 import { loadAccountPage, loadFollowingTab } from "@/lib/people-page";
 import { loadProfilePage } from "@/lib/profile-page";
@@ -68,6 +69,15 @@ export const APP_LOADERS = {
           eventLink: eventLinkFrom(eventLink),
         })
       : null,
+  // The pages behind an emailed or shared link, by the token in it: helping
+  // manage a list, co-hosting an event, letting someone follow you, and
+  // making a list for an event.
+  managerInvite: (token: unknown) => (typeof token === "string" ? loadManagerInvite(token) : null),
+  hostInvite: (token: unknown) => (typeof token === "string" ? loadHostInvite(token) : null),
+  followInvite: (token: unknown) => (typeof token === "string" ? loadFollowInvite(token) : null),
+  listRequest: (token: unknown) => (typeof token === "string" ? loadListRequest(token) : null),
+  // A guest's request for the owner's address. Only the owner sees who asked.
+  addressRequest: (id: unknown) => (typeof id === "string" ? loadAddressRequest(id) : null),
   // The demo's Events and Friends tabs, Saved → Given and Home's sections
   // about events and people, from the website demo's sample data
   // (src/lib/demo-app-loaders.ts). They read nothing from the database.

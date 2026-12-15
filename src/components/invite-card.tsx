@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import { titleFontStyle } from "@/app/invitation-fonts";
 import { eventPaint } from "@/components/event-host-band";
@@ -10,7 +10,9 @@ import { ProfileAvatar } from "@/components/profile-avatar";
 import { Button } from "@/components/ui/button";
 import { bandIcon, eventDesign, invitationScene } from "@/lib/event-design";
 import { eventIconComponent } from "@/lib/event-icons";
-import { formatEventDate, type EventDetails } from "@/lib/events";
+import { formatEventDate } from "@/lib/events";
+import type { TextPart } from "@/lib/home-feed";
+import type { EventCoverData } from "@/lib/invite-page-types";
 import { HEADER_BAND, HEADER_INK, HEADER_TINT, listHeaderVars } from "@/lib/list-header-style";
 import { listHeader, type ListHeader } from "@/lib/list-headers";
 import { scenePicture, type EventScene } from "@/lib/event-scenes";
@@ -37,14 +39,6 @@ const COVER_TITLE = "line-clamp-2 max-w-full font-display text-2xl leading-tight
 // filter is drawn after the cut, so it keeps its soft edge.
 const ON_SCENE_TITLE =
   "[text-shadow:none] [filter:drop-shadow(0_0_5px_var(--scene-wash))_drop-shadow(0_0_12px_var(--scene-wash))]";
-
-/** What an event's cover needs, for the pages that read it from the database. */
-export const EVENT_COVER_COLUMNS =
-  "id, title, hosted_by, event_date, event_type, image_url, theme_color, header_pattern, title_font, design";
-export type EventCoverData = Pick<
-  EventDetails,
-  "title" | "event_date" | "event_type" | "image_url" | "theme_color" | "header_pattern" | "title_font" | "design"
->;
 
 /**
  * The event's picture. Without one, it's what the event's own page shows at
@@ -157,6 +151,11 @@ export function ListCover({ title, look }: { title: string; look: ListLook }) {
 /** The band from the top of someone's profile. */
 export function PersonCover({ header }: { header: ListHeader }) {
   return <div className={cx(HEADER_BAND, "h-28")} style={listHeaderVars(header)} />;
+}
+
+/** The card's words (src/lib/invite-words.ts), with the names in bold. */
+export function InviteText({ parts }: { parts: TextPart[] }) {
+  return parts.map((part, index) => (part.strong ? <strong key={index}>{part.text}</strong> : <Fragment key={index}>{part.text}</Fragment>));
 }
 
 export function InviteCard({
