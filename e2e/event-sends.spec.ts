@@ -5,7 +5,7 @@
 
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
-import { CRON_SECRET, chooseOption, createAccount, db, openComposer, sendFromComposer, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { CRON_SECRET, chooseOption, createAccount, createWishlist, db, openComposer, sendFromComposer, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
 import { emailsTo, waitForEmail } from "./mailbox";
 
 async function createShower(hostId: string, names: string[]) {
@@ -142,6 +142,58 @@ test("a host sends a save the date to some guests, then the invitation", async (
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
   await expect(page.getByText("Save March 14 for Priya!")).toBeVisible();
   await expect(page.getByText(`You're invited: ${event.title}`)).toBeVisible();
+});
+
+test("the email's gift link opens the list, or the gifts on the invitation when there are several", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const host = await createAccount("Anna Host");
+  const { event, guests } = await createShower(host.id, ["Glinda Upland", "Nessa Thropp"]);
+  const [glinda, nessa] = guests;
+  const link = async (registryId: string, sort_order: number) => {
+    const { error } = await db.from("event_registries").insert({ event_id: event.id, registry_id: registryId, linked_by: host.id, sort_order });
+    if (error) throw error;
+  };
+  const { registry } = await createWishlist(host.id);
+  await link(registry.id, 0);
+  const giftLinkIn = (html: string, words: string) =>
+    html.match(new RegExp(`<a href="([^"]+)"[^>]*>${words}</a>`))?.[1].replaceAll("&amp;", "&") ?? "";
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=guests`);
+  await pick(page, [glinda.name]);
+  await openComposer(page, "Email 1");
+  await sendFromComposer(page);
+
+  // One list: straight to it, with the guest remembered for their gift.
+  const first = await waitForEmail(glinda.email, `You're invited: ${event.title}`);
+  const toList = new URL(giftLinkIn(first.html, "See the wishlist"));
+  expect(toList.pathname + toList.search).toBe(`/e/${event.slug}/gifts?g=${glinda.token}&to=${registry.slug}`);
+  const guestContext = await browser.newContext();
+  const guestPage = await guestContext.newPage();
+  await guestPage.goto(toList.pathname + toList.search);
+  await expect(guestPage).toHaveURL(new RegExp(`/r/${registry.slug}$`));
+  expect((await guestContext.cookies()).some((cookie) => cookie.name === "regibee_event_guest")).toBe(true);
+
+  // Two lists: the gifts on the guest's own invitation, where each has its link.
+  const { registry: books } = await createWishlist(host.id);
+  await link(books.id, 1);
+  await page.reload();
+  await pick(page, [nessa.name]);
+  await openComposer(page, "Email 1");
+  await sendFromComposer(page);
+  const second = await waitForEmail(nessa.email, `You're invited: ${event.title}`);
+  const toGifts = new URL(giftLinkIn(second.html, "See the wishlists"));
+  expect(toGifts.pathname + toGifts.search + toGifts.hash).toBe(`/e/${event.slug}?g=${nessa.token}#gifts`);
+  await guestPage.setViewportSize({ width: 390, height: 500 });
+  await guestPage.goto(toGifts.pathname + toGifts.search + toGifts.hash);
+  await expect(guestPage.getByRole("link", { name: books.title })).toBeInViewport();
+
+  // Glinda's link from before: once the host takes that list off the event, it opens her invitation.
+  const { error } = await db.from("event_registries").delete().eq("event_id", event.id).eq("registry_id", registry.id);
+  if (error) throw error;
+  await guestPage.goto(toList.pathname + toList.search);
+  await expect(guestPage).toHaveURL(new RegExp(`/e/${event.slug}\\?g=${glinda.token}$`));
+  await guestContext.close();
 });
 
 test("a host with no guests writes the invitation and sends themself a test", async ({ page }) => {
