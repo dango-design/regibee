@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 13, 2026",
+  effectiveDate: "December 15, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -281,8 +281,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               kids, and the family sees those names when they RSVP. You can also add an email address for any person
               in the family, so they get their own copy of every email the family gets. Only you, your co-hosts and
               our support team see those addresses: the family&apos;s invitation page and other guests don&apos;t,
-              and each copy goes on its own, so nobody in the family sees another&apos;s address. We keep a copy of the messages you send guests, so you can see what
-              you sent, and show them on the event&apos;s page, with a line when its date, time or place changes, so
+              and each copy goes on its own, so nobody in the family sees another&apos;s address. We keep a copy of the messages you send guests, with who each one was emailed to, so
+              you can see what you sent and who got it. We show the messages on the event&apos;s page, with a line when its date, time or place changes, so
               guests without email see them too. You can link
               registries to it, yours or anyone else&apos;s you have the link to, and we email a registry&apos;s
               owners when you link it. Guests opening the event&apos;s link see its details. Event pages are hidden
@@ -333,7 +333,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>
                 Emails we send for your event, such as invitations, reminders, your messages, updates when its
                 details change, Secret Santa names and gift list requests, reply to your email address, so people
-                who reply see it.
+                who reply see it. For an invitation, save the date or reminder, whoever sends it can choose which of
+                the event&apos;s hosts get the replies, or nobody. If a co-host chooses you, people who reply see your
+                address.
               </li>
               <li>
                 In a gift exchange that draws names, you see who has joined and how many have added a wishlist or
@@ -556,7 +558,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 <strong className="font-semibold text-primary">Notifications.</strong> After you sign in, the app
                 asks whether to send you notifications. If you allow them, it saves a token for your phone with your
                 account, so we can tell you when someone asks to follow you, replies to your event&apos;s
-                invitation, or gives a gift on your registry. A gift you hid from yourself stays hidden. We send them
+                invitation or comments on it, gives a gift on your registry, suggests an item for it, or asks for
+                your address. A notification can include what they wrote. A gift you hid from yourself stays hidden. We send them
                 through Expo, which passes them to Apple or Google to deliver. A notification shows on your lock
                 screen unless you change that in your phone&apos;s settings. Turn them off on the Account tab or in
                 your phone&apos;s settings. Signing out or turning them off deletes the token. For each notification
@@ -586,6 +589,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 quantities and registry links. It compares them with your Regibee registry. Items are added to
                 Regibee when you pick them, or on their own if you turn on automatic mode. Items already on Regibee
                 get their store registry links, so gifts bought through Regibee count at the store.
+                Regibee keeps the link each one had before, so you can switch back.
               </li>
               <li>
                 <strong className="font-semibold text-primary">The page you&apos;re on, when you ask.</strong> It reads
@@ -623,7 +627,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 <strong className="font-semibold text-primary">Store links on regibee.com.</strong> When
                 you paste a link from one of those stores while adding an item, or click &ldquo;Fill them in&rdquo; on
                 a list whose items are missing a photo or price, the extension may open each link in a background tab,
-                read the product, and close the tab. When you open one of your lists, it also checks the prices of a
+                read the product, and close the tab. If the link is a short one, such as a.co, Regibee saves the full
+                address it opens instead. When you open one of your lists, it also checks the prices of a
                 few items whose price hasn&apos;t been checked for a week, the same way. The list shows when it&apos;s
                 checking, and you can stop it.
               </li>
@@ -640,8 +645,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           <Section id="emails">
             <P>
               We send account emails, such as confirming your address, resetting your password, telling you when
-              your password changed, and one welcome email when you make an account. We also send emails from
-              notifications@regibee.com about things people do on Regibee:
+              your password changed, and one welcome email when you make an account. We also send emails
+              about things people do on Regibee. Emails in a host&apos;s name come from
+              regibee@invites.regibee.com, and the rest from notifications@regibee.com. They go:
             </P>
             <List>
               <li>

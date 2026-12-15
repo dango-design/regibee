@@ -56,12 +56,106 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-15",
+    size: "small",
+    title: "See the friends you share on a friend's profile. You can turn this off in your profile settings",
+  },
+  {
+    date: "2026-12-14",
+    size: "big",
+    icon: "event",
+    title: "Emailing guests is easier",
+    body: "See what each guest has been sent as you pick who gets an email, starting with those who haven't had it. The email opens just as you left it, and the \"Hosted by\" line and the last line can change or go.",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "Send a test of an invitation to anyone, and pick which hosts get guests' replies",
+  },
+  {
+    date: "2026-12-14",
+    size: "big",
+    icon: "event",
+    title: "A closer look at each guest",
+    body: "Click a guest to see their whole family's answers, what they gave, when they replied and their link to copy. Changing anything, their RSVP included, waits behind Edit.",
+    app: {
+      body: "Tap a guest to see their whole family's answers, what they gave, when they replied and their link to copy. Changing anything, their RSVP included, waits behind Edit.",
+    },
+  },
+  {
+    date: "2026-12-14",
+    size: "big",
+    icon: "palette",
+    title: "Twelve designs for get-togethers",
+    body: "Pick a design made for a cookout, game night, the big game, pizza, brunch, cocktails, karaoke, a movie, book club, a campfire, a pool party or a day on the court. They work on your lists too.",
+  },
+  {
+    date: "2026-12-14",
+    size: "big",
+    icon: "palette",
+    title: "Ten new scenes",
+    body: "Put your invitation, registry or wishlist under the northern lights, under the sea or among the planets. There's also a birthday table, floating lanterns, lavender fields, a city at dusk, a desert sunset, dinosaurs and a haunted hill.",
+    app: {
+      body: "Put your invitation under the northern lights, under the sea or among the planets. There's also a birthday table, floating lanterns, lavender fields, a city at dusk, a desert sunset, dinosaurs and a haunted hill.",
+    },
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "Your invitation's scene now shows on your list's page and on co-host invites",
+    app: { title: "Your invitation's scene now shows at the top of your event's page and on your list" },
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "The phone app notifies you when a guest comments on your event, suggests an item or asks for your address",
+    app: { title: "Get a notification when a guest comments on your event, suggests an item or asks for your address" },
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "See your list's design on its card, and in the preview when you send its link",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "The phone app opens people's profiles itself, in dark mode too, and can change your own profile's header",
+    app: { title: "People's profiles open right here, in dark mode too. The paintbrush on your own changes its header" },
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "See which links the browser extension changed to registry links, and switch any of them back",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "Plan an event again on any date, and pick what comes along from last time",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "See who got each email on an event's Messages tab, and everything guests did on its Guests tab",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "Find every invitation design in one place, with an RSVP button that matches the one you pick",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "Preview your invitation as a guest who's going, and keep its scene still if you'd like",
+  },
+  {
     date: "2026-12-13",
     size: "big",
     icon: "palette",
     title: "Design your registry or wishlist",
     body: "Put your list on an illustrated scene, a card or your own photo, with fonts and colors to match. Open Design, the palette at the top of your list.",
-    app: false,
+    app: {
+      body: "Put your list on an illustrated scene, a card or your own photo, with fonts and colors to match. Open Design in the “…” menu at the top of your list.",
+    },
   },
   {
     date: "2026-12-13",
@@ -85,18 +179,12 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-13",
     size: "small",
-    title: "See the friends you share on a friend's profile. You can turn this off in your profile settings",
-  },
-  {
-    date: "2026-12-13",
-    size: "small",
     title: "See which of your friends are going on an event's invitation, when the host shows the guest list",
   },
   {
     date: "2026-12-13",
     size: "small",
     title: "See an email before you send it, like a message to guests or a co-host invite",
-    app: { title: "See a message to your guests before you send it" },
   },
   {
     date: "2026-12-13",
@@ -181,8 +269,6 @@ export const UPDATES: Update[] = [
     date: "2026-12-12",
     size: "small",
     title: "A list kept in sync with Elfster shows when it last synced, and you can stop it there",
-    // The phone app's list screen doesn't show the sync.
-    app: false,
   },
   {
     date: "2026-12-11",

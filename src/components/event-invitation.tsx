@@ -21,6 +21,7 @@ import {
   type GuestWishList,
   type LinkedRegistry,
 } from "@/lib/events";
+import { INVITATION_GIFTS_ID } from "@/lib/event-sends";
 import type { InvitationUpdate } from "@/lib/event-updates";
 import { eventCountdown } from "@/lib/occasions";
 import type { InvitationEvent, InvitationRegistry } from "@/lib/invitation-page-types";
@@ -157,8 +158,8 @@ export interface EventInvitationProps {
    * designer's preview, it plays every time it's drawn.
    */
   openingOnce?: string;
-  /** The designer's preview: going up plays the opening again (`opening`) or the reply effect (`reply`). */
-  preview?: { opening: number; reply: number };
+  /** The designer's preview: `opening` going up plays the opening again. */
+  preview?: { opening: number };
 }
 
 /**
@@ -220,17 +221,20 @@ function HostedBy({ event }: { event: InvitationEvent }) {
 }
 
 function DetailRow({
+  id,
   icon: Icon,
   action,
   children,
 }: {
+  /** For a row a link opens the page at. It stops below the top bar. */
+  id?: string;
   icon: typeof CalendarDays;
   /** A round button at the end of the row, such as Add to calendar. */
   action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex gap-3">
+    <div id={id} className={cx("flex gap-3", id && "scroll-mt-24")}>
       <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary">
         <Icon aria-hidden="true" className="size-4.5 text-brand-tertiary" />
       </span>
@@ -516,7 +520,7 @@ export function EventInvitation({
             anything about gifts the host didn't. When everyone gives
             everyone, the lists are in everyone's wishlists below instead. */}
         {giftRow && (
-          <DetailRow icon={Gift}>
+          <DetailRow id={INVITATION_GIFTS_ID} icon={Gift}>
             {event.gift_note && <p className="whitespace-pre-line">{event.gift_note}</p>}
             {/* Each list as a small card with its header's color and pattern, or
                 its photo, so it looks like the list it opens. Only its title:
@@ -611,8 +615,6 @@ export function EventInvitation({
     <ReplyEffectProvider
       burst={cancelled ? null : replyBurst(design, event.image_url)}
       colors={confettiColors}
-      contained={Boolean(preview)}
-      demo={preview?.reply}
     >
     {moves && (
       <style href="invitation-motion" precedence="medium">
@@ -706,7 +708,9 @@ export function EventInvitation({
           key={preview?.opening}
           className={cx(
             "relative isolate flex flex-col items-center justify-center px-2 py-10 text-center",
-            scene ? (stacked ? "min-h-[27rem]" : "min-h-[max(27rem,66svh)] sm:min-h-[max(34rem,66svh)]") : !stacked && "sm:py-16",
+            // A phone has no room beside the sections, so most of the scene shows up here.
+            scene && "min-h-[22rem]",
+            !stacked && (scene ? "sm:min-h-0 sm:py-20" : "sm:py-16"),
             onScene ? onScene.className : "text-primary",
             openingClass,
           )}
@@ -1020,6 +1024,7 @@ export function InvitationBackdrop({
       scene={invitationScene(design, event.image_url)}
       backdrop={eventBackdrop(design, event.theme_color, event.event_type, event.image_url)}
       shape={shape}
+      sceneMoves={design.sceneMotion}
       className={className}
     >
       {children}

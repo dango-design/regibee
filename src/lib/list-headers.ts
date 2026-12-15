@@ -177,6 +177,8 @@ type IconName = keyof typeof ICONS;
  * The kinds of list or event a pattern suits, so the picker can show those
  * first. "party" and "food" are only events: a get-together, a retirement, a
  * potluck or a meal train (EVENT_OCCASIONS in src/lib/event-design.ts).
+ * "games" and "outdoors" aren't any event's own kind. They only narrow down
+ * the designs (DESIGN_KINDS in the same file).
  */
 export type HeaderOccasion =
   | "baby"
@@ -186,7 +188,9 @@ export type HeaderOccasion =
   | "housewarming"
   | "graduation"
   | "party"
-  | "food";
+  | "food"
+  | "games"
+  | "outdoors";
 
 export interface HeaderPattern {
   id: string;

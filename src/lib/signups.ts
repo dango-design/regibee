@@ -203,6 +203,11 @@ export function signupRowsForGuest(
   });
 }
 
+/** A sheet the way the plain event link shows it, for the invitation designer's preview. */
+export function signupForPreview(data: SignupSheetWithRows, today: string, mealTrain: boolean) {
+  return { title: data.sheet.title, note: data.sheet.note, rows: signupRowsForGuest(data, null, today), mealTrain };
+}
+
 /** Whether a guest can take a spot on a row they don't already have. */
 export function rowIsOpen(row: Pick<GuestSignupRow, "needed" | "taken" | "mine" | "passed">): boolean {
   return !row.mine && !row.passed && row.taken < row.needed;

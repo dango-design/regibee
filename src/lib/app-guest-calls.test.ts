@@ -74,6 +74,8 @@ test("the guest list holds only what the website's guest pages call", () => {
     "demoGiftsGiven",
     "demoHome",
     "invitationPage",
+    // /u/<profile> opens for anyone with the link, showing what its owner shows everyone.
+    "profilePage",
     "publicList",
   ]);
   assert.deepEqual([...GUEST_ACTIONS].sort(), [

@@ -17,7 +17,7 @@ const meta: Meta<typeof EventOutbox> = {
   },
   decorators: [
     (Story) => (
-      <div className="max-w-2xl">
+      <div className="max-w-5xl">
         <Story />
       </div>
     ),
@@ -31,13 +31,14 @@ export const Default: Story = {};
 
 export const Empty: Story = { args: { sends: [] } };
 
-/** A sent email opens to show what guests got. */
+/** A click on a sent email opens it, with who got it and how it went for each of them. */
 export const SeeTheEmail: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: `More actions for "Save March 14 for Remi!"` }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "See the email" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save March 14 for Remi!" }));
     const email = await screen.findByTitle("The email");
+    const dialog = within(screen.getByRole("dialog"));
+    await expect(dialog.getByText("Elphaba Thropp")).toBeInTheDocument();
     await waitFor(() => expect(email).toBeVisible());
   },
 };

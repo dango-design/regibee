@@ -121,7 +121,6 @@ function RootNavigator({ ready }: { ready: boolean }) {
           <Stack.Screen name="registry/[id]/checklist" options={{ title: "Checklist", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="registry/[id]/checklist-entry" options={{ presentation: "modal", title: "Checklist" }} />
           <Stack.Screen name="registry/[id]/checklist-picks" options={{ presentation: "modal", title: "Checklist" }} />
-          <Stack.Screen name="registry/[id]/header" options={{ presentation: "modal", title: "Header" }} />
           <Stack.Screen name="registry/[id]/mark-gifted" options={{ presentation: "modal", title: "Mark as gifted" }} />
           <Stack.Screen name="registry/[id]/edit-gift" options={{ presentation: "modal", title: "Edit gift details" }} />
           <Stack.Screen name="registry/[id]/suggestions" options={{ title: "Suggestions Inbox", headerBackButtonDisplayMode: "minimal" }} />
@@ -144,12 +143,20 @@ function RootNavigator({ ready }: { ready: boolean }) {
           <Stack.Screen name="idea" options={{ presentation: "modal", title: "Gift idea" }} />
           <Stack.Screen name="new" options={{ presentation: "modal", title: "Start something new" }} />
           <Stack.Screen name="event-form" options={{ presentation: "modal", title: "Plan an event" }} />
-          {/* One guest on an event's guest list, opened from their row. */}
+          {/* One guest's details on an event's guest list, or their family's, opened from their row. */}
           <Stack.Screen name="event-guest" options={{ presentation: "modal", title: "Guest" }} />
+          {/* The forms behind Edit and Edit family, and an email to that guest. */}
+          <Stack.Screen name="event-guest-edit" options={{ presentation: "modal", title: "Edit guest" }} />
+          <Stack.Screen name="event-family-edit" options={{ presentation: "modal", title: "Edit family" }} />
+          <Stack.Screen name="event-guest-message" options={{ presentation: "modal", title: "Message" }} />
           {/* Dragging the guest list into the hosts' own order, from its "…" menu. */}
           <Stack.Screen name="event-guests-reorder" options={{ presentation: "modal", title: "Reorder guests" }} />
           {/* Emailing picked guests an invitation, a save the date or a reminder, and a sent one's email. */}
           <Stack.Screen name="event-send" options={{ presentation: "modal", title: "Email guests" }} />
+          {/* What guests did with their invitation, newest first. */}
+          <Stack.Screen name="event-activity" options={{ presentation: "modal", title: "Activity" }} />
+          {/* Copying an event to a new date, from its "…" menu. */}
+          <Stack.Screen name="event-plan-again" options={{ presentation: "modal", title: "Plan it again" }} />
           <Stack.Screen name="event-email" options={{ presentation: "modal", title: "The email" }} />
           <Stack.Screen name="saved-item" options={{ presentation: "formSheet", title: "Lists", sheetAllowedDetents: [0.6, 1], sheetGrabberVisible: true }} />
           <Stack.Screen name="place-items" options={{ presentation: "modal", title: "Add to list" }} />
@@ -164,6 +171,8 @@ function RootNavigator({ ready }: { ready: boolean }) {
         <Stack.Screen name="e/[slug]" options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
         {/* Someone else's list, at the website's own path, signed in or out. */}
         <Stack.Screen name="r/[slug]" options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
+        {/* Someone's profile, at the website's own path, signed in or out. */}
+        <Stack.Screen name="u/[profile]" options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="sign-in" options={{ headerShown: false }} />
           <Stack.Screen name="sign-up" options={{ title: "Create an account" }} />

@@ -19,7 +19,7 @@
 // A co-host who can only view (data.role "view", src/lib/event-host-roles.ts)
 // gets the same page read-only too, with a few differences: the guest list
 // keeps its filters and CSV, the Hosts card lets them leave, Copy link works,
-// and the buttons that only lead to changes (More actions, Change design,
+// and the buttons that only lead to changes (More actions, Edit invitation,
 // adding gifts or a sign-up sheet, the Settings rows' links) are left out
 // instead of turned off.
 
@@ -43,11 +43,13 @@ import { EventTabs } from "@/components/event-tabs";
 import { EventOverview } from "@/components/event-overview";
 import { EventGiftsPanel } from "@/components/event-gifts-panel";
 import { EventSettingsPanel } from "@/components/event-settings-panel";
-import { spotsLeft } from "@/lib/event-rsvp-rules";
+import { joinMode, spotsLeft } from "@/lib/event-rsvp-rules";
 import { exchangeKind } from "@/lib/events";
 import { editSectionHref } from "@/lib/edit-event-sections";
 import { eventTabs, type EventTab } from "@/lib/event-tabs";
 import { usuallyHasGifts } from "@/lib/occasions";
+import { planAgainEvent } from "@/lib/plan-again";
+import { hostedByText } from "@/lib/shown-hosts";
 import { ReadOnly } from "@/components/read-only";
 import { canEditEvent, pageRole } from "@/lib/event-host-roles";
 import type { EventPageData } from "@/lib/events-page-types";
@@ -56,12 +58,15 @@ export function EventManageView({
   data,
   image,
   readOnly = false,
+  today,
 }: {
   data: EventPageData;
   /** "failed" when the invitation picture didn't upload, from the page's ?image= param. */
   image?: string;
   /** The support team's copy: shown as it is, but nothing can be changed. */
   readOnly?: boolean;
+  /** Today's date (YYYY-MM-DD). Stories pass a fixed one. */
+  today?: string;
 }) {
   const {
     event,
@@ -128,6 +133,10 @@ export function EventManageView({
         drawStale={Boolean(status?.stale)}
         viewOnly={viewOnly}
         signupStarter={!signupSheet && !viewOnly && !readOnly ? <SignupSheetStarter eventId={event.id} /> : undefined}
+        registries={registries}
+        exchange={exchange}
+        mealTrain={mealTrain}
+        today={today}
       />
     ),
     guests: (
@@ -147,18 +156,22 @@ export function EventManageView({
         eventTitle={event.title}
         signups={signupsByGuest}
         questions={questions}
+        guestGifts={data.guestGifts ?? null}
         capacity={event.capacity ?? null}
         spotsLeft={spotsLeft(event.capacity, guests)}
         hostedBy={event.hosted_by}
         tags={data.tags ?? []}
         readOnly={viewOnly || readOnly}
         inspect={readOnly}
+        comments={comments?.comments}
+        timeZone={event.time_zone}
         sendSetup={readOnly ? undefined : data.sendSetup}
         sends={data.sends}
+        messages={messages}
       />
     ),
     messages: (
-      <div className="flex max-w-2xl flex-col gap-4">
+      <div className="flex max-w-5xl flex-col gap-6">
         {data.sendSetup && (
           <EventOutbox
             eventId={event.id}
@@ -167,24 +180,27 @@ export function EventManageView({
             setup={data.sendSetup}
             replyToEmail={data.replyToEmail}
             readOnly={viewOnly || readOnly}
+            messages={messages}
+            tags={data.tags ?? []}
           />
         )}
-        <ReadOnly on={viewOnly}>
-          <GuestMessages
-            readOnly={readOnly}
-            eventId={event.id}
-            eventTitle={event.title}
-            hostName={data.sendSetup?.hostName}
-            counts={audienceCounts}
-            totals={audienceTotals}
-            stopped={data.audienceStopped}
-            tags={data.tags ?? []}
-            tagCounts={data.tagAudienceCounts ?? {}}
-            messages={messages}
-            remindDayBefore={event.remind_day_before ?? true}
-            editHref={editSectionHref(editPath, "rsvps")}
-          />
-        </ReadOnly>
+        <GuestMessages
+          readOnly={viewOnly || readOnly}
+          eventId={event.id}
+          eventTitle={event.title}
+          hostName={data.sendSetup?.hostName}
+          counts={audienceCounts}
+          totals={audienceTotals}
+          stopped={data.audienceStopped}
+          tags={data.tags ?? []}
+          tagCounts={data.tagAudienceCounts ?? {}}
+          messages={messages}
+          guests={guests}
+          guestsOnly={joinMode(event) === "ask" || Boolean(event.hide_address)}
+          details={data.sendSetup?.details}
+          remindDayBefore={event.remind_day_before ?? true}
+          editHref={viewOnly ? null : editSectionHref(editPath, "rsvps")}
+        />
       </div>
     ),
     signups: signupSheet && (
@@ -280,6 +296,8 @@ export function EventManageView({
       <EventHostBand
         event={event}
         time={time}
+        // The invitation's own line. Without one, whoever hosts it here.
+        hosts={event.hosted_by || hostedByText(hosts.map((h) => ({ name: h.name })))}
         // The support page has its own way back.
         back={readOnly ? undefined : { href: "/dashboard/events", label: "Events" }}
         actions={
@@ -306,6 +324,8 @@ export function EventManageView({
                     cancellationStopped={skippedForBounces(guests, (list) => cancellationRecipients(event, list))}
                     cancelled={Boolean(event.cancelled_at)}
                     emailAbout={emailAbout}
+                    plan={planAgainEvent(data)}
+                    today={today}
                   />
                 </div>
               </ReadOnly>

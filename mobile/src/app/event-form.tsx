@@ -57,6 +57,7 @@ import {
   dateIn,
   type PendingChange,
 } from "@shared/event-updates";
+import { PREVIEW_GUESTS, previewGuestChoice, type PreviewGuest } from "@shared/invitation-samples";
 import {
   EVENT_TYPE_OPTIONS,
   EXCHANGE_KINDS,
@@ -410,6 +411,8 @@ function EventForm({
   const [designPart, setDesignPart] = useState<InvitationPart | null>(null);
   // Each goes up to play the opening or the reply effect in the preview.
   const [previewPlay, setPreviewPlay] = useState<PreviewPlay>({ opening: 0, reply: 0 });
+  // Which guest the preview shows. Picking a reply effect plays a guest answering Going.
+  const [previewGuest, setPreviewGuest] = useState<PreviewGuest>("new");
 
   // Linked registries. "Plan an event" on a list's page starts with that one.
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
@@ -431,6 +434,7 @@ function EventForm({
   const [budget, setBudget] = useState(exchange?.budget ?? "");
   const [drawBy, setDrawBy] = useState(exchange?.draw_by ?? "");
   const [mailed, setMailed] = useState(exchange?.mailed ?? false);
+  const [familyCanDraw, setFamilyCanDraw] = useState(exchange?.family_can_draw ?? false);
   const [addresses, setAddresses] = useState<AddressAudience>(addressAudience(exchange));
   const drawn = Boolean(exchange?.drawn_at);
   // Choosing an occasion on a new event sets its defaults, but never undoes
@@ -683,6 +687,7 @@ function EventForm({
     exchangeBudget: budget,
     exchangeDrawBy: drawBy,
     exchangeMailed: String(mailed),
+    exchangeFamilyCanDraw: String(familyCanDraw),
     exchangeAddresses: addresses,
   });
 
@@ -918,7 +923,6 @@ function EventForm({
 
   // The invitation designer's controls: everything that changes how the
   // invitation looks. The preview shows each change as it's made.
-  const trimmedHost = hostedBy.trim();
   const hostedByField = (hint?: string) =>
     hosts ? (
       <HostedByField value={shownHosts} onChange={setShownHosts} hosts={hosts} hint={hint} />
@@ -976,10 +980,12 @@ function EventForm({
           />
         </>
       }
-      wordsSummary={trimmedHost ? `Hosted by ${trimmedHost}` : message.trim() ? "A message to guests" : "Who's hosting, and a message"}
       sectionsField={sectionsField}
       onPartChange={setDesignPart}
-      onPlay={(what) => setPreviewPlay((was) => ({ ...was, [what]: was[what] + 1 }))}
+      onPlay={(what) => {
+        setPreviewPlay((was) => ({ ...was, [what]: was[what] + 1 }));
+        if (what === "reply") setPreviewGuest("replying");
+      }}
     />
   );
 
@@ -1005,6 +1011,7 @@ function EventForm({
 
   const openStudio = () => {
     setDesignerStart(designerFields());
+    setPreviewGuest("new");
     setStudioOpen(true);
   };
 
@@ -1046,6 +1053,15 @@ function EventForm({
       onDiscard={discardDesign}
       hasChanges={designerChanged}
       controls={invitationControls}
+      previewTools={
+        <SegmentedControl
+          accessibilityLabel="Preview as a guest who"
+          role="tab"
+          value={previewGuestChoice(previewGuest)}
+          onChange={setPreviewGuest}
+          options={PREVIEW_GUESTS}
+        />
+      }
       preview={() => (
         <InvitationPreview
           // The event as guests will see it, from what the form holds now.
@@ -1095,10 +1111,15 @@ function EventForm({
           showGuestList={showGuestList}
           allowComments={allowComments}
           guestListGroups={groups}
+          guestListAfterRsvp={afterRsvp}
+          signup={data.signup}
+          showUpdates={editing}
           feedRsvps={feedRsvps}
           feedTimes={feedTimes}
           today={dateIn(timeZone || null)}
           highlight={designPart}
+          guest={previewGuest}
+          onReplied={() => setPreviewGuest((was) => (was === "replying" ? "replied" : was))}
           play={previewPlay}
         />
       )}
@@ -1444,6 +1465,16 @@ function EventForm({
           </Text>
         ) : null}
         <Section>
+          {kind === "draw" ? (
+            <>
+              <ToggleRow
+                label="People in the same family can draw each other"
+                value={familyCanDraw}
+                onValueChange={setFamilyCanDraw}
+              />
+              <Divider inset={spacing.lg} />
+            </>
+          ) : null}
           <ToggleRow
             label="There's no get-together: gifts are mailed"
             hint={

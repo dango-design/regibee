@@ -1,6 +1,7 @@
 // What the list designer's preview draws (src/components/list-designer.tsx):
 // the list's guest page with its first items. It carries nothing about who
-// gave what, so it's safe to show a list's owner whose gifts are hidden.
+// gave what, so it's safe to show a list's owner whose gifts are hidden. The
+// phone app's designer uses it too (mobile/src/components/list-designer.tsx).
 
 /** An item on the preview: what its card shows. */
 export interface PreviewItem {
@@ -35,6 +36,32 @@ export interface ListPreview {
   totalItems: number;
   items: PreviewItem[];
   categories: PreviewCategory[];
+}
+
+const SAMPLE_GIFTS: [title: string, price: number, art: string, wanted: boolean][] = [
+  ["Dutch oven", 120, "pot", true],
+  ["House plant", 34, "plant", false],
+  ["Board game", 32, "dice", false],
+  ["Candle", 22, "candle", false],
+];
+
+/** Gifts for the preview of a list with nothing on it yet. */
+export const SAMPLE_ITEMS: Pick<ListPreview, "items" | "categories"> = {
+  categories: [{ id: "samples", name: "Gifts", sort_order: 0 }],
+  items: SAMPLE_GIFTS.map(([title, price, gift_art, is_essential], i) => ({
+    id: `sample-${i}`,
+    title,
+    price,
+    gift_art,
+    is_essential,
+    image_url: null,
+    category_id: "samples",
+  })),
+};
+
+/** The line above the preview. */
+export function previewNote(hasItems: boolean): string {
+  return hasItems ? "What guests see." : "What guests see. These gifts are examples.";
 }
 
 /** Enough items to fill a screen or two. */

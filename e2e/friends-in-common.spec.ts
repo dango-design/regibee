@@ -3,8 +3,10 @@
 // follows whom, so most of this checks who must not see it, and who must not
 // be named. Each account can turn it off.
 
+import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "./test";
 import { createAccount, db, signIn, waitForReact } from "./fixtures";
+import { localSupabase } from "./local-supabase";
 import { SHOW_BY_DEFAULT } from "../src/lib/friends-in-common";
 
 async function follow(followerId: string, followeeId: string, status: "approved" | "pending" = "approved") {
@@ -68,6 +70,27 @@ test("a friend sees who is friends with both of you, and nobody else is named", 
   await signIn(page, vera);
   await openProfile(page, pat);
   await expect(line(page)).toHaveText("Friends with Glinda Good and Oz Diggs");
+
+  // The phone app's profile screen gets the same two names from the loader,
+  // and nobody's account id or email address.
+  const { apiUrl, anonKey } = localSupabase();
+  const app = createClient(apiUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: session, error } = await app.auth.signInWithPassword({ email: vera.email, password: vera.password });
+  if (error || !session.session) throw error ?? new Error("No session");
+  const { data: patProfile } = await db.from("profiles").select("public_id").eq("id", pat.id).single();
+  const response = await page.request.post("/api/app/data", {
+    headers: { Authorization: `Bearer ${session.session.access_token}` },
+    data: { loader: "profilePage", args: [patProfile!.public_id] },
+  });
+  expect(response.ok()).toBe(true);
+  const body = await response.text();
+  for (const other of [pat, glinda, oz, mine, theirs, oneWay, asked, blockedPat, blockedVera, optedOut]) {
+    expect(body).not.toContain(other.id);
+    expect(body).not.toContain(other.email);
+  }
+  const { data: loaded } = JSON.parse(body) as { data: { friendsInCommon: { full_name: string }[] } };
+  expect(loaded.friendsInCommon.map((friend) => friend.full_name)).toEqual(["Glinda Good", "Oz Diggs"]);
+
   // A name opens that person's profile, which says the same about Pat.
   await line(page).getByRole("link", { name: "Glinda Good" }).click();
   await expect(page.getByRole("heading", { name: "Glinda Good", level: 1 })).toBeVisible();

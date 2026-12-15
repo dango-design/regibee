@@ -110,7 +110,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
     list("failed without a picture", broken) +
     list("matched only on the second try (unstable, see the README)", flaky) +
     (update.length || remove.length
-      ? "\nLook at the pictures in the `story-screenshots-report` artifact. If the changes are meant, run `npm run screenshots:accept` on the branch, then commit and push.\n"
+      ? "\nLook at the pictures with `npm run screenshots:view` on the branch, or in the `story-screenshots-report` artifact below. If the changes are meant, run `npm run screenshots:accept` on the branch, then commit and push.\n"
       : "") +
     (!update.length && !remove.length && !broken.length ? "\nEvery story matches its baseline.\n" : "");
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);

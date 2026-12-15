@@ -36,6 +36,7 @@ on:
       - src/lib/edit-event-sections.ts
       - src/lib/email-address.ts
       - src/lib/email-font.ts
+      - src/lib/elfster-sync-words.ts
       - src/lib/event-colors.ts
       - src/lib/event-design.ts
       - src/lib/event-scene-parts.ts
@@ -53,6 +54,7 @@ on:
       - src/lib/events.ts
       - src/lib/exchange-addresses.ts
       - src/lib/friends-feed.ts
+      - src/lib/friends-in-common.ts
       - src/lib/gift-art.ts
       - src/lib/gift-checkin.ts
       - src/lib/gift-emails.ts
@@ -65,9 +67,12 @@ on:
       - src/lib/home-feed.ts
       - src/lib/host-todos.ts
       - src/lib/groups.ts
+      - src/lib/guest-activity.ts
+      - src/lib/guest-details.ts
       - src/lib/guest-emails.ts
       - src/lib/guest-email-change.ts
       - src/lib/guest-follow-rules.ts
+      - src/lib/guest-gifts.ts
       - src/lib/guest-history.ts
       - src/lib/guest-input.ts
       - src/lib/guest-messages.ts
@@ -82,31 +87,40 @@ on:
       - src/lib/item-categories.ts
       - src/lib/item-details.ts
       - src/lib/item-share.ts
+      - src/lib/link-swaps.ts
       - src/lib/list-access.ts
+      - src/lib/list-design.ts
       - src/lib/list-headers.ts
       - src/lib/list-look.ts
       - src/lib/list-order.ts
       - src/lib/list-setup.ts
       - src/lib/list-page-types.ts
+      - src/lib/list-preview.ts
       - src/lib/manual-order.ts
       - src/lib/money.ts
       - src/lib/my-gifts-cookie.ts
       - src/lib/occasion-theme.ts
       - src/lib/occasions.ts
       - src/lib/party-limits.ts
+      - src/lib/profile-next-up.ts
+      - src/lib/profile-page-types.ts
       - src/lib/payment-links.ts
       - src/lib/people-page-types.ts
       - src/lib/account-email.ts
       - src/lib/place-search.ts
+      - src/lib/plan-again.ts
       - src/lib/photo-ask.ts
       - src/lib/profile-link.ts
       - src/lib/profile-photos.ts
       - src/lib/public-list-page-types.ts
       - src/lib/push.ts
+      - src/lib/recipients.ts
+      - src/lib/send-picks.ts
       - src/lib/registry-copy.ts
       - src/lib/registry-listing.ts
       - src/lib/registry-photos.ts
       - src/lib/retailers.ts
+      - src/lib/reveal.ts
       - src/lib/rsvp-questions.ts
       - src/lib/rsvp-responses.ts
       - src/lib/saved-items-types.ts

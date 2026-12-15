@@ -123,6 +123,7 @@ export function usePeopleAction() {
         queryClient.invalidateQueries({ queryKey: ["account"] }),
         queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
         queryClient.invalidateQueries({ queryKey: ["profile"] }),
+        queryClient.invalidateQueries({ queryKey: ["profile-page"] }),
       ]),
   });
 }

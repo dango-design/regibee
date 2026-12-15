@@ -545,7 +545,7 @@ export const Home: Story = {
   parameters: { nextjs: { appDirectory: true } },
   render: () => (
     <SupportSubpage back={{ href: `/support/users/${OWNER_ID}`, label: "Remi Chen" }}>
-      <DashboardHome {...({ ...HomeStories.args, ...BusyHome.args } as DashboardHomeProps)} readOnly />
+      <DashboardHome {...({ ...HomeStories.args, ...BusyHome.args } as DashboardHomeProps)} supportUserId={OWNER_ID} />
     </SupportSubpage>
   ),
 };

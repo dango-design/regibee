@@ -10,6 +10,7 @@ import { loadEventForm, loadEventPage, loadEventsTab, loadGroupPage, loadPlanPic
 import { loadInvitationPage } from "@/lib/invitation-page";
 import { loadListPage } from "@/lib/list-page";
 import { loadAccountPage, loadFollowingTab } from "@/lib/people-page";
+import { loadProfilePage } from "@/lib/profile-page";
 import { loadPublicList } from "@/lib/public-list-page";
 import { loadSavedItems } from "@/lib/saved-items";
 import { getViewer } from "@/lib/viewer";
@@ -51,6 +52,9 @@ export const APP_LOADERS = {
     typeof slug === "string"
       ? loadPublicList(slug, { gifts: { items: purchaseIds(items), funds: fundAmounts(funds) }, eventLink: eventLinkFrom(eventLink) })
       : null,
+  // Someone's profile, as this viewer sees it (/u/<profile>). `segment` is
+  // the part of the link after /u/.
+  profilePage: (segment: unknown) => (typeof segment === "string" ? loadProfilePage(segment) : null),
   // The demo's Events and Friends tabs, Saved → Given and Home's sections
   // about events and people, from the website demo's sample data
   // (src/lib/demo-app-loaders.ts). They read nothing from the database.

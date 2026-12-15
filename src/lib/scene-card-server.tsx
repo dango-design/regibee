@@ -5,9 +5,10 @@ import sharp from "sharp";
 import type { EventScene } from "@/lib/event-scenes";
 import { CARD_WIDTH, INK, loadFonts, titleSize, type CardDesign } from "@/lib/share-card-server";
 
-// Draws the picture of an invitation that sits straight on its scene, with no
-// card: for emails and link previews (src/app/api/event-card/[file]/route.tsx).
-// next.config.ts includes the wide scenes in that route's function.
+// Draws the picture of an invitation or a list that sits straight on its
+// scene, with no card: for emails and link previews
+// (src/app/api/event-card/[file]/route.tsx and list-card/[file]/route.tsx).
+// next.config.ts includes the wide scenes in those routes' functions.
 
 /**
  * The scene, cropped to the picture from the bottom up, as the page crops it.
@@ -21,12 +22,17 @@ async function scenePictureUrl(scene: EventScene, height: number): Promise<strin
 
 export async function sceneCardResponse({
   scene,
+  photo = null,
   title,
   font,
   lines,
   height,
   headers,
-}: { scene: EventScene } & Pick<CardDesign, "title" | "font" | "lines" | "height" | "headers">): Promise<Response> {
+}: {
+  scene: EventScene;
+  /** A photo in a circle above the name, ready to draw (cardPhoto). */
+  photo?: string | null;
+} & Pick<CardDesign, "title" | "font" | "lines" | "height" | "headers">): Promise<Response> {
   // The words go in the top part, above what the scene shows at the bottom.
   const wordsHeight = Math.round(height * 0.7);
   const image = new ImageResponse(
@@ -68,6 +74,16 @@ export async function sceneCardResponse({
             padding: "0 130px",
           }}
         >
+          {photo && (
+            // eslint-disable-next-line @next/next/no-img-element -- drawn into the picture, not a page
+            <img
+              src={photo}
+              width={170}
+              height={170}
+              alt=""
+              style={{ borderRadius: 85, border: "7px solid #ffffff", objectFit: "cover", marginBottom: 20 }}
+            />
+          )}
           <div
             style={{
               display: "flex",

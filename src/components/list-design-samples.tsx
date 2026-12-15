@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { INVITATION_STYLES, SCENE_DESIGNS, withStyle, type EventDesign } from "@/lib/event-design";
-import { accentWithStyle, designFromHeader, type ListDesign } from "@/lib/list-design";
+import { designFromHeader, type ListDesign } from "@/lib/list-design";
 import { listHeader } from "@/lib/list-headers";
 import { listPreview, type ListPreview } from "@/lib/list-preview";
 import { OwnerChip } from "./owner-chip";
@@ -94,7 +94,7 @@ export function pickedDesign(id: string, more: Partial<EventDesign> = {}): ListD
     color: style.color,
     pattern: style.pattern,
     font: style.font,
-    design: { ...withStyle(design, style), accent: accentWithStyle("", style), ...more },
+    design: { ...withStyle(design, style), ...more },
   };
 }
 
