@@ -39,7 +39,7 @@ import { MESSAGE_SOURCE_LABELS, type GuestMessage } from "@shared/guest-messages
 import { EMAIL_OPEN_HINT, seenState } from "@shared/guest-opens";
 import { tagsOf } from "@shared/guest-tags";
 import { firstName, householdName } from "@shared/households";
-import { cleanPhone, formatPhone, smsLink, textInviteMessage } from "@shared/text-invites";
+import { cleanPhone, smsLink, textInviteMessage } from "@shared/text-invites";
 
 import { GuestFollow } from "@/components/event/guest-follow";
 import { GuestHistory } from "@/components/event/guest-history";
@@ -113,8 +113,7 @@ function PartHeading({ children }: { children: string }) {
 
 /** The guest's email, phone and profile. */
 function Contact({ guest, everyone }: { guest: EventGuest; everyone: EventGuest[] }) {
-  // A number is saved as digits. It reads as on the guest list's row.
-  const parts = contactParts(guest, everyone).map((part) => (part === guest.phone ? formatPhone(part) : part));
+  const parts = contactParts(guest, everyone);
   if (parts.length === 0 && !guest.follow) return null;
   return (
     <View style={{ gap: spacing.sm }}>
