@@ -7,21 +7,10 @@ import { TextArea } from "@/components/base/textarea/textarea";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
+import { answerFrom } from "@/lib/action-answer";
 import { declineAddressRequest, sendAddress } from "@/lib/actions/address-requests";
-import { MAX_ADDRESS_LENGTH, addressRequestPath, cleanAddress, type AddressRequestStatus } from "@/lib/address-requests";
-
-/** What a list's owner needs to answer a request for their address. */
-export interface AddressRequestView {
-  id: string;
-  name: string;
-  email: string;
-  status: AddressRequestStatus;
-  listTitle: string;
-  /** Fills in the address: the one saved on the account, or on another of their lists. */
-  address: string;
-  /** `address` is already saved on the account. */
-  saved: boolean;
-}
+import { MAX_ADDRESS_LENGTH, addressRequestPath, cleanAddress } from "@/lib/address-requests";
+import type { AddressRequestView } from "@/lib/invite-page-types";
 
 /**
  * Where the email about a request leads. The owner sends their address to the
@@ -54,7 +43,7 @@ export function AddressRequestCard({
     setError("");
     // Nothing to save when the saved address goes as it is.
     const saving = save && !(request.saved && cleanAddress(address) === request.address);
-    const result = kind === "send" ? await sendAction(id, { address, save: saving }) : await declineAction(id);
+    const result = await answerFrom(kind === "send" ? sendAction(id, { address, save: saving }) : declineAction(id));
     setBusy(null);
     if (result.error) setError(result.error);
     else setStatus(kind === "send" ? "sent" : "declined");

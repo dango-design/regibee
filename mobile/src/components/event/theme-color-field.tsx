@@ -1,6 +1,6 @@
 // A color in the invitation designer (invitation-designer.tsx): the cover's
-// color in the Cover row, and the accent in Background and colors. None, a few to start from, or any color typed as a hex code. The designer's
-// preview shows it. The website's ThemeColorField (src/components/theme-color-field.tsx),
+// color in the Card row, and the accent in the Buttons row. None, a few to
+// start from, or any color typed as a hex code. The designer's preview shows it. The website's ThemeColorField (src/components/theme-color-field.tsx),
 // with the same presets and rules (@shared/event-colors).
 //
 // Where the app differs: the website opens the browser's color picker for
@@ -27,13 +27,16 @@ export function ThemeColorField({
   onChange,
   label = "Color",
   noneLabel = "None",
+  noneColor = null,
   hint = null,
 }: {
   value: string;
   onChange: (value: string) => void;
   label?: string;
-  /** The words on the chip for "" (no color of the host's own). */
-  noneLabel?: string;
+  /** The words on the chip for "" (no color of the host's own), or null for no such chip. */
+  noneLabel?: string | null;
+  /** The color "" stands for, "#rrggbb", to show on that chip. Null when it isn't one color to show. */
+  noneColor?: string | null;
   /** A line under the label, or null for none. */
   hint?: string | null;
 }) {
@@ -62,7 +65,37 @@ export function ThemeColorField({
         ) : null}
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm }}>
-        <Chip label={noneLabel} selected={color === null} onPress={() => choose("")} />
+        {noneLabel === null ? null : noneColor ? (
+          // In its own color it's a swatch with a word on it, marked like the others when picked.
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={noneLabel}
+            accessibilityState={{ selected: color === null }}
+            hitSlop={4}
+            onPress={() => {
+              haptic();
+              choose("");
+            }}
+            style={{
+              height: 40,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              paddingHorizontal: spacing.md,
+              borderRadius: 20,
+              backgroundColor: noneColor,
+              borderWidth: color === null ? 2 : 1,
+              borderColor: color === null ? theme.text : theme.border,
+            }}
+          >
+            {color === null ? <Icon name="check" size={14} color={markOn(noneColor)} weight="bold" /> : null}
+            <Text variant="callout" style={{ color: markOn(noneColor), fontWeight: "500" }}>
+              {noneLabel}
+            </Text>
+          </Pressable>
+        ) : (
+          <Chip label={noneLabel} selected={color === null} onPress={() => choose("")} />
+        )}
         {THEME_COLOR_PRESETS.map((preset) => {
           const selected = color === preset.color;
           return (

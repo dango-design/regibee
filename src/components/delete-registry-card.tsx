@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { ConfirmDeleteDialog, DeletionLines } from "@/components/confirm-delete-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { answerFrom } from "@/lib/action-answer";
 import { deleteRegistry, getRegistryDeletionSummary } from "@/lib/actions/registry";
 import {
   deletePhrase,
@@ -63,17 +64,11 @@ export function DeleteRegistryCard({
   const handleDelete = async () => {
     setDeleting(true);
     setError("");
-    try {
-      // On success the action redirects to the dashboard, so only errors come back.
-      const result = await deleteAction(registryId);
-      if (result?.error) {
-        setError(result.error);
-        setDeleting(false);
-      }
-    } catch (e) {
-      // The redirect arrives as a thrown error that Next.js handles.
+    // On success the action redirects to the dashboard, so only errors come back.
+    const result = await answerFrom(deleteAction(registryId));
+    if (result?.error) {
+      setError(result.error);
       setDeleting(false);
-      throw e;
     }
   };
 

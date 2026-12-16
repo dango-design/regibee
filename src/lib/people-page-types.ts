@@ -8,6 +8,7 @@ import type { GiftEmails } from "./gift-emails";
 import type { AccountEmail } from "./account-email";
 import type { ListLook } from "./list-look";
 import type { ListedRegistry } from "./registry-listing";
+import type { EventWithFriends } from "./shared-events";
 import type { PersonalEventType, RegistryType } from "./types";
 
 export interface PersonSummary {
@@ -63,6 +64,8 @@ export interface FollowingTabData {
   birthdays: UpcomingBirthday[];
   /** What the people the user follows did in the last month, newest first. Missing from older servers. */
   posts?: FriendsPost[];
+  /** The next event the user has with each friend, soonest first. Missing from older servers. */
+  eventsTogether?: EventWithFriends[];
   /** The newest few people who want to follow the user. Missing from older servers. */
   followRequests?: DashboardFollowRequest[];
   /** Everyone who wants to follow the user, shown or not. Missing from older servers. */
@@ -95,6 +98,12 @@ export interface AccountPageData {
     discoverable: boolean;
     findable_by_email: boolean;
     email_follow_requests: boolean;
+    /**
+     * Whether they're part of friends in common on profiles
+     * (src/lib/friends-in-common.ts). Missing from older servers, and until
+     * the setting can be saved.
+     */
+    show_friends_in_common?: boolean;
     /** What they wrote for everyone who opens their profile, or null. */
     public_note: string | null;
   };

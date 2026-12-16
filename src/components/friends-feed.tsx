@@ -1,12 +1,23 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { Cake, ChevronRight, Users } from "lucide-react";
 import { Sentence } from "@/components/home-feed";
+import { HomeSection } from "@/components/home-section";
 import { GiftArt } from "@/components/item-image";
 import { ListSwatch } from "@/components/list-swatch";
 import { ProfileAvatar } from "@/components/profile-avatar";
-import { birthdayText, faceLabel, postText, type FriendFace } from "@/lib/friends-feed";
+import { eventDateParts } from "@/lib/events";
+import {
+  birthdayText,
+  faceLabel,
+  postText,
+  TOGETHER_FACES,
+  TOGETHER_SHOWN,
+  togetherLine,
+  type FriendFace,
+} from "@/lib/friends-feed";
 import { giftArtFor } from "@/lib/gift-art";
 import type { UpcomingBirthday } from "@/lib/gift-profile";
 import { plainText, timeAgo } from "@/lib/home-feed";
@@ -15,6 +26,7 @@ import { formatPrice } from "@/lib/money";
 import type { FriendsPost, FriendsPostItem } from "@/lib/people-page-types";
 import { displayName, profilePath } from "@/lib/profile-link";
 import { listedLook, type ListedRegistry } from "@/lib/registry-listing";
+import type { EventWithFriends } from "@/lib/shared-events";
 import { cx } from "@/lib/utils/cx";
 
 // The parts of the Friends tab's What's new feed: the row of faces and the
@@ -117,6 +129,80 @@ export function FaceButtonCircle({ children }: { children: React.ReactNode }) {
         {children}
       </span>
     </span>
+  );
+}
+
+/**
+ * The next event the viewer has with each friend, soonest first. Each opens
+ * the viewer's own part in it. On a phone they're in one row that scrolls
+ * sideways, so many of them don't push the feed down. On a wide screen
+ * they're a short list in the right-hand column. Renders nothing when there
+ * are none.
+ */
+export function ComingUpTogether({ events, basePath = "" }: { events: EventWithFriends[]; basePath?: string }) {
+  const [showAll, setShowAll] = useState(false);
+  if (events.length === 0) return null;
+  const more = events.length > TOGETHER_SHOWN && !showAll;
+  return (
+    <HomeSection id="coming-up-together" title="Coming up together" className="min-w-0">
+      <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 py-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:p-0">
+        {events.map((event, index) => {
+          const { month, day } = eventDateParts(event.eventDate);
+          return (
+            <li
+              key={event.id}
+              className={cx(
+                "flex shrink-0 lg:w-auto",
+                events.length === 1 ? "w-full" : "w-80 max-w-[88%] lg:max-w-none",
+                more && index >= TOGETHER_SHOWN && "lg:hidden",
+              )}
+            >
+              <Link
+                href={`${basePath}${event.href}`}
+                className="clickable-card flex w-full items-center gap-4 rounded-2xl border border-secondary bg-primary p-4 shadow-sm"
+              >
+                <span className="flex w-10 shrink-0 flex-col items-center">
+                  <span className="text-[11px] leading-none font-bold tracking-wider text-brand-tertiary">{month}</span>
+                  <span className="mt-1 font-display text-[26px] leading-none font-bold tabular-nums">{day}</span>
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2 font-medium break-words text-primary">{event.title}</span>
+                  {/* In a row of narrow cards, the faces go above the names, so the names have room. */}
+                  <span
+                    className={cx(
+                      "mt-1.5 flex gap-x-2 gap-y-1",
+                      events.length > 1 ? "flex-col lg:flex-row lg:items-center" : "items-center",
+                    )}
+                  >
+                    <span aria-hidden="true" className="flex shrink-0 -space-x-1.5">
+                      {event.friends.slice(0, TOGETHER_FACES).map((friend) => (
+                        <ProfileAvatar
+                          key={friend.public_id}
+                          name={displayName(friend)}
+                          photoUrl={friend.photoUrl}
+                          className="size-6 ring-2 ring-bg-primary"
+                          fallbackClassName="bg-brand-secondary text-[10px] font-semibold text-brand-secondary"
+                        />
+                      ))}
+                    </span>
+                    <span className="min-w-0 text-sm break-words text-tertiary">{togetherLine(event.friends)}</span>
+                  </span>
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      {more && (
+        <button
+          type="button"
+          onClick={() => setShowAll(true)}
+          className="mt-3 cursor-pointer rounded-md px-1 text-sm font-semibold text-brand-tertiary hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring max-lg:hidden"
+        >
+          Show all {events.length}
+        </button>
+      )}
+    </HomeSection>
   );
 }
 

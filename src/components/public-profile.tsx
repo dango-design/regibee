@@ -2,11 +2,13 @@ import Link from "next/link";
 import { Cake, Calendar, CalendarHeart, Gift } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ProfileHeaderPicker } from "@/components/profile-header-picker";
+import { FriendsInCommon } from "@/components/friends-in-common";
 import { ProfileListCard } from "@/components/profile-list-card";
 import { PandaMark } from "@/components/panda-mark";
 import { GiftProfileCard } from "@/components/gift-profile-card";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { giftProfileAudiences, hasGiftDetails, type GiftProfile } from "@/lib/gift-profile";
+import type { PersonSummary } from "@/lib/people-page-types";
 import { displayName as nameToShow } from "@/lib/profile-link";
 import { eventTheme, eventTypeLabel } from "@/lib/events";
 import { defaultEventIcon } from "@/lib/event-design";
@@ -118,6 +120,7 @@ export function PublicProfile({
   photoUrl,
   registries,
   sharedEvents = [],
+  friendsInCommon = [],
   today,
   isOwnProfile = false,
   canSeeMore = false,
@@ -140,6 +143,12 @@ export function PublicProfile({
    * viewer and on someone's own profile.
    */
   sharedEvents?: SharedEvent[];
+  /**
+   * People who are friends with both the viewer and this person, by name
+   * (src/lib/friends-in-common.ts). Empty for anyone who isn't this person's
+   * friend.
+   */
+  friendsInCommon?: PersonSummary[];
   today: string;
   isOwnProfile?: boolean;
   /**
@@ -201,11 +210,12 @@ export function PublicProfile({
           </div>
         </div>
 
-        {(publicNote || next || sharedEvents.length > 0) && (
+        {(publicNote || next || sharedEvents.length > 0 || friendsInCommon.length > 0) && (
           <div className="mt-4 flex flex-col items-center gap-3 text-center sm:items-start sm:text-left">
             {publicNote && (
               <p className="max-w-xl break-words whitespace-pre-line text-secondary">{publicNote}</p>
             )}
+            <FriendsInCommon friends={friendsInCommon} basePath={basePath} />
             {(next || sharedEvents.length > 0) && (
               <div className="flex max-w-full flex-wrap justify-center gap-2 sm:justify-start">
                 {next && <NextUpPill next={next} basePath={basePath} />}

@@ -8,36 +8,25 @@ import { CalendarDays, ChevronRight, ExternalLink, Gift, MapPin, Paintbrush, Vid
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { EventTabLink } from "@/components/event-tabs";
-import { RSVP_LABELS, eventTheme, eventTypeLabel, formatEventDate, summarizeRsvps, type EventDetails, type EventGuest } from "@/lib/events";
+import { DetailRow } from "@/components/detail-row";
+import { EventInvitationThumb, type ThumbEvent } from "@/components/event-invitation-thumb";
+import {
+  RSVP_LABELS,
+  formatEventDate,
+  summarizeRsvps,
+  type EventDetails,
+  type EventGuest,
+  type GiftExchange,
+} from "@/lib/events";
 import { joinMode, joinModeText, videoHost } from "@/lib/event-rsvp-rules";
+import { ACTIVITY_ID } from "@/lib/guest-activity";
 import { hostTodos, latestReplies } from "@/lib/host-todos";
+import { guestPageNoun } from "@/lib/occasions";
 import { RSVP_STATUS_STYLES } from "@/lib/rsvp-status-styles";
-import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
-import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
-import { eventPattern } from "@/lib/event-design";
-import { eventPatternStyle } from "@/lib/event-band-style";
-import { designerHref, editSectionHref } from "@/lib/edit-event-sections";
+import { designerHref, editSectionHref, type EditEventSection } from "@/lib/edit-event-sections";
 import { cx } from "@/lib/utils/cx";
 
-type OverviewEvent = Pick<
-  EventDetails,
-  | "event_type"
-  | "title"
-  | "event_date"
-  | "location_name"
-  | "location_address"
-  | "image_url"
-  | "rsvp_by"
-  | "open_rsvp"
-  | "ask_to_join"
-  | "hide_address"
-  | "show_guest_list"
-  | "close_at_rsvp_by"
-  | "video_url"
-  | "time_zone"
-  | "theme_color"
-  | "header_pattern"
->;
+type OverviewEvent = ThumbEvent & Pick<EventDetails, "hide_address" | "show_guest_list" | "close_at_rsvp_by">;
 
 function shortDate(date: string): string {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -62,6 +51,10 @@ export function EventOverview({
   drawStale,
   viewOnly,
   signupStarter,
+  registries = [],
+  exchange = null,
+  mealTrain = false,
+  today,
 }: {
   event: OverviewEvent;
   time: string | null;
@@ -80,13 +73,24 @@ export function EventOverview({
   viewOnly: boolean;
   /** "Add a sign-up sheet", for an event without one. */
   signupStarter?: ReactNode;
+  /** For the picture of the invitation. */
+  registries?: { title: string; slug: string; honoree: string | null }[];
+  exchange?: GiftExchange | null;
+  mealTrain?: boolean;
+  /** Stories pass a fixed date, for the invitation's countdown. */
+  today?: string;
 }) {
+  const noun = guestPageNoun(event.event_type);
+  const when = event.event_date ? `${formatEventDate(event.event_date)}${time ? ` · ${time}` : ""}` : null;
+  const where = [event.location_name, event.location_address].filter(Boolean).join("\n");
+  const edit = (section: EditEventSection, label: string) =>
+    viewOnly ? null : { href: editSectionHref(editPath, section, "overview"), label };
   const summary = summarizeRsvps(guests);
   const todos = viewOnly ? [] : hostTodos({ guests, requests, needsGifts, drawStale });
   const replies = latestReplies(guests);
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="flex min-w-0 flex-col gap-6">
         {todos.length > 0 && (
           <Card className="gap-0 py-0">
@@ -108,12 +112,12 @@ export function EventOverview({
           </Card>
         )}
 
-        <Card className="gap-0 py-0">
+        <Card className={cx("gap-0 py-0", summary.guests > 0 && "clickable-card")}>
           <CardContent className="flex flex-col gap-4 p-5">
             <div className="flex items-start justify-between gap-3">
               <h2 className="font-display text-lg font-semibold text-primary">RSVPs</h2>
               {summary.guests > 0 && (
-                <EventTabLink tab="guests" className="text-sm font-medium text-brand-tertiary hover:underline max-sm:min-h-11">
+                <EventTabLink tab="guests" className={CARD_LINK}>
                   See all guests
                 </EventTabLink>
               )}
@@ -149,8 +153,13 @@ export function EventOverview({
         </Card>
 
         {replies.length > 0 && (
-          <Card className="gap-0 py-0">
-            <h2 className="px-5 pt-4 pb-2 font-display text-lg font-semibold text-primary">Latest replies</h2>
+          <Card className="clickable-card gap-0 py-0">
+            <div className="flex items-start justify-between gap-3 px-5 pt-4 pb-2">
+              <h2 className="font-display text-lg font-semibold text-primary">Latest replies</h2>
+              <EventTabLink tab="guests" part={ACTIVITY_ID} className={CARD_LINK}>
+                See all activity
+              </EventTabLink>
+            </div>
             <ul>
               {replies.map((guest) => (
                 <li key={guest.id} className="flex gap-3 border-t border-secondary px-5 py-3 first:border-t-0">
@@ -178,19 +187,24 @@ export function EventOverview({
 
       <aside className="flex flex-col gap-4">
         <Card className="gap-0 overflow-hidden py-0">
-          {event.image_url ? (
-            // eslint-disable-next-line @next/next/no-img-element -- uploaded pictures from Supabase Storage
-            <img src={event.image_url} alt={`${event.title} invitation`} className="block h-auto w-full" />
-          ) : (
-            <MiniBand event={event} />
-          )}
-          <CardContent className="flex gap-2 p-3">
+          <EventInvitationThumb
+            event={event}
+            registries={registries}
+            exchange={exchange}
+            mealTrain={mealTrain}
+            href={publicPath}
+            label={`Open the ${noun}`}
+            today={today}
+            // A photo on the invitation is sized by this height, so a shorter one shrinks it.
+            className="h-[40rem]"
+          />
+          <CardContent className="flex gap-2 border-t border-secondary p-3">
             {!viewOnly && (
               <Button variant="outline" size="sm" asChild className="flex-1">
-                <Link href={designerHref(editPath)}>
+                <Link href={designerHref(editPath, "overview")}>
                   <span className="inline-flex items-center gap-1.5">
                     <Paintbrush aria-hidden="true" className="size-4 shrink-0" />
-                    Change design
+                    Edit {noun}
                   </span>
                 </Link>
               </Button>
@@ -207,35 +221,50 @@ export function EventOverview({
         </Card>
 
         <Card className="py-0">
-          <CardContent className="flex flex-col gap-3 p-4 text-sm">
-            <ul className="flex flex-col gap-2 text-secondary">
-              <li className="flex gap-2">
-                <CalendarDays aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-quaternary" />
-                <span>{event.event_date ? `${formatEventDate(event.event_date)}${time ? ` · ${time}` : ""}` : "No date yet"}</span>
+          <CardContent className="flex flex-col gap-2 p-4 text-sm">
+            <ul className="flex flex-col text-secondary">
+              <li>
+                <DetailRow copy={when ? { text: when, label: "Copy date" } : null} edit={edit("when", when ? "Edit date" : "Add a date")}>
+                  <Detail icon={CalendarDays}>{when ?? "No date yet"}</Detail>
+                </DetailRow>
               </li>
-              {(event.location_name || event.location_address) && (
-                <li className="flex gap-2">
-                  <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-quaternary" />
-                  <span>
-                    {event.location_name}
-                    {event.location_name && event.location_address && <br />}
-                    {event.location_address && <span className="whitespace-pre-line text-tertiary">{event.location_address}</span>}
-                  </span>
+              {(where || !viewOnly) && (
+                <li>
+                  <DetailRow copy={where ? { text: where, label: "Copy place" } : null} edit={edit("where", where ? "Edit place" : "Add a place")}>
+                    <Detail icon={MapPin}>
+                      {where ? (
+                        <>
+                          {event.location_name}
+                          {event.location_name && event.location_address && <br />}
+                          {event.location_address && (
+                            <span className="whitespace-pre-line text-tertiary">{event.location_address}</span>
+                          )}
+                        </>
+                      ) : (
+                        "No place yet"
+                      )}
+                    </Detail>
+                  </DetailRow>
                 </li>
               )}
               {event.video_url && (
-                <li className="flex gap-2">
-                  <Video aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-quaternary" />
-                  <span>Join on {videoHost(event.video_url)}</span>
+                <li>
+                  <DetailRow copy={{ text: event.video_url, label: "Copy video link" }} edit={edit("where", "Edit video link")}>
+                    <Detail icon={Video}>Join on {videoHost(event.video_url)}</Detail>
+                  </DetailRow>
                 </li>
               )}
             </ul>
-            <ul className="flex flex-col gap-1 border-t border-secondary pt-3 text-tertiary">
-              <li>{joinModeText(joinMode(event))}</li>
-              {event.hide_address && <li>Only guests see the address and video link.</li>}
-              {event.show_guest_list && <li>Guests see the guest list.</li>}
-              {event.close_at_rsvp_by && event.rsvp_by && <li>RSVPs close after {formatEventDate(event.rsvp_by)}.</li>}
-            </ul>
+            <div className="border-t border-secondary pt-2">
+              <DetailRow edit={edit("rsvps", "Edit RSVP settings")}>
+                <ul className="flex flex-col gap-1 text-tertiary">
+                  <li>{joinModeText(joinMode(event))}</li>
+                  {event.hide_address && <li>Only guests see the address and video link.</li>}
+                  {event.show_guest_list && <li>Guests see the guest list.</li>}
+                  {event.close_at_rsvp_by && event.rsvp_by && <li>RSVPs close after {formatEventDate(event.rsvp_by)}.</li>}
+                </ul>
+              </DetailRow>
+            </div>
           </CardContent>
         </Card>
 
@@ -243,7 +272,7 @@ export function EventOverview({
           <div className="flex flex-col items-start gap-2">
             {!hasGiftsTab && (
               <Link
-                href={editSectionHref(editPath, "gifts")}
+                href={editSectionHref(editPath, "gifts", "overview")}
                 className="inline-flex items-center gap-1.5 text-sm font-medium text-tertiary hover:text-primary max-sm:min-h-11"
               >
                 <Gift aria-hidden="true" className="size-4" />
@@ -254,6 +283,18 @@ export function EventOverview({
           </div>
         )}
       </aside>
+    </div>
+  );
+}
+
+/** A link at the top of a card that a click anywhere on the card follows (clickable-card). */
+const CARD_LINK = "card-link text-sm font-medium text-brand-tertiary hover:underline max-sm:min-h-11";
+
+function Detail({ icon: Icon, children }: { icon: typeof MapPin; children: ReactNode }) {
+  return (
+    <div className="flex gap-2">
+      <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-quaternary" />
+      <span className="min-w-0 break-words">{children}</span>
     </div>
   );
 }
@@ -276,27 +317,6 @@ function RsvpBar({ summary }: { summary: ReturnType<typeof summarizeRsvps> }) {
       {parts.map((part, index) => (
         <span key={index} className={part.className} style={{ flexGrow: part.value }} />
       ))}
-    </div>
-  );
-}
-
-/** The invitation's band in small, for an event without a picture. */
-function MiniBand({ event }: { event: OverviewEvent }) {
-  const theme = eventTheme(event.event_type);
-  const hostColor = normalizeThemeColor(event.theme_color);
-  const colors = hostColor ? themeColors(hostColor) : null;
-  const vars = colors ? hostColorVars(colors) : undefined;
-  const pattern = eventPatternStyle(eventPattern(event.header_pattern).id);
-  return (
-    <div
-      className={cx("relative flex min-h-44 flex-col items-center justify-center gap-1 px-4 py-8 text-center", colors ? HOST_FILL : theme.bg)}
-      style={vars}
-    >
-      {pattern && <div aria-hidden="true" className="absolute inset-0 opacity-70 dark:opacity-10" style={pattern} />}
-      <p className={cx("relative text-xs font-semibold tracking-wide uppercase", colors ? HOST_INK : theme.text)} style={vars}>
-        {eventTypeLabel(event.event_type)}
-      </p>
-      <p className="relative font-display text-2xl font-bold text-balance text-primary">{event.title}</p>
     </div>
   );
 }

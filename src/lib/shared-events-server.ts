@@ -1,5 +1,5 @@
-// Reads for a profile's "Events together" section, and for the events a
-// list's page shows a visitor. The rules for which events count are in
+// Reads for a profile's "Events together" section, for "Coming up together"
+// on the Friends tab, and for the events a list's page shows a visitor. The rules for which events count are in
 // src/lib/shared-events.ts.
 //
 // Server-only. These read with the service-role client and take raw account
@@ -11,12 +11,17 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { formatEventTime, type EventDetails } from "@/lib/events";
 import { eventIdsForRegistry } from "@/lib/events-server";
+import { accountsByEmail } from "@/lib/guest-follows";
+import type { PersonSummary } from "@/lib/people-page-types";
 import {
   eventIdsBothInvited,
   eventParts,
+  goes,
+  nextEventsTogether,
   sharedEventIds,
   sortSharedEvents,
   type EventParts,
+  type EventWithFriends,
   type ListEventForViewer,
   type PartGuestRow,
   type SharedEvent,
@@ -30,6 +35,14 @@ interface Account {
 
 /** Keeps the `in` filter's URL short. */
 const CHUNK = 100;
+/** The same, when one request filters by two lists. */
+const PAIR_CHUNK = 50;
+/** Supabase's API returns at most this many rows for one request. */
+const PAGE = 1000;
+
+function inChunks<T>(values: T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(values.length / size) }, (_, i) => values.slice(i * size, (i + 1) * size));
+}
 
 /**
  * The account's part in every event it hosts, co-hosts or is a guest at. A
@@ -62,19 +75,23 @@ async function partsFor(account: Account): Promise<EventParts> {
 type EventRow = Pick<
   EventDetails,
   "id" | "slug" | "title" | "event_type" | "event_date" | "start_time" | "end_time" | "time_zone"
->;
+> & { owner_id: string };
 
-/** Reads these events, a chunk at a time. Cancelled ones are left out: nobody went, and nobody is going. */
-async function readEvents(ids: string[]): Promise<EventRow[]> {
-  const chunks = Array.from({ length: Math.ceil(ids.length / CHUNK) }, (_, i) => ids.slice(i * CHUNK, (i + 1) * CHUNK));
+/**
+ * Reads these events, a chunk at a time, only those on or after `from`
+ * (YYYY-MM-DD) when it's given. Cancelled ones are left out: nobody went, and
+ * nobody is going.
+ */
+async function readEvents(ids: string[], from?: string): Promise<EventRow[]> {
   const results = await Promise.all(
-    chunks.map((chunk) =>
-      supabaseAdmin
+    inChunks(ids, CHUNK).map((chunk) => {
+      const query = supabaseAdmin
         .from("events")
-        .select("id, slug, title, event_type, event_date, start_time, end_time, time_zone")
+        .select("id, slug, title, event_type, event_date, start_time, end_time, time_zone, owner_id")
         .in("id", chunk)
-        .is("cancelled_at", null),
-    ),
+        .is("cancelled_at", null);
+      return from ? query.gte("event_date", from) : query;
+    }),
   );
   const failed = results.find((result) => result.error);
   if (failed) console.error("[shared-events] Failed to read events:", failed.error);
@@ -111,6 +128,117 @@ export async function listSharedEvents(viewer: Account, person: Account, today: 
   if (ids.length === 0) return [];
   const events = (await readEvents(ids)).map((event) => eventForViewer(event, mine));
   return sortSharedEvents(events, today);
+}
+
+/** Guests who said yes to these events, and are known only by their email address. */
+async function emailedGuestsGoing(eventIds: string[]): Promise<(PartGuestRow & { email: string })[]> {
+  const rows: (PartGuestRow & { email: string })[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabaseAdmin
+      .from("event_guests")
+      .select("event_id, rsvp_status, token, email")
+      .in("event_id", eventIds)
+      .eq("rsvp_status", "yes")
+      .is("profile_id", null)
+      .not("email", "is", null)
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    const page = (data || []) as (PartGuestRow & { email: string })[];
+    rows.push(...page);
+    if (page.length < PAGE) return rows;
+  }
+}
+
+/**
+ * The next event `viewer` has with each friend, for the Friends tab, soonest
+ * first. Each opens the viewer's own part in it. `friends` are the accounts
+ * that follow the viewer and are followed back, both approved. Anyone either
+ * side blocked is left out here. `today` is YYYY-MM-DD.
+ *
+ * It starts from the events the viewer is going to, then looks for all the
+ * friends on those at once, so nothing about a friend's other events is read.
+ * Friends' ids and emails stay here: the page gets names, profile ids and
+ * photos. Empty when something can't be read, so the rest of the tab shows.
+ */
+export async function listNextEventsTogether(
+  viewer: Account,
+  friends: { id: string; person: PersonSummary }[],
+  today: string,
+): Promise<EventWithFriends[]> {
+  if (friends.length === 0) return [];
+  try {
+    const mine = await partsFor(viewer);
+    const events = await readEvents([...mine.parts.keys()].filter((id) => goes(mine.parts.get(id))), today);
+    if (events.length === 0) return [];
+    // Two on the same day: the earlier one is next.
+    const order = (event: EventRow) => `${event.start_time ?? "99"} ${event.title}`;
+    events.sort((a, b) => order(a).localeCompare(order(b)));
+
+    const eventIds = events.map((event) => event.id);
+    const friendIds = friends.map((friend) => friend.id);
+    const pairs = inChunks(eventIds, PAIR_CHUNK).flatMap((e) => inChunks(friendIds, PAIR_CHUNK).map((f) => [e, f] as const));
+    const [blocks, hosts, linked, emailed] = await Promise.all([
+      supabaseAdmin
+        .from("user_blocks")
+        .select("blocker_id, blocked_id")
+        .or(`blocker_id.eq.${viewer.id},blocked_id.eq.${viewer.id}`),
+      Promise.all(
+        pairs.map(([e, f]) => supabaseAdmin.from("event_hosts").select("event_id, user_id").in("event_id", e).in("user_id", f)),
+      ),
+      // Every reply, not only yes: a row linked to the account wins over one
+      // with its email address, whatever it says.
+      Promise.all(
+        pairs.map(([e, f]) =>
+          supabaseAdmin
+            .from("event_guests")
+            .select("event_id, rsvp_status, token, profile_id")
+            .in("event_id", e)
+            .in("profile_id", f),
+        ),
+      ),
+      Promise.all(inChunks(eventIds, CHUNK).map(emailedGuestsGoing)),
+    ]);
+    // Without the blocks, nobody can be ruled out, so name nobody.
+    const error = [blocks, ...hosts, ...linked].find((result) => result.error)?.error;
+    if (error) throw error;
+
+    const blocked = new Set((blocks.data || []).flatMap((b) => [b.blocker_id as string, b.blocked_id as string]));
+    const emailRows = emailed.flat();
+    const emails = [...new Set(emailRows.map((row) => row.email.trim().toLowerCase()))];
+    const byEmail = new Map(
+      (await Promise.all(inChunks(emails, PAGE).map(accountsByEmail))).flatMap((accounts) => [...accounts]),
+    );
+
+    const hostedBy = new Map<string, string[]>();
+    const guestRows = new Map<string, PartGuestRow[]>();
+    const add = <T>(map: Map<string, T[]>, key: string, value: T) => map.set(key, [...(map.get(key) ?? []), value]);
+    for (const event of events) add(hostedBy, event.owner_id, event.id);
+    for (const row of hosts.flatMap((result) => result.data || [])) add(hostedBy, row.user_id as string, row.event_id as string);
+    // Rows linked to the account come first and win, as in partsFor.
+    for (const row of linked.flatMap((result) => (result.data || []) as (PartGuestRow & { profile_id: string })[])) {
+      add(guestRows, row.profile_id, row);
+    }
+    for (const row of emailRows) {
+      const accountId = byEmail.get(row.email.trim().toLowerCase());
+      if (accountId) add(guestRows, accountId, row);
+    }
+
+    return nextEventsTogether(
+      events.map((event) => eventForViewer(event, mine)),
+      mine,
+      friends
+        .filter((friend) => friend.id !== viewer.id && !blocked.has(friend.id))
+        .map((friend) => ({
+          person: friend.person,
+          parts: eventParts(hostedBy.get(friend.id) ?? [], guestRows.get(friend.id) ?? []),
+        })),
+      today,
+    );
+  } catch (error) {
+    console.error("[shared-events] Failed to read events with friends:", error);
+    return [];
+  }
 }
 
 /**

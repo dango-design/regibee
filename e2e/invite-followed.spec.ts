@@ -115,8 +115,10 @@ test("a host can rename a guest from a follow, but not change their email", asyn
   await page.getByRole("dialog").getByRole("button", { name: "Add 1 guest" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
 
-  await page.getByRole("button", { name: "Edit Oz Diggs" }).click();
+  await page.getByRole("button", { name: "See Oz Diggs" }).click();
   const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Private email")).toBeVisible();
+  await dialog.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(dialog.getByText("Private to them. Invitations still reach it.")).toBeVisible();
   await dialog.getByRole("textbox", { name: "Name" }).fill("Uncle Oz");
   await dialog.getByRole("button", { name: "Save" }).click();

@@ -1,4 +1,5 @@
 import { getMailer, sendEmail } from "./mailer";
+import { refusedForLimit } from "./email-failure";
 import { supabaseAdmin } from "./supabase-admin";
 import { withoutStopped } from "./email-bounces-server";
 import { guestEmailTags } from "./email-tracking";
@@ -15,24 +16,17 @@ import {
   registryLinkedHtml,
 } from "./event-email-templates";
 import { resolveRegistryLink } from "./events-server";
-import { cleanFromName } from "./event-sends";
+import { FROM, fromHost, hostReplyTo } from "./email-senders";
 
 // Emails about co-hosts, linked registries and gift exchanges. The invitation
 // and RSVP emails are in email.ts. Both send through mailer.ts, which uses
 // Resend, or Mailpit in the end-to-end tests.
-
-const FROM = "Regibee <notifications@regibee.com>";
 
 // Resend's free testing sender can only deliver to the account email.
 const TEST_RECIPIENT_OVERRIDE = process.env.RESEND_TEST_RECIPIENT;
 
 function siteUrl() {
   return process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
-}
-
-function fromHost(hostName: string): string {
-  const name = cleanFromName(hostName);
-  return name ? `"${name} via Regibee" <notifications@regibee.com>` : FROM;
 }
 
 async function nameOf(userId: string): Promise<string> {
@@ -155,7 +149,7 @@ export async function sendListRequest(opts: {
     await sendEmail({
       from: fromHost(opts.hostName),
       to: TEST_RECIPIENT_OVERRIDE || opts.toEmail,
-      ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
+      replyTo: hostReplyTo(opts.replyTo),
       subject: listRequestSubject(opts.hostName, opts.listNoun, opts.eventTitle),
       html: listRequestHtml({
         honoreeName: opts.honoreeName,
@@ -205,7 +199,9 @@ const BATCH_SIZE = 100;
 /**
  * Emails each giver the person they drew. Replies go to the host. A giver
  * with no address of their own, like a kid, comes with a family member's
- * address in `email` and keeps their own link (the draw does this).
+ * address in `email` and keeps their own link (the draw does this). Returns
+ * how many emails went, and the ids of the givers whose email Resend refused
+ * for a limit.
  */
 export async function sendExchangeAssignments(opts: {
   event: EventDetails;
@@ -217,7 +213,7 @@ export async function sendExchangeAssignments(opts: {
   /** Sent again after the draw: see exchangeAssignmentHtml. */
   reason?: "reminder" | "wishlist";
   daysLeft?: number;
-}) {
+}): Promise<{ sent: number; unsent: string[] }> {
   // A Regibee wishlist is looked up for its title and slug. Its link then goes
   // through the event's gift route with the giver's own token, the same way
   // the Secret Santa card on their RSVP page does. That route is what marks a
@@ -245,7 +241,7 @@ export async function sendExchangeAssignments(opts: {
       from: fromHost(opts.hostName),
       tags: guestEmailTags(opts.event.id),
       to: TEST_RECIPIENT_OVERRIDE || to,
-      ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
+      replyTo: hostReplyTo(opts.replyTo),
       subject:
         opts.reason === "reminder"
           ? `Reminder: your Secret Santa gift for ${opts.event.title}`
@@ -272,14 +268,24 @@ export async function sendExchangeAssignments(opts: {
     })),
   );
 
+  let sent = 0;
+  const unsent: string[] = [];
   for (let start = 0; start < emails.length; start += BATCH_SIZE) {
+    const chunk = emails.slice(start, start + BATCH_SIZE);
     try {
-      const { error } = await getMailer().sendBatch(emails.slice(start, start + BATCH_SIZE));
-      if (error) console.error("[email] Failed to send Secret Santa names:", error);
+      const { error } = await getMailer().sendBatch(chunk);
+      if (!error) {
+        sent += chunk.length;
+        continue;
+      }
+      console.error("[email] Failed to send Secret Santa names:", error);
+      // Each pair makes one email, in the same order.
+      if (refusedForLimit(error)) unsent.push(...pairs.slice(start, start + BATCH_SIZE).map(({ giver }) => giver.id));
     } catch (err) {
       console.error("[email] Failed to send Secret Santa names:", err);
     }
   }
+  return { sent, unsent };
 }
 
 /**

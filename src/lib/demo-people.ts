@@ -98,7 +98,11 @@ export const DEMO_FOLLOWS = {
   /** People asking to follow Remi & Max. */
   requests: [withStatus(DEMO_DOROTHY, "pending"), withStatus(DEMO_NESSA, "pending")],
   /** People Remi & Max approved. */
-  followers: [withStatus(DEMO_GLINDA, "approved"), withStatus(DEMO_HENRY, "approved")],
+  followers: [
+    withStatus(DEMO_GLINDA, "approved"),
+    withStatus(DEMO_OZ, "approved"),
+    withStatus(DEMO_HENRY, "approved"),
+  ],
   /** People Remi & Max follow. Elphaba hasn't approved yet. */
   following: [
     withStatus(DEMO_GLINDA, "approved"),
@@ -107,6 +111,15 @@ export const DEMO_FOLLOWS = {
   ],
   blocked: [] as PersonSummary[],
 };
+
+/** Demo people who are friends with each other, besides being friends with Remi & Max. */
+const DEMO_FRIEND_PAIRS = [[DEMO_GLINDA, DEMO_OZ]];
+
+/** "Friends with Oz Diggs" on a demo person's profile. Everyone in the demo has the setting on. */
+export function demoFriendsInCommon(publicId: string): PersonSummary[] {
+  const pairs = DEMO_FRIEND_PAIRS.filter((pair) => pair.some((person) => person.public_id === publicId));
+  return pairs.flat().filter((person) => person.public_id !== publicId).map(summary);
+}
 
 /** How the demo account stands with someone: the Follow button's state. */
 export function demoFollowState(publicId: string): SearchResult["state"] {

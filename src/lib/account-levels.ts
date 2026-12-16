@@ -51,6 +51,7 @@ export type VisitorEmailKind = "gift" | "suggestion" | "rsvp" | "pledge" | "addr
 /** What a send was for, as logged in email_sends.kind. */
 export type EmailKind =
   | "invitation"
+  | "test"
   | "reminder"
   | "message"
   | "change"

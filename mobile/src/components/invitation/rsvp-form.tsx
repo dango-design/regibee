@@ -5,8 +5,8 @@
 // After the RSVP, events.saveRsvpAnswers changes only the answers to the
 // host's questions.
 
-import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, View } from "react-native";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, View, type ViewInstance } from "react-native";
 
 import { formatEventDate } from "@shared/events";
 import { MAX_COMMENT_LENGTH } from "@shared/event-guest-list";
@@ -36,6 +36,7 @@ import { describeClaim, formatSlotDate, MAX_CLAIM_NOTE_LENGTH, rowIsOpen, spotsL
 import { Icon, type IconName } from "@/components/icon";
 import { useAccentButton } from "@/components/invitation/accent";
 import { useReplyEffect } from "@/components/invitation/motion";
+import { usePreviewPane } from "@/components/invitation/preview-pane";
 import { AccountPrompt } from "@/components/account-prompt";
 import { AudienceButton } from "@/components/audience-button";
 import { HeaderMenu } from "@/components/header-menu";
@@ -198,6 +199,7 @@ function RsvpBox({
   action,
   badge,
   highlight = false,
+  boxRef,
   children,
 }: {
   heading: string;
@@ -208,13 +210,14 @@ function RsvpBox({
   action?: React.ReactNode;
   badge?: string | null;
   highlight?: boolean;
+  boxRef?: React.Ref<ViewInstance>;
   children?: React.ReactNode;
 }) {
   const theme = useTheme();
   const box = useSectionBox();
   const accent = useAccentButton();
   return (
-    <View style={[styles.box, { borderColor: theme.border, backgroundColor: theme.surface }, box]}>
+    <View ref={boxRef} style={[styles.box, { borderColor: theme.border, backgroundColor: theme.surface }, box]}>
       {highlight ? <GlowingEdge color={accent?.bg ?? theme.tint} /> : null}
       <View style={{ flexDirection: "row", alignItems: mark ? "center" : "flex-start", gap: spacing.sm }}>
         {mark}
@@ -327,6 +330,11 @@ export function SaveTheDateCard() {
   );
 }
 
+// When each step of onDemoReply starts, in milliseconds: long enough apart to
+// follow. The effect starts just before the form changes, while the send
+// button is still there to measure.
+const DEMO_STEPS = { start: 150, answer: 800, scroll: 1300, send: 2000, play: 2550, done: 2650, after: 2700 };
+
 /**
  * `onNewToken` gets the guest's own token after someone on the plain event
  * link RSVPs, so the screen can switch to their own link.
@@ -335,11 +343,18 @@ export function RsvpForm({
   page,
   onNewToken,
   onNotYou,
+  onDemoReply,
 }: {
   page: InvitationPageData;
   onNewToken: (token: string) => void;
   /** "Not you?" on a guest's own link: opens the event's plain link. */
   onNotYou: () => void;
+  /**
+   * The invitation designer's preview: the form answers Going by itself, as a
+   * guest would, plays the host's reply effect and calls this once it's done.
+   * Nothing is sent.
+   */
+  onDemoReply?: () => void;
 }) {
   const playReplyEffect = useReplyEffect();
   const theme = useTheme();
@@ -412,6 +427,35 @@ export function RsvpForm({
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const accentButton = useAccentButton();
+  const pane = usePreviewPane();
+  const answersRef = useRef<ViewInstance>(null);
+  const sendRef = useRef<ViewInstance>(null);
+  const answeredRef = useRef<ViewInstance>(null);
+  // Read when it's time, not when the form is drawn: the phone takes a moment
+  // to say whether it wants less motion.
+  const playDemo = useEffectEvent(() => playReplyEffect("yes", sendRef.current));
+  const endDemo = useEffectEvent(() => {
+    setSaved({ status: "yes", note: null, inExchange: Boolean(exchange), picks: new Map(), answers: {}, family: [] });
+    setSending(false);
+    setEditing(false);
+    onDemoReply?.();
+  });
+  // The demo's end takes onDemoReply away, and the last scroll comes after it. So this runs once.
+  const [demoing] = useState(Boolean(onDemoReply));
+  useEffect(() => {
+    if (!demoing) return;
+    const steps = [
+      // A moment for the preview to be laid out, so there's somewhere to scroll to.
+      setTimeout(() => pane?.show(answersRef.current), DEMO_STEPS.start),
+      setTimeout(() => setAnswer("yes"), DEMO_STEPS.answer),
+      setTimeout(() => pane?.show(sendRef.current), DEMO_STEPS.scroll),
+      setTimeout(() => setSending(true), DEMO_STEPS.send),
+      setTimeout(playDemo, DEMO_STEPS.play),
+      setTimeout(endDemo, DEMO_STEPS.done),
+      setTimeout(() => pane?.show(answeredRef.current, false), DEMO_STEPS.after),
+    ];
+    return () => steps.forEach(clearTimeout);
+  }, [demoing, pane]);
   const allAnswers = exchangeOnly ? EXCHANGE_ANSWERS : mealTrain ? MEAL_TRAIN_ANSWERS : PARTY_ANSWERS;
   const answers = asking ? allAnswers.filter((a) => a.value !== "no") : allAnswers;
   const question = exchangeOnly ? "are you in?" : mealTrain ? "can you help?" : "can you make it?";
@@ -470,6 +514,7 @@ export function RsvpForm({
     const hasDetails = questions.length > 0 || signedUp.length > 0 || Boolean(current.note);
     const answered = (
       <RsvpBox
+        boxRef={answeredRef}
         mark={<StatusMark status={current.status} />}
         // One edit control, a small pencil, since changing an answer is rare.
         // Changing the RSVP emails the host again; editing the answers alone
@@ -824,7 +869,7 @@ export function RsvpForm({
 
   return (
     <RsvpBox heading={heading} highlight={!responded} badge={page.event.rsvp_by && !responded ? `Reply by ${shortDate(page.event.rsvp_by)}` : null}>
-      <View accessibilityRole="radiogroup" accessibilityLabel="Your answer" style={{ flexDirection: "row", gap: spacing.sm }}>
+      <View ref={answersRef} accessibilityRole="radiogroup" accessibilityLabel="Your answer" style={{ flexDirection: "row", gap: spacing.sm }}>
         {answers.map(({ value, label, icon }) => {
           const selected = answer === value;
           return (
@@ -1237,7 +1282,7 @@ export function RsvpForm({
         </Text>
       ) : null}
 
-      <View style={{ gap: spacing.sm }}>
+      <View ref={sendRef} style={{ gap: spacing.sm }}>
         <Pulse active={answer !== null && !sending}>
           <Button
             title={asking ? "Ask to join" : noParty ? "Send" : sendRsvpLabel(1 + people.length)}

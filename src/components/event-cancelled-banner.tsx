@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Ban, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { answerFrom } from "@/lib/action-answer";
 import { uncancelEvent } from "@/lib/actions/events";
 
 /**
@@ -28,7 +29,7 @@ export function EventCancelledBanner({
   const undo = async () => {
     setWorking(true);
     setError("");
-    const result = await uncancelAction(eventId);
+    const result = await answerFrom(uncancelAction(eventId));
     setWorking(false);
     if (result.error !== null) {
       setError(result.error);

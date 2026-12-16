@@ -21,7 +21,8 @@ import {
   type PushKind,
 } from "./push-log";
 
-const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
+// The end-to-end tests catch pushes on this computer instead (e2e/push-catcher.mjs).
+const EXPO_PUSH_URL = process.env.EXPO_PUSH_URL || "https://exp.host/--/api/v2/push/send";
 const EXPO_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
 
 /** Expo answers at most 1,000 receipts in one request. */

@@ -57,6 +57,14 @@ export function audienceIcon(value: GiftProfileAudience | ProfileAudience): Audi
   return ICON_FOR[value];
 }
 
+/** Who sees a part of your own gift profile, said beside the part (AudienceIcon on the website, GiftProfileDetails in the app). */
+export const SEEN_BY_WORDS: Record<GiftProfileAudience, string> = {
+  private: "Only you see this",
+  friends: "Friends see this",
+  followers: "Followers see this",
+  everyone: "Everyone sees this",
+};
+
 // ── Gift profile parts ───────────────────────────────────────────────────
 
 const FRIENDS_MEANING = "People you follow who follow you back.";

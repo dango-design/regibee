@@ -12,6 +12,8 @@ import { Alert, StyleSheet, View } from "react-native";
 import type { EditEventSection } from "@shared/edit-event-sections";
 import type { EventPageData, PendingListRequest } from "@shared/events-page-types";
 
+import { ConfirmDelete } from "@/components/confirm-delete";
+import { PreviewEmailToggle } from "@/components/event/email-preview";
 import { HeaderMenu } from "@/components/header-menu";
 import { Icon } from "@/components/icon";
 import { Button, Card, GroupHeading, haptic, Text } from "@/components/ui";
@@ -150,6 +152,8 @@ function ListRequestRow({ eventId, request, viewOnly }: { eventId: string; reque
   const { run } = useRunEventAction();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
+  // "Send again" asks first, with the email to look at, as on the website.
+  const [askingAgain, setAskingAgain] = useState(false);
 
   async function attempt(action: string, done?: string) {
     if (busy) return;
@@ -182,7 +186,10 @@ function ListRequestRow({ eventId, request, viewOnly }: { eventId: string; reque
               {
                 label: "Send again",
                 icon: "mail",
-                onPress: () => attempt("events.resendListRequest", `Emailed ${request.email} again`),
+                onPress: () => {
+                  setNotice(null);
+                  setAskingAgain(true);
+                },
               },
               {
                 label: "Cancel request",
@@ -207,6 +214,22 @@ function ListRequestRow({ eventId, request, viewOnly }: { eventId: string; reque
           {notice.text}
         </Text>
       ) : null}
+      <ConfirmDelete
+        visible={askingAgain}
+        onClose={() => setAskingAgain(false)}
+        title={`Email ${request.name} again?`}
+        message="They get the same link to make their list."
+        phrase={null}
+        confirmLabel="Send"
+        destructive={false}
+        working={busy}
+        onConfirm={async () => {
+          await attempt("events.resendListRequest", `Emailed ${request.email} again`);
+          setAskingAgain(false);
+        }}
+      >
+        <PreviewEmailToggle action="emailPreviews.previewListRequest" args={[{ eventId, requestId: request.id }]} />
+      </ConfirmDelete>
     </View>
   );
 }

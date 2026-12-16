@@ -100,7 +100,7 @@ export function SmallScene({
           style={sceneInkVars(scene)}
         >
           <span
-            className={cx("line-clamp-2 transform-gpu leading-tight font-bold text-balance text-shadow-none dark:text-shadow-none", textClass)}
+            className={cx("-mx-1 line-clamp-2 transform-gpu px-1 leading-tight font-bold text-balance text-shadow-none dark:text-shadow-none", textClass)}
             style={titleFontStyle(font)}
           >
             {title.trim() || "Your event"}

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { CalendarCheck, Cake, ChevronRight, EyeOff, Gift, Lightbulb, MapPin, Tag, Users, type LucideIcon } from "lucide-react";
 import { addressRequestPath } from "@/lib/address-requests";
 import { checkInHomeText } from "@/lib/gift-checkin";
+import { EventPicture } from "@/components/event-picture";
 import { HomeSection } from "@/components/home-section";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { eventHref } from "@/components/upcoming-events";
@@ -96,17 +97,21 @@ function LinkRow({ href, leading, children, sub }: { href: string; leading: Reac
 
 /**
  * The event happening today or tomorrow that the user hosts or is going to,
- * in a large card at the top of Home (featuredEvent in src/lib/home-feed.ts).
+ * in a large card at the top of Home, under its invitation's picture
+ * (featuredEvent in src/lib/home-feed.ts).
  */
 export function FeaturedEvent({
   event,
   when,
   basePath = "",
+  support = false,
   className,
 }: {
   event: DashboardEvent;
   when: "Today" | "Tomorrow";
   basePath?: string;
+  /** The support team's copy of Home: opens the event's support page. */
+  support?: boolean;
   className?: string;
 }) {
   const label = [when, event.time].filter(Boolean).join(" · ");
@@ -120,32 +125,34 @@ export function FeaturedEvent({
   return (
     <section
       aria-labelledby="featured-event-heading"
-      className={cx(
-        "rounded-3xl border border-brand bg-brand-primary bg-[radial-gradient(var(--color-border-brand)_1.4px,transparent_1.6px)] bg-size-[20px_20px] p-5",
-        className,
-      )}
+      className={cx("overflow-hidden rounded-3xl border border-brand bg-brand-primary", className)}
     >
-      <p className="text-xs font-bold tracking-wider text-brand-secondary uppercase">{label}</p>
-      <h2 id="featured-event-heading" className="mt-1 font-display text-3xl font-extrabold tracking-normal text-primary">
-        {event.title}
-      </h2>
-      {event.role === "guest" && <p className="mt-1 text-sm text-tertiary">You&apos;re going</p>}
-      {counts && (
-        <dl className="mt-4 grid grid-cols-3 gap-2">
-          {counts.map((count) => (
-            <div key={count.label} className="flex flex-col items-center rounded-xl bg-primary py-2.5">
-              <dd className="font-display text-2xl font-extrabold text-primary tabular-nums">{count.value}</dd>
-              <dt className="order-last text-sm text-tertiary">{count.label}</dt>
-            </div>
-          ))}
-        </dl>
-      )}
-      <Link
-        href={eventHref(event, basePath)}
-        className="mt-4 flex min-h-11 items-center justify-center rounded-xl bg-brand-solid px-4 font-semibold text-primary_on-brand transition hover:bg-brand-solid_hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring sm:inline-flex"
-      >
-        Open event
-      </Link>
+      <div className="relative h-36 overflow-hidden sm:h-44">
+        <EventPicture {...event} />
+      </div>
+      <div className="p-5">
+        <p className="text-xs font-bold tracking-wider text-brand-secondary uppercase">{label}</p>
+        <h2 id="featured-event-heading" className="mt-1 font-display text-3xl font-extrabold tracking-normal text-primary">
+          {event.title}
+        </h2>
+        {event.role === "guest" && <p className="mt-1 text-sm text-tertiary">You&apos;re going</p>}
+        {counts && (
+          <dl className="mt-4 grid grid-cols-3 gap-2">
+            {counts.map((count) => (
+              <div key={count.label} className="flex flex-col items-center rounded-xl bg-primary py-2.5">
+                <dd className="font-display text-2xl font-extrabold text-primary tabular-nums">{count.value}</dd>
+                <dt className="order-last text-sm text-tertiary">{count.label}</dt>
+              </div>
+            ))}
+          </dl>
+        )}
+        <Link
+          href={eventHref(event, basePath, support)}
+          className="mt-4 flex min-h-11 items-center justify-center rounded-xl bg-brand-solid px-4 font-semibold text-primary_on-brand transition hover:bg-brand-solid_hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring sm:inline-flex"
+        >
+          Open event
+        </Link>
+      </div>
     </section>
   );
 }
@@ -250,11 +257,14 @@ export function ListUpdates({
   updates,
   now,
   basePath = "",
+  support = false,
   className,
 }: {
   updates: DashboardUpdate[];
   now: Date;
   basePath?: string;
+  /** The support team's copy of Home: opens the list's or event's support page. */
+  support?: boolean;
   className?: string;
 }) {
   if (updates.length === 0) return null;
@@ -264,8 +274,10 @@ export function ListUpdates({
         {updates.map((update) => {
           const href =
             update.kind === "rsvps"
-              ? `${basePath}/dashboard/events/${update.targetId}`
-              : `${basePath}/dashboard/registry/${update.targetId}`;
+              ? `${support ? "/support" : `${basePath}/dashboard`}/events/${update.targetId}`
+              : support
+                ? `/support/lists/${update.targetId}`
+                : `${basePath}/dashboard/registry/${update.targetId}`;
           const leading =
             update.kind === "items" ? (
               <ProfileAvatar size="lg" name={update.name ?? ""} photoUrl={update.photoUrl} />

@@ -8,6 +8,7 @@ import { Input } from "@/components/base/input/input";
 import { PreviewEmailButton } from "@/components/email-pane";
 import { ListPickCard } from "@/components/list-swatch";
 import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
+import { answerFrom } from "@/lib/action-answer";
 import { previewListRequest } from "@/lib/actions/email-previews";
 import { startPlan, type PlanInput } from "@/lib/actions/events";
 import type { PickableList } from "@/lib/list-look";
@@ -301,18 +302,21 @@ export function PlanPicker({
     if (!state.occasion || !state.audience || !state.gifts) return;
     setSaving(true);
     setError("");
-    const result = await startAction({
-      occasion: state.occasion,
-      audience: state.audience,
-      name: state.name,
-      gifts: state.gifts,
-      linkUrl: pickedList ? "" : state.linkUrl,
-      registryId: pickedList?.id ?? "",
-      askEmail: state.askEmail,
-      ...(fromList ? { fromListId: fromList.id } : {}),
-      title: state.title,
-      date: state.date,
-    });
+    const result = await answerFrom(
+      startAction({
+        occasion: state.occasion,
+        audience: state.audience,
+        name: state.name,
+        gifts: state.gifts,
+        linkUrl: pickedList ? "" : state.linkUrl,
+        registryId: pickedList?.id ?? "",
+        askEmail: state.askEmail,
+        ...(fromList ? { fromListId: fromList.id } : {}),
+        title: state.title,
+        date: state.date,
+      }),
+      "This may have been saved. Check your lists and events before you try again.",
+    );
     if (result.error || !result.href) {
       setSaving(false);
       setError(result.error ?? "That didn't work. Try again.");

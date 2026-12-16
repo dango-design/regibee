@@ -6,11 +6,11 @@
 // every change to an event or a follow.
 
 import { DEMO_ME_ID, demoEvents, findDemoEvent, isDemoHost, type DemoEvent } from "@/lib/demo-events";
-import { DEMO_FRIEND_ADDITIONS, demoFriendsPosts } from "@/lib/demo-friends";
+import { DEMO_FRIEND_ADDITIONS, demoFriendEvents, demoFriendsPosts } from "@/lib/demo-friends";
 import { DEMO_FOLLOWS, DEMO_ME, demoUpcomingBirthdays, findDemoPerson } from "@/lib/demo-people";
 import { demoFeedRegistries, demoOwnRegistries, findDemoRegistry } from "@/lib/demo-registries";
 import type { DashboardData, DashboardFollowingUpdate, DashboardUpdate } from "@/lib/dashboard-page-types";
-import { bandIcon, eventDesign } from "@/lib/event-design";
+import { eventCardLook } from "@/lib/event-design";
 import type { EventPageData, EventsTabCard, EventsTabData } from "@/lib/events-page-types";
 import { audienceCounts, MESSAGE_AUDIENCES, type MessageAudience } from "@/lib/event-updates";
 import {
@@ -57,9 +57,7 @@ export function demoEventsTab(today = utcToday()): EventsTabData {
       eventDate: event.event_date,
       time: formatEventTime(event),
       imageUrl: event.image_url,
-      themeColor: event.theme_color ?? null,
-      headerPattern: event.header_pattern ?? null,
-      icon: bandIcon(eventDesign(event.design), event.event_type),
+      ...eventCardLook(event),
       summary: summarizeRsvps(event.guests),
       coHost: event.owner_id !== DEMO_ME_ID,
       cancelled: Boolean(event.cancelled_at),
@@ -171,6 +169,7 @@ export function demoFollowingTab(today = utcToday()): FollowingTabData {
     shared: [],
     birthdays: demoUpcomingBirthdays(today),
     posts: demoFriendsPosts(today),
+    eventsTogether: demoFriendEvents(today),
     today,
   };
 }
@@ -255,6 +254,8 @@ export function demoHome(
         eventType: e.event_type,
         eventDate: e.event_date,
         time: formatEventTime(e),
+        imageUrl: e.image_url,
+        ...eventCardLook(e),
         role: "host" as const,
         summary: summarizeRsvps(e.guests),
       })),
@@ -267,6 +268,8 @@ export function demoHome(
           eventType: e.event_type,
           eventDate: e.event_date,
           time: formatEventTime(e),
+          imageUrl: e.image_url,
+          ...eventCardLook(e),
           role: "celebrating" as const,
           summary: null,
         })),

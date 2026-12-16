@@ -17,11 +17,12 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { noAnswer } from "@/lib/action-answer";
 import { deleteGiftIdea, saveGiftIdea } from "@/lib/actions/gift-ideas";
 import { fetchProductDetails } from "@/lib/fetch-product";
 import { NOTES_MAX, RECIPIENT_MAX, TITLE_MAX, recipientKey, type GiftIdea } from "@/lib/gift-ideas";
 import { gtinForLink, type ReadGtin } from "@/lib/gtin";
-import { detectStore } from "@/lib/retailers";
+import { detectStore, fullLinkForShortLink } from "@/lib/retailers";
 import { findSharedLink, nameFromProductUrl } from "@/lib/shared-link";
 import { cx } from "@/lib/utils/cx";
 
@@ -60,6 +61,12 @@ function errorOf(result: unknown): string | null {
 
 function priceText(price: number | null | undefined) {
   return price == null ? "" : price.toFixed(2);
+}
+
+/** The link as typed, with https:// added when it has no scheme. */
+function withHttps(raw: string) {
+  const link = raw.trim();
+  return link && !/^https?:\/\//i.test(link) ? `https://${link}` : link;
 }
 
 export function GiftIdeaDialog({
@@ -108,7 +115,7 @@ export function GiftIdeaDialog({
   const read = async (rawUrl: string, options: { knownTitle?: string; fromTap?: boolean } = {}) => {
     const trimmed = rawUrl.trim();
     if (!trimmed || reading) return;
-    const link = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    const link = withHttps(trimmed);
     try {
       new URL(link);
     } catch {
@@ -147,7 +154,14 @@ export function GiftIdeaDialog({
       return;
     }
 
-    readGtin.current = { url: link, gtin: result.gtin ?? null };
+    // A short link is swapped for the product page it opened, as in the add
+    // item dialog. Not if the owner has typed another link meanwhile.
+    const fullLink = fullLinkForShortLink(link, result.url) ?? link;
+    if (fullLink !== link) {
+      setUrl((current) => (withHttps(current) === link ? fullLink : current));
+      lastReadUrl.current = fullLink;
+    }
+    readGtin.current = { url: fullLink, gtin: result.gtin ?? null };
     const filled: string[] = [];
     if (result.title && !currentTitle) {
       setTitle(result.title);
@@ -235,11 +249,11 @@ export function GiftIdeaDialog({
     let result: Awaited<ReturnType<typeof saveGiftIdea>>;
     try {
       // read() adds https:// the same way, so a link that was read matches.
-      const link = url.trim() && !/^https?:\/\//i.test(url.trim()) ? `https://${url.trim()}` : url.trim();
+      const link = withHttps(url);
       const gtin = gtinForLink(readGtin.current, link) || null;
       result = await saveAction({ recipient, title, url, imageUrl, price, notes, gtin }, idea?.id);
-    } catch {
-      result = { error: "The idea wasn't saved. Try again in a moment." };
+    } catch (thrown) {
+      result = { error: noAnswer(thrown, "The idea wasn't saved. Try again in a moment.") };
     }
     const message = errorOf(result);
     if (message || !("success" in result)) {
@@ -259,8 +273,8 @@ export function GiftIdeaDialog({
     let message: string | null;
     try {
       message = errorOf(await deleteAction(idea.id));
-    } catch {
-      message = "The idea wasn't deleted. Try again in a moment.";
+    } catch (thrown) {
+      message = noAnswer(thrown, "The idea wasn't deleted. Try again in a moment.");
     }
     if (message) {
       setError(message);

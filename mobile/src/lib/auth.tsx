@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 
 import { DEMO_USER_ID, setDemoActive } from "@/lib/demo";
 import { moveSignedOutGifts } from "@/lib/my-gifts";
+import { moveSignedOutPledges } from "@/lib/my-pledges";
 import { forgetThisPhone, registerAfterSignIn } from "@/lib/notifications";
 import { queryClient } from "@/lib/query";
 import { supabase, SITE_URL } from "@/lib/supabase";
@@ -70,6 +71,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!signedInUserId) return;
     moveSignedOutGifts(signedInUserId)
       .then(() => queryClient.invalidateQueries({ queryKey: ["public-list"] }))
+      .catch(() => {});
+    // What they chipped in on group gifts too.
+    moveSignedOutPledges(signedInUserId)
+      .then(() => queryClient.invalidateQueries({ queryKey: ["group-gift"] }))
       .catch(() => {});
   }, [signedInUserId]);
 

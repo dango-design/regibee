@@ -15,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { answerFrom } from "@/lib/action-answer";
 import { updateCashFund, deleteCashFund } from "@/lib/actions/registry";
 import { Tag } from "@/components/ui/tag";
 import { GiftDetailModal, type Purchase } from "@/components/gift-detail-modal";
@@ -22,6 +23,7 @@ import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { DIALOG_FOOTER_MENU, RowActionsMenu } from "@/components/row-actions-menu";
 import { formatDollars, formatPrice } from "@/lib/money";
 import { giverNameForOwner } from "@/lib/gifts";
+import { cx } from "@/lib/utils/cx";
 
 interface CashFundCardProps {
   fund: {
@@ -37,6 +39,8 @@ interface CashFundCardProps {
   /** Stand-ins for the server actions. The demo passes them. */
   updateAction?: typeof updateCashFund;
   deleteAction?: typeof deleteCashFund;
+  /** The support team's copy: only the tag opens, to show who contributed. */
+  readOnly?: boolean;
 }
 
 export function CashFundCard({
@@ -46,6 +50,7 @@ export function CashFundCard({
   purchases,
   updateAction = updateCashFund,
   deleteAction = deleteCashFund,
+  readOnly = false,
 }: CashFundCardProps) {
   const [editOpen, setEditOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -71,7 +76,7 @@ export function CashFundCard({
   const handleSubmit = async (formData: FormData) => {
     setLoading(true);
     setError("");
-    const result = await updateAction(fund.id, registryId, formData);
+    const result = await answerFrom(updateAction(fund.id, registryId, formData));
     if (result?.error) {
       setError(result.error);
     } else {
@@ -90,7 +95,7 @@ export function CashFundCard({
   const handleDelete = async () => {
     setDeleting(true);
     setDeleteError("");
-    const result = await deleteAction(fund.id, registryId);
+    const result = await answerFrom(deleteAction(fund.id, registryId));
     if (result?.error) {
       setDeleteError(result.error);
       setDeleting(false);
@@ -101,9 +106,12 @@ export function CashFundCard({
     <>
       <Card
         ref={cardRef}
-        className="min-w-0 py-0 gap-0 rounded-2xl cursor-pointer transition hover:shadow-md motion-safe:hover:-translate-y-0.5"
+        className={cx(
+          "min-w-0 py-0 gap-0 rounded-2xl",
+          !readOnly && "cursor-pointer transition hover:shadow-md motion-safe:hover:-translate-y-0.5",
+        )}
         style={isHighlighted ? { animation: "highlight-pulse 1.5s ease-in-out 3" } : undefined}
-        onClick={() => setEditOpen(true)}
+        onClick={readOnly ? undefined : () => setEditOpen(true)}
       >
         <CardContent className="flex flex-col gap-3 p-4">
           <div className="flex items-start justify-between gap-2 min-w-0">
@@ -149,7 +157,15 @@ export function CashFundCard({
           <DialogHeader>
             <DialogTitle>Edit gift fund</DialogTitle>
           </DialogHeader>
-          <form action={handleSubmit} className="space-y-4">
+          {/* onSubmit, not action: React resets a form after its action runs, even
+              when it failed, and what was typed would be gone. */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!loading) void handleSubmit(new FormData(e.currentTarget));
+            }}
+            className="space-y-4"
+          >
             <Input
               label="Fund Name"
               name="title"
@@ -232,6 +248,7 @@ export function CashFundCard({
           onOpenChange={setGiftDetailOpen}
           itemTitle={fund.title}
           purchases={purchases}
+          className={readOnly ? "ph-no-capture" : undefined}
         />
       )}
     </>

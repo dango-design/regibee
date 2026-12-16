@@ -8,7 +8,8 @@
   "untraced": [
     "src/lib/actions/**",
     "src/lib/*-server.ts",
-    "src/lib/*-email.ts",
+    "src/lib/event-email.ts",
+    "src/lib/group-gift-email.ts",
     "src/lib/email.ts",
     "src/lib/email-budget.ts",
     "src/lib/mailer.ts",

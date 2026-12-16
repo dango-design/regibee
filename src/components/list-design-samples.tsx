@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { INVITATION_STYLES, SCENE_DESIGNS, withStyle, type EventDesign } from "@/lib/event-design";
-import { accentWithStyle, designFromHeader, type ListDesign } from "@/lib/list-design";
+import { designFromHeader, type ListDesign } from "@/lib/list-design";
 import { listHeader } from "@/lib/list-headers";
 import { listPreview, type ListPreview } from "@/lib/list-preview";
 import { OwnerChip } from "./owner-chip";
@@ -94,7 +94,7 @@ export function pickedDesign(id: string, more: Partial<EventDesign> = {}): ListD
     color: style.color,
     pattern: style.pattern,
     font: style.font,
-    design: { ...withStyle(design, style), accent: accentWithStyle("", style), ...more },
+    design: { ...withStyle(design, style), ...more },
   };
 }
 
@@ -106,24 +106,29 @@ export function sampleOwnerChip(name: string): ReactNode {
   );
 }
 
-export function sampleGifts({ items, categories, title }: ListPreview): ReactNode {
+/** `boughtEarly` lists the titles of the items the parents already bought. `fund` adds a gift fund with that title. */
+export function sampleGifts(
+  { items, categories, title }: ListPreview,
+  { boughtEarly = [], fund }: { boughtEarly?: string[]; fund?: string } = {},
+): ReactNode {
   return (
     <PublicRegistryGrid
       items={items.map((item, i) => ({
         ...item,
         external_url: null,
         quantity_needed: 1,
-        quantity_fulfilled: i === 2 ? 1 : 0,
-        is_parent_purchased: false,
+        quantity_fulfilled: i === 2 || boughtEarly.includes(item.title) ? 1 : 0,
+        is_parent_purchased: boughtEarly.includes(item.title),
         is_open_to_used: false,
         minimum_condition: null,
         notes: null,
       }))}
       categories={categories}
-      cashFunds={[]}
+      cashFunds={fund ? [{ id: "fund", title: fund, description: null, goal_amount: 500, current_amount: 150 }] : []}
       parentName={title}
       myGifts={{}}
       coverCounts={{}}
+      selfPurchasedLabel={boughtEarly.length > 0 ? "Bought early for baby" : undefined}
       suggestButton={null}
     />
   );

@@ -13,6 +13,9 @@
 //   no note.
 // Zelle has no public link format.
 
+import type { GroupGiftView, GroupGiftViewer } from "./group-gifts";
+import type { PaymentMethods } from "./types";
+
 /** Venmo usernames are 5 to 30 letters, digits, hyphens and underscores. */
 const VENMO_USERNAME = /^[A-Za-z0-9_-]{5,30}$/;
 
@@ -66,4 +69,57 @@ export function paypalPayUrl(opts: { handle: string | undefined; amount?: number
   if (!name) return null;
   const amount = amountParam(opts.amount);
   return amount ? `https://paypal.me/${name}/${amount}USD` : `https://paypal.me/${name}`;
+}
+
+/**
+ * The amount a gift fund's Pay buttons fill in while the guest is still typing
+ * it. Null until it's an amount the fund can take: a guest who sent more than
+ * what's left of the goal couldn't save the gift afterwards.
+ */
+export function fundPayAmount(amount: number | null, remaining: number | null): number | null {
+  if (amount == null || !Number.isFinite(amount) || amount < 1) return null;
+  return remaining != null && amount > remaining ? null : amount;
+}
+
+/**
+ * The handle in a group gift's payback note, when the note is only that:
+ * "Venmo @uncle-oz", "PayPal oz@example.com", "Zelle 555-010-0199" or a Venmo
+ * or PayPal.Me link. People type the note freely, so anything else is null and
+ * shows as they wrote it. A bare word needs an @, so "Venmo please" isn't
+ * taken for a username.
+ */
+export function paybackMethods(note: string | null | undefined): PaymentMethods | null {
+  const match = note?.trim().match(/^(?:(venmo|paypal|zelle)\s*:?\s+)?(\S.*)$/i);
+  if (!match) return null;
+  const service = match[1]?.toLowerCase();
+  const handle = match[2];
+  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(handle);
+  const isPhone = /^\+?[\d\s().-]+$/.test(handle) && handle.replace(/\D/g, "").length >= 10;
+
+  if (service === "zelle") return isEmail || isPhone ? { zelle: handle } : null;
+  if (/\s/.test(handle)) return null;
+  if (service !== "paypal" && /^(?:https?:\/\/)?(?:www\.|account\.)?venmo\.com\//i.test(handle)) {
+    return venmoUsername(handle) ? { venmo: handle } : null;
+  }
+  if (service !== "venmo" && /^(?:https?:\/\/)?(?:www\.)?(?:paypal\.me|paypal\.com\/paypalme)\//i.test(handle)) {
+    return paypalMeName(handle) ? { paypal: handle } : null;
+  }
+  if (service === "venmo") return handle.startsWith("@") && venmoUsername(handle) ? { venmo: handle } : null;
+  if (service === "paypal") return isEmail || (handle.startsWith("@") && paypalMeName(handle)) ? { paypal: handle } : null;
+  return null;
+}
+
+/**
+ * What a group gift's page offers someone who chipped in and hasn't paid yet:
+ * a card to copy the organizer's handle or pay from. Null for anyone else, and
+ * when the note isn't only a handle. Null too once the item was taken off the
+ * list, since the page then says to check with the organizer before paying.
+ */
+export function groupGiftPayback(
+  view: Pick<GroupGiftView, "paybackNote" | "status"> & { item: Pick<GroupGiftView["item"], "onList"> },
+  viewer: Pick<GroupGiftViewer, "role" | "myPledge">,
+): PaymentMethods | null {
+  if (viewer.role === "organizer" || !viewer.myPledge || viewer.myPledge.paid) return null;
+  if (view.status === "ended" || (view.status === "open" && !view.item.onList)) return null;
+  return paybackMethods(view.paybackNote);
 }

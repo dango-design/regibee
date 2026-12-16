@@ -1,11 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { findEventBySlug } from "@/lib/event-links";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { getEventForEditor } from "@/lib/events-server";
+import { eventHostIds, getEventForEditor } from "@/lib/events-server";
 import { getSessionUser } from "@/lib/viewer";
 import { track } from "@/lib/analytics-server";
+import { commentPush } from "@/lib/push";
+import { sendPush } from "@/lib/push-server";
 import { loadCommentReactions } from "@/lib/event-comments-server";
 import {
   MAX_COMMENTS_PER_GUEST_PER_DAY,
@@ -19,7 +22,9 @@ import type { EventDetails } from "@/lib/events";
 // posts from their own link, found by its token, so it needs no account. A
 // host posts from their account. Hosts can delete any comment, and anyone can
 // delete their own. Anyone who can post can react to any comment, their own
-// included, with an emoji. Nobody is emailed about a comment or a reaction.
+// included, with an emoji. A guest's comment sends the hosts a push on phones
+// with notifications on. Nobody is emailed about a comment, and a reaction
+// tells nobody.
 
 type Result<T = object> = ({ error: null } & T) | { error: string };
 
@@ -30,7 +35,7 @@ export interface EventCommentInput {
 }
 
 type Poster =
-  | { kind: "guest"; event: EventDetails; guestId: string; name: string }
+  | { kind: "guest"; event: EventDetails; guestId: string; accountId: string | null; name: string }
   | { kind: "host"; event: EventDetails; userId: string; name: string };
 
 /** Who's posting: the guest with this token, or a signed-in host. */
@@ -42,7 +47,7 @@ async function findPoster(input: EventCommentInput): Promise<Poster | { error: s
   if (input.token) {
     const { data: guest } = await supabaseAdmin
       .from("event_guests")
-      .select("id, name, rsvp_status")
+      .select("id, name, rsvp_status, profile_id")
       .eq("event_id", event.id)
       .eq("token", input.token)
       .maybeSingle();
@@ -51,7 +56,13 @@ async function findPoster(input: EventCommentInput): Promise<Poster | { error: s
     if (guest.rsvp_status === "requested" || guest.rsvp_status === "declined") {
       return { error: "You can post once the host approves your request." };
     }
-    return { kind: "guest", event, guestId: guest.id as string, name: guest.name as string };
+    return {
+      kind: "guest",
+      event,
+      guestId: guest.id as string,
+      accountId: (guest.profile_id as string | null) ?? null,
+      name: guest.name as string,
+    };
   }
 
   const user = await getSessionUser();
@@ -108,6 +119,13 @@ export async function postEventComment(input: EventCommentInput & { body: string
     poster.kind === "host" ? { userId: poster.userId } : { guest: true },
     { from_host: poster.kind === "host" },
   );
+  if (poster.kind === "guest") {
+    after(async () => {
+      // A host who's on the guest list too doesn't hear about their own comment.
+      const hostIds = (await eventHostIds(poster.event)).filter((id) => id !== poster.accountId);
+      await sendPush(hostIds, commentPush(poster.event, poster.name, cleaned.body), "comment");
+    });
+  }
   revalidate(poster.event);
   return { error: null, id: data.id as string };
 }

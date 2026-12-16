@@ -6,6 +6,7 @@
 
 import crypto from "crypto";
 import { cookies } from "next/headers";
+import { inAppRequest } from "@/lib/app-request";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { honoreeDisplayName } from "@/lib/registry-copy";
 import { canManageRegistry } from "@/lib/events-server";
@@ -56,14 +57,19 @@ function parsePledgesCookie(raw: string | undefined): Record<string, string> {
   }
 }
 
-/** The pledge token this browser holds for a group gift, if any. */
+/**
+ * The pledge token this browser holds for a group gift, if any. The phone app
+ * has none here: it keeps its pledges on the phone and sends the token itself.
+ */
 export async function rememberedPledgeToken(giftToken: string): Promise<string | null> {
+  if (inAppRequest()) return null;
   const store = await cookies();
   return parsePledgesCookie(store.get(GROUP_GIFT_PLEDGES_COOKIE)?.value)[giftToken] ?? null;
 }
 
-/** Saves or forgets this browser's pledge on a group gift. Server actions only. */
+/** Saves or forgets this browser's pledge on a group gift. Server actions only, and not for the app. */
 export async function rememberPledge(giftToken: string, pledgeToken: string | null) {
+  if (inAppRequest()) return;
   const store = await cookies();
   const entries = parsePledgesCookie(store.get(GROUP_GIFT_PLEDGES_COOKIE)?.value);
   delete entries[giftToken];

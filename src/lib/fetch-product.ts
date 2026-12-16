@@ -6,6 +6,7 @@
 // when the owner clicks its button on a product page. So at the stores the
 // extension reads, ask it first.
 
+import { answerFrom } from "@/lib/action-answer";
 import { scrapeProductUrl } from "@/lib/actions/scrape";
 import {
   extensionCanReadLink,
@@ -81,6 +82,7 @@ async function readLink(url: string, secureUrl: string, startedWithExtension: ()
     });
     if (product) {
       return {
+        ...(product.url ? { url: product.url } : {}),
         title: product.title,
         price: product.price != null ? product.price.toFixed(2) : undefined,
         imageUrl: product.images[0],
@@ -89,7 +91,7 @@ async function readLink(url: string, secureUrl: string, startedWithExtension: ()
       };
     }
   }
-  return scrapeProductUrl(url);
+  return answerFrom(scrapeProductUrl(url));
 }
 
 interface Options {

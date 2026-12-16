@@ -3,6 +3,7 @@ import { CircleCheck, CircleHelp, CircleX, ExternalLink, Hourglass, Mail } from 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { EventPicture } from "@/components/event-picture";
 import { countdownLabel } from "@/lib/occasion-theme";
 import {
   eventTheme,
@@ -14,15 +15,11 @@ import {
   type RsvpStatus,
   type RsvpSummary,
 } from "@/lib/events";
-import { eventPatternStyle } from "@/lib/event-band-style";
-import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
-import { defaultEventIcon, eventPattern } from "@/lib/event-design";
-import { eventIconComponent } from "@/lib/event-icons";
-import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
+import type { EventCardLook } from "@/lib/event-design";
 import { cx } from "@/lib/utils/cx";
 
 /** What every event card shows: the picture, the title and when it is. */
-interface EventCardBase {
+interface EventCardBase extends EventCardLook {
   title: string;
   eventType: EventType;
   /** YYYY-MM-DD, or null when the event has no date yet. */
@@ -30,12 +27,6 @@ interface EventCardBase {
   /** "2 – 5 PM PDT" */
   time: string | null;
   imageUrl: string | null;
-  /** The invitation's color (events.theme_color). The card uses it when there's no picture. */
-  themeColor?: string | null;
-  /** The pattern on the invitation's band (events.header_pattern). */
-  headerPattern?: string | null;
-  /** The band's icon, null for none, or missing for the occasion's (bandIcon in src/lib/event-design.ts). */
-  icon?: string | null;
   /** YYYY-MM-DD. Passed in so stories get a fixed countdown. */
   today: string;
   /** Shown next to the title, like "Co-host". */
@@ -60,45 +51,19 @@ export interface InvitedEventCardProps extends EventCardBase {
   href: string;
 }
 
-/**
- * The card's picture, edge to edge, with the days left (or the date, once
- * it's past). It's the invitation's uploaded picture, or without one, the
- * invitation's band: the host's color and pattern, as the invitation draws
- * them (src/components/event-invitation.tsx).
- */
-function EventCardPicture({ eventType, eventDate, imageUrl, themeColor, headerPattern, icon, today, cancelled }: EventCardBase) {
-  const theme = eventTheme(eventType);
-  const hostColor = normalizeThemeColor(themeColor);
-  const colors = hostColor ? themeColors(hostColor) : null;
-  const pattern = imageUrl ? null : eventPatternStyle(eventPattern(headerPattern).id);
-  const ink = colors ? HOST_INK : theme.icon;
-  const iconId = icon === undefined ? defaultEventIcon(eventType) : icon;
-  const BandIcon = iconId ? eventIconComponent(iconId) : null;
+/** The card's picture, edge to edge, with the days left (or the date, once it's past). */
+function EventCardPicture({ eventDate, today, cancelled, ...look }: EventCardBase) {
   return (
-    <div
-      className={cx(
-        "relative flex h-32 items-center justify-center overflow-hidden",
-        imageUrl ? "bg-secondary" : colors ? HOST_FILL : theme.bg,
-      )}
-      style={!imageUrl && colors ? hostColorVars(colors) : undefined}
-    >
-      {imageUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- uploaded pictures from Supabase Storage
-        <img
-          src={imageUrl}
-          alt=""
-          className="h-full w-full object-cover transition duration-300 ease-out motion-safe:group-hover/card:scale-105"
-        />
-      ) : (
-        <>
-          {pattern && <div aria-hidden="true" className="absolute inset-0 opacity-70 dark:opacity-10" style={pattern} />}
-          {BandIcon && (
-            <span className="relative flex size-12 items-center justify-center rounded-full bg-primary">
-              <BandIcon aria-hidden="true" className={cx("size-6 motion-safe:group-hover/card:animate-wiggle", ink)} />
-            </span>
-          )}
-        </>
-      )}
+    <div className="relative h-32 overflow-hidden">
+      <EventPicture
+        eventType={look.eventType}
+        imageUrl={look.imageUrl}
+        themeColor={look.themeColor}
+        headerPattern={look.headerPattern}
+        icon={look.icon}
+        scene={look.scene}
+        backdrop={look.backdrop}
+      />
       {eventDate && !cancelled && (
         <span className="absolute top-3 right-3 rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary shadow-sm">
           {countdownLabel(eventDate, today, "personal")}

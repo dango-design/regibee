@@ -1,6 +1,7 @@
 import { guestEmailTags, invitationTags, openPixelUrl, withOpenPixel } from "./email-tracking";
 import { withoutStopped } from "./email-bounces-server";
 import { getMailer, sendEmail } from "./mailer";
+import { refusedForLimit, sendFailedMessage } from "./email-failure";
 import { eventIcs } from "./event-ics";
 import { parseGiftEmails, type GiftEmails } from "./gift-emails";
 import { sendPush } from "./push-server";
@@ -66,12 +67,11 @@ import {
 } from "./events";
 import { hidesAddressUntilSignup, withAddressFor } from "./signups";
 import type { ChangedPart } from "./event-updates";
-import { cleanFromName, defaultSendSubject, greetingName, sendFromName, sendSubject } from "./event-sends";
+import { FROM, fromHost, hostReplyTo } from "./email-senders";
+import { defaultSendSubject, greetingName, sendFromName, sendGiftsPath, sendSubject } from "./event-sends";
 import type { EmailAllowance } from "./email-budget";
 import { addressRequestPath } from "./address-requests";
 import type { AddressRequest } from "./address-requests-server";
-
-const FROM = "Regibee <notifications@regibee.com>";
 
 /**
  * The List-Unsubscribe header for an email the person can turn off. Mail apps
@@ -767,8 +767,21 @@ export async function notifyNewSuggestion(opts: {
     if (!managers) return;
     const allowed = managers.slice(0, await allowedCount(opts.allow, managers.length));
 
-    await Promise.all(
-      allowed.map((m) =>
+    // A push too, past the email limit like a gift's (notifyItemGiven). It
+    // opens the list's Suggestions Inbox.
+    const push = sendPush(
+      managers.map((m) => m.userId),
+      {
+        title: `💡 ${opts.suggestedByName} suggested “${opts.title}”`,
+        body: managers[0].registryTitle,
+        path: `/registry/${opts.registryId}/suggestions`,
+      },
+      "suggestion",
+    );
+
+    await Promise.all([
+      push,
+      ...allowed.map((m) =>
         sendEmail({
           from: FROM,
           to: TEST_RECIPIENT_OVERRIDE || m.email,
@@ -783,8 +796,8 @@ export async function notifyNewSuggestion(opts: {
             listUrl: `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/dashboard/registry/${m.registryId}`,
           }),
         })
-      )
-    );
+      ),
+    ]);
   } catch (err) {
     console.error("[email] Failed to send suggestion notification:", err);
   }
@@ -803,9 +816,18 @@ export async function notifyAddressRequest(opts: {
   listTitle: string;
 }) {
   try {
+    // Older app builds open Home, which lists the request under "Needs you".
+    const push = sendPush(
+      [opts.ownerId],
+      { title: `${opts.name} asked for your address`, body: opts.listTitle, path: "/", opens: addressRequestPath(opts.id) },
+      "address_request",
+    );
     const { data } = await supabaseAdmin.auth.admin.getUserById(opts.ownerId);
-    if (!data?.user?.email) return;
-    await sendEmail({
+    if (!data?.user?.email) {
+      await push;
+      return;
+    }
+    const email = sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || data.user.email,
       subject: `${opts.name} asked for your address`,
@@ -816,6 +838,7 @@ export async function notifyAddressRequest(opts: {
         answerUrl: `${siteUrl()}${addressRequestPath(opts.id)}`,
       }),
     });
+    await Promise.all([push, email]);
   } catch (err) {
     console.error("[email] Failed to send an address request:", err);
   }
@@ -1143,15 +1166,17 @@ export function eventEmailDetails(
   };
 }
 
-// The From line shows the host's name, so guests know who the invitation is
-// from. Quotes and angle brackets would break the address, so they go.
-function fromHost(hostName: string): string {
-  const name = cleanFromName(hostName);
-  return name ? `"${name} via Regibee" <notifications@regibee.com>` : FROM;
-}
-
 // Resend takes up to 100 emails in one batch request.
 const BATCH_SIZE = 100;
+
+/**
+ * The emails that certainly didn't go out after the batch at `start` failed:
+ * the batches after it, which weren't tried, and that batch too when Resend
+ * refused it for a limit.
+ */
+function notTaken<T>(sends: T[], start: number, error: unknown): T[] {
+  return sends.slice(refusedForLimit(error) ? start : start + BATCH_SIZE);
+}
 
 type BounceEvent = Pick<EventDetails, "id" | "retry_bounced_emails">;
 
@@ -1172,7 +1197,8 @@ async function addressesFor(event: BounceEvent, guest: { email: string }): Promi
 /**
  * Emails invitations (or reminders) to guests, in batches. Returns the tokens
  * of the guests whose emails Resend accepted, so the caller marks only those
- * (and the family they were for) as invited, and how many emails went.
+ * (and the family they were for) as invited, how many emails went, and the
+ * ids of the guests whose email certainly didn't (notTaken).
  * Replies go to the host's own address. An email for family members with no
  * address of their own names them in its greeting (reachFamilies in
  * src/lib/households.ts).
@@ -1183,7 +1209,8 @@ export async function sendEventInvitations(opts: {
   /** The sign-up sheet's title, when the event has one. */
   signupTitle?: string | null;
   hostName: string;
-  replyTo: string | null;
+  /** The addresses a reply goes to. Empty for nobody. */
+  replyTo: string[];
   guests: {
     id: string;
     name: string;
@@ -1201,7 +1228,7 @@ export async function sendEventInvitations(opts: {
    * `reminder` and `note`.
    */
   send?: Omit<InvitationSend, "greeting"> & { id: string };
-}): Promise<{ sentTokens: string[]; emails: number; error: string | null }> {
+}): Promise<{ sentTokens: string[]; emails: number; error: string | null; unsent: string[] }> {
   // Nobody has signed up from an invitation yet, so a meal train's address stays out.
   const details = eventEmailDetails(
     withAddressFor(opts.event, false),
@@ -1227,7 +1254,7 @@ export async function sendEventInvitations(opts: {
         chunk.map(({ guest, to }) => ({
           from: fromHost(opts.send ? sendFromName(opts.send.content, opts.hostName) : opts.hostName),
           to: TEST_RECIPIENT_OVERRIDE || to,
-          ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
+          replyTo: hostReplyTo(opts.replyTo),
           subject,
           // The image records when the guest's email app opens it, and the
           // tags tie Resend's delivery events to the guest (src/lib/email-tracking.ts).
@@ -1238,6 +1265,7 @@ export async function sendEventInvitations(opts: {
               event: details,
               message: opts.event.message,
               rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
+              giftsUrl: `${siteUrl()}${sendGiftsPath(opts.event.slug, guest.token, opts.send?.gifts, opts.send?.content.giftsVia ?? "link")}`,
               reminder: opts.reminder,
               note: opts.reminder ? opts.note : null,
               send: opts.send && { ...opts.send, greeting: greetingName(guest.name, guest.people) },
@@ -1249,53 +1277,66 @@ export async function sendEventInvitations(opts: {
       );
       if (error) {
         console.error("[email] Failed to send event invitations:", error);
-        return { sentTokens: [...sentTokens], emails, error: "Some emails didn't send. Try again in a few minutes." };
+        return {
+          sentTokens: [...sentTokens],
+          emails,
+          error: sendFailedMessage(error, opts.event.time_zone),
+          unsent: notTaken(sends, start, error).map((s) => s.guest.id),
+        };
       }
       for (const send of chunk) sentTokens.add(send.guest.token);
       emails += chunk.length;
     } catch (err) {
       console.error("[email] Failed to send event invitations:", err);
-      return { sentTokens: [...sentTokens], emails, error: "Some emails didn't send. Try again in a few minutes." };
+      return {
+        sentTokens: [...sentTokens],
+        emails,
+        error: sendFailedMessage(err, opts.event.time_zone),
+        unsent: notTaken(sends, start, err).map((s) => s.guest.id),
+      };
     }
   }
 
-  return { sentTokens: [...sentTokens], emails, error: null };
+  return { sentTokens: [...sentTokens], emails, error: null, unsent: [] };
 }
 
 /**
- * Emails a send to the host who's writing it, so they see it in their own
- * inbox. It's the email a guest would get, with "[Test]" before the subject,
- * the event's plain link in place of a guest's, and no tracking. False when
- * it didn't go.
+ * Emails a send as a test, to the host who's writing it or an address they
+ * typed. It's the email a guest would get, with "[Test]" before the subject,
+ * the event's plain link in place of a guest's, and no tracking. Returns the
+ * error to show when it didn't go, or null.
  */
 export async function sendTestInvitation(opts: {
   event: EventDetails;
   exchange?: GiftExchange | null;
   signupTitle?: string | null;
   hostName: string;
-  /** The host's own address. */
+  /** The host's own address, or one they typed. */
   to: string;
+  /** The addresses a reply goes to, as in the real email. Empty for nobody. */
+  replyTo: string[];
   send: InvitationSend;
-}): Promise<boolean> {
+}): Promise<string | null> {
   const { event, send, hostName } = opts;
   try {
     await sendEmail({
       from: fromHost(sendFromName(send.content, hostName)),
       to: TEST_RECIPIENT_OVERRIDE || opts.to,
-      replyTo: opts.to,
+      replyTo: hostReplyTo(opts.replyTo),
       subject: `[Test] ${sendSubject(send.kind, send.content, event.title)}`,
       html: eventInvitationHtml({
         guestName: "Guest",
         hostName,
         event: eventEmailDetails(withAddressFor(event, false), opts.exchange, opts.signupTitle ?? null),
         rsvpUrl: `${siteUrl()}/e/${event.slug}`,
+        giftsUrl: `${siteUrl()}${sendGiftsPath(event.slug, null, send.gifts, send.content.giftsVia)}`,
         send,
       }),
     });
-    return true;
+    return null;
   } catch (err) {
     console.error("[email] Failed to send a test invitation:", err);
-    return false;
+    return sendFailedMessage(err, event.time_zone, { what: "The test didn't send." });
   }
 }
 
@@ -1656,14 +1697,14 @@ type GuestEmail = { to: string; subject: string; html: string };
 /**
  * Sends one email per guest, in batches, from the host's name. Returns how
  * many guests Resend accepted an email for, how many emails that was (for
- * settleEmails), and an error to show when a batch
- * failed. Addresses that bounced too often are left out
+ * settleEmails), an error to show when a batch failed, and the addresses
+ * whose email certainly didn't go (notTaken). Addresses that bounced too often are left out
  * (src/lib/email-bounces.ts).
  */
 async function sendGuestEmails(
   allEmails: GuestEmail[],
-  opts: { hostName: string; replyTo: string | null; event: BounceEvent },
-): Promise<{ sent: number; emails: number; error: string | null }> {
+  opts: { hostName: string; replyTo: string | null; event: BounceEvent & Pick<EventDetails, "time_zone"> },
+): Promise<{ sent: number; emails: number; error: string | null; unsent: string[] }> {
   const live = await withoutStopped(opts.event, allEmails, (e) => e.to);
   const sends = live.map((email, index) => ({ index, to: email.to, email }));
   const reached = new Set<number>();
@@ -1675,7 +1716,7 @@ async function sendGuestEmails(
         chunk.map(({ to, email }) => ({
           from: fromHost(opts.hostName),
           to: TEST_RECIPIENT_OVERRIDE || to,
-          ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
+          replyTo: hostReplyTo(opts.replyTo),
           subject: email.subject,
           html: email.html,
           tags: guestEmailTags(opts.event.id),
@@ -1683,16 +1724,26 @@ async function sendGuestEmails(
       );
       if (error) {
         console.error("[email] Failed to send to guests:", error);
-        return { sent: reached.size, emails, error: "Some emails didn't send. Try again in a few minutes." };
+        return {
+          sent: reached.size,
+          emails,
+          error: sendFailedMessage(error, opts.event.time_zone),
+          unsent: notTaken(sends, start, error).map((s) => s.to),
+        };
       }
       for (const send of chunk) reached.add(send.index);
       emails += chunk.length;
     } catch (err) {
       console.error("[email] Failed to send to guests:", err);
-      return { sent: reached.size, emails, error: "Some emails didn't send. Try again in a few minutes." };
+      return {
+        sent: reached.size,
+        emails,
+        error: sendFailedMessage(err, opts.event.time_zone),
+        unsent: notTaken(sends, start, err).map((s) => s.to),
+      };
     }
   }
-  return { sent: reached.size, emails, error: null };
+  return { sent: reached.size, emails, error: null, unsent: [] };
 }
 
 /** A message the host wrote, to the guests they chose. */
@@ -1846,16 +1897,19 @@ export async function sendSignupRemovedEmails(opts: {
   );
 }
 
-/** The day before the event, to everyone going. Returns how many were sent. */
+/**
+ * The day before the event, to everyone going. Returns how many were sent,
+ * and the addresses whose email certainly didn't go (notTaken).
+ */
 export async function sendDayBeforeReminders(opts: {
   event: EventDetails;
   hostName: string;
   /** Where guests' replies go: the host's own address. */
   replyTo: string | null;
   guests: { name: string; email: string; token: string; signups: string[] }[];
-}): Promise<number> {
+}): Promise<{ sent: number; unsent: string[] }> {
   const eventUrl = `${siteUrl()}/e/${opts.event.slug}`;
-  const { sent } = await sendGuestEmails(
+  const { sent, unsent } = await sendGuestEmails(
     opts.guests.map((guest) => {
       const event = withAddressFor(opts.event, guest.signups.length > 0);
       return {
@@ -1874,5 +1928,5 @@ export async function sendDayBeforeReminders(opts: {
     }),
     { hostName: opts.hostName, replyTo: opts.replyTo, event: opts.event },
   );
-  return sent;
+  return { sent, unsent };
 }

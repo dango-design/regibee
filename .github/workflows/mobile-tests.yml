@@ -1,0 +1,80 @@
+name: App tests
+
+# Runs `npm test` in mobile/: the phone app's tests, in mobile/tests/. They
+# start the whole app, with its real screens, and check which screen it opens
+# on. Types, lint and bundling don't: in December 2026 all three passed on an
+# app that opened on the wrong screen. The tests run in Node, as an iPhone and
+# as Android, so they need no simulator and no secrets. See "Tests" in
+# mobile/README.md.
+#
+# The workflow starts on every pull request, with no `paths` under
+# `pull_request`, so the check always reports and can be required. When the
+# pull request changes nothing the app is made of, the check passes in a few
+# seconds without running the tests. Any doubt runs them.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+# A newer push to the same pull request replaces the run of an older commit.
+concurrency:
+  group: mobile-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # One job that always runs and skips its own steps when there's nothing to
+  # test, as in website-build.yml.
+  test:
+    name: App tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The app is mobile/ and the files in src/lib it imports through
+      # `@shared/*`. Any file in src/lib counts, so there's no second copy of
+      # the list in mobile-update.yml to keep up to date.
+      - name: Decide whether the app needs testing
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          test_app() {
+            echo "Testing: $1."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          [ -n "$PR" ] || test_app "started by hand"
+          # A moved file counts under its old name too.
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" \
+            --jq '.[] | .filename, (.previous_filename // empty)') || test_app "the list of changed files didn't load"
+          [ -n "$files" ] || test_app "the list of changed files is empty"
+          # GitHub lists at most 3,000 files.
+          [ "$(wc -l <<<"$files")" -lt 3000 ] || test_app "too many files changed to check"
+          while IFS= read -r file; do
+            case "$file" in
+              *.md) ;;
+              mobile/* | src/lib/* | .github/workflows/mobile-tests.yml) test_app "$file changed" ;;
+            esac
+          done <<<"$files"
+          echo "This pull request changes nothing the app is made of, so there is nothing to test."
+          echo "This pull request changes nothing the app is made of, so there was nothing to test." >> "$GITHUB_STEP_SUMMARY"
+          echo "run=false" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        if: steps.decide.outputs.run == 'true'
+      - uses: actions/setup-node@v7
+        if: steps.decide.outputs.run == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+        if: steps.decide.outputs.run == 'true'
+        working-directory: mobile
+      - run: npm test
+        if: steps.decide.outputs.run == 'true'
+        working-directory: mobile

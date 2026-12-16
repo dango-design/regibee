@@ -89,7 +89,7 @@ export function Button({
 }) {
   const theme = useTheme();
   const colors = custom ?? {
-    primary: { bg: theme.tint, fg: theme.onTint, border: theme.tint },
+    primary: { bg: theme.solid, fg: theme.onSolid, border: theme.solid },
     secondary: { bg: theme.surface, fg: theme.text, border: theme.border },
     ghost: { bg: "transparent", fg: theme.tint, border: "transparent" },
     danger: { bg: theme.dangerSoft, fg: theme.danger, border: theme.dangerSoft },
@@ -570,7 +570,7 @@ export function ProgressBar({ value, color }: { value: number; color?: string })
       accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped * 100) }}
       style={{ height: 6, borderRadius: 3, backgroundColor: theme.surfaceAlt, overflow: "hidden" }}
     >
-      <View style={{ width: `${clamped * 100}%`, height: "100%", borderRadius: 3, backgroundColor: color ?? theme.tint }} />
+      <View style={{ width: `${clamped * 100}%`, height: "100%", borderRadius: 3, backgroundColor: color ?? theme.solid }} />
     </View>
   );
 }

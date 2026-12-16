@@ -42,7 +42,7 @@ export const Default: Story = {
 };
 
 // No goal and no payment methods: no progress bar, and the dialog says to
-// contact the registry owner instead of listing payment methods.
+// ask the owners how to send the money.
 export const NoGoal: Story = {
   args: {
     fund: {

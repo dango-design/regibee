@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { answerFrom } from "@/lib/action-answer";
 import { formatPhone, smsLink, smsPlatform, textInviteMessage } from "@/lib/text-invites";
 
 export interface TextableGuest {
@@ -73,7 +74,7 @@ export function TextInvitesDialog({
   const sent = async () => {
     if (!guest) return;
     setSaving(true);
-    const result = await markTexted(guest.id);
+    const result = await answerFrom(markTexted(guest.id));
     setSaving(false);
     if (result.error) {
       setError(result.error);

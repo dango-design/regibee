@@ -2,11 +2,13 @@
 
 import { useState, useRef, useEffect, useTransition } from "react";
 import { CircleOff, ExternalLink, Gift, HandCoins, Share2, ShoppingBag, Undo2 } from "lucide-react";
+import { toast } from "sonner";
 import { ItemImage } from "@/components/item-image";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tag } from "@/components/ui/tag";
 import { UsedConditionTag } from "@/components/ui/used-condition-tag";
+import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import { setBoughtItemChoice, toggleParentPurchased, type BoughtTax } from "@/lib/actions/registry";
 import { EditItemDialog } from "@/components/edit-item-dialog";
 import { GiftDetailModal, type Purchase } from "@/components/gift-detail-modal";
@@ -74,9 +76,20 @@ interface ItemCardProps {
    * nobody else.
    */
   share?: { path: string; listTitle: string };
+  /**
+   * The support team's copy: the title opens the store's page, the tag opens
+   * who gave it, and the "…" menu holds only Share and Shop. Nothing on it
+   * changes the item.
+   */
+  readOnly?: boolean;
 }
 
-export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, askForZip, highlightId, purchases, giftsHiddenFromOwner, selfPurchaseButtonLabel = "Mark as already bought", registryType = "baby", eventType = null, linkedRegistries, storesWithRegistryLinks, otherLists, otherListIds, ownerLists, share }: ItemCardProps) {
+/** The item's store link if it's a web address, which is all the support team's copy may open. */
+function webLink(url: string | null): string | null {
+  return url && /^https?:\/\//i.test(url.trim()) ? url.trim() : null;
+}
+
+export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, askForZip, highlightId, purchases, giftsHiddenFromOwner, selfPurchaseButtonLabel = "Mark as already bought", registryType = "baby", eventType = null, linkedRegistries, storesWithRegistryLinks, otherLists, otherListIds, ownerLists, share, readOnly = false }: ItemCardProps) {
   const [toggling, startToggle] = useTransition();
   const [editOpen, setEditOpen] = useState(false);
   const [giftDetailOpen, setGiftDetailOpen] = useState(false);
@@ -87,6 +100,8 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
   const [shareFailed, setShareFailed] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const isHighlighted = highlightId === item.id;
+  const canEdit = isOwner && !readOnly;
+  const storeUrl = readOnly ? webLink(item.external_url) : item.external_url;
   const isFulfilled = item.quantity_fulfilled >= item.quantity_needed;
   // The app's item row shows the same status (src/lib/gifts.ts).
   const status = ownerItemStatus(item, purchases, copyFor({ registryType, eventType: eventType as never }).selfPurchasedOwnerTag);
@@ -102,13 +117,13 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
   }, [isHighlighted]);
 
   useEffect(() => {
-    if (!isOwner) return;
+    if (!canEdit) return;
     return onShowItem(item.id, () => {
       cardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       setShowGuestHelp(true);
       setEditOpen(true);
     });
-  }, [isOwner, item.id]);
+  }, [canEdit, item.id]);
 
   // The action returns before the page's updated item arrives. In a
   // transition, `toggling` stays true until the new item is on screen, so the
@@ -119,10 +134,16 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
   const handleToggleParentPurchased = () => {
     startToggle(async () => {
       if (item.is_parent_purchased) {
-        const result = await toggleParentPurchased(item.id, registryId, false, { removeTax: addedTax });
-        if (!("error" in result)) setAddedTax(null);
+        const result = await answerFrom(toggleParentPurchased(item.id, registryId, false, { removeTax: addedTax }));
+        if ("error" in result) toast.error(result.error);
+        else setAddedTax(null);
       } else {
-        const result = await toggleParentPurchased(item.id, registryId, true, { addTax: true });
+        // Trying again could add the tax to the price twice.
+        const result = await answerFrom(
+          toggleParentPurchased(item.id, registryId, true, { addTax: true }),
+          MAY_HAVE_SAVED,
+        );
+        if ("error" in result) toast.error(result.error);
         setAddedTax("tax" in result && result.tax ? result.tax : null);
       }
     });
@@ -132,15 +153,19 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
   // counts as gifted (src/lib/gifts.ts). Either can change at any time.
   const handleBoughtChoice = (choice: { guestsCanCover?: boolean; markedGifted?: boolean }) => {
     startToggle(async () => {
-      await setBoughtItemChoice(item.id, registryId, choice);
+      const result = await answerFrom(setBoughtItemChoice(item.id, registryId, choice));
+      if (result.error) toast.error(result.error);
     });
   };
 
   // What the card's "…" menu offers the owner. The app's item row offers the
   // same (mobile/src/components/item-row.tsx).
-  const ownerActions: RowAction[] = [
+  const viewActions: RowAction[] = [
     ...(share ? [{ id: "share", label: "Share", icon: Share2 }] : []),
-    ...(item.external_url ? [{ id: "shop", label: "Shop", icon: ExternalLink }] : []),
+    ...(storeUrl ? [{ id: "shop", label: "Shop", icon: ExternalLink }] : []),
+  ];
+  const ownerActions: RowAction[] = readOnly ? viewActions : [
+    ...viewActions,
     ...(item.is_parent_purchased
       ? [
           ...(item.marked_gifted
@@ -161,14 +186,15 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
 
   // For the owner, a click anywhere on the card opens the item to edit. The
   // title is the button that does it, so keyboards can too (see
-  // clickable-card in globals.css).
+  // clickable-card in globals.css). On the support team's copy, the title is
+  // a link to the store's page instead.
   return (
     <>
     <Card
       ref={cardRef}
       className={cx(
         "py-0 gap-0 rounded-2xl",
-        isOwner && "group/card clickable-card",
+        (canEdit || (readOnly && storeUrl)) && "group/card clickable-card",
         item.is_parent_purchased && "bg-secondary",
       )}
       style={isHighlighted ? { animation: "highlight-pulse 1.5s ease-in-out 3" } : undefined}
@@ -203,7 +229,11 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
           <div className="flex-1 min-w-0 flex flex-col gap-2">
             <div className="flex items-start justify-between gap-2 min-w-0">
               <h3 className="text-sm font-medium min-w-0 flex-1 break-words">
-                {isOwner ? (
+                {readOnly && storeUrl ? (
+                  <a href={storeUrl} target="_blank" rel="noopener noreferrer" className="card-link block">
+                    {item.title}
+                  </a>
+                ) : canEdit ? (
                   <button
                     type="button"
                     aria-haspopup="dialog"
@@ -309,7 +339,7 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
                     if (result === "failed") setShareFailed(true);
                   });
                 }
-                else if (id === "shop") window.open(item.external_url!, "_blank", "noopener,noreferrer");
+                else if (id === "shop") window.open(storeUrl!, "_blank", "noopener,noreferrer");
                 else if (id === "gifted") setMarkGiftedOpen(true);
                 else if (id === "not-gifted") handleBoughtChoice({ markedGifted: false });
                 else if (id === "allow-cover") handleBoughtChoice({ guestsCanCover: true });
@@ -321,7 +351,7 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
         )}
       </CardContent>
     </Card>
-    {isOwner && (
+    {canEdit && (
       <EditItemDialog
         item={item}
         registryId={registryId}
@@ -352,12 +382,14 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
         onOpenChange={setGiftDetailOpen}
         itemTitle={item.title}
         purchases={purchases}
-        registryId={registryId}
+        // Without the list, the gifts show with no way to change them.
+        registryId={readOnly ? undefined : registryId}
+        className={readOnly ? "ph-no-capture" : undefined}
         left={leftToMarkGifted(item, purchases)}
         detailsOnly={giftsHiddenFromOwner}
       />
     )}
-    {isOwner && leftToMark > 0 && (
+    {canEdit && leftToMark > 0 && (
       <MarkGiftedDialog
         open={markGiftedOpen}
         onOpenChange={setMarkGiftedOpen}

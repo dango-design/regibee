@@ -93,8 +93,8 @@ export interface PublicListPageData {
   header?: HeaderChoice | null;
   /**
    * The design its managers picked, or null for a list drawn from its header.
-   * Read it with readListDesign (src/lib/list-design.ts). The phone app
-   * doesn't draw it yet: it draws the header saved with it.
+   * Read it with readListDesign (src/lib/list-design.ts). Older builds of the
+   * phone app draw the header saved with it instead.
    */
   design?: Record<string, unknown> | null;
   /** The list's icon, an EVENT_ICONS id (listIcon in src/lib/list-look.ts). */

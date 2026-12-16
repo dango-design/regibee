@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AlertTriangle, ChevronDown, ExternalLink } from "lucide-react";
+import { answerFrom } from "@/lib/action-answer";
 import { hidePlainLinkReminders } from "@/lib/actions/registry";
 import { getStore, type StoreId } from "@/lib/retailers";
 
@@ -42,7 +43,7 @@ export function PlainLinksNotice({
     setHidden((prev) => new Set(prev).add(group.storeId));
     setSaving(true);
     setError("");
-    const result = await hideAction(registryId, group.items.map((i) => i.id));
+    const result = await answerFrom(hideAction(registryId, group.items.map((i) => i.id)));
     setSaving(false);
     if (result?.error) {
       setHidden((prev) => {

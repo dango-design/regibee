@@ -44,3 +44,11 @@ test("pictures with any other pattern keep their address", () => {
   // A list or a profile whose owner never picked a header.
   assert.equal(version(profileCardUrl({ public_id: "p1", full_name: "Ada", avatar_url: null }, null)), firstVersion(["Ada", null, null]));
 });
+
+test("a list's picture gets a new address when its design changes", () => {
+  const address = (design?: object) =>
+    version(listCardUrl({ id: "l1", slug: "ada-abc", title: "Ada's wishlist", settings: { header: { color: "sky", pattern: "dots" }, ...(design && { design }) } }));
+  const winter = address({ scene: "painted-winter", cover: "none" });
+  assert.notEqual(winter, address());
+  assert.notEqual(winter, address({ scene: "painted-aurora", cover: "none" }));
+});

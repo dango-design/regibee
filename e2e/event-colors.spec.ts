@@ -14,21 +14,20 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
     .single();
   if (error) throw error;
 
-  // The host opens the invitation designer from "Change design" on the
-  // event's Overview and picks Lavender under Cover, behind "Change anything".
+  // The host opens the invitation designer from "Edit invitation" on the
+  // event's Overview and picks Lavender in the Card row.
   // Done closes the designer; Save changes saves.
   const hostPage = await (await browser.newContext()).newPage();
   await signIn(hostPage, host);
   await hostPage.goto(`/dashboard/events/${event.id}`);
-  await hostPage.getByRole("link", { name: "Change design" }).click();
-  await hostPage.waitForURL(`**/dashboard/events/${event.id}/edit?design=1#invitation`);
+  await hostPage.getByRole("link", { name: "Edit invitation" }).click();
+  await hostPage.waitForURL(`**/dashboard/events/${event.id}/edit?design=1&from=overview#invitation`);
   const designer = hostPage.getByRole("dialog", { name: "Invitation" });
   await expect(designer).toBeVisible();
   const colors = designer.getByRole("group", { name: "Color" });
   await expect(async () => {
     if (!(await designer.isVisible())) await hostPage.getByRole("button", { name: "Design invitation" }).click();
-    const changeAnything = designer.getByRole("button", { name: /Change anything/ });
-    if (await changeAnything.isVisible()) await changeAnything.click();
+    if (!(await colors.isVisible())) await designer.getByRole("button", { name: /^Card: / }).click({ timeout: 1000 });
     await colors.getByRole("button", { name: "Lavender" }).click({ timeout: 1000 });
     await expect(colors.getByRole("button", { name: "Lavender" })).toHaveAttribute("aria-pressed", "true", {
       timeout: 1000,
@@ -42,7 +41,7 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
   );
   await designer.getByRole("button", { name: "Done" }).click();
   await saveEventEdits(hostPage);
-  await hostPage.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);
+  await hostPage.waitForURL(`**/dashboard/events/${event.id}`);
   const { data: saved } = await db.from("events").select("theme_color").eq("id", event.id).single();
   expect(saved?.theme_color).toBe("#d9c8f0");
 
@@ -52,11 +51,11 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
   const top = page.getByRole("heading", { level: 1, name: `Max Turns 30 ${id}` }).locator("xpath=../..");
   await expect(top).toHaveCSS("background-color", "rgb(217, 200, 240)");
 
-  // None takes it away, and the occasion's colors come back. A color of the
-  // host's own opens on the invitation's parts, with Cover open.
+  // None takes it away, and the occasion's colors come back.
   await hostPage.goto(`/dashboard/events/${event.id}/edit`);
   await expect(async () => {
     if (!(await designer.isVisible())) await hostPage.getByRole("button", { name: "Design invitation" }).click();
+    if (!(await colors.isVisible())) await designer.getByRole("button", { name: /^Card: / }).click({ timeout: 1000 });
     await colors.getByRole("button", { name: "None" }).click({ timeout: 1000 });
     await expect(colors.getByRole("button", { name: "None" })).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
   }).toPass();

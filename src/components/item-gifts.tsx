@@ -17,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { answerFrom } from "@/lib/action-answer";
 import { cancelReservation, updateGift } from "@/lib/actions/registry";
 import { deletePhrase } from "@/lib/delete-confirmation";
 import {
@@ -286,7 +287,7 @@ function EditGiftDialog({
     if (justReviewed()) return;
     setError("");
     startSaving(async () => {
-      const result = await action(gift.id, registryId, input);
+      const result = await answerFrom(action(gift.id, registryId, input));
       if ("error" in result) setError(result.error);
       else onClose();
     });
@@ -427,7 +428,7 @@ function RemoveGiftDialog({
       onConfirm={() => {
         setError("");
         startRemoving(async () => {
-          const result = await action(gift.id, registryId);
+          const result = await answerFrom(action(gift.id, registryId));
           if (result?.error) setError(result.error);
           else onClose();
         });
