@@ -21,6 +21,7 @@ import {
   membersToSend,
   type MemberDraft,
 } from "@/components/household-members-editor";
+import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import {
   addGroupMembers,
   deleteGroup,
@@ -131,13 +132,13 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
   const run = async <T extends ActionResult>(key: string, action: () => Promise<T>): Promise<T | null> => {
     setBusy(key);
     setError("");
-    const result = await action();
+    const result = await answerFrom(action());
     setBusy(null);
     if (result.error) {
       setError(result.error);
       return null;
     }
-    return result;
+    return result as T;
   };
 
   const saveName = async (event: React.FormEvent) => {
@@ -149,7 +150,7 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
   };
 
   const add = async (people: Person[]) => {
-    const result = await run("add", () => actions.addMembers(group.id, people));
+    const result = await run("add", () => answerFrom(actions.addMembers(group.id, people), MAY_HAVE_SAVED));
     if (!result) return false;
     const added = result.added ?? people.length;
     const skipped = result.alreadyListed ?? 0;
@@ -172,7 +173,9 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
   };
 
   const startExchange = async () => {
-    const result = await run("exchange", () => actions.startExchange(group.id, lastExchange ? undefined : kind));
+    const result = await run("exchange", () =>
+      answerFrom(actions.startExchange(group.id, lastExchange ? undefined : kind), MAY_HAVE_SAVED),
+    );
     if (result?.id) leave(`/dashboard/events/${result.id}`);
   };
 
@@ -495,7 +498,7 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
           family={editing.household_id ? familyOf(editing, members).filter((m) => m.id !== editing.id) : []}
           onAddToFamily={(people) => actions.addToFamily(group.id, editing.id, people)}
           onLeaveFamily={async () => {
-            const result = await actions.leaveFamily(group.id, editing.id);
+            const result = await answerFrom(actions.leaveFamily(group.id, editing.id));
             if (!result.error) {
               setEditing(null);
               router.refresh();
@@ -504,7 +507,7 @@ export function GroupManager({ group, members, events, sharedLists, actions: ove
           }}
           onClose={() => setEditing(null)}
           onSave={async (input) => {
-            const result = await actions.updateMember(group.id, editing.id, input);
+            const result = await answerFrom(actions.updateMember(group.id, editing.id, input));
             if (result.error) return result;
             setEditing(null);
             toast.success("Saved");
@@ -566,7 +569,7 @@ function GroupMemberDialog({
       kid,
     });
     if (!result.error && membersToSend(drafts).length > 0) {
-      const added = await onAddToFamily(membersToSend(drafts));
+      const added = await answerFrom(onAddToFamily(membersToSend(drafts)), MAY_HAVE_SAVED);
       if (added.error) {
         setBusy(false);
         setError(added.error);

@@ -9,27 +9,37 @@
 // shows a toast with Undo while the send waits (startUndoableSend). Later
 // saves it for the website's hourly job.
 
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack, useLocalSearchParams, usePreventRemove } from "expo-router";
 import { useState } from "react";
-import { Platform, Pressable, View } from "react-native";
+import { Alert, Platform, Pressable, View } from "react-native";
 
 import { canEditEvent, pageRole } from "@shared/event-host-roles";
 import type { EventPageData, SendSetup } from "@shared/events-page-types";
 import { familyEmails } from "@shared/event-updates";
+import { namesList } from "@shared/households";
 import {
   cleanSendContent,
   defaultSendContent,
   defaultSendSubject,
+  giftChoice,
   isSendKind,
+  openSendContent,
+  replyHostIds,
+  replyNames,
+  GIFT_CHOICES,
   MAX_SEND_FROM_LENGTH,
   MAX_SEND_MESSAGE_LENGTH,
   MAX_SEND_SUBJECT_LENGTH,
   SEND_KINDS,
+  sameSendContent,
   sendAudience,
   sendFromName,
   sendKindLabel,
+  sendStart,
   sendTimeProblem,
   sendWordFields,
+  setGiftChoice,
+  setReplyHost,
   setSendLine,
   showsSendLine,
   skippedLines,
@@ -44,7 +54,7 @@ import {
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { DateField } from "@/components/date-field";
 import { EmailPreview } from "@/components/event/email-preview";
-import { SelectBox } from "@/components/event/guest-tags";
+import { SendGuestPicker } from "@/components/event/send-guest-picker";
 import { Icon } from "@/components/icon";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { SegmentedControl } from "@/components/segmented-control";
@@ -52,7 +62,7 @@ import { showToast } from "@/components/toast";
 import { Button, EmptyState, ErrorState, Field, FieldLabel, haptic, IconButton, LoadingState, SwitchRow, Text } from "@/components/ui";
 import { ValueRow } from "@/components/value-row";
 import { errorMessage } from "@/lib/data";
-import { formatSendTime, latestSendContent, startUndoableSend } from "@/lib/event-sends-data";
+import { formatSendTime, startUndoableSend } from "@/lib/event-sends-data";
 import { useEventPage, useRunEventAction } from "@/lib/events-data";
 import { toYmd } from "@/lib/format";
 import { pageContent } from "@/lib/layout";
@@ -127,13 +137,22 @@ export default function EventSendScreen() {
   );
 }
 
+/** One kind of email in the composer. */
+interface Written {
+  content: SendContent;
+  /** The content it opened with. */
+  opened: SendContent;
+  /** The draft it came from, which sending or saving replaces. */
+  draftId: string | null;
+}
+
 function Composer({
   data,
   setup,
   startKind,
   startGuestIds,
   startContent,
-  draftId,
+  draftId: startDraftId,
 }: {
   data: EventPageData;
   setup: SendSetup;
@@ -146,14 +165,20 @@ function Composer({
   const { run } = useRunEventAction();
   const { context } = setup;
   const eventId = data.event.id;
-  const [latest] = useState(() => latestSendContent(data.sends ?? []));
-  const contentFor = (kind: SendKind, content?: SendContent | null) =>
-    cleanSendContent(content ?? latest[kind] ?? defaultSendContent(kind, context), kind, context);
+  const sends = data.sends ?? [];
 
   const [kind, setKind] = useState<SendKind>(startKind);
-  const [content, setContent] = useState<SendContent>(() => contentFor(startKind, startContent));
+  // Each kind's email as it is now, and as it opened. Picking another kind
+  // keeps this one's changes, and closing saves every kind that changed.
+  const [written, setWritten] = useState<Partial<Record<SendKind, Written>>>(() => {
+    const saved = sendStart(startKind, sends, context);
+    const opened = startContent ? openSendContent(startContent, startKind, context) : saved.content;
+    return { [startKind]: { content: opened, opened, draftId: startDraftId ?? (startContent ? null : saved.draftId) } };
+  });
+  const { content, draftId } = written[kind]!;
+  const setContent = (change: (c: SendContent) => SendContent) =>
+    setWritten((all) => ({ ...all, [kind]: { ...all[kind]!, content: change(all[kind]!.content) } }));
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(startGuestIds));
-  const [showGuests, setShowGuests] = useState(startGuestIds.length === 0);
   const [showWords, setShowWords] = useState(false);
   const [when, setWhen] = useState<"now" | "later">("now");
   const [date, setDate] = useState<string | null>(tomorrow);
@@ -161,6 +186,8 @@ function Composer({
   const [view, setView] = useState<"edit" | "preview">("edit");
   const [choosing, setChoosing] = useState<"hour" | null>(null);
   const [busy, setBusy] = useState<"send" | "draft" | "test" | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [testTo, setTestTo] = useState(data.replyToEmail ?? "");
   const [error, setError] = useState<string | null>(null);
 
   const set = <K extends keyof SendContent>(key: K, value: SendContent[K]) => setContent((c) => ({ ...c, [key]: value }));
@@ -171,9 +198,7 @@ function Composer({
   const setLine = (line: SendLine, on: boolean) => setContent((c) => setSendLine(c, line, on));
 
   // The guests as the list has them now. One removed since is left out.
-  // Opened with nobody picked, it offers every guest.
-  const picked = startGuestIds.length > 0 ? data.guests.filter((g) => startGuestIds.includes(g.id)) : data.guests;
-  const included = picked.filter((g) => chosen.has(g.id));
+  const included = data.guests.filter((g) => chosen.has(g.id));
   const audience = sendAudience(kind, included, undefined, data.guests);
   const count = audience.send.length;
   // One email per address: someone with none, like a kid, hears through
@@ -185,9 +210,22 @@ function Composer({
       ? audience.send.filter((g) => g.invited_at).length
       : kind === "save_the_date"
         ? audience.send.filter((g) => g.save_the_date_at).length
-        : 0;
+        : audience.send.filter((g) => g.reminded_at).length;
   const skipped = skippedLines(audience.skipped);
   const saveTheDate = kind === "save_the_date";
+  // With only a gift note, there's no list to link to or mention.
+  const hasLists = setup.gifts.titles.length > 0;
+  // Who a guest's reply reaches. The host's own account without a choice.
+  const replyHosts = setup.replyHosts ?? [];
+  const you = replyHosts.find((h) => h.isYou)?.id ?? "";
+  const hostIds = replyHosts.map((h) => h.id);
+  const replyIds = replyHostIds(content, you, hostIds);
+  const replyTo =
+    replyIds.length === 0
+      ? "Replies won't reach any host."
+      : !content.replyTo
+        ? data.replyToEmail && `Replies go to ${data.replyToEmail}.`
+        : `Replies go to ${namesList(replyHosts.filter((h) => replyIds.includes(h.id)).map((h) => (h.isYou ? "you" : h.name)))}.`;
   // The preview is the email as the first guest it goes to gets it.
   const sample = audience.send[0] ?? included[0] ?? null;
   const subject = content.subject.trim() || defaultSendSubject(kind, setup.details.title);
@@ -197,13 +235,74 @@ function Composer({
     event: setup.details,
     gifts: setup.gifts,
     context,
+    replyNames: replyNames(content, you, replyHosts),
   });
 
+  const hostedField = wordFields.find((field) => field.id === "hosted");
+
   function pickKind(next: SendKind) {
+    if (!written[next]) {
+      // One the host wrote before opens as they left it. A new one keeps this one's look, with its own words.
+      const saved = sendStart(next, sends, context);
+      const fresh = saved.own ? saved.content : cleanSendContent(switchSendKind(content, saved.content), next, context);
+      setWritten({ ...written, [next]: { content: fresh, opened: fresh, draftId: saved.draftId } });
+    }
     setKind(next);
-    // The look carries over; the words start again for the new kind.
-    const fresh = contentFor(next);
-    setContent((current) => cleanSendContent(switchSendKind(current, fresh), next, context));
+  }
+
+  const changed = (Object.keys(written) as SendKind[]).filter((k) => !sameSendContent(written[k]!.content, written[k]!.opened));
+
+  /** Keeps the emails that changed, for the next time the composer opens. */
+  async function keepChanges(kinds: SendKind[]) {
+    for (const k of kinds) {
+      await run("eventSends.saveSendDraft", eventId, {
+        draftId: written[k]!.draftId,
+        kind: k,
+        content: written[k]!.content,
+        // A draft the host opened keeps its guests. Otherwise it's the email alone, for whoever they pick next.
+        guestIds: startDraftId && k === startKind ? included.map((g) => g.id) : [],
+      });
+    }
+  }
+
+  // Closing the screen any way, a swipe down included, saves what the host
+  // changed first. If that fails, it asks before leaving without it.
+  const [leaving, setLeaving] = useState(false);
+  const letGo = usePreventRemove(changed.length > 0 && !leaving, async ({ repeat }) => {
+    if (busy) return;
+    const leave = () => {
+      setLeaving(true);
+      repeat();
+    };
+    setBusy("draft");
+    try {
+      await keepChanges(changed);
+      showToast("Your changes are saved for next time");
+      leave();
+    } catch (e) {
+      setBusy(null);
+      Alert.alert("Leave without saving?", `${errorMessage(e)} Your changes will be lost.`, [
+        { text: "Keep editing", style: "cancel" },
+        { text: "Leave", style: "destructive", onPress: leave },
+      ]);
+    }
+  });
+
+  /** Closes once the email is sent or saved. Changes to another kind stay for next time. */
+  async function closeAfterSaving() {
+    await keepChanges(changed.filter((k) => k !== kind)).catch(() => undefined);
+    setLeaving(true);
+    letGo();
+    router.back();
+  }
+
+  const usual = defaultSendContent(kind, context);
+
+  function startOver() {
+    const before = content;
+    haptic();
+    setContent(() => usual);
+    showToast({ message: "Back to the usual email", icon: "undo", action: { label: "Undo", onPress: () => setContent(() => before) } });
   }
 
   const sendAt = when === "later" ? laterTime(date, hour) : null;
@@ -223,7 +322,7 @@ function Composer({
         eventId,
         { kind, content, guestIds: included.map((g) => g.id), sendAt, draftId },
       );
-      router.back();
+      await closeAfterSaving();
       if (sendAt) {
         haptic("success");
         showToast(`Scheduled for ${formatSendTime(sendAt)}`);
@@ -242,7 +341,7 @@ function Composer({
     try {
       await run("eventSends.saveSendDraft", eventId, { draftId, kind, content, guestIds: included.map((g) => g.id) });
       haptic("success");
-      router.back();
+      await closeAfterSaving();
       showToast("Saved as a draft, in Messages");
     } catch (e) {
       setError(errorMessage(e));
@@ -254,7 +353,11 @@ function Composer({
     setBusy("test");
     setError(null);
     try {
-      const { to } = await run<{ to: string }>("eventSends.sendTestEmail", eventId, { kind, content });
+      const { to } = await run<{ to: string }>("eventSends.sendTestEmail", eventId, {
+        kind,
+        content,
+        to: testTo.trim(),
+      });
       haptic("success");
       showToast(`Sent a test to ${to}`);
     } catch (e) {
@@ -283,7 +386,7 @@ function Composer({
         <Text variant="footnote" tone="secondary">
           {count === 0 ? "No one gets this yet" : `${plural(count, "1 guest gets", "# guests get")} this`}
           {emails !== count ? ` (${plural(emails, "1 email", "# emails")})` : ""}.
-          {data.replyToEmail ? ` Replies go to ${data.replyToEmail}.` : ""}
+          {replyTo ? ` ${replyTo}` : ""}
         </Text>
 
         <SegmentedControl
@@ -303,24 +406,28 @@ function Composer({
               <FieldLabel>What to send</FieldLabel>
               <SegmentedControl
                 accessibilityLabel="What to send"
-                options={SEND_KINDS.map((k) => ({ value: k.id, label: k.label }))}
+                options={SEND_KINDS.map((k) => ({ value: k.id, label: k.label, main: k.id === "invitation" }))}
                 value={kind}
                 onChange={pickKind}
               />
+              {kind === "reminder" && setup.autoReminderOn ? (
+                <Text variant="footnote" tone="tertiary">
+                  Regibee sends one like this on {setup.autoReminderOn} to guests who haven&apos;t replied.
+                </Text>
+              ) : null}
             </View>
 
-            {picked.length > 0 ? (
-              <View style={{ borderWidth: 1, borderColor: theme.border, borderRadius: radius.md, backgroundColor: theme.surface, padding: spacing.md, gap: spacing.sm }}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: showGuests }}
-                  onPress={() => {
-                    haptic();
-                    setShowGuests(!showGuests);
-                  }}
-                  style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 32, opacity: pressed ? 0.6 : 1 })}
-                >
-                  <Text variant="callout" style={{ flex: 1, fontWeight: "600" }}>
+            {data.guests.length > 0 ? (
+              <SendGuestPicker
+                kind={kind}
+                guests={data.guests}
+                sends={sends}
+                messages={data.messages}
+                tags={data.tags ?? []}
+                chosen={chosen}
+                onChange={setChosen}
+                title={
+                  <Text variant="callout" style={{ fontWeight: "600" }}>
                     To {plural(count, "1 guest", "# guests")}
                     {already > 0 ? (
                       <Text variant="callout" tone="tertiary">
@@ -329,44 +436,9 @@ function Composer({
                       </Text>
                     ) : null}
                   </Text>
-                  <Icon name={showGuests ? "chevronUp" : "chevronDown"} size={14} color={theme.textTertiary} weight="semibold" />
-                </Pressable>
-                {showGuests
-                  ? picked.map((g) => {
-                      const on = chosen.has(g.id);
-                      return (
-                        <Pressable
-                          key={g.id}
-                          accessibilityRole="checkbox"
-                          accessibilityState={{ checked: on }}
-                          accessibilityLabel={g.name}
-                          onPress={() => {
-                            haptic();
-                            setChosen((current) => {
-                              const next = new Set(current);
-                              if (on) next.delete(g.id);
-                              else next.add(g.id);
-                              return next;
-                            });
-                          }}
-                          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 40, opacity: pressed ? 0.6 : 1 })}
-                        >
-                          <View style={{ marginTop: -8 }}>
-                            <SelectBox selected={on} />
-                          </View>
-                          <Text variant="callout" style={{ flex: 1 }} numberOfLines={1}>
-                            {g.name}
-                          </Text>
-                        </Pressable>
-                      );
-                    })
-                  : null}
-                {skipped.map((line) => (
-                  <Text key={line} variant="footnote" tone="tertiary">
-                    {line}
-                  </Text>
-                ))}
-              </View>
+                }
+                notes={skipped}
+              />
             ) : null}
 
             <View style={{ gap: spacing.sm }}>
@@ -387,6 +459,22 @@ function Composer({
               hint={`Guests see "${fromName} via Regibee".`}
               maxLength={MAX_SEND_FROM_LENGTH}
             />
+            {replyHosts.length > 0 ? (
+              <View style={{ gap: spacing.xs }}>
+                <FieldLabel>Guests can reply to</FieldLabel>
+                {replyHosts.map((host) => (
+                  <SwitchRow
+                    key={host.id}
+                    label={host.isYou ? "You" : host.name}
+                    value={replyIds.includes(host.id)}
+                    onValueChange={(on) => setContent((c) => setReplyHost(c, host.id, on, you, hostIds))}
+                  />
+                ))}
+                <Text variant="footnote" tone="tertiary">
+                  {replyIds.length === 0 ? "Replies won't reach any host." : "A guest who replies sees the email address."}
+                </Text>
+              </View>
+            ) : null}
             <Field
               label="Subject"
               value={content.subject}
@@ -405,6 +493,13 @@ function Composer({
             <View style={{ gap: spacing.xs }}>
               <FieldLabel>Show in the email</FieldLabel>
               <SwitchRow label="Their first name" value={content.greeting} onValueChange={(on) => set("greeting", on)} />
+              {hostedField && (hostedField.line || !hostedField.shown) ? (
+                <SwitchRow
+                  label={`"${content.words.hosted || hostedField.placeholder || "Hosted by"}"`}
+                  value={hostedField.shown}
+                  onValueChange={(on) => setLine("hosted", on)}
+                />
+              ) : null}
               <SwitchRow label="Date, time and place" value={content.details} onValueChange={(on) => set("details", on)} />
               {context.hasReplyBy && !saveTheDate ? (
                 <SwitchRow
@@ -413,8 +508,8 @@ function Composer({
                   onValueChange={(on) => set("replyBy", on)}
                 />
               ) : null}
-              {context.hasGifts && !saveTheDate ? (
-                <SwitchRow label="Gift lists" value={content.gifts} onValueChange={(on) => set("gifts", on)} />
+              {context.hasGifts && !hasLists && !saveTheDate ? (
+                <SwitchRow label="Gift note" value={content.gifts} onValueChange={(on) => set("gifts", on)} />
               ) : null}
               {setup.details.signup && !saveTheDate ? (
                 <SwitchRow label="Sign-ups" value={showsSendLine(content, "signup")} onValueChange={(on) => setLine("signup", on)} />
@@ -426,7 +521,24 @@ function Composer({
                   onValueChange={(on) => setLine("exchange", on)}
                 />
               ) : null}
+              <SwitchRow
+                label="Last line, about the link and replies"
+                value={showsSendLine(content, "footer")}
+                onValueChange={(on) => setLine("footer", on)}
+              />
             </View>
+
+            {context.hasGifts && hasLists && !saveTheDate ? (
+              <View style={{ gap: spacing.sm }}>
+                <FieldLabel>Gift lists</FieldLabel>
+                <SegmentedControl
+                  accessibilityLabel="Gift lists"
+                  options={GIFT_CHOICES}
+                  value={giftChoice(content)}
+                  onChange={(choice) => setContent((c) => setGiftChoice(c, choice))}
+                />
+              </View>
+            ) : null}
 
             <View style={{ borderWidth: 1, borderColor: theme.border, borderRadius: radius.md, backgroundColor: theme.surface, padding: spacing.md, gap: spacing.md }}>
               <Pressable
@@ -483,7 +595,7 @@ function Composer({
                             placeholder={field.placeholder}
                             hint={field.hint}
                             maxLength={field.maxLength}
-                            multiline={field.id === "closing"}
+                            multiline={field.id === "closing" || field.id === "footer"}
                           />
                         ) : null}
                       </View>
@@ -561,14 +673,29 @@ function Composer({
             disabled={busy !== null || count === 0}
             onPress={send}
           />
-          <Button
-            title="Send me a test"
-            size="medium"
-            variant="secondary"
-            loading={busy === "test"}
-            disabled={busy !== null}
-            onPress={sendTest}
-          />
+          {testing ? (
+            <>
+              <Field
+                label="Send a test to"
+                value={testTo}
+                onChangeText={setTestTo}
+                placeholder={data.replyToEmail ?? "name@example.com"}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              <Button
+                title="Send test"
+                size="medium"
+                variant="secondary"
+                loading={busy === "test"}
+                disabled={busy !== null}
+                onPress={sendTest}
+              />
+            </>
+          ) : (
+            <Button title="Send a test" size="medium" variant="secondary" disabled={busy !== null} onPress={() => setTesting(true)} />
+          )}
           <Button
             title="Save draft"
             size="medium"
@@ -577,6 +704,9 @@ function Composer({
             disabled={busy !== null}
             onPress={saveDraft}
           />
+          {sameSendContent(content, usual) ? null : (
+            <Button title="Start over" size="medium" variant="ghost" disabled={busy !== null} onPress={startOver} />
+          )}
         </View>
       </KeyboardScrollView>
 

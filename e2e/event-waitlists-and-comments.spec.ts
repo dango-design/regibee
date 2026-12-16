@@ -227,7 +227,7 @@ test("a signed-in guest opens another guest's profile from the guest list, when 
   await hostPage.goto(`/dashboard/events/${event.id}?tab=guests`);
   const details = hostPage.getByRole("dialog", { name: "Fay" });
   await expect(async () => {
-    if (!(await details.isVisible())) await hostPage.getByRole("button", { name: "Edit Fay" }).click();
+    if (!(await details.isVisible())) await hostPage.getByRole("button", { name: "See Fay" }).click();
     await expect(details).toBeVisible({ timeout: 1000 });
   }).toPass();
   await expect(details.getByRole("link", { name: /^See profile/ })).toHaveAttribute("href", /^\/u\/fay-findable-/);

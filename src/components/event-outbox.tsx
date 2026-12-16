@@ -3,21 +3,25 @@
 // The emails a host sent to guests they picked, on the event's Messages tab:
 // drafts, scheduled sends and sent ones, with how each went
 // (src/lib/event-sends.ts). A draft opens in the composer; a scheduled send
-// can go back to being a draft; a sent one shows its email.
+// can go back to being a draft. A click on a scheduled or sent one shows its
+// email and who it's for.
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarClock, Eye, FilePen, Inbox, Pencil, Trash2, Undo2 } from "lucide-react";
+import { CalendarClock, FilePen, Inbox, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { EmailRow, SentEmailDialog, type SentEmail } from "@/components/sent-email-dialog";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { EventSendComposer, formatSendTime, type ComposerStart, type SendActions } from "@/components/event-send-composer";
+import { answerFrom } from "@/lib/action-answer";
 import { eventInvitationHtml } from "@/lib/email-templates";
-import { defaultSendSubject, sendKindLabel, type EventSendSummary } from "@/lib/event-sends";
+import { defaultSendSubject, greetingName, replyNames, sendFromName, sendKindLabel, type EventSendSummary } from "@/lib/event-sends";
+import { recipientsLine, sendOutcome, sendRecipients } from "@/lib/recipients";
 import type { EventGuest } from "@/lib/events";
+import type { GuestTag } from "@/lib/guest-tags";
 import type { SendSetup } from "@/lib/events-page-types";
 import { cancelEventSend, deleteSendDraft } from "@/lib/actions/event-sends";
 
@@ -30,27 +34,17 @@ export interface OutboxActions {
 
 const DEFAULT_ACTIONS: OutboxActions = { cancel: cancelEventSend, deleteDraft: deleteSendDraft };
 
-const plural = (n: number, one: string, many: string) => (n === 1 ? one : many.replace("#", String(n)));
-
 function formatDay(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-/** The line under a send: who it's for, when, and how it went. */
-function sendLine(send: EventSendSummary): string {
-  if (send.status === "draft") return `Draft · ${send.guestIds.length === 0 ? "No guests yet" : plural(send.guestIds.length, "1 guest", "# guests")}`;
-  if (send.status === "scheduled") {
-    return `${send.sendAt ? `Goes ${formatSendTime(send.sendAt)}` : "Scheduled"} · ${plural(send.guestIds.length, "1 guest", "# guests")}`;
-  }
+/** When a send went or goes: "Sent Dec 6". `full` adds the day and the time, for the open email. */
+function sendWhen(send: EventSendSummary, full = false): string {
+  if (send.status === "draft") return "Draft";
+  if (send.status === "scheduled") return send.sendAt ? `Goes ${formatSendTime(send.sendAt)}` : "Scheduled";
   if (send.status === "sending") return "Sending…";
-  const parts = [
-    `${send.automatic ? "Sent by Regibee" : "Sent"} ${formatDay(send.sentAt ?? send.createdAt)}`,
-    plural(send.sentCount, "to 1 guest", "to # guests"),
-  ];
-  if (send.delivered > 0) parts.push(`${send.delivered} delivered`);
-  if (send.opened > 0) parts.push(`${send.opened} opened`);
-  if (send.bounced > 0) parts.push(plural(send.bounced, "1 bounced", "# bounced"));
-  return parts.join(" · ");
+  const at = send.sentAt ?? send.createdAt;
+  return `${send.automatic ? "Sent by Regibee" : "Sent"} ${full ? formatSendTime(at) : formatDay(at)}`;
 }
 
 export function EventOutbox({
@@ -62,6 +56,8 @@ export function EventOutbox({
   readOnly = false,
   actions: overrides,
   sendActions,
+  messages,
+  tags,
 }: {
   eventId: string;
   sends: EventSendSummary[];
@@ -72,6 +68,9 @@ export function EventOutbox({
   readOnly?: boolean;
   actions?: Partial<OutboxActions>;
   sendActions?: Partial<SendActions>;
+  /** For the composer's guest picker: the messages sent to guests, and the event's tags. */
+  messages?: { guest_ids?: string[] | null }[];
+  tags?: GuestTag[];
 }) {
   const router = useRouter();
   const actions = { ...DEFAULT_ACTIONS, ...overrides };
@@ -87,15 +86,9 @@ export function EventOutbox({
     return [...sends].sort((a, b) => rank(a) - rank(b));
   }, [sends]);
 
-  const latest = useMemo(() => {
-    const out: Partial<Record<EventSendSummary["kind"], EventSendSummary["content"]>> = {};
-    for (const s of sends) if (s.status === "sent" && !s.automatic && !out[s.kind]) out[s.kind] = s.content;
-    return out;
-  }, [sends]);
-
   const run = async (action: () => Promise<ActionResult>, done: string) => {
     setWorking(true);
-    const result = await action();
+    const result = await answerFrom(action());
     setWorking(false);
     if (result.error) toast.error(result.error);
     else toast.success(done);
@@ -103,26 +96,50 @@ export function EventOutbox({
     return !result.error;
   };
 
-  const viewedHtml = viewing
-    ? eventInvitationHtml({
+  const subjectOf = (send: EventSendSummary) => send.content.subject || defaultSendSubject(send.kind, setup.details.title);
+
+  const emailOf = (send: EventSendSummary): SentEmail => {
+    const recipients = sendRecipients(send, guests);
+    const gone = send.status === "sent" ? send.sentCount - recipients.filter((r) => r.result !== "Skipped").length : 0;
+    return {
+      subject: subjectOf(send),
+      kind: sendKindLabel(send.kind),
+      from: `${sendFromName(send.content, setup.hostName)} via Regibee`,
+      when: sendWhen(send, true),
+      recipients,
+      recipientsNote: recipients.length === 0 ? recipientsLine([], send.sentCount) : null,
+      notes: [
+        gone > 0 && recipients.length > 0
+          ? gone === 1
+            ? "1 more isn't on the guest list anymore."
+            : `${gone} more aren't on the guest list anymore.`
+          : "",
+        send.error ?? "",
+      ].filter(Boolean),
+      html: eventInvitationHtml({
         guestName: "Guest",
         hostName: setup.hostName,
         event: setup.details,
         rsvpUrl: "#",
+        giftsUrl: "#",
         send: {
-          kind: viewing.kind,
-          content: viewing.content,
-          greeting: "Alex",
+          kind: send.kind,
+          content: send.content,
+          // Each guest's email has their own name. This shows the first one's.
+          greeting: greetingName(recipients[0]?.name ?? "Alex"),
           designUrl: setup.designUrl,
           gifts: setup.gifts,
           colors: setup.colors,
+          // "Null" is whoever sent it, whom the line names as the host.
+          replyNames: replyNames(send.content, "", setup.replyHosts ?? []),
         },
-      })
-    : "";
+      }),
+    };
+  };
 
   return (
-    <Card className="py-0">
-      <CardContent className="flex flex-col gap-3 p-4">
+    <Card className="gap-0 overflow-hidden py-0">
+      <CardContent className="flex flex-col gap-3 p-5">
         <div className="flex items-start gap-3 max-sm:flex-wrap">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-primary">
             <Inbox aria-hidden="true" className="size-4.5 text-brand-tertiary" />
@@ -146,64 +163,64 @@ export function EventOutbox({
           )}
         </div>
 
-        {ordered.length > 0 && (
-          <ul className="flex flex-col gap-2 border-t border-secondary pt-3">
-            {ordered.map((send) => {
-              const subject = send.content.subject || defaultSendSubject(send.kind, setup.details.title);
-              const menu =
-                readOnly
-                  ? send.status === "sent"
-                    ? [{ id: "view", label: "See the email", icon: Eye }]
-                    : []
-                  : send.status === "draft"
-                    ? [
-                        { id: "open", label: "Open", icon: Pencil },
-                        { id: "delete", label: "Delete draft", icon: Trash2, destructive: true },
-                      ]
-                    : send.status === "scheduled"
-                      ? [{ id: "unschedule", label: "Don't send, keep as a draft", icon: Undo2 }]
-                      : send.status === "sent"
-                        ? [{ id: "view", label: "See the email", icon: Eye }]
-                        : [];
-              const Icon = send.status === "draft" ? FilePen : send.status === "scheduled" ? CalendarClock : null;
-              return (
-                <li key={send.id} className="rounded-lg bg-secondary p-3">
-                  <div className="flex items-start gap-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="flex items-center gap-1.5 font-medium break-words text-primary">
-                        {Icon && <Icon aria-hidden="true" className="size-4 shrink-0 text-tertiary" />}
-                        {subject}
-                      </p>
-                      <p className="mt-0.5 text-sm text-tertiary">
-                        {sendKindLabel(send.kind)} · {sendLine(send)}
-                      </p>
-                      {send.error && send.status === "sent" && (
-                        <p className="mt-1 text-sm text-error-primary">{send.error}</p>
-                      )}
-                    </div>
-                    <RowActionsMenu
-                      label={`More actions for "${subject}"`}
-                      className="-mt-1 -mr-1 max-sm:size-11"
-                      disabled={working}
-                      actions={menu}
-                      onAction={async (id) => {
-                        if (id === "view") setViewing(send);
-                        else if (id === "open") {
-                          setComposing({ kind: send.kind, guestIds: send.guestIds, content: send.content, draftId: send.id });
-                        } else if (id === "delete") {
-                          setDeleting(send);
-                        } else if (id === "unschedule") {
-                          await run(() => actions.cancel(eventId, send.id), "It won't go. It's a draft now.");
-                        }
-                      }}
-                    />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
       </CardContent>
+      {ordered.length > 0 && (
+        <ul className="divide-y divide-secondary border-t border-secondary">
+          {ordered.map((send) => {
+            const subject = subjectOf(send);
+            const Icon = send.status === "draft" ? FilePen : send.status === "scheduled" ? CalendarClock : null;
+            const names = sendRecipients(send, guests)
+              .filter((r) => r.result !== "Skipped")
+              .map((r) => r.name);
+            const menu = readOnly
+              ? []
+              : send.status === "draft"
+                ? [{ id: "delete", label: "Delete draft", icon: Trash2, destructive: true }]
+                : send.status === "scheduled"
+                  ? [{ id: "unschedule", label: "Don't send, keep as a draft", icon: Undo2 }]
+                  : [];
+            return (
+              <EmailRow
+                key={send.id}
+                title={subject}
+                icon={Icon && <Icon aria-hidden="true" className="size-4 shrink-0 text-tertiary" />}
+                to={
+                  send.status === "sent"
+                    ? recipientsLine(names, send.sentCount)
+                    : send.guestIds.length === 0
+                      ? "no guests yet"
+                      : recipientsLine(names, send.guestIds.length)
+                }
+                detail={`${sendKindLabel(send.kind)} · ${sendWhen(send)}`}
+                outcome={
+                  send.status === "sent" &&
+                  (send.bounced > 0 ? <span className="text-error-primary">{sendOutcome(send)}</span> : sendOutcome(send))
+                }
+                error={send.status === "sent" ? send.error : null}
+                onOpen={
+                  send.status !== "draft"
+                    ? () => setViewing(send)
+                    : readOnly
+                      ? undefined
+                      : () => setComposing({ kind: send.kind, guestIds: send.guestIds, content: send.content, draftId: send.id })
+                }
+                menu={
+                  <RowActionsMenu
+                    label={`More actions for "${subject}"`}
+                    className="max-sm:size-11"
+                    disabled={working}
+                    actions={menu}
+                    onAction={async (id) => {
+                      if (id === "delete") setDeleting(send);
+                      else if (id === "unschedule") await run(() => actions.cancel(eventId, send.id), "It won't go. It's a draft now.");
+                    }}
+                  />
+                }
+              />
+            );
+          })}
+        </ul>
+      )}
 
       <ConfirmDeleteDialog
         open={deleting !== null}
@@ -228,28 +245,15 @@ export function EventOutbox({
           guests={guests}
           setup={setup}
           start={composing}
-          latest={latest}
+          sends={sends}
+          messages={messages}
+          tags={tags}
           replyToEmail={replyToEmail}
           actions={sendActions}
         />
       )}
 
-      <Dialog open={Boolean(viewing)} onOpenChange={(open) => !open && setViewing(null)}>
-        <DialogContent className="sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>{viewing ? viewing.content.subject || defaultSendSubject(viewing.kind, setup.details.title) : ""}</DialogTitle>
-            <DialogDescription>
-              {viewing ? `${sendKindLabel(viewing.kind)} · ${sendLine(viewing)}` : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <iframe
-            title="The email"
-            srcDoc={viewedHtml}
-            sandbox=""
-            className="h-[32rem] w-full rounded-xl border border-secondary bg-white"
-          />
-        </DialogContent>
-      </Dialog>
+      <SentEmailDialog email={viewing && emailOf(viewing)} onClose={() => setViewing(null)} />
     </Card>
   );
 }

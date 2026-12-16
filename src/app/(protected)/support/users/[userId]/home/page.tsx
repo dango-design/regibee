@@ -28,8 +28,7 @@ export default async function SupportHomePage({ params }: { params: Promise<{ us
         {...data}
         lists={data.lists ?? [...data.owned, ...data.shared]}
         now={new Date().toISOString()}
-        allListsHref="/dashboard/lists"
-        readOnly
+        supportUserId={userId}
       />
     </SupportSubpage>
   );

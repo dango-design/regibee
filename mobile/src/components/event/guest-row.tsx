@@ -4,7 +4,8 @@
 // went for them. The website's GuestTable (src/components/guest-table.tsx)
 // shows the same, with the rules in src/lib/guest-table.ts. A phone has no
 // room for a column per email, so the Emails view lists each guest's emails
-// under their name.
+// under their name. Compact rows have the name and RSVP on one line, with the
+// guest's emails under it in the Emails view. The rest is in their details.
 
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -117,10 +118,12 @@ export function GuestRow({
   data,
   guest,
   view,
+  compact = false,
+  underFamily = false,
   sends,
   inFamily,
   familyLabel,
-  onEdit,
+  onOpen,
   selecting = false,
   selected = false,
   onSelect,
@@ -128,6 +131,10 @@ export function GuestRow({
   data: EventPageData;
   guest: EventGuest;
   view: "answers" | "emails";
+  /** One short line per guest, to scroll a long list quickly. */
+  compact?: boolean;
+  /** Whether the row sits under its family's name. A compact row is set in, so the next guest on their own doesn't look like family. */
+  underFamily?: boolean;
   /** The sends the Emails view lists (gridSends), oldest first. */
   sends: EventSendSummary[];
   /** Whether the guest is in a family of two or more on the event. */
@@ -135,7 +142,7 @@ export function GuestRow({
   /** Shown under the contact line when a sort separates a family's rows. */
   familyLabel?: string;
   /** Left out for a co-host who can only view: the row doesn't open. */
-  onEdit?: () => void;
+  onOpen?: () => void;
   selecting?: boolean;
   selected?: boolean;
   onSelect?: () => void;
@@ -144,78 +151,104 @@ export function GuestRow({
   const answers = view === "answers";
   const profile = guest.follow?.path;
   const details = guest.unnamed
-    ? `Added by their family · ${onEdit ? "add their details" : "no details yet"}`
+    ? `Added by their family · ${onOpen ? "add their details" : "no details yet"}`
     : [emailLabel(guest), guest.phone ? formatPhone(guest.phone) : "", guestPartyLimitNote(guest.max_party_size) ?? ""]
         .filter(Boolean)
         .join(" · ");
 
+  // A compact row only has room for what went wrong, such as a bounce.
+  const progress = compact && answers ? guestProgress(guest, SEEN_LABELS, STOPPED_LABEL, data.guests) : null;
+
   return (
     <Pressable
-      accessibilityRole={selecting ? "checkbox" : onEdit ? "button" : undefined}
+      accessibilityRole={selecting ? "checkbox" : onOpen ? "button" : undefined}
       accessibilityState={selecting ? { checked: selected } : undefined}
-      accessibilityLabel={selecting ? `Select ${guest.name}` : onEdit ? `Edit ${guest.name}` : undefined}
-      disabled={!selecting && !onEdit}
+      accessibilityLabel={selecting ? `Select ${guest.name}` : onOpen ? `See ${guest.name}` : undefined}
+      disabled={!selecting && !onOpen}
       // With nothing to open, the name may be a link of its own, which a screen reader must reach.
-      accessible={selecting || Boolean(onEdit) || !guest.follow}
+      accessible={selecting || Boolean(onOpen) || !guest.follow}
       onPress={() => {
         haptic();
         if (selecting) onSelect?.();
-        else onEdit?.();
+        else onOpen?.();
       }}
       style={({ pressed }) => [
         styles.row,
+        compact && styles.compactRow,
+        compact && underFamily && !selecting && styles.compactInFamily,
         { backgroundColor: pressed ? theme.surfaceAlt : selected ? theme.tintSoft : "transparent" },
       ]}
     >
-      {selecting ? <SelectBox selected={selected} /> : null}
-      <View
-        style={[
-          styles.avatar,
-          guest.unnamed
-            ? { borderWidth: 1, borderStyle: "dashed", borderColor: theme.border, backgroundColor: "transparent" }
-            : { backgroundColor: theme.tintSoft },
-        ]}
-      >
-        {guest.unnamed ? (
-          <Text variant="footnote" tone="tertiary" style={{ fontWeight: "700" }}>
-            ?
-          </Text>
-        ) : inFamily ? (
-          <Icon name="people" size={18} color={theme.tint} />
-        ) : (
-          <Text variant="footnote" tone="tint" style={{ fontWeight: "700" }}>
-            {initials(guest.name)}
-          </Text>
-        )}
-      </View>
+      {selecting ? <SelectBox selected={selected} centered={compact} /> : null}
+      {compact ? null : (
+        <View
+          style={[
+            styles.avatar,
+            guest.unnamed
+              ? { borderWidth: 1, borderStyle: "dashed", borderColor: theme.border, backgroundColor: "transparent" }
+              : { backgroundColor: theme.tintSoft },
+          ]}
+        >
+          {guest.unnamed ? (
+            <Text variant="footnote" tone="tertiary" style={{ fontWeight: "700" }}>
+              ?
+            </Text>
+          ) : inFamily ? (
+            <Icon name="people" size={18} color={theme.tint} />
+          ) : (
+            <Text variant="footnote" tone="tint" style={{ fontWeight: "700" }}>
+              {initials(guest.name)}
+            </Text>
+          )}
+        </View>
+      )}
       <View style={{ flex: 1, gap: 4 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: compact ? "nowrap" : "wrap" }}>
           {/* Someone a guest added without a name: "Maria's guest", until someone gives one. */}
           <Text
             variant="subhead"
             tone={guest.unnamed ? "tertiary" : undefined}
             style={{ fontWeight: "600", flexShrink: 1, fontStyle: guest.unnamed ? "italic" : "normal" }}
+            numberOfLines={compact ? 1 : undefined}
             // A co-host who can only view has no details to open, so the name opens the profile.
-            {...(profile && !onEdit && !selecting
+            {...(profile && !onOpen && !selecting
               ? { accessibilityRole: "link" as const, onPress: () => openSite(profile) }
               : {})}
           >
             {guest.name}
           </Text>
           {guest.is_kid ? <Pill label="Child" /> : null}
-          {!answers ? <Pill tone={STATUS_TONE[guest.rsvp_status]} label={RSVP_LABELS[guest.rsvp_status]} /> : null}
+          {/* What's left of the line goes to the family's name, or stays empty, so the RSVP sits at the end. */}
+          {compact && familyLabel ? (
+            <Text variant="footnote" tone="tertiary" numberOfLines={1} style={{ flex: 1 }}>
+              {familyLabel}
+            </Text>
+          ) : compact ? (
+            <View style={{ flex: 1 }} />
+          ) : null}
+          {progress?.tone === "error" ? (
+            // The name gives way, so this and the RSVP stay whole.
+            <Text variant="footnote" tone="danger" numberOfLines={1} style={{ fontWeight: "600", flexShrink: 0 }}>
+              {progress.label}
+            </Text>
+          ) : null}
+          {!answers || compact ? <Pill tone={STATUS_TONE[guest.rsvp_status]} label={RSVP_LABELS[guest.rsvp_status]} /> : null}
         </View>
-        {details ? (
+        {details && !compact ? (
           <Text variant="footnote" tone="tertiary" numberOfLines={1}>
             {details}
           </Text>
         ) : null}
-        {familyLabel ? (
+        {familyLabel && !compact ? (
           <Text variant="footnote" tone="secondary" numberOfLines={1}>
             {familyLabel}
           </Text>
         ) : null}
-        {answers ? <AnswerFacts data={data} guest={guest} /> : <EmailFacts guest={guest} everyone={data.guests} sends={sends} />}
+        {!answers ? (
+          <EmailFacts guest={guest} everyone={data.guests} sends={sends} compact={compact} />
+        ) : compact ? null : (
+          <AnswerFacts data={data} guest={guest} />
+        )}
       </View>
     </Pressable>
   );
@@ -304,13 +337,25 @@ function AnswerFacts({ data, guest }: { data: EventPageData; guest: EventGuest }
 }
 
 /** The Emails view: each email sent to the guest or waiting to go, oldest first, with how it went. */
-function EmailFacts({ guest, everyone, sends }: { guest: EventGuest; everyone: EventGuest[]; sends: EventSendSummary[] }) {
+function EmailFacts({
+  guest,
+  everyone,
+  sends,
+  compact,
+}: {
+  guest: EventGuest;
+  everyone: EventGuest[];
+  sends: EventSendSummary[];
+  /** Puts the emails side by side, without their dates. */
+  compact: boolean;
+}) {
   const rows = sends.flatMap((send) => {
     // Someone with no address shows how the family member's email went.
     const { cell, via } = familySendCell(send, guest, everyone);
     return cell ? [{ send, cell, via }] : [];
   });
   if (rows.length === 0) {
+    if (compact) return null;
     return (
       <Text variant="footnote" tone="tertiary">
         No emails yet
@@ -318,7 +363,7 @@ function EmailFacts({ guest, everyone, sends }: { guest: EventGuest; everyone: E
     );
   }
   return (
-    <View style={{ gap: 4 }}>
+    <View style={compact ? styles.compactEmails : { gap: 4 }}>
       {rows.map(({ send, cell, via }) => {
         const label = send.automatic ? "Auto reminder" : sendKindLabel(send.kind as SendKind);
         const when =
@@ -326,11 +371,11 @@ function EmailFacts({ guest, everyone, sends }: { guest: EventGuest; everyone: E
         return (
           <View key={send.id} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Dot kind={cell} />
-            <Text variant="footnote" tone="secondary" style={{ flex: 1 }}>
+            <Text variant="footnote" tone="secondary" style={compact ? { flexShrink: 1 } : { flex: 1 }}>
               <Text variant="footnote" style={{ fontWeight: "600" }}>
                 {label}
               </Text>
-              {when ? <Text variant="footnote" tone="tertiary">{` ${when}`}</Text> : null}
+              {when && !compact ? <Text variant="footnote" tone="tertiary">{` ${when}`}</Text> : null}
               {"  "}
               <Text
                 variant="footnote"
@@ -350,6 +395,9 @@ function EmailFacts({ guest, everyone, sends }: { guest: EventGuest; everyone: E
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: spacing.md, padding: spacing.md, alignItems: "flex-start" },
+  compactRow: { minHeight: 44, paddingVertical: 6, alignItems: "center" },
+  compactInFamily: { paddingLeft: spacing.md + 19 },
+  compactEmails: { flexDirection: "row", flexWrap: "wrap", columnGap: spacing.md, rowGap: 2 },
   avatar: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   dot: { width: 10, height: 10, borderRadius: 5 },
   message: { flexDirection: "row", alignItems: "flex-start", gap: 4 },

@@ -36,6 +36,7 @@ import { AddItemDialog } from "@/components/add-item-dialog";
 import { AddCashFundDialog } from "@/components/add-cash-fund-dialog";
 import { ChecklistEntryDialog } from "@/components/checklist-entry-picker";
 import { ChecklistPicksDialog } from "@/components/checklist-picks-dialog";
+import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import {
   DEFAULT_CHECKLIST,
   checklistPrice,
@@ -162,7 +163,7 @@ export function ChecklistManager({ data, actions, readOnly = false }: ChecklistM
     formData.set("quantityNeeded", entry.suggestedQuantity.toString());
     if (entry.description) formData.set("notes", entry.description);
     formData.set("checklistEntry", entry.key);
-    const result = await addItem(registryId, formData);
+    const result = await answerFrom(addItem(registryId, formData), MAY_HAVE_SAVED);
     setBusy(null);
     if (result && "error" in result && result.error) {
       fail(result.error);
@@ -180,7 +181,7 @@ export function ChecklistManager({ data, actions, readOnly = false }: ChecklistM
 
   const markRegistered = async (entry: ChecklistItem, registered: boolean) => {
     setBusy(entry.key);
-    const result = await toggleDismissed(registryId, entry.key, registered);
+    const result = await answerFrom(toggleDismissed(registryId, entry.key, registered));
     setBusy(null);
     if (result?.error) fail(result.error);
     else refresh();
@@ -188,11 +189,11 @@ export function ChecklistManager({ data, actions, readOnly = false }: ChecklistM
 
   const countFor = async (thing: ChecklistPageThing, value: string) => {
     setBusy(thing.id);
-    const result = await setEntry(
+    const result = await answerFrom(setEntry(
       registryId,
       thing.kind === "fund" ? { fundId: thing.id } : { itemId: thing.id },
       value,
-    );
+    ));
     setBusy(null);
     if (result.error) {
       fail(result.error);

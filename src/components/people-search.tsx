@@ -13,6 +13,7 @@ import {
 } from "@/components/follow-button";
 import { PhotoAskLine } from "@/components/photo-ask-line";
 import { ProfileAvatar } from "@/components/profile-avatar";
+import { answerFrom } from "@/lib/action-answer";
 import { searchPeople, type SearchResponse, type SearchResult } from "@/lib/actions/follows";
 import { PreviewEmailButton, type LoadEmail } from "@/components/email-pane";
 import { previewFollowInvite } from "@/lib/actions/email-previews";
@@ -153,10 +154,10 @@ export function PeopleSearch({
     const request = ++latest.current;
     setSearching(true);
     setInvite({ status: "idle" });
-    const result = await searchAction(value);
+    const result = await answerFrom(searchAction(value));
     // Ignore answers to older searches that arrive after newer ones.
     if (request !== latest.current) return;
-    setResponse({ ...result, query: value.trim() });
+    setResponse({ ...result, results: result.results ?? [], query: value.trim() });
     setSearching(false);
   };
 
@@ -182,7 +183,7 @@ export function PeopleSearch({
 
   const handleInvite = async (email: string) => {
     setInvite({ status: "sending" });
-    const result = await inviteAction(email);
+    const result = await answerFrom(inviteAction(email));
     offerPhotoAsk("search-invite", result);
     setInvite(result?.error ? { status: "idle", error: result.error } : { status: "sent" });
   };

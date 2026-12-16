@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "./test";
 import { createAccount, db, signIn, uniqueEmail, uniqueId, waitForReact, openComposer, sendFromComposer } from "./fixtures";
-import { linkIn, waitForEmail } from "./mailbox";
+import { linkCalled, waitForEmail } from "./mailbox";
 
 const token = () => randomUUID().replace(/-/g, "");
 
@@ -133,8 +133,8 @@ test("a guest adds someone on the RSVP form, who becomes a guest in their family
   // The host sees each of them, the one without a name marked so.
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=guests`);
-  await expect(page.getByRole("button", { name: "Edit Henry Lu" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Edit Mimi's guest" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "See Henry Lu" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "See Mimi's guest" })).toBeVisible();
 });
 
 test("a host makes a family out of two guests, who keep their own links", async ({ page }) => {
@@ -208,8 +208,8 @@ test("each person with an address gets their own invitation, and a kid's goes to
   const toMaria = await waitForEmail(maria, `You're invited: ${title}`);
   const toLuis = await waitForEmail(luis, `You're invited: ${title}`);
   // Each has their own link, and nobody sees another's address.
-  expect(linkIn(toMaria, new RegExp(`/e/${event.slug}\\?g=${tokenOf("Maria Garcia")}`))).toBeTruthy();
-  expect(linkIn(toLuis, new RegExp(`/e/${event.slug}\\?g=${tokenOf("Luis Garcia")}`))).toBeTruthy();
+  expect(linkCalled(toMaria, "RSVP")).toContain(`/e/${event.slug}?g=${tokenOf("Maria Garcia")}`);
+  expect(linkCalled(toLuis, "RSVP")).toContain(`/e/${event.slug}?g=${tokenOf("Luis Garcia")}`);
   expect(toLuis.to).toEqual([luis]);
   expect(toLuis.html).not.toContain(maria);
 

@@ -3,6 +3,7 @@
 import { EventsOverview, type EventsOverviewProps } from "@/components/events-overview";
 import { DEMO_ME_ID, demoEvents, isDemoHost } from "@/lib/demo-events";
 import { demoOwnRegistries } from "@/lib/demo-registries";
+import { eventCardLook } from "@/lib/event-design";
 import { formatEventTime, formatShortEventDate, summarizeRsvps } from "@/lib/events";
 import { useDemoToday } from "../../demo-today";
 import { DemoOwnerShell } from "../../_components/demo-shell";
@@ -22,8 +23,7 @@ export default function DemoEventsPage() {
       eventDate: event.event_date,
       time: formatEventTime(event),
       imageUrl: event.image_url,
-      themeColor: event.theme_color,
-      headerPattern: event.header_pattern,
+      ...eventCardLook(event),
       today,
       summary: summarizeRsvps(event.guests),
       manageHref: `/demo/dashboard/events/${event.id}`,

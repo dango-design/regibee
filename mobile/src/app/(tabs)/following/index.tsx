@@ -26,6 +26,7 @@ import { isPastEvent, LISTED_FOR_LABELS, listedLook, sortListedRegistries, type 
 import { listKindLabel } from "@shared/occasions";
 import { offerPhotoAsk } from "@shared/photo-ask";
 
+import { PreviewEmailToggle } from "@/components/event/email-preview";
 import { FriendFaces } from "@/components/friends/faces";
 import { BirthdayPost, FriendsPostCard } from "@/components/friends/posts";
 import { ComingUpTogether } from "@/components/friends/together";
@@ -460,6 +461,7 @@ function PeopleSearch({ autoFocus = false }: { autoFocus?: boolean }) {
                   }
                 }}
               />
+              <PreviewEmailToggle action="emailPreviews.previewFollowInvite" args={[]} />
             </>
           )}
         </Card>

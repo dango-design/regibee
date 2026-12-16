@@ -11,7 +11,7 @@ import { useId, useState } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 
 import { formatEventDate, storeName, type GuestWishList } from "@shared/events";
-import { groupGiftPath, groupGiftProgress, type EventGroupGift } from "@shared/group-gifts";
+import { groupGiftProgress, type EventGroupGift } from "@shared/group-gifts";
 import { initialsFor } from "@shared/initials";
 import { invitationGiftPath, type InvitationPageData, type InvitationRegistry } from "@shared/invitation-page-types";
 import { formatAmount } from "@shared/money";
@@ -25,7 +25,7 @@ import { PhotoAskLine } from "@/components/photo-ask-line";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
-import { openSite } from "@/lib/web";
+import { groupGiftFromInvitation, openSite } from "@/lib/web";
 
 import { useSectionColors, type PanelColors } from "./colors";
 import { useSectionBox } from "./section-surface";
@@ -590,7 +590,16 @@ export function SecretSantaCard({ santa }: { santa: NonNullable<InvitationPageDa
  * Group gifts started from this event, on a guest's own link, so other
  * guests can chip in. Gifts for the guest's own lists are left out.
  */
-export function GroupGiftsSection({ gifts }: { gifts: EventGroupGift[] }) {
+export function GroupGiftsSection({
+  gifts,
+  slug,
+  guestToken,
+}: {
+  gifts: EventGroupGift[];
+  /** The event and the guest's RSVP token, so the gift's page knows who they are. */
+  slug: string;
+  guestToken: string | null;
+}) {
   const theme = useTheme();
   const box = useSectionBox();
   if (gifts.length === 0) return null;
@@ -636,7 +645,7 @@ export function GroupGiftsSection({ gifts }: { gifts: EventGroupGift[] }) {
               title={gift.status === "bought" ? "See the group gift" : "Chip in"}
               size="medium"
               variant="secondary"
-              onPress={() => openSite(groupGiftPath(gift.token))}
+              onPress={() => openSite(groupGiftFromInvitation(gift.token, slug, guestToken))}
             />
           </View>
         );

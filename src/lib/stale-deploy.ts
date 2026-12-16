@@ -1,5 +1,3 @@
-import { unstable_isUnrecognizedActionError } from "next/navigation";
-
 // Each deploy gives server actions new ids. A page loaded before a deploy
 // still calls the old ids, and the new server answers 404, which Next.js
 // throws as an UnrecognizedActionError. Reloading the page gets the new ids.
@@ -11,9 +9,9 @@ const MIN_PAGE_AGE_MS = 30_000;
 
 /** True when the error came from calling a server action the server doesn't have. */
 export function isStaleDeployError(error: unknown): boolean {
-  if (unstable_isUnrecognizedActionError(error)) return true;
-  // A second copy of Next.js's error class would fail the check above, so
-  // fall back to the name it sets.
+  // Next.js sets this name itself, so it survives minifying. Checking the name
+  // and not the class also works with a second copy of the class, and in the
+  // unit tests, which can't load next/navigation.
   return error instanceof Error && error.name === "UnrecognizedActionError";
 }
 

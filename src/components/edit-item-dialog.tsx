@@ -9,6 +9,7 @@ import { Input, InputBase } from "@/components/base/input/input";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { InputGroup } from "@/components/base/input/input-group";
 import { QuantityField } from "@/components/base/input/quantity-field";
+import { answerFrom } from "@/lib/action-answer";
 import { HIDDEN_GIFTS_DELETE_WARNING, leftToMarkGifted, MAX_ITEM_QUANTITY } from "@/lib/gifts";
 import { Label } from "@/components/base/input/label";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
@@ -40,7 +41,7 @@ import { estimateTax } from "@/lib/actions/tax";
 import { copyFor } from "@/lib/registry-copy";
 import { findSharedLink } from "@/lib/shared-link";
 import type { PersonalEventType, RegistryType } from "@/lib/types";
-import { classifyStoreLink, type RetailerRegistry, type StoreId } from "@/lib/retailers";
+import { classifyStoreLink, fullLinkForShortLink, type RetailerRegistry, type StoreId } from "@/lib/retailers";
 import { cn } from "@/lib/utils";
 import { StoreLinkNotice } from "@/components/store-link-notice";
 import { TaxZipPrompt, type SavedTaxZip } from "@/components/tax-zip-prompt";
@@ -414,7 +415,7 @@ export function EditItemDialog({
     }
     const parsed = parseFloat(price);
     if (item.is_parent_purchased || !zipCode || taxInfo || isNaN(parsed) || parsed <= 0) return;
-    const result = await estimateTax(zipCode, parsed);
+    const result = await estimateTax(zipCode, parsed).catch(() => null);
     if (result) {
       setPrice(result.priceWithTax);
       setTaxInfo({ original: parsed.toFixed(2), rate: result.taxRate });
@@ -441,7 +442,7 @@ export function EditItemDialog({
       setPrice(parsed.toFixed(2));
       return;
     }
-    const result = await estimateTax(zipCode, parsed);
+    const result = await estimateTax(zipCode, parsed).catch(() => null);
     if (result) {
       setPrice(result.priceWithTax);
       setTaxInfo({ original: parsed.toFixed(2), rate: result.taxRate });
@@ -502,8 +503,16 @@ export function EditItemDialog({
       return;
     }
 
-    readGtin.current = { url, gtin: result.gtin ?? null };
-    detailsFrom.current = url;
+    // A short link is swapped for the product page it opened, so the item
+    // matches the same product's other links. Not if the owner has typed
+    // another link meanwhile.
+    const link = fullLinkForShortLink(url, result.url) ?? url;
+    if (link !== url) {
+      setExternalUrl((current) => (withScheme(current.trim()) === url ? link : current));
+      lastReadUrl.current = link;
+    }
+    readGtin.current = { url: link, gtin: result.gtin ?? null };
+    detailsFrom.current = link;
     const was: Replaced = { ...NOTHING_REPLACED };
     let changedAny = false;
 
@@ -516,7 +525,7 @@ export function EditItemDialog({
       let nextPrice = parseFloat(result.price).toFixed(2);
       let nextTax: { original: string; rate: number } | null = null;
       if (parentPurchased && zipCode) {
-        const taxResult = await estimateTax(zipCode, parseFloat(result.price));
+        const taxResult = await estimateTax(zipCode, parseFloat(result.price)).catch(() => null);
         if (!stillCurrent()) return;
         if (taxResult) {
           nextTax = { original: nextPrice, rate: taxResult.taxRate };
@@ -534,7 +543,7 @@ export function EditItemDialog({
     if (candidates.length > 0) {
       setImageCandidates(candidates);
       setBrokenCandidates(new Set());
-      picturesFrom.current = url;
+      picturesFrom.current = link;
       if (candidates[0] !== imageUrl && (newProduct || !imageUrl)) {
         if (imageUrl) was.imageUrl = imageUrl;
         setImageUrl(candidates[0]);
@@ -554,9 +563,9 @@ export function EditItemDialog({
             imageUrl: before.imageUrl ?? was.imageUrl,
           },
     );
-    if (changedAny) filledFrom.current = url;
+    if (changedAny) filledFrom.current = link;
     setScrapeStatus(
-      filledFrom.current === url ? readLinkMessages.filled(store) : readLinkMessages.nothingNew(store),
+      filledFrom.current === link ? readLinkMessages.filled(store) : readLinkMessages.nothingNew(store),
     );
     // The details came from the page, so the link steps back to one line.
     setLinkOpen(false);
@@ -633,7 +642,7 @@ export function EditItemDialog({
     setUploading(true);
     setUploadError(null);
     setPhotoStatus("");
-    const result = await uploadRegistryPhoto(registryId, file);
+    const result = await answerFrom(uploadRegistryPhoto(registryId, file), "The photo didn't upload. Try again.");
     if ("error" in result) {
       setUploadError(result.error);
     } else {
@@ -655,7 +664,7 @@ export function EditItemDialog({
 
   /** Makes a category from the Category field and puts the item in it. */
   const addCategory = async (name: string): Promise<string | null> => {
-    const result = await createCategory(registryId, name);
+    const result = await answerFrom(createCategory(registryId, name));
     if (result?.error) return result.error;
     if (result?.category) {
       const made = result.category;
@@ -713,30 +722,36 @@ export function EditItemDialog({
       }
     }
     formData.set("gtin", gtinForLink(readGtin.current, formData.get("externalUrl") as string | null));
-    const result = await updateRegistryItem(item.id, registryId, formData);
+    const result = await answerFrom(updateRegistryItem(item.id, registryId, formData));
     if (result?.error) {
       setError(result.error);
       return;
     }
     // Apply the self-purchase toggle via the dedicated action if it changed.
     if (parentPurchased !== item.is_parent_purchased) {
-      await toggleParentPurchased(item.id, registryId, parentPurchased);
+      const bought = await answerFrom(toggleParentPurchased(item.id, registryId, parentPurchased));
+      if ("error" in bought) {
+        setError(bought.error);
+        return;
+      }
     }
     // Unmarking resets the choice in the database, so it is saved only while
     // the item stays bought.
     if (parentPurchased && !item.marked_gifted && guestsCanCover !== (item.guests_can_cover !== false)) {
-      const choice = await setBoughtItemChoice(item.id, registryId, { guestsCanCover }).catch(() => ({
-        error: "Couldn't save whether guests can cover it. Try again.",
-      }));
+      const choice = await answerFrom(
+        setBoughtItemChoice(item.id, registryId, { guestsCanCover }),
+        "Couldn't save whether guests can cover it. Try again.",
+      );
       if (choice?.error) {
         setError(choice.error);
         return;
       }
     }
     if (showPriceChecks && priceChecksOn !== (item.priceChecks === "on")) {
-      const checks = await setPriceChecks(registryId, item.id, priceChecksOn).catch(() => ({
-        error: "Couldn't save the price check setting. Try again.",
-      }));
+      const checks = await answerFrom(
+        setPriceChecks(registryId, item.id, priceChecksOn),
+        "Couldn't save the price check setting. Try again.",
+      );
       if (checks?.error) {
         setError(checks.error);
         return;
@@ -834,7 +849,7 @@ export function EditItemDialog({
     setNotice("");
     setPlacing(true);
     startTransition(async () => {
-      const result = await addItemsToList([item.id], list.id, registryId);
+      const result = await answerFrom(addItemsToList([item.id], list.id, registryId));
       setPlacing(false);
       if ("error" in result) {
         setError(result.error);
@@ -851,7 +866,7 @@ export function EditItemDialog({
     setNotice("");
     setPlacing(true);
     startTransition(async () => {
-      const result = await moveItemToList(item.id, registryId, list.id);
+      const result = await answerFrom(moveItemToList(item.id, registryId, list.id));
       if ("error" in result) {
         setError(result.error);
         setPlacing(false);
@@ -877,7 +892,7 @@ export function EditItemDialog({
     setDeleting(true);
     startTransition(async () => {
       hideListItem?.(item.id);
-      const result = await deleteRegistryItem(item.id, registryId);
+      const result = await answerFrom(deleteRegistryItem(item.id, registryId));
       if (result?.error) {
         if (hideListItem) toast.error(result.error);
         setDeleteError(result.error);
@@ -924,7 +939,18 @@ export function EditItemDialog({
             </DialogDescription>
           )}
         </DialogHeader>
-        <form action={handleSubmit} className="space-y-5">
+        {/* onSubmit, not action: React resets a form after its action runs, even
+            when it failed, and what was typed would be gone. */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (loading) return;
+            const formData = new FormData(e.currentTarget);
+            // In a transition, for "Saving..." and for closeWithNewPage.
+            startTransition(() => handleSubmit(formData));
+          }}
+          className="space-y-5"
+        >
           {/* The link, photo and guest options are buttons and boxes that
               come and go, so their values go with the form from here. */}
           <input type="hidden" name="externalUrl" value={externalUrl} />

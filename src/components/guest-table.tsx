@@ -25,6 +25,7 @@ import { ArrowDown, ArrowUp, GripVertical, Lock, Mail, MessageCircle, Users } fr
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { GuestTagChip } from "@/components/guest-tags";
+import { CELL_DOTS, Dot } from "@/components/send-dot";
 import { PhotoAskLine } from "@/components/photo-ask-line";
 import { GuestFollowButton, type FollowActions } from "@/components/follow-button";
 import { RSVP_LABELS, type EventGuest } from "@/lib/events";
@@ -52,6 +53,7 @@ import {
   type Sort,
   type SortKey,
 } from "@/lib/guest-table";
+import { firstAndMore } from "@/lib/guest-density";
 import { dropTargetIn, type DropTarget } from "@/lib/manual-order";
 import { cx } from "@/lib/utils/cx";
 
@@ -79,15 +81,15 @@ function progressTitle(guest: EventGuest): string | undefined {
  * The message a guest or family left with their RSVP, or else their newest
  * comment (src/lib/guest-messages.ts), with a lock when only the hosts see it.
  */
-function GuestMessageView({ message }: { message: GuestMessage | null }) {
+function GuestMessageView({ message, compact = false }: { message: GuestMessage | null; compact?: boolean }) {
   if (!message) return null;
   const label = MESSAGE_SOURCE_LABELS[message.from];
   const Icon = message.from === "note" ? Lock : MessageCircle;
   return (
-    <span className="flex items-start gap-1.5">
-      <Icon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-fg-quaternary" />
+    <span className={cx("flex items-start gap-1.5", compact && "items-center")}>
+      <Icon aria-hidden="true" className={cx("mt-0.5 size-3.5 shrink-0 text-fg-quaternary", compact && "mt-0")} />
       <span className="sr-only">{label}:</span>
-      <span className="line-clamp-2 whitespace-pre-line" title={`${message.text}\n\n${label}`}>
+      <span className={compact ? "line-clamp-1" : "line-clamp-2 whitespace-pre-line"} title={`${message.text}\n\n${label}`}>
         “{message.text}”
       </span>
     </span>
@@ -103,17 +105,21 @@ const TONE_DOTS: Record<ProgressTone, string> = {
   error: "bg-error-solid",
 };
 
-const CELL_DOTS: Record<Exclude<SendCell, null>, string> = {
-  opened: "bg-fg-brand-secondary",
-  delivered: "bg-utility-brand-200",
-  sent: "ring-1 ring-inset ring-fg-quaternary",
-  bounced: "bg-error-solid rounded-[3px]",
-  skipped: "border border-dashed border-fg-quaternary",
-  scheduled: "ring-2 ring-inset ring-fg-brand-secondary",
-};
-
-function Dot({ className }: { className: string }) {
-  return <span aria-hidden="true" className={cx("inline-block size-2.5 shrink-0 rounded-full", className)} />;
+/** A compact row's tags: the first, and how many more, with all of them in the tooltip. */
+function CompactTags({ names }: { names: string[] }) {
+  const { first, more } = firstAndMore(names);
+  if (!first) return null;
+  return (
+    <span className="flex items-center gap-1 whitespace-nowrap" title={names.join(" · ")}>
+      <GuestTagChip name={first} />
+      {more > 0 && (
+        <span className="text-xs text-tertiary">
+          +{more}
+          <span className="sr-only"> more: {names.slice(1).join(", ")}</span>
+        </span>
+      )}
+    </span>
+  );
 }
 
 /** A column heading that sorts the table. */
@@ -135,7 +141,7 @@ function SortHeading({
     <th
       scope="col"
       aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
-      className={cx("px-3 py-2.5 text-left text-xs font-semibold whitespace-nowrap text-tertiary", className)}
+      className={cx("px-3 py-2.5 text-left text-xs font-semibold whitespace-nowrap text-tertiary in-data-compact:py-1.5", className)}
     >
       <button
         type="button"
@@ -154,7 +160,7 @@ function SortHeading({
 
 function PlainHeading({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <th scope="col" className={cx("px-3 py-2.5 text-left text-xs font-semibold text-tertiary", className)}>
+    <th scope="col" className={cx("px-3 py-2.5 text-left text-xs font-semibold text-tertiary in-data-compact:py-1.5", className)}>
       {children}
     </th>
   );
@@ -165,6 +171,7 @@ function PlainHeading({ children, className }: { children: React.ReactNode; clas
 // column has a width too, except the one that takes the spare room: Message,
 // or the buttons at the end when no guest left one.
 const GUEST_WIDTH = "md:w-72 md:max-w-80";
+const COMPACT_GUEST_WIDTH = "md:w-60 md:max-w-72";
 const ANSWER_WIDTH = "md:w-48 md:max-w-56";
 const MESSAGE_WIDTH = "md:min-w-56";
 
@@ -173,6 +180,13 @@ const MESSAGE_WIDTH = "md:min-w-56";
 const CELL = "px-3 py-2.5 align-middle max-md:block max-md:p-0 max-md:empty:hidden";
 const FAMILY_CELL = "px-3 pt-3 pb-1.5 align-middle max-md:block max-md:p-0 max-md:text-xs max-md:empty:hidden";
 const LABELLED = "max-md:before:mr-1.5 max-md:before:font-medium max-md:before:text-tertiary max-md:before:content-[attr(data-label)]";
+
+// Compact rows: one line per guest, with no avatar or contact line. On a phone
+// the cards become one list, with the name, the RSVP and, in the Emails view,
+// how each email went. The rest is a tap away, in the guest's details.
+const COMPACT_CELL = "px-3 py-1 align-middle max-md:hidden";
+const COMPACT_FAMILY_CELL = "px-3 pt-1.5 pb-0.5 align-middle max-md:hidden";
+const COMPACT_SHOWN_CELL = "px-3 py-1 align-middle max-md:block max-md:shrink-0 max-md:p-0";
 
 // ── Dragging rows into order ─────────────────────────────────
 //
@@ -211,6 +225,22 @@ function rowDragProps(drag: SortableDrag | null, justDragged: React.RefObject<bo
   };
 }
 
+/**
+ * A click anywhere on a guest's row opens the guest, or picks them while
+ * selecting. The name's own click layer (`card-link`) only covers its cell,
+ * so the other cells keep their tooltips. The row's buttons, links and
+ * checkbox do their own thing, and so does a dialog one of them opened, whose
+ * clicks React also sends here.
+ */
+function rowClick(main: (() => void) | undefined): React.MouseEventHandler<HTMLTableRowElement> | undefined {
+  if (!main) return undefined;
+  return (event) => {
+    const target = event.target as Element;
+    if (!event.currentTarget.contains(target) || target.closest("button, a, input, label")) return;
+    main();
+  };
+}
+
 /** The grip at the start of a draggable row: shows on hover, and is the keyboard's way to move it. */
 function DragGrip({ drag }: { drag: SortableDrag | null }) {
   if (!drag) return null;
@@ -235,11 +265,13 @@ function GuestUnit({
   label,
   disabled,
   acceptsDrop,
+  compact,
   children,
 }: {
   id: string;
   label: string;
   disabled: boolean;
+  compact: boolean;
   /** Off while one of a family's people is being moved inside it. */
   acceptsDrop: boolean;
   children: (drag: SortableDrag | null) => ReactNode;
@@ -253,7 +285,8 @@ function GuestUnit({
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cx(
-        "max-md:flex max-md:flex-col max-md:gap-3 md:[&:last-child>tr:last-child]:border-b-0",
+        "max-md:flex max-md:flex-col md:[&:last-child>tr:last-child]:border-b-0",
+        compact ? "max-md:[&:last-child>tr:last-child]:border-b-0" : "max-md:gap-3",
         !disabled && "touch-manipulation pointer-coarse:select-none [-webkit-touch-callout:none]",
         isDragging && "relative z-10 bg-primary opacity-90 shadow-lg",
       )}
@@ -270,6 +303,7 @@ function MemberRow({
   acceptsDrop,
   className,
   justDragged,
+  onClick,
   children,
 }: {
   id: string;
@@ -277,6 +311,7 @@ function MemberRow({
   acceptsDrop: boolean;
   className: string;
   justDragged: React.RefObject<boolean>;
+  onClick?: React.MouseEventHandler<HTMLTableRowElement>;
   children: (drag: SortableDrag | null) => ReactNode;
 }) {
   const { attributes, listeners, setActivatorNodeRef, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -289,6 +324,7 @@ function MemberRow({
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       {...rowDragProps(drag, justDragged)}
+      onClick={onClick}
       className={cx(className, isDragging && "z-10 bg-primary opacity-90 shadow-lg")}
     >
       {children(drag)}
@@ -313,6 +349,8 @@ export interface GuestTableProps {
   everyone?: EventGuest[];
   /** Keep families together under a family header row, even when sorted. */
   groupFamilies?: boolean;
+  /** One short line per guest, to scroll a long list quickly. */
+  compact?: boolean;
   view: GuestTableView;
   sort: Sort | null;
   onSort: (key: SortKey) => void;
@@ -348,12 +386,14 @@ export interface GuestTableProps {
  * a family's people sit together under a line with the family's name
  * (src/lib/households.ts), even when sorted; otherwise rows are flat and each
  * person says which family they're in. Its Emails view swaps the answer columns
- * for one per email the host sent (src/lib/guest-table.ts).
+ * for one per email the host sent (src/lib/guest-table.ts). With `compact`,
+ * each person is one short line in either view.
  */
 export function GuestTable({
   guests: shown,
   everyone,
   groupFamilies = true,
+  compact = false,
   view,
   sort,
   onSort,
@@ -375,6 +415,10 @@ export function GuestTable({
   reorder,
 }: GuestTableProps) {
   const all = everyone ?? shown;
+  const cell = compact ? COMPACT_CELL : CELL;
+  const shownCell = compact ? COMPACT_SHOWN_CELL : CELL;
+  const familyCell = compact ? COMPACT_FAMILY_CELL : FAMILY_CELL;
+  const clamp = compact ? "line-clamp-1" : "line-clamp-2";
   // With groupFamilies, keep each family's people contiguous under its header.
   const guests = groupFamilies ? familiesTogether(shown) : shown;
   const familyOfGuest = (guest: EventGuest) => (guest.household_id ? familyOf(guest, all) : [guest]);
@@ -491,7 +535,7 @@ export function GuestTable({
     const lastOfFamily =
       inFamilyTree && guests[index + 1] && householdKey(guests[index + 1]) === familyKey ? false : true;
     const familyFacts = inFamilyTree ? familyFactsByKey.get(familyKey) : undefined;
-    const familyRowPad = inFamilyTree ? (lastOfFamily ? "md:pt-2 md:pb-3" : "md:py-2") : undefined;
+    const familyRowPad = inFamilyTree && !compact ? (lastOfFamily ? "md:pt-2 md:pb-3" : "md:py-2") : undefined;
     const coming = guest.rsvp_status === "yes" || guest.rsvp_status === "maybe" || guest.rsvp_status === "waitlist";
     const sent = lastSent(guest);
     const progress = guestProgress(guest, SEEN_LABELS, STOPPED_LABEL, all);
@@ -515,7 +559,10 @@ export function GuestTable({
           <tr
             {...rowDragProps(unitDrag, justDragged)}
             className={cx(
-              "group/row max-md:-mb-1.5 max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:gap-y-1 max-md:border-0 max-md:bg-transparent",
+              "group/row max-md:flex max-md:flex-wrap max-md:items-center",
+              compact
+                ? "max-md:border-b max-md:border-secondary max-md:bg-secondary_subtle max-md:px-3 max-md:py-1.5"
+                : "max-md:-mb-1.5 max-md:gap-x-3 max-md:gap-y-1 max-md:border-0 max-md:bg-transparent",
               unitDrag && "md:cursor-grab",
             )}
           >
@@ -525,7 +572,7 @@ export function GuestTable({
               className="px-3 align-middle md:relative md:h-px md:py-0 max-md:w-full max-md:p-0"
             >
               <DragGrip drag={unitDrag} />
-              <div className="relative flex items-center md:h-full md:pt-3 md:pb-1.5">
+              <div className={cx("relative flex items-center md:h-full", compact ? "md:pt-1.5 md:pb-0.5" : "md:pt-3 md:pb-1.5")}>
                 <span
                   aria-hidden="true"
                   className="pointer-events-none absolute top-1/2 bottom-0 left-2 border-l-[1.5px] border-primary max-md:hidden"
@@ -543,11 +590,11 @@ export function GuestTable({
                   return (
                     <td
                       key={q.id}
-                      className={cx(FAMILY_CELL, LABELLED, "max-w-56 text-secondary")}
+                      className={cx(familyCell, LABELLED, "max-w-56 text-secondary")}
                       data-label={q.label}
                     >
                       {value && (
-                        <span className="line-clamp-2" title={value}>
+                        <span className={clamp} title={value}>
                           {value}
                         </span>
                       )}
@@ -556,17 +603,21 @@ export function GuestTable({
                 })}
                 {showSignups && (
                   <td
-                    className={cx(FAMILY_CELL, LABELLED, "max-w-56 text-secondary")}
+                    className={cx(familyCell, LABELLED, "max-w-56 text-secondary")}
                     data-label="Signed up for"
                   >
-                    {familyFacts?.signups ? familyFacts.signups.join(" · ") : null}
+                    {familyFacts?.signups ? (
+                      <span className={cx(compact && clamp)} title={compact ? familyFacts.signups.join(" · ") : undefined}>
+                        {familyFacts.signups.join(" · ")}
+                      </span>
+                    ) : null}
                   </td>
                 )}
                 {showExchange && <td className="max-md:hidden" />}
                 {showTags && <td className="max-md:hidden" />}
                 {showMessages && (
-                  <td className={cx(FAMILY_CELL, MESSAGE_WIDTH, "text-secondary")}>
-                    <GuestMessageView message={familyFacts?.message ?? null} />
+                  <td className={cx(familyCell, MESSAGE_WIDTH, "text-secondary")}>
+                    <GuestMessageView message={familyFacts?.message ?? null} compact={compact} />
                   </td>
                 )}
                 <td className="max-md:hidden" />
@@ -576,7 +627,15 @@ export function GuestTable({
         )}
         {(() => {
           const rowClass = cx(
-            "group/row relative border-b border-secondary max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-4 max-md:gap-y-1.5 max-md:rounded-xl max-md:border max-md:p-3",
+            "group/row relative border-b border-secondary max-md:flex max-md:items-center",
+            compact
+              ? cx(
+                  "max-md:min-h-11 max-md:gap-x-3 max-md:gap-y-1 max-md:px-3 max-md:py-1.5 md:h-8",
+                  !answers && "max-md:flex-wrap",
+                  // Set in from the family's name, so the next guest on their own doesn't look like one of them.
+                  inFamilyTree && "max-md:pl-8",
+                )
+              : "max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1.5 max-md:rounded-xl max-md:border max-md:p-3",
             main && "cursor-pointer hover:bg-primary_hover",
             isSelected && "bg-brand-primary hover:bg-brand-primary",
             // The line between a family's people starts under the name, clear of the connectors.
@@ -592,7 +651,7 @@ export function GuestTable({
           const cells = (drag: SortableDrag | null) => (
             <>
               {selecting && (
-                <td className={cx(CELL, "w-10 max-md:order-first", familyRowPad)}>
+                <td className={cx(shownCell, "w-10 max-md:order-first", compact && "max-md:w-auto", familyRowPad)}>
                   <Checkbox
                     aria-label={`Select ${guest.name}`}
                     size="md"
@@ -602,7 +661,17 @@ export function GuestTable({
                   />
                 </td>
               )}
-              <td className={cx(CELL, GUEST_WIDTH, "max-md:w-full md:relative", inFamilyTree && "md:h-px md:py-0")}>
+              <td
+                className={cx(
+                  shownCell,
+                  compact
+                    ? cx("max-md:min-w-0 max-md:flex-1 max-md:shrink", !answers && "max-md:basis-[calc(100%-9rem)]")
+                    : "max-md:w-full",
+                  compact ? COMPACT_GUEST_WIDTH : GUEST_WIDTH,
+                  "md:relative",
+                  inFamilyTree && "md:h-px md:py-0",
+                )}
+              >
                 <DragGrip drag={drag} />
                 <div className={cx(inFamilyTree && "md:flex md:h-full md:items-stretch")}>
                   {inFamilyTree && (
@@ -617,16 +686,21 @@ export function GuestTable({
                       )}
                     </span>
                   )}
-                  <div className={cx("flex min-w-0 flex-1 items-start gap-3", inFamilyTree && "md:self-center", familyRowPad)}>
-                    <span
-                      aria-hidden="true"
-                      className={cx(
-                        "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
-                        guest.unnamed ? "border border-dashed border-primary text-quaternary" : "bg-secondary text-secondary",
-                      )}
-                    >
-                      {guest.unnamed ? "?" : initialsFor(guest.name)}
-                    </span>
+                  <div
+                    className={cx("flex min-w-0 flex-1 items-start gap-3", inFamilyTree && "md:self-center", familyRowPad)}
+                    title={compact ? details || undefined : undefined}
+                  >
+                    {!compact && (
+                      <span
+                        aria-hidden="true"
+                        className={cx(
+                          "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+                          guest.unnamed ? "border border-dashed border-primary text-quaternary" : "bg-secondary text-secondary",
+                        )}
+                      >
+                        {guest.unnamed ? "?" : initialsFor(guest.name)}
+                      </span>
+                    )}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         {main ? (
@@ -634,9 +708,10 @@ export function GuestTable({
                             type="button"
                             onClick={main}
                             // The whole row opens the guest, so it needs no button of its own.
-                            aria-label={selecting ? undefined : onlyLook ? `See ${guest.name}` : `Edit ${guest.name}`}
+                            aria-label={selecting ? undefined : `See ${guest.name}`}
                             className={cx(
                               "card-link cursor-pointer text-left font-medium",
+                              compact && "truncate",
                               guest.unnamed ? "text-tertiary italic" : "text-primary",
                             )}
                           >
@@ -644,27 +719,32 @@ export function GuestTable({
                           </button>
                         ) : guest.follow ? (
                           // A co-host who can only view has no details to open, so the name opens the profile.
-                          <Link href={guest.follow.path} className="font-medium text-primary underline decoration-current/40 underline-offset-3 hover:decoration-current">
+                          <Link href={guest.follow.path} className={cx("font-medium text-primary underline decoration-current/40 underline-offset-3 hover:decoration-current", compact && "truncate")}>
                             {guest.name}
                           </Link>
                         ) : (
-                          <span className={cx("font-medium", guest.unnamed ? "text-tertiary italic" : "text-primary")}>{guest.name}</span>
+                          <span className={cx("font-medium", compact && "truncate", guest.unnamed ? "text-tertiary italic" : "text-primary")}>{guest.name}</span>
                         )}
                         {guest.is_kid && <span className="rounded-full bg-secondary px-1.5 text-xs font-medium text-tertiary">Child</span>}
+                        {compact && !groupFamilies && inFamily && (
+                          <span className="min-w-0 flex-1 truncate text-xs text-tertiary">{householdName(family)}</span>
+                        )}
                       </div>
-                      <p className="truncate text-xs text-tertiary" title={details}>
-                        {details}
-                      </p>
-                      {!groupFamilies && inFamily && <p className="truncate text-xs text-secondary">{householdName(family)}</p>}
+                      {!compact && (
+                        <p className="truncate text-xs text-tertiary" title={details}>
+                          {details}
+                        </p>
+                      )}
+                      {!compact && !groupFamilies && inFamily && <p className="truncate text-xs text-secondary">{householdName(family)}</p>}
                     </div>
                   </div>
                 </div>
               </td>
               {answers ? (
                 <>
-                  <td className={cx(CELL, "whitespace-nowrap", familyRowPad)} title={progress?.detail ?? progressTitle(guest)}>
+                  <td className={cx(shownCell, "whitespace-nowrap", familyRowPad)} title={progress?.detail ?? progressTitle(guest)}>
                     {/* The answer, then how far a guest who hasn't replied got, or a bounce. */}
-                    <div className="flex items-center gap-x-3 gap-y-1 md:flex-col md:items-start">
+                    <div className={cx("flex items-center", compact ? "gap-x-2 max-md:flex-row-reverse" : "gap-x-3 gap-y-1 md:flex-col md:items-start")}>
                       <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", RSVP_STATUS_STYLES[guest.rsvp_status])}>
                         {RSVP_LABELS[guest.rsvp_status]}
                       </span>
@@ -673,6 +753,8 @@ export function GuestTable({
                           className={cx(
                             "inline-flex items-center gap-1.5 text-xs",
                             progress.tone === "error" ? "font-medium text-error-primary" : "text-secondary",
+                            // A phone's line only has room for what went wrong.
+                            compact && progress.tone !== "error" && "max-md:hidden",
                           )}
                         >
                           <Dot className={TONE_DOTS[progress.tone]} />
@@ -681,25 +763,29 @@ export function GuestTable({
                       )}
                     </div>
                   </td>
-                  <td className={cx(CELL, LABELLED, "whitespace-nowrap", familyRowPad)} data-label="Last sent">
+                  <td className={cx(cell, LABELLED, "whitespace-nowrap", familyRowPad)} data-label="Last sent">
                     <span className={cx(sent.none ? "text-tertiary" : "text-primary")}>{sent.label}</span>
-                    {sent.at && <span className="text-tertiary md:block md:text-xs"> {shortDate(sent.at)}</span>}
+                    {sent.at && <span className={cx("text-tertiary", !compact && "md:block md:text-xs")}> {shortDate(sent.at)}</span>}
                   </td>
                   {answerColumns.map((q) => {
                     const value = inFamilyTree && familyFacts?.answers[q.id] ? undefined : lines.find((line) => line.label === q.label)?.value;
                     return (
-                      <td key={q.id} className={cx(CELL, LABELLED, "max-w-56 text-secondary", familyRowPad)} data-label={q.label}>
-                        {value && <span className="line-clamp-2" title={value}>{value}</span>}
+                      <td key={q.id} className={cx(cell, LABELLED, "max-w-56 text-secondary", familyRowPad)} data-label={q.label}>
+                        {value && <span className={clamp} title={value}>{value}</span>}
                       </td>
                     );
                   })}
                   {showSignups && (
-                    <td className={cx(CELL, LABELLED, "max-w-56 text-secondary", familyRowPad)} data-label="Signed up for">
-                      {memberSignups.length > 0 ? memberSignups.join(" · ") : null}
+                    <td className={cx(cell, LABELLED, "max-w-56 text-secondary", familyRowPad)} data-label="Signed up for">
+                      {memberSignups.length > 0 ? (
+                        <span className={cx(compact && clamp)} title={compact ? memberSignups.join(" · ") : undefined}>
+                          {memberSignups.join(" · ")}
+                        </span>
+                      ) : null}
                     </td>
                   )}
                   {showExchange && (
-                    <td className={cx(CELL, "whitespace-nowrap text-secondary", familyRowPad)}>
+                    <td className={cx(cell, "whitespace-nowrap text-secondary", familyRowPad)}>
                       {guest.in_exchange
                         ? everyoneGives
                           ? guest.wishlist_url
@@ -710,8 +796,10 @@ export function GuestTable({
                     </td>
                   )}
                   {showTags && (
-                    <td className={cx(CELL, familyRowPad)}>
-                      {tagsOf(guest, tags).length > 0 ? (
+                    <td className={cx(cell, familyRowPad)}>
+                      {compact ? (
+                        <CompactTags names={tagsOf(guest, tags).map((tag) => tag.name)} />
+                      ) : tagsOf(guest, tags).length > 0 ? (
                         <div className="flex flex-wrap gap-1">
                           {tagsOf(guest, tags).map((tag) => (
                             <GuestTagChip key={tag.id} name={tag.name} />
@@ -721,8 +809,8 @@ export function GuestTable({
                     </td>
                   )}
                   {showMessages && (
-                    <td className={cx(CELL, MESSAGE_WIDTH, "text-secondary", familyRowPad)}>
-                      <GuestMessageView message={memberMessage} />
+                    <td className={cx(cell, MESSAGE_WIDTH, "text-secondary", familyRowPad)}>
+                      <GuestMessageView message={memberMessage} compact={compact} />
                     </td>
                   )}
             </>
@@ -730,14 +818,14 @@ export function GuestTable({
             <>
               {sends.map((send) => {
                 // Someone with no address shows how the family member's email went (src/lib/guest-table.ts).
-                const { cell, via } = familySendCell(send, guest, all);
+                const { cell: went, via } = familySendCell(send, guest, all);
                 const label = send.automatic ? "Auto reminder" : sendKindLabel(send.kind as SendKind);
                 return (
-                  <td key={send.id} className={cx(CELL, LABELLED, "whitespace-nowrap", familyRowPad)} data-label={cell ? `${label}:` : undefined}>
-                    {cell ? (
-                      <span className={cx("inline-flex items-center gap-1.5", cell === "bounced" ? "font-medium text-error-primary" : "text-secondary")}>
-                        <Dot className={CELL_DOTS[cell]} />
-                        {SEND_CELL_LABELS[cell]}
+                  <td key={send.id} className={cx(shownCell, LABELLED, "whitespace-nowrap", compact && cx("max-md:order-2 max-md:text-xs", !went && "max-md:hidden"), familyRowPad)} data-label={went ? `${label}:` : undefined}>
+                    {went ? (
+                      <span className={cx("inline-flex items-center gap-1.5", went === "bounced" ? "font-medium text-error-primary" : "text-secondary")}>
+                        <Dot className={CELL_DOTS[went]} />
+                        {SEND_CELL_LABELS[went]}
                         {via && <span className="text-xs font-normal text-tertiary">{via}</span>}
                       </span>
                     ) : (
@@ -746,14 +834,23 @@ export function GuestTable({
                   </td>
                 );
               })}
-              <td className={cx(CELL, "whitespace-nowrap", familyRowPad)}>
+              <td className={cx(shownCell, "whitespace-nowrap", compact && "max-md:order-1", familyRowPad)}>
                 <span className={cx("rounded-full px-2 py-0.5 text-xs font-medium", RSVP_STATUS_STYLES[guest.rsvp_status])}>
                   {RSVP_LABELS[guest.rsvp_status]}
                 </span>
               </td>
             </>
           )}
-          <td className={cx(CELL, showMessages && "w-px", "whitespace-nowrap max-md:absolute max-md:top-2 max-md:right-2", familyRowPad)}>
+          <td
+            className={cx(
+              cell,
+              showMessages && "w-px",
+              "whitespace-nowrap",
+              // Compact rows on a phone have no room for these. Message is in the guest's details.
+              compact ? "py-0.5" : "max-md:absolute max-md:top-2 max-md:right-2",
+              familyRowPad,
+            )}
+          >
             <div className="flex items-center justify-end gap-0.5">
               {/* A guest with a Regibee account this host may be shown (src/lib/guest-follow-rules.ts). */}
               {guest.follow && !onlyLook && !selecting && (
@@ -765,6 +862,7 @@ export function GuestTable({
                     state={guest.follow.state}
                     followsYou={guest.follow.followsYou}
                     photoAskSpot="guest-list"
+                    size={compact ? "xs" : "sm"}
                     {...followActions}
                   />
                 </span>
@@ -772,12 +870,12 @@ export function GuestTable({
               {onMessage && canMessage(guest) && !selecting && (
                 <Button
                   variant="ghost"
-                  size="icon-sm"
+                  size={compact ? "icon-xs" : "icon-sm"}
                   aria-label={`Message ${guest.name}`}
                   onClick={() => onMessage(guest)}
                   className="card-action"
                 >
-                  <Mail className="size-4" />
+                  <Mail className={compact ? "size-3.5" : "size-4"} />
                 </Button>
               )}
             </div>
@@ -791,11 +889,12 @@ export function GuestTable({
               acceptsDrop={active?.type === "member" && active.family === familyKey}
               className={rowClass}
               justDragged={justDragged}
+              onClick={rowClick(main)}
             >
               {cells}
             </MemberRow>
           ) : (
-            <tr {...rowDragProps(ownDrag, justDragged)} className={rowClass}>
+            <tr {...rowDragProps(ownDrag, justDragged)} onClick={rowClick(main)} className={rowClass}>
               {cells(ownDrag)}
             </tr>
           );
@@ -807,7 +906,13 @@ export function GuestTable({
   return (
     <>
     <PhotoAskLine spot="guest-list" className="mt-4" />
-    <div className="mt-4 md:overflow-x-auto md:rounded-xl md:border md:border-secondary">
+    <div
+      data-compact={compact || undefined}
+      className={cx(
+        "mt-4 md:overflow-x-auto md:rounded-xl md:border md:border-secondary",
+        compact && "max-md:overflow-hidden max-md:rounded-xl max-md:border max-md:border-secondary",
+      )}
+    >
       <DndContext
         id={contextId}
         sensors={sensors}
@@ -828,15 +933,16 @@ export function GuestTable({
           },
         }}
       >
-        <table className="w-full border-collapse text-sm max-md:flex max-md:flex-col max-md:gap-3">
+        <table className={cx("w-full border-collapse text-sm max-md:flex max-md:flex-col", !compact && "max-md:gap-3")}>
           <thead className="bg-secondary_subtle max-md:hidden">
             <tr className="border-b border-secondary">
               {selecting && <th scope="col" className="w-10 px-3"><span className="sr-only">Select</span></th>}
-              <SortHeading label="Guest" sortKey="name" sort={sort} onSort={onSort} className={cx("min-w-56", GUEST_WIDTH)} />
+              <SortHeading label="Guest" sortKey="name" sort={sort} onSort={onSort} className={cx("min-w-56", compact ? COMPACT_GUEST_WIDTH : GUEST_WIDTH)} />
               {answers ? (
                 <>
-                  <SortHeading label="RSVP" sortKey="rsvp" sort={sort} onSort={onSort} className="md:w-40" />
-                  <SortHeading label="Last sent" sortKey="sent" sort={sort} onSort={onSort} className="md:w-36" />
+                  {/* Wider in compact rows, where the RSVP and how far they got share a line, and so do the email and its date. */}
+                  <SortHeading label="RSVP" sortKey="rsvp" sort={sort} onSort={onSort} className={compact ? "md:w-60" : "md:w-40"} />
+                  <SortHeading label="Last sent" sortKey="sent" sort={sort} onSort={onSort} className={compact ? "md:w-44" : "md:w-36"} />
                   {answerColumns.map((q) => (
                     <PlainHeading key={q.id} className={ANSWER_WIDTH}>
                       <span className="line-clamp-2">{q.label}</span>
@@ -879,6 +985,7 @@ export function GuestTable({
                   id={UNIT + key}
                   label={unitLabel(unit)}
                   disabled={!reorder}
+                  compact={compact}
                   acceptsDrop={active?.type !== "member"}
                 >
                   {(unitDrag) => (

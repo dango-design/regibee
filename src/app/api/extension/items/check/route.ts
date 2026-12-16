@@ -3,12 +3,19 @@ import { authenticateExtension, isRegistryManager, jsonError, readJson } from "@
 import { isUuid, itemMatchKey, MAX_ITEMS_PER_REQUEST, type CheckResponse } from "@/lib/extension";
 import { classifyStoreLink, planRegistryPageSwaps } from "@/lib/retailers";
 import { LINK_COLUMNS, loadListItems, type LinkRow } from "@/lib/list-items";
+import { itemsWithLinkPutBack } from "@/lib/link-swaps-server";
 
 // POST { registryId, urls, items? } → which of those items are already on the
 // registry, and which of those have only a plain store link. At stores we
 // know, items match on the product ID inside each link, so a plain link
 // already on Regibee counts as the same item. An item saved with the link to
 // the store's whole registry page matches by name, when `items` has the names.
+//
+// On a store's registry page, the extension swaps in registry links for every
+// item called plain here, without asking. So an item whose old link a manager
+// put back isn't called plain there (src/lib/link-swaps.ts). It still is when
+// the extension asks about one product's own page, where the owner can choose
+// the registry link. That request has one link and no names.
 export async function POST(request: Request) {
   const auth = await authenticateExtension(request);
   if (auth.response) return auth.response;
@@ -29,8 +36,11 @@ export async function POST(request: Request) {
   // Items placed on this list from the owner's other lists count too
   // (src/lib/list-items.ts). The manager check above has passed.
   let items: LinkRow[];
+  let putBack = new Set<string>();
+  const fromProductPage = urls.length === 1 && !Array.isArray(body?.items);
   try {
     items = await loadListItems<LinkRow>(registryId, LINK_COLUMNS);
+    if (!fromProductPage) putBack = await itemsWithLinkPutBack(items);
   } catch {
     return jsonError("Couldn't read the registry.", 500);
   }
@@ -42,7 +52,7 @@ export async function POST(request: Request) {
     const key = itemMatchKey(url);
     if (!key || !wanted.has(key)) continue;
     existing.add(key);
-    if (classifyStoreLink(url)?.kind === "plain") plain.add(key);
+    if (classifyStoreLink(url)?.kind === "plain" && !putBack.has(item.id)) plain.add(key);
   }
 
   const named = Array.isArray(body?.items)
@@ -57,7 +67,7 @@ export async function POST(request: Request) {
   );
   for (const swap of byName) {
     existing.add(swap.key);
-    plain.add(swap.key);
+    if (!putBack.has(swap.id)) plain.add(swap.key);
   }
 
   const response: CheckResponse = { existing: [...existing], plain: [...plain] };

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Check, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { answerFrom } from "@/lib/action-answer";
 import { approveEmailChange, declineEmailChange } from "@/lib/actions/events";
 import type { EventGuest } from "@/lib/events";
 import { emailChangeRequests } from "@/lib/guest-email-change";
@@ -44,7 +45,7 @@ export function EmailChangeRequests({
 
   const answer = async (guest: EventGuest, approve: boolean) => {
     setBusy(guest.id);
-    const result = await (approve ? actions.approve : actions.decline)(eventId, guest.id);
+    const result = await answerFrom((approve ? actions.approve : actions.decline)(eventId, guest.id));
     setBusy(null);
     if (result.error) {
       toast.error(result.error);

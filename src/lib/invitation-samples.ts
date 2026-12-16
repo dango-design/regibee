@@ -6,6 +6,7 @@
 //
 // Shared with the phone app (@shared/invitation-samples): only relative imports.
 
+import type { InvitationUpdate } from "./event-updates";
 import {
   buildFeed,
   DEFAULT_GUEST_LIST_GROUPS,
@@ -26,9 +27,62 @@ const SAMPLE_GUESTS = [
   { id: "dana", name: "Dana", rsvp_status: "pending", party_size: 1, invited_at: "2027-01-01T00:00:00Z" },
 ];
 
-/** Who's coming, with sample names, as the host's groups show it. */
-export function sampleGuestList(groups?: GuestListGroup[]): InvitationGuestList {
-  return invitationGuestList(SAMPLE_GUESTS, { you: null, showNames: true, groups });
+/** Who the preview is drawn for: Sam before answering, or after saying they're going. */
+export type SampleAnswer = "pending" | "yes";
+
+/**
+ * Which guest the preview shows. "new" hasn't answered, and "going" said
+ * they're going. "replying" is the form answering Going by itself, to show
+ * the host's reply effect, and "replied" is right after it.
+ */
+export type PreviewGuest = "new" | "replying" | "replied" | "going";
+
+/** The preview's switch. The two in between count as Going (previewGuestChoice). */
+export const PREVIEW_GUESTS: { value: "new" | "going"; label: string }[] = [
+  { value: "new", label: "Hasn't replied" },
+  { value: "going", label: "Going" },
+];
+
+export function previewGuestChoice(guest: PreviewGuest): "new" | "going" {
+  return guest === "new" ? "new" : "going";
+}
+
+/** Sam's answer for each. While the form is answering, it isn't sent yet. */
+export function previewAnswer(guest: PreviewGuest): SampleAnswer {
+  return guest === "new" || guest === "replying" ? "pending" : "yes";
+}
+
+/** Sam, the guest whose invitation the preview shows. Going, Sam is in the gift exchange too, if there is one. */
+export function sampleGuest(answer: SampleAnswer) {
+  return { name: "Sam", status: answer, partySize: 1, note: null, inExchange: answer === "yes" };
+}
+
+/**
+ * Who's coming, with sample names, as the host's groups show it to Sam.
+ * `afterRsvp` is the host waiting for a guest's answer before showing names.
+ */
+export function sampleGuestList(
+  groups?: GuestListGroup[],
+  { answer = "pending", afterRsvp = false }: { answer?: SampleAnswer; afterRsvp?: boolean } = {},
+): InvitationGuestList {
+  const guests = SAMPLE_GUESTS.map((guest) => (guest.id === "sam" ? { ...guest, rsvp_status: answer } : guest));
+  return invitationGuestList(guests, { you: "sam", showNames: !afterRsvp || answer !== "pending", groups, afterRsvp });
+}
+
+/**
+ * Stands in for the host's updates, so the preview shows where they go. It
+ * says it's an example, since the host hasn't sent it.
+ */
+export function sampleUpdates(today: string): InvitationUpdate[] {
+  return [
+    {
+      id: "sample-update",
+      kind: "message",
+      subject: "An example update",
+      body: "Messages you send your guests show here.",
+      created_at: `${today}T12:00:00Z`,
+    },
+  ];
 }
 
 /** Two sample comments, with sample answers between them when the host shows them. */
@@ -39,10 +93,15 @@ export function sampleComments(opts: {
   groups?: GuestListGroup[];
   feedRsvps?: boolean;
   feedTimes?: boolean;
+  /** Sam's answer, and whether the host waits for it before showing who answered. */
+  answer?: SampleAnswer;
+  afterRsvp?: boolean;
 }): InvitationComments {
   const at = (hour: number) => `${opts.today}T${String(hour).padStart(2, "0")}:00:00Z`;
   const answers = shownAnswers(opts.groups ?? DEFAULT_GUEST_LIST_GROUPS);
-  const withRsvps = opts.showGuestList && opts.feedRsvps !== false;
+  const going = opts.answer === "yes";
+  const seesNames = opts.showGuestList && (going || !opts.afterRsvp);
+  const withRsvps = seesNames && opts.feedRsvps !== false;
   const showTimes = opts.feedTimes !== false;
   const comments = [
     {
@@ -52,7 +111,7 @@ export function sampleComments(opts: {
       created_at: at(17),
       fromHost: false,
       mine: false,
-      rsvp: opts.showGuestList ? ("yes" as const) : null,
+      rsvp: seesNames ? ("yes" as const) : null,
       reactions: [
         { emoji: "❤️" as const, count: 2, mine: false, names: ["Priya", "Jordan"] },
         { emoji: "🎉" as const, count: 1, mine: false, names: ["Alex"] },
@@ -70,6 +129,7 @@ export function sampleComments(opts: {
   const rsvps = withRsvps
     ? (
         [
+          ...(going ? [{ name: "Sam", status: "yes", isYou: true, at: at(18) } as const] : []),
           { name: "Priya", status: "yes", isYou: false, at: at(16) },
           { name: "Alex", status: "maybe", isYou: false, at: at(15) },
           { name: "Chris", status: "no", isYou: false, at: at(14) },

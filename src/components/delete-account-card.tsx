@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { ConfirmDeleteDialog, DeletionLines } from "@/components/confirm-delete-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { answerFrom } from "@/lib/action-answer";
 import { accountDeletionLines, type AccountDeletionSummary } from "@/lib/account-deletion-summary";
 import { accountHasData, deletePhrase } from "@/lib/delete-confirmation";
 import { cx } from "@/lib/utils/cx";
@@ -70,15 +71,18 @@ export function DeleteAccountCard({
   const handleDelete = async () => {
     setDeleting(true);
     setError("");
-    const result = await deleteAction();
+    const result = await answerFrom(deleteAction());
     if (result.error) {
       setError(result.error);
       setDeleting(false);
       return;
     }
     // The account and its sessions are gone. This clears the browser's copy.
-    const { createClient } = await import("@/utils/supabase/client");
-    await createClient().auth.signOut({ scope: "local" });
+    // If that fails, the home page still has to open: there's no account here.
+    try {
+      const { createClient } = await import("@/utils/supabase/client");
+      await createClient().auth.signOut({ scope: "local" });
+    } catch {}
     router.push("/");
     router.refresh();
   };

@@ -6,6 +6,8 @@ import { cx } from "@/lib/utils/cx";
 export interface SegmentOption<T extends string> {
   value: T;
   label: string;
+  /** The choice most people want, such as the invitation: wider than the rest, and in the brand's color. */
+  main?: boolean;
 }
 
 /**
@@ -30,7 +32,8 @@ export function SegmentedControl<T extends string>({
   label: string;
   hideLabel?: boolean;
   options: SegmentOption<T>[];
-  value: T;
+  /** Null for nothing picked yet. */
+  value: T | null;
   onChange: (value: T) => void;
   disabled?: boolean;
   className?: string;
@@ -83,8 +86,15 @@ export function SegmentedControl<T extends string>({
               onClick={() => !selected && onChange(option.value)}
               className={cx(
                 // Narrower padding and text on a small phone, so four choices like "Can't go" fit at 320px.
-                "min-h-9 min-w-0 flex-1 cursor-pointer truncate rounded-md px-1 text-[13px] transition sm:px-2 sm:text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand-solid disabled:cursor-not-allowed max-sm:min-h-11",
-                selected ? "bg-primary font-semibold text-primary shadow-xs" : "font-medium text-tertiary hover:text-secondary",
+                option.main ? "flex-[1.3] sm:flex-[1.6]" : "flex-1",
+                "min-h-9 min-w-0 cursor-pointer truncate rounded-md px-1 text-[13px] transition sm:px-2 sm:text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand-solid disabled:cursor-not-allowed max-sm:min-h-11",
+                option.main
+                  ? selected
+                    ? "bg-brand-solid font-semibold text-primary_on-brand shadow-xs"
+                    : "font-semibold text-brand-secondary hover:text-brand-secondary_hover"
+                  : selected
+                    ? "bg-primary font-semibold text-primary shadow-xs"
+                    : "font-medium text-tertiary hover:text-secondary",
               )}
             >
               {option.label}

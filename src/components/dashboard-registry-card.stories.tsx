@@ -49,7 +49,7 @@ export const Birthday: Story = {
 // The owner picked a header on the list's page, so the cover draws it.
 export const ChristmasTomorrow: Story = {
   args: {
-    header: { color: "mint", pattern: "holiday" },
+    look: { header: { color: "mint", pattern: "holiday" }, kind: "Wishlist", icon: "tree", photoUrl: null },
     title: "The Parks' Christmas list",
     registryType: "personal",
     eventType: "christmas",
@@ -57,6 +57,42 @@ export const ChristmasTomorrow: Story = {
     totalItems: 6,
     fulfilledItems: 1,
     giftsThisWeek: 0,
+  },
+};
+
+// Designed on a scene with no card, so the cover is the scene.
+export const OnAScene: Story = {
+  args: {
+    ...ChristmasTomorrow.args,
+    look: {
+      header: { color: "sky", pattern: "snowflakes" },
+      cover: { scene: "painted-winter", color: "#c3e3e8", pattern: "snowflakes", noIcon: false },
+      kind: "Wishlist",
+      icon: "gift",
+      photoUrl: null,
+    },
+  },
+};
+
+export const OnASceneDark: Story = { ...OnAScene, parameters: { theme: "dark" } };
+
+// Designed with a card in a color no header has.
+export const DesignedCard: Story = {
+  args: {
+    title: "Maya turns 30",
+    registryType: "personal",
+    eventType: "birthday",
+    eventDate: "2026-11-19",
+    totalItems: 10,
+    fulfilledItems: 4,
+    giftsThisWeek: 0,
+    look: {
+      header: { color: "lavender", pattern: "balloons" },
+      cover: { scene: null, color: "#8e6bbf", pattern: "balloons", noIcon: false },
+      kind: "Wishlist",
+      icon: "gift",
+      photoUrl: null,
+    },
   },
 };
 

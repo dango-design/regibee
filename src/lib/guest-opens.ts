@@ -13,7 +13,8 @@
 //   src/lib/email-tracking-server.ts (email_delivered_at, email_bounced_at).
 // - Opening the email: a 1x1 image in invitations and reminders
 //   (email_opened_at, src/lib/email-tracking.ts). Some email apps load every
-//   image when the email arrives, so it's a hint, not proof.
+//   image when the email arrives. The ones Regibee can spot don't count, but
+//   Apple Mail's look like a person's, so it says "may have".
 //
 // This file has no imports, so the browser, the server, the phone app and
 // tests can all use it.
@@ -26,19 +27,21 @@ export const SEEN_STATES: SeenState[] = ["opened", "email_opened", "delivered", 
 
 export const SEEN_LABELS: Record<SeenState, string> = {
   opened: "Viewed invite",
-  email_opened: "Opened email",
+  email_opened: "May have opened email",
   delivered: "Delivered",
   not_opened: "Not opened yet",
   bounced: "Email bounced",
 };
 
-/** Said wherever a host sees "Opened email", since it can be wrong. */
+/** Said wherever a host sees "May have opened email", to say why it isn't certain. */
 export const EMAIL_OPEN_HINT = "Some email apps open every email on their own, so this can show before the guest reads it.";
 
 export interface GuestProgress {
   rsvp_status: string;
   invited_at: string | null;
   reminded_at?: string | null;
+  /** When they were last sent a save the date. */
+  save_the_date_at?: string | null;
   responded_at?: string | null;
   added_by_guest?: boolean;
   first_opened_at?: string | null;
@@ -89,6 +92,8 @@ export function seenCounts(guests: GuestProgress[]): Record<SeenState, number> {
 export interface GuestStep {
   label: string;
   at: string;
+  /** The reply, or a bounce, which the guest's details draw apart from the other steps. */
+  kind?: "reply" | "bounce";
 }
 
 /**
@@ -104,21 +109,22 @@ function bouncedLabel(bounces: number | null | undefined): string {
 
 export function guestTimeline(guest: GuestProgress): GuestStep[] {
   const steps: (GuestStep | null)[] = [
+    step("Save the date", guest.save_the_date_at),
     guest.added_by_guest ? null : step("Invited", guest.invited_at),
     step("Reminded", guest.reminded_at),
     step("Delivered", guest.email_delivered_at),
-    step(bouncedLabel(guest.email_bounces), guest.email_bounced_at),
-    step("Opened email", guest.email_opened_at),
+    step(bouncedLabel(guest.email_bounces), guest.email_bounced_at, "bounce"),
+    step("May have opened email", guest.email_opened_at),
     step("Viewed invite", guest.first_opened_at),
-    guest.rsvp_status === "pending" ? null : step(guest.added_by_guest ? "RSVPed from the event link" : "Replied", guest.responded_at),
+    guest.rsvp_status === "pending" ? null : step(guest.added_by_guest ? "RSVPed from the event link" : "Replied", guest.responded_at, "reply"),
   ];
   return steps
     .filter((s): s is GuestStep => s !== null)
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
-function step(label: string, at: string | null | undefined): GuestStep | null {
-  return at && Number.isFinite(Date.parse(at)) ? { label, at } : null;
+function step(label: string, at: string | null | undefined, kind?: GuestStep["kind"]): GuestStep | null {
+  return at && Number.isFinite(Date.parse(at)) ? { label, at, ...(kind ? { kind } : {}) } : null;
 }
 
 /**

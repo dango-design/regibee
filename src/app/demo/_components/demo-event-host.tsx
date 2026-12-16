@@ -13,7 +13,9 @@ import { EventGiftsPanel } from "@/components/event-gifts-panel";
 import { EventSettingsPanel } from "@/components/event-settings-panel";
 import { eventTabs, type EventTab } from "@/lib/event-tabs";
 import { usuallyHasGifts } from "@/lib/occasions";
-import { spotsLeft } from "@/lib/event-rsvp-rules";
+import { planAgainEvent } from "@/lib/plan-again";
+import { hostedByText } from "@/lib/shown-hosts";
+import { joinMode, spotsLeft } from "@/lib/event-rsvp-rules";
 import { CopyLinkButton } from "@/components/copy-link-button";
 import { EventActionsMenu } from "@/components/event-actions-menu";
 import { EventCoHosts, type CoHostActions } from "@/components/event-co-hosts";
@@ -31,6 +33,7 @@ import { displayName } from "@/lib/profile-link";
 import { demoRegistryPath, findDemoRegistry } from "@/lib/demo-registries";
 import {
   MESSAGE_AUDIENCES,
+  emailedGuestIds,
   audienceCounts as countAudiences,
   messageRecipients,
   remindableGuests,
@@ -564,6 +567,7 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
       subject: input.subject.trim(),
       body: input.body.trim(),
       recipients: recipients.length,
+      guest_ids: emailedGuestIds(toGuest ? [{ covers: [toGuest] }] : messageRecipients(guestsForMessage(guests, tag?.id), input.audience), recipients.length),
       tag_name: tag?.name ?? null,
       created_at: now(),
     };
@@ -574,7 +578,7 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
   const editUpdate = async (_eventId: string, messageId: string, input: { subject?: string; body: string }) => {
     setMessages((current) =>
       current.map((m) =>
-        m.id === messageId ? { ...m, subject: input.subject?.trim() || m.subject, body: input.body.trim() } : m,
+        m.id === messageId ? { ...m, edited_at: now(), subject: input.subject?.trim() || m.subject, body: input.body.trim() } : m,
       ),
     );
     return ok;
@@ -636,6 +640,10 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
         drawStale={Boolean(status?.stale)}
         viewOnly={false}
         signupStarter={!sheet ? <SignupSheetStarter eventId={event.id} actions={signupActions(setSheet)} /> : undefined}
+        registries={registry ? [{ title: registry.title, slug: registry.slug, honoree: registry.honoree_names }] : []}
+        exchange={exchange}
+        mealTrain={hidesAddressUntilSignup(event.event_type)}
+        today={today}
       />
     ),
     guests: (
@@ -658,10 +666,11 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
         actions={{ ...guestActions(guests, setGuests, today, tags, setTags), sendMessage }}
         hostedBy={event.hosted_by}
         tags={tags}
+        timeZone={event.time_zone}
       />
     ),
     messages: (
-      <div className="max-w-2xl">
+      <div className="max-w-5xl">
         <GuestMessages
           eventId={event.id}
           eventTitle={event.title}
@@ -671,6 +680,8 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
           tags={tags}
           tagCounts={tagAudienceCounts}
           messages={messages}
+          guests={shownGuests}
+          guestsOnly={joinMode(event) === "ask" || Boolean(event.hide_address)}
           remindDayBefore={event.remind_day_before ?? true}
           editHref={editSectionHref(editPath, "rsvps")}
           sendAction={sendMessage}
@@ -740,6 +751,7 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
       <EventHostBand
         event={event}
         time={time}
+        hosts={event.hosted_by || hostedByText(hosts)}
         back={{ href: "/demo/dashboard/events", label: "Events" }}
         note={!isOwner && owner ? `${owner.name.split(" ")[0]} made this event and added you as a co-host.` : undefined}
         actions={
@@ -758,6 +770,16 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
                 eventId={event.id}
                 isOwner={isOwner}
                 guestCount={guests.length}
+                plan={planAgainEvent({
+                  event,
+                  guests,
+                  hosts,
+                  viewerId: DEMO_ME_ID,
+                  registries: registry ? [registry] : [],
+                  signupSheet: sheet ? { rows: signupRowsForHost(sheet, guests) } : null,
+                  exchange,
+                })}
+                today={today}
                 planAction={async () => ({ error: DEMO_NOT_SAVED })}
                 deleteAction={async () => ({ error: DEMO_NOT_SAVED })}
               />

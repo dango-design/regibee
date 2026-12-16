@@ -11,37 +11,18 @@ import { NavBar } from "@/components/nav-bar";
 import { OwnerChip } from "@/components/owner-chip";
 import { PreviewWindow } from "@/components/preview-window";
 import { PublicRegistryGrid } from "@/components/public-registry-grid";
+import { noAnswer } from "@/lib/action-answer";
 import { setListDesign, updateRegistryPhoto } from "@/lib/actions/registry";
 import { HEADER_COLORS, listHeader, type HeaderChoice, type HeaderOccasion } from "@/lib/list-headers";
-import { designFromHeader, designOccasion, sameListDesign, storeListDesign, type ListDesign } from "@/lib/list-design";
-import type { GiftArtKey } from "@/lib/gift-art";
-import type { ListPreview } from "@/lib/list-preview";
+import { designFromHeader, designOccasion, headerFromDesign, sameListDesign, storeListDesign, type ListDesign } from "@/lib/list-design";
+import { listIcon } from "@/lib/list-look";
+import { SAMPLE_ITEMS, previewNote, type ListPreview } from "@/lib/list-preview";
 import { uploadRegistryPhoto } from "@/lib/upload-registry-photo";
 import { cx } from "@/lib/utils/cx";
 
 // A photo can fill the whole page, so it keeps more detail than the circle
 // needs (uploadRegistryPhoto).
 const PHOTO_MAX_SIDE = 2000;
-
-// For a list with nothing on it yet.
-const SAMPLE_GIFTS: [title: string, price: number, art: GiftArtKey, wanted: boolean][] = [
-  ["Dutch oven", 120, "pot", true],
-  ["House plant", 34, "plant", false],
-  ["Board game", 32, "dice", false],
-  ["Candle", 22, "candle", false],
-];
-const SAMPLE: Pick<ListPreview, "items" | "categories"> = {
-  categories: [{ id: "samples", name: "Gifts", sort_order: 0 }],
-  items: SAMPLE_GIFTS.map(([title, price, gift_art, is_essential], i) => ({
-    id: `sample-${i}`,
-    title,
-    price,
-    gift_art,
-    is_essential,
-    image_url: null,
-    category_id: "samples",
-  })),
-};
 
 const doNothing = async () => ({ success: true });
 
@@ -62,7 +43,7 @@ function ListPreviewPage({
   device: Device;
 }) {
   const { items, categories, ...top } = list;
-  const shown = items.length > 0 ? { items, categories } : SAMPLE;
+  const shown = items.length > 0 ? { items, categories } : SAMPLE_ITEMS;
   return (
     <PreviewWindow
       // Another device starts again from the top of the page.
@@ -133,8 +114,6 @@ export interface ListDesignerProps {
   photoUrl: string | null;
   /** "baby" or "wedding" for those registries (headerOccasion). Null for a wishlist. */
   occasion: HeaderOccasion | null;
-  /** Its icon (listIcon in src/lib/list-look.ts). */
-  icon: string;
   /** Opens the designer as soon as it mounts. For stories. */
   defaultOpen?: boolean;
   /** Stories and the demo pass stand-ins. */
@@ -183,7 +162,6 @@ function Designer({
   header,
   photoUrl,
   occasion,
-  icon,
   saveAction = setListDesign,
   savePhoto = uploadAndSavePhoto,
   onClose,
@@ -213,6 +191,13 @@ function Designer({
   const designChanged = !sameListDesign(look, start);
   const photoChanged = photo !== photoUrl;
   const changed = designChanged || photoChanged;
+  // A wishlist's icon follows its pattern, so it's worked out from the one
+  // being picked: the icon guests get after Done.
+  const icon = listIcon(
+    occasion === "baby" ? "baby" : "personal",
+    occasion,
+    designChanged ? headerFromDesign(look).pattern : header?.pattern,
+  );
 
   const pickPhoto = (file: File | undefined) => {
     if (!file) return;
@@ -238,8 +223,8 @@ function Designer({
         if (result.error) return setError(result.error);
       }
       onClose();
-    } catch {
-      setError("We couldn't save that. Try again.");
+    } catch (thrown) {
+      setError(noAnswer(thrown, "We couldn't save that. Try again."));
     } finally {
       setSaving(false);
     }
@@ -277,7 +262,6 @@ function Designer({
         onRemovePicture={() => setPhoto(null)}
         titleField={null}
         wordsFields={null}
-        wordsSummary={list.description?.trim() ?? ""}
         sectionsField={null}
       />
     </>
@@ -293,7 +277,7 @@ function Designer({
       isOpen
       ownWindow
       heading="Design"
-      previewNote={list.items.length > 0 ? "What guests see." : "What guests see. These gifts are examples."}
+      previewNote={previewNote(list.items.length > 0)}
       onClose={save}
       onDiscard={onClose}
       hasChanges={changed}

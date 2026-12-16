@@ -1,6 +1,6 @@
 // What decides whether an over-the-air update fits an installed build. The
 // runtime version is a fingerprint of the native code (runtimeVersion in
-// app.config.ts). Three things are left out of it, so they don't strand
+// app.config.ts). Four things are left out of it, so they don't strand
 // installed builds:
 //
 // - The commit and latest pull request that scripts/build-info.js puts in the
@@ -23,6 +23,9 @@
 //   Builds made before Firebase was set up have a different fingerprint, so
 //   updates don't reach them. A change to the file's contents needs a new
 //   build by hand, since it doesn't change the fingerprint.
+// - The "test" script in package.json. The fingerprint counts every npm script,
+//   in case a build runs it. No build runs the tests. Adding the script would
+//   otherwise have cut off every build installed before it.
 //
 // Expo's default skips stay. To check that a change doesn't touch the native
 // code, compare `npx expo-updates fingerprint:generate --platform android`
@@ -57,6 +60,13 @@ function forFingerprint(contents) {
   return JSON.stringify(config);
 }
 
+/** package.json's scripts as the fingerprint hashes them: without the tests. */
+function scriptsForFingerprint(contents) {
+  const scripts = JSON.parse(contents);
+  delete scripts.test;
+  return JSON.stringify(scripts);
+}
+
 /** @type {import('expo/fingerprint').Config} */
 module.exports = {
   sourceSkips: DEFAULT_SOURCE_SKIPS | SourceSkips.ExpoConfigExtraSection,
@@ -64,6 +74,9 @@ module.exports = {
   fileHookTransform(source, chunk) {
     if (source.type === "contents" && source.id === "expoConfig" && typeof chunk === "string") {
       return forFingerprint(chunk);
+    }
+    if (source.type === "contents" && source.id === "packageJson:scripts" && typeof chunk === "string") {
+      return scriptsForFingerprint(chunk);
     }
     return chunk;
   },

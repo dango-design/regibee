@@ -1,7 +1,10 @@
 // Regibee's colors, from the website's tokens (src/styles/theme.css):
 // teal brand, warm grays, and the bee's yellow.
 
+import { createContext, useContext } from "react";
 import { Platform, useColorScheme } from "react-native";
+
+import { accentColors, markOn, mix } from "@shared/event-colors";
 
 const palette = {
   brand50: "#F0FAFC",
@@ -48,6 +51,9 @@ export interface Theme {
   tint: string;
   tintSoft: string;
   onTint: string;
+  /** The fill of main buttons and progress bars, and the words on it. The tint, except inside a list's own accent (accentThemes). */
+  solid: string;
+  onSolid: string;
   accent: string;
   accentSoft: string;
   onAccentSoft: string;
@@ -70,6 +76,8 @@ export const lightTheme: Theme = {
   tint: palette.brand600,
   tintSoft: palette.brand50,
   onTint: palette.white,
+  solid: palette.brand600,
+  onSolid: palette.white,
   accent: palette.yellow400,
   accentSoft: palette.yellow100,
   onAccentSoft: palette.yellow700,
@@ -92,6 +100,8 @@ export const darkTheme: Theme = {
   tint: palette.brand300,
   tintSoft: "#0B2A33",
   onTint: palette.brand900,
+  solid: palette.brand300,
+  onSolid: palette.brand900,
   accent: palette.yellow400,
   accentSoft: "#3A2E0A",
   onAccentSoft: palette.yellow400,
@@ -102,8 +112,56 @@ export const darkTheme: Theme = {
   placeholder: palette.gray600,
 };
 
+interface ThemePair {
+  light: Theme;
+  dark: Theme;
+}
+
+const REGIBEE: ThemePair = { light: lightTheme, dark: darkTheme };
+const ThemeContext = createContext<ThemePair>(REGIBEE);
+
+/** Gives everything inside it other colors, such as a designed list's accent (accentThemes). */
+export const ThemeColorsProvider = ThemeContext.Provider;
+
 export function useTheme(): Theme {
-  return useColorScheme() === "dark" ? darkTheme : lightTheme;
+  const themes = useContext(ThemeContext);
+  return useColorScheme() === "dark" ? themes.dark : themes.light;
+}
+
+const accented = new Map<string, ThemePair>();
+
+/**
+ * The app's colors with an accent in place of the teal, for a list whose
+ * managers picked one (@shared/list-design). Null gives the app's own. The
+ * website does the same with ACCENT in src/components/designed-list.tsx:
+ * buttons take the accent itself, and words a darker shade that reads on the
+ * page (a lighter one in dark mode). Sheets open outside the list's page, so
+ * they keep Regibee's teal.
+ */
+export function accentThemes(accent: string | null): ThemePair {
+  if (!accent) return REGIBEE;
+  const made = accented.get(accent);
+  if (made) return made;
+  const { solid, onSolid, ink, darkInk } = accentColors(accent);
+  const pair: ThemePair = {
+    light: {
+      ...lightTheme,
+      tint: mix(ink, "#000000", 0.2),
+      tintSoft: mix(lightTheme.surface, solid, 0.12),
+      solid,
+      onSolid,
+    },
+    dark: {
+      ...darkTheme,
+      tint: mix(darkInk, "#ffffff", 0.25),
+      tintSoft: mix(darkTheme.background, darkInk, 0.12),
+      onTint: "#231b18",
+      solid: darkInk,
+      onSolid: markOn(darkInk),
+    },
+  };
+  accented.set(accent, pair);
+  return pair;
 }
 
 // The colours of a website page, for the header above it when it shows inside

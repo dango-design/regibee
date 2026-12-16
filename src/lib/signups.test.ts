@@ -10,6 +10,7 @@ import {
   describeClaim,
   rowIsOpen,
   rowsForDays,
+  signupForPreview,
   signupRowsForGuest,
   signupRowsForHost,
   spotsLabel,
@@ -64,6 +65,10 @@ test("guests see spots left and what others bring, never who", () => {
   });
   assert.deepEqual(dessert.bringing, ["Pie"]);
   assert.equal(JSON.stringify(signupRowsForGuest(data, null, "2026-11-10")).includes("cy"), false);
+  // The designer's preview has nobody's claim as its own.
+  const preview = signupForPreview({ ...data, sheet: { event_id: "e", title: "Bring a dish", note: null, created_at: "", updated_at: "" } }, "2026-11-10", false);
+  assert.equal(preview.title, "Bring a dish");
+  assert.ok(preview.rows.every((r) => r.mine === null));
   assert.equal(rowIsOpen(dessert), false);
   assert.equal(spotsLabel(sides), "1 of 3 left");
   assert.equal(spotsLabel(dessert), "Full");

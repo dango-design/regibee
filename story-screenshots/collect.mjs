@@ -3,8 +3,9 @@
 // no baseline or differed from it, and a manifest.json that also names the
 // baselines whose story is gone. `npm run screenshots:accept` applies that folder.
 //
-// Exits 1 when there is anything to accept, or when a story failed for another
-// reason, such as an error while rendering.
+// Exits 1 when there is anything to accept, when a story failed for another
+// reason, such as an error while rendering, or when a story the run had to
+// take was never compared.
 
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -32,7 +33,15 @@ const tests = report.suites.flatMap(allTests);
 // Each test's title is "<story title> / <story name>". Its story id, and so its
 // baseline's file name, comes from storybook-static.
 const index = JSON.parse(readFileSync(path.join(root, "storybook-static", "index.json"), "utf8"));
-const titles = new Map(Object.values(index.entries).map((e) => [`${e.title} / ${e.name}`, `${e.id}.png`]));
+const stories = Object.values(index.entries).filter((entry) => entry.type === "story");
+const titleOf = (entry) => `${entry.title} / ${entry.name}`;
+const titles = new Map(stories.map((e) => [titleOf(e), `${e.id}.png`]));
+
+// The stories this run had to take. select.mjs lists them on GitHub. With no
+// list, or one with no `stories`, that's every story.
+const selectionFile = path.join(root, "storybook-static", "story-selection.json");
+const selection = existsSync(selectionFile) ? JSON.parse(readFileSync(selectionFile, "utf8")) : {};
+const selected = new Set(selection.stories ?? stories.map((e) => e.id));
 
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
@@ -40,9 +49,19 @@ mkdirSync(outDir, { recursive: true });
 const update = [];
 const broken = [];
 const flaky = [];
+// Titles of the stories that were opened, and the baselines of those that
+// turned out to opt out of screenshots.
+const opened = new Set();
+const optedOut = new Set();
 let ran = 0;
 for (const { title, test } of tests) {
-  if (test.status === "skipped") continue;
+  // A test that never started also has the status "skipped", but no results.
+  if (!test.results.length) continue;
+  opened.add(title);
+  if (test.status === "skipped") {
+    optedOut.add(titles.get(title));
+    continue;
+  }
   ran += 1;
   if (test.status === "expected") continue;
   // Differed on one try and matched on a later one.
@@ -66,23 +85,25 @@ for (const { title, test } of tests) {
   update.push(file);
 }
 
-// A story id is its baseline's file name. Only a run of every story can tell
-// that a baseline's story is gone.
-const complete = report.stats?.interrupted !== true && !process.argv.includes("--partial");
-const expected = new Set(
-  tests
-    .filter(({ test }) => test.status !== "skipped")
-    .flatMap(({ test }) => test.results.flatMap((r) => r.attachments ?? []))
-    .map((a) => a.name.replace(/-(actual|expected|diff)\.png$/, ".png")),
-);
-const kept = new Set([...expected, ...update]);
+// Each selected story must have been opened. One can be missing when a machine
+// stopped early, or when the two machines picked different stories and split
+// them differently. Its picture was never compared, so the check fails.
+const missing = stories.filter((e) => selected.has(e.id) && !opened.has(titleOf(e))).map(titleOf);
+const complete = missing.length === 0;
+
+// A baseline goes when Storybook no longer lists its story, or when the story
+// was opened and opts out. A story this run left out is still in Storybook's
+// list, so its baseline stays.
+const listed = new Set(stories.map((e) => `${e.id}.png`));
 const existing = existsSync(baselinesDir) ? readdirSync(baselinesDir).filter((f) => f.endsWith(".png")) : [];
-// A passing test attaches nothing, so its baseline is known only by being
-// there. Stories that ran are matched through the ids in storybook-static.
-for (const { title, test } of tests) {
-  if (test.status !== "skipped" && titles.has(title)) kept.add(titles.get(title));
-}
-const remove = complete ? existing.filter((file) => !kept.has(file)) : [];
+const remove = complete ? existing.filter((file) => !listed.has(file) || optedOut.has(file)) : [];
+
+// Stories with a baseline that this run didn't have to take.
+const leftOut = existing.filter((file) => listed.has(file) && !selected.has(file.replace(/\.png$/, ""))).length;
+const scope = !selection.stories
+  ? `${ran} stories compared: every story${selection.every ? `, because ${selection.every}` : ""}.`
+  : `${selected.size ? `${ran} stories compared: the ones this pull request can affect` : "No stories to compare: this pull request affects none"}. ` +
+    `${leftOut} others have a picture and were left out, because nothing this pull request changes reaches them.`;
 
 update.sort();
 remove.sort();
@@ -90,29 +111,36 @@ writeFileSync(
   path.join(outDir, "manifest.json"),
   // reuse-result.sh reads `complete` and `broken` to decide whether a push
   // that only accepts these pictures needs the screenshots taken again.
+  // `complete` means every story the run had to take was compared.
   JSON.stringify({ commit: process.env.SCREENSHOTS_COMMIT ?? null, complete, update, remove, broken }, null, 2) + "\n",
 );
 
-console.log(`${ran} stories compared.`);
+console.log(scope);
+if (missing.length) console.log(`\n${missing.length} never compared:\n${missing.map((t) => `  ${t}`).join("\n")}`);
 if (update.length) console.log(`\n${update.length} new or changed:\n${update.map((f) => `  ${f}`).join("\n")}`);
 if (remove.length) console.log(`\n${remove.length} baselines with no story:\n${remove.map((f) => `  ${f}`).join("\n")}`);
 if (broken.length) console.log(`\n${broken.length} failed without a picture:\n${broken.map((t) => `  ${t}`).join("\n")}`);
-if (!update.length && !remove.length && !broken.length) console.log("Every story matches its baseline.");
+const passed = !update.length && !remove.length && !broken.length && complete;
+if (passed && ran) console.log("Every story compared matches its baseline.");
 if (flaky.length) console.log(`\n${flaky.length} matched only on the second try (unstable):\n${flaky.map((t) => `  ${t}`).join("\n")}`);
 
 // On GitHub Actions, show the same on the run's summary page.
 if (process.env.GITHUB_STEP_SUMMARY) {
   const list = (heading, items) => (items.length ? `\n**${items.length} ${heading}**\n\n${items.map((i) => `- \`${i}\``).join("\n")}\n` : "");
   const summary =
-    `### Story screenshots\n\n${ran} stories compared.\n` +
+    `### Story screenshots\n\n${scope}\n` +
+    (selection.files?.length
+      ? `\n<details><summary>Story files it can affect: ${selection.files.length}</summary>\n\n${selection.files.map((f) => `- \`${f}\``).join("\n")}\n\n</details>\n`
+      : "") +
+    list("never compared. Run the check again", missing) +
     list("new or changed", update) +
     list("baselines with no story", remove) +
     list("failed without a picture", broken) +
     list("matched only on the second try (unstable, see the README)", flaky) +
     (update.length || remove.length
-      ? "\nLook at the pictures in the `story-screenshots-report` artifact. If the changes are meant, run `npm run screenshots:accept` on the branch, then commit and push.\n"
+      ? "\nLook at the pictures with `npm run screenshots:view` on the branch, or in the `story-screenshots-report` artifact below. If the changes are meant, run `npm run screenshots:accept` on the branch, then commit and push.\n"
       : "") +
-    (!update.length && !remove.length && !broken.length ? "\nEvery story matches its baseline.\n" : "");
+    (passed && ran ? "\nEvery story compared matches its baseline.\n" : "");
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
 }
-process.exit(update.length || remove.length || broken.length ? 1 : 0);
+process.exit(passed ? 0 : 1);

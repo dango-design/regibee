@@ -8,6 +8,7 @@ import { Alert, Share, StyleSheet, View } from "react-native";
 import { offerPhotoAsk } from "@shared/photo-ask";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
+import { PreviewEmailToggle } from "@/components/event/email-preview";
 import { HeaderMenu } from "@/components/header-menu";
 import { ErrorText, ListSettingsScreen } from "@/components/list-settings";
 import { NavRow } from "@/components/nav-row";
@@ -153,6 +154,7 @@ function Managers({ detail }: { detail: RegistryDetail }) {
             }
           />
         </View>
+        <PreviewEmailToggle action="emailPreviews.previewManagerInvite" args={[registryId]} />
         <PhotoAskLine spot="manager-email" />
       </View>
 

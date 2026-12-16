@@ -1,9 +1,13 @@
 name: Story screenshots
 
-# Builds Storybook, takes a screenshot of every story with Playwright and
+# Builds Storybook, takes screenshots of the stories with Playwright and
 # compares each with its baseline in story-screenshots/baselines. It does what
 # Chromatic's UI Tests do, with no snapshot limit. See
 # story-screenshots/README.md.
+#
+# A pull request's run takes only the stories its changes can affect
+# (story-screenshots/select.mjs). Once a day, and when started by hand, it
+# takes every story. A failed daily run opens an issue.
 #
 # The stories are split across two machines that run at the same time. The
 # last job, named "Story screenshots", merges what they found, lists it on the
@@ -13,7 +17,8 @@ name: Story screenshots
 # The check fails when a story looks different, has no baseline yet, or
 # doesn't render. To accept the changes, run `npm run screenshots:accept` on
 # the branch, then commit and push the baselines. The workflow never pushes
-# anything itself, so it needs no write access and no secrets.
+# anything itself and needs no secrets. Its one write access is to issues, in
+# the job that reports the daily run.
 #
 # The workflow starts on every pull request, so the check always reports and
 # can be required. The first job decides whether the screenshots need taking
@@ -24,6 +29,8 @@ name: Story screenshots
 on:
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "41 10 * * *" # 10:41 UTC, early morning in California
 
 # The reuse check reads this repository's runs and their artifacts.
 permissions:
@@ -72,7 +79,7 @@ jobs:
     # on this job, not the whole workflow, so a push that reuses a result
     # doesn't cancel the run it is waiting for.
     concurrency:
-      group: story-screenshots-${{ github.event.pull_request.number || github.ref }}-${{ matrix.shard }}
+      group: story-screenshots-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ matrix.shard }}
       cancel-in-progress: true
     # A named Ubuntu version, not ubuntu-latest. The baselines were drawn with
     # this version's system fonts, which emoji and other characters outside
@@ -85,7 +92,11 @@ jobs:
       matrix:
         shard: [1, 2]
     steps:
+      # A pull request's checkout is GitHub's merge of the branch into main.
+      # The second commit of history is main, which select.mjs compares with.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -114,15 +125,22 @@ jobs:
         if: steps.chromium.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
 
+      # The stats file says which files import which, for the next step.
       - name: Build Storybook
-        run: npm run build-storybook
+        run: npm run build-storybook -- --stats-json
+
+      # Both machines work out the same list. If they ever differed, the last
+      # job would find stories neither of them took, and fail.
+      - name: Pick the stories to take
+        run: node story-screenshots/select.mjs
 
       # Playwright splits the stories into two halves and runs this machine's
       # half. A changed story fails here, but the job goes on: the last job
-      # decides whether the check passes.
+      # decides whether the check passes. With one story or none, a machine has
+      # nothing to take, which isn't an error.
       - name: Take and compare the screenshots
         continue-on-error: true
-        run: npm run test:screenshots -- --shard=${{ matrix.shard }}/2
+        run: npm run test:screenshots -- --pass-with-no-tests --shard=${{ matrix.shard }}/2
 
       # A machine with no results fails, so the last job never reads half the
       # stories as gone and offers to delete their baselines.
@@ -134,14 +152,18 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      # collect.mjs names each picture by its story id, from Storybook's index.
-      # Both machines build the same Storybook, so one copy is enough.
-      - name: Keep Storybook's list of stories
+      # collect.mjs names each picture by its story id, from Storybook's index,
+      # and checks that every picked story was taken. Both machines build the
+      # same Storybook, so one copy is enough.
+      - name: Keep the lists of stories
         if: matrix.shard == 1
         uses: actions/upload-artifact@v7
         with:
           name: story-screenshots-index
-          path: storybook-static/index.json
+          path: |
+            storybook-static/index.json
+            storybook-static/story-selection.json
+          if-no-files-found: error
           retention-days: 1
 
   result:
@@ -233,8 +255,8 @@ jobs:
           path: story-screenshots/new-baselines
           retention-days: 7
 
-      # Before, after and difference pictures for each changed story. Download
-      # it and open index.html.
+      # Before, after and difference pictures for each changed story.
+      # `npm run screenshots:view` downloads it and opens it.
       - name: Keep the report
         if: steps.gather.outcome == 'failure'
         uses: actions/upload-artifact@v7
@@ -249,3 +271,26 @@ jobs:
           echo "Stories changed, have no baseline, or did not render. The run's summary page lists them."
           echo "If the changes are meant, run 'npm run screenshots:accept' on the branch, then commit and push."
           exit 1
+
+  # Makes a failed daily run visible: it opens an issue, and a passing run
+  # closes it.
+  daily:
+    name: Story screenshots (report the daily run)
+    needs: result
+    if: ${{ always() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: story-screenshots/daily-issue.sh
+          sparse-checkout-cone-mode: false
+      - run: bash story-screenshots/daily-issue.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RESULT: ${{ needs.result.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

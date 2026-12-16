@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { EventsOverview } from "./events-overview";
 import { DashboardTabs } from "./dashboard-tabs";
+import { eventCardLook } from "@/lib/event-design";
 import { formatEventTime, formatShortEventDate, summarizeRsvps } from "@/lib/events";
 import { SAMPLE_TODAY, sampleEvent, sampleGuests, sampleLinkedRegistries } from "@/lib/event-sample-data";
 
@@ -137,6 +138,92 @@ export const WithEvents: Story = {
     ],
   },
 };
+
+/**
+ * Events with designs and no photo: four on a scene, one on a plain
+ * background with no card, and one with a card.
+ */
+export const Designed: Story = {
+  args: {
+    upcoming: [
+      {
+        ...base,
+        ...eventCardLook({ event_type: "baby_shower", theme_color: "#a0e6d2", design: { scene: "paper-woodland", cover: "none" } }),
+        id: "woodland",
+        title: "Baby Kim's Shower",
+        eventType: "baby_shower",
+        eventDate: "2026-04-18",
+        time: "2 – 5 PM PDT",
+        imageUrl: null,
+        summary: summarizeRsvps(sampleGuests),
+      },
+      {
+        ...base,
+        ...eventCardLook({ event_type: "gathering", design: { backdrop: "sage", cover: "none" } }),
+        id: "book-club",
+        title: "Spring Book Club",
+        eventType: "gathering",
+        eventDate: "2026-04-25",
+        time: "7 – 9 PM PDT",
+        imageUrl: null,
+        summary: { guests: 6, attending: 4, maybe: 1, pending: 1, invited: 6 },
+      },
+      {
+        ...base,
+        ...eventCardLook({ event_type: "birthday", theme_color: "#d9c8f0", header_pattern: "balloons", design: { backdrop: "sage", icon: "music" } }),
+        id: "birthday",
+        title: "Max Turns 30",
+        eventType: "birthday",
+        eventDate: "2026-05-02",
+        time: "7 – 11 PM PDT",
+        imageUrl: null,
+        summary: { guests: 0, attending: 0, maybe: 0, pending: 0, invited: 0 },
+      },
+    ],
+    past: [],
+    invited: [
+      {
+        ...invitedBase,
+        ...eventCardLook({ event_type: "holiday", theme_color: "#a0e6d2", design: { scene: "painted-winter" } }),
+        id: "snow-day",
+        title: "Snow Day at the Parks'",
+        eventType: "holiday",
+        eventDate: "2026-03-07",
+        time: "1 – 4 PM PST",
+        imageUrl: null,
+        hostedBy: "The Parks",
+        rsvp: "pending",
+      },
+      // The moon and the stork are high in their pictures, so a card shows a higher part of these two.
+      {
+        ...invitedBase,
+        ...eventCardLook({ event_type: "baby_shower", design: { scene: "painted-moon", cover: "none" } }),
+        id: "moon",
+        title: "Goodnight, Baby Ruiz",
+        eventType: "baby_shower",
+        eventDate: "2026-03-14",
+        time: "2 – 5 PM PDT",
+        imageUrl: null,
+        hostedBy: "Elena Ruiz",
+        rsvp: "yes",
+      },
+      {
+        ...invitedBase,
+        ...eventCardLook({ event_type: "baby_shower", design: { scene: "print-stork", cover: "none" } }),
+        id: "stork",
+        title: "Special Delivery for the Lins",
+        eventType: "baby_shower",
+        eventDate: "2026-03-21",
+        time: "11 AM – 1 PM PDT",
+        imageUrl: null,
+        hostedBy: "Grace Lin",
+        rsvp: "maybe",
+      },
+    ],
+  },
+};
+
+export const DesignedDark: Story = { ...Designed, parameters: { theme: "dark" } };
 
 /**
  * Someone who hosts nothing but is on two guest lists sees them under
