@@ -11,7 +11,7 @@ import { isUuid } from "@/lib/extension";
 import { honoreeDisplayName } from "@/lib/registry-copy";
 import { classifyStoreLink, parseRetailerRegistries, registryStoreFor } from "@/lib/retailers";
 import { welcomeBoxUnlockedBy } from "@/lib/store-perks-server";
-import { visitorEmailAllowance } from "@/lib/email-budget";
+import { takenAllowance, visitorEmailAllowance, type EmailAllowance } from "@/lib/email-budget";
 import {
   confirmItemCovered,
   confirmItemGiven,
@@ -183,14 +183,45 @@ async function loadGift(purchaseId: string) {
   };
 }
 
-/** Sent right after a guest reserves an item. Counts against the list's visitor email limit. */
-export async function sendReservationEmail(purchaseId: string) {
+/**
+ * Takes the guest's own confirmation from the list's visitor email limit
+ * before the action answers, so the dialog can say when none is coming.
+ * `allow` goes to the sender below. Call it after recordEventGuestOnGift,
+ * which keeps a Secret Santa's email apart.
+ */
+export async function takeGiftConfirmation(purchaseId: string): Promise<{ allow: EmailAllowance; skipped: boolean }> {
+  try {
+    const { data: purchase } = await supabaseAdmin
+      .from("purchases")
+      .select("buyer_email, hide_giver, registry_item_id")
+      .eq("id", purchaseId)
+      .single();
+    const [{ data: secret }, { data: item }] = await Promise.all([
+      purchase?.hide_giver
+        ? supabaseAdmin.from("secret_givers").select("buyer_email").eq("purchase_id", purchaseId).maybeSingle()
+        : Promise.resolve({ data: null }),
+      supabaseAdmin.from("registry_items").select("registry_id").eq("id", purchase?.registry_item_id).single(),
+    ]);
+    const email = (secret?.buyer_email ?? purchase?.buyer_email) as string | null | undefined;
+    if (!email || !item) return { allow: takenAllowance(false), skipped: false };
+    const { data: list } = await supabaseAdmin.from("registries").select("owner_id").eq("id", item.registry_id).single();
+    const allow = visitorEmailAllowance({ pageId: item.registry_id as string, ownerId: list?.owner_id ?? null }, "gift");
+    const granted = (await allow(1, email)) > 0;
+    return { allow: takenAllowance(granted), skipped: !granted };
+  } catch (err) {
+    console.error("[gifts] Failed to check the limit for a guest's email:", err);
+    return { allow: takenAllowance(false), skipped: true };
+  }
+}
+
+/** Sent right after a guest reserves an item. `confirmation` is from takeGiftConfirmation. */
+export async function sendReservationEmail(purchaseId: string, confirmation: EmailAllowance) {
   const gift = await loadGift(purchaseId);
   if (!gift?.purchase.buyer_email) return;
   const { purchase, item, registry, links } = gift;
 
   await confirmItemReserved({
-    allow: gift.visitorAllowance,
+    allow: confirmation,
     buyerEmail: purchase.buyer_email,
     buyerName: purchase.buyer_name,
     itemTitle: item.title,
@@ -219,9 +250,13 @@ export async function sendReservationEmail(purchaseId: string) {
  *
  * `by` is who said so. A visitor's count against the list's visitor email
  * limit. A group gift's organizer is signed in and emails nobody they typed
- * in, so theirs don't.
+ * in, so theirs don't. A visitor's own email comes with `confirmation`, from
+ * takeGiftConfirmation.
  */
-export async function sendGiftConfirmedEmails(purchaseId: string, by: "visitor" | "organizer") {
+export async function sendGiftConfirmedEmails(
+  purchaseId: string,
+  ...[by, confirmation]: [by: "organizer", confirmation?: undefined] | [by: "visitor", confirmation: EmailAllowance]
+) {
   const gift = await loadGift(purchaseId);
   if (!gift) return;
   const { purchase, item, registry, links } = gift;
@@ -249,7 +284,7 @@ export async function sendGiftConfirmedEmails(purchaseId: string, by: "visitor" 
     }),
     purchase.buyer_email
       ? confirmItemGiven({
-          allow,
+          allow: confirmation,
           buyerEmail: purchase.buyer_email,
           buyerName: purchase.buyer_name,
           itemTitle: item.title,
@@ -335,9 +370,10 @@ export async function sendReservationCancelledEmail(gift: GiftForEmail) {
  * Sent when a guest sends the owners money for an item they bought
  * themselves: to the owners, and to the guest with a link to undo it. For a
  * Secret Santa's gift, the owners' email says "Secret Santa" instead of the
- * giver's name. Counts against the list's visitor email limit.
+ * giver's name. Counts against the list's visitor email limit;
+ * `confirmation` is the guest's own, from takeGiftConfirmation.
  */
-export async function sendCoverGiftEmails(purchaseId: string) {
+export async function sendCoverGiftEmails(purchaseId: string, confirmation: EmailAllowance) {
   const gift = await loadGift(purchaseId);
   if (!gift) return;
   const { purchase, item, registry, links } = gift;
@@ -358,7 +394,7 @@ export async function sendCoverGiftEmails(purchaseId: string) {
     }),
     purchase.buyer_email
       ? confirmItemCovered({
-          allow: gift.visitorAllowance,
+          allow: confirmation,
           buyerEmail: purchase.buyer_email,
           buyerName: purchase.buyer_name,
           itemTitle: item.title,

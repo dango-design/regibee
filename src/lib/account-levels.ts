@@ -45,6 +45,16 @@ export const DAILY_VISITOR_EMAILS = { basic: 20, star: 200 } as const;
  */
 export const BASIC_SITE_DAILY_VISITOR_EMAILS = 30;
 
+/**
+ * How many emails visitors can set off to one address they typed in 24 hours,
+ * across every list, event and group gift. Enough for a guest who reserves
+ * six gifts in a day and says they bought each one.
+ */
+export const DAILY_EMAILS_TO_ADDRESS = 12;
+
+/** Shown to a guest whose gift, RSVP or pledge saved, but whose email was over a limit. */
+export const NO_CONFIRMATION_EMAIL = "We couldn't email you a confirmation.";
+
 /** What a visitor did, as logged in visitor_email_sends.kind. */
 export type VisitorEmailKind = "gift" | "suggestion" | "rsvp" | "pledge" | "address_request";
 

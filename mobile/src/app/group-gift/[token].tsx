@@ -12,6 +12,7 @@ import * as WebBrowser from "expo-web-browser";
 import { useMemo, useState } from "react";
 import { Platform, Pressable, RefreshControl, Share, StyleSheet, View } from "react-native";
 
+import { NO_CONFIRMATION_EMAIL } from "@shared/account-levels";
 import {
   groupGiftBanner,
   groupGiftFinishedText,
@@ -463,16 +464,17 @@ function MyShare({
   const [working, setWorking] = useState<GroupGiftChange["kind"] | null>(null);
   const [error, setError] = useState("");
 
-  async function run(next: GroupGiftChange, done: string) {
+  /** `doneNoEmail` is said instead of `done` when the confirmation email was over a limit. */
+  async function run(next: GroupGiftChange, done: string, doneNoEmail = done) {
     setWorking(next.kind);
     setError("");
     onNotice("");
     try {
-      await change.mutateAsync(next);
+      const { emailSkipped } = await change.mutateAsync(next);
       haptic("success");
       setAmount("");
       setEditing(false);
-      onNotice(done);
+      onNotice(emailSkipped ? doneNoEmail : done);
     } catch (e) {
       haptic("warning");
       setError(errorMessage(e));
@@ -496,6 +498,7 @@ function MyShare({
     void run(
       { kind: "pledge", amount: value, name: name.trim(), email: email.trim() },
       viewer.signedIn ? inFor : `${inFor} We emailed you a link to change it later.`,
+      viewer.signedIn ? inFor : `${inFor} ${NO_CONFIRMATION_EMAIL} Come back to this page to change it.`,
     );
   }
 

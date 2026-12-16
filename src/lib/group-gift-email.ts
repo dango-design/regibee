@@ -81,9 +81,10 @@ export async function sendGroupGiftStartedEmail(giftToken: string) {
  * After someone chips in: their own link, by email, and a note to the
  * organizer. The organizer chipping in on their own gift gets neither. Both
  * count against the group gift's visitor email limit, whose size the
- * organizer's level sets.
+ * organizer's level sets. `confirmation` is the pledger's own, which
+ * pledgeToGroupGift already took.
  */
-export async function sendPledgeEmails(giftToken: string, pledgeId: string) {
+export async function sendPledgeEmails(giftToken: string, pledgeId: string, confirmation: EmailAllowance) {
   const loaded = await loadGroupGift(giftToken);
   const pledge = loaded?.pledges.find((p) => p.id === pledgeId);
   if (!loaded || !pledge) return;
@@ -100,7 +101,7 @@ export async function sendPledgeEmails(giftToken: string, pledgeId: string) {
   await Promise.all([
     pledge.email
       ? sendAllowed(
-          allow,
+          confirmation,
           pledge.email,
           `You're chipping in ${amount} for "${itemTitle}"`,
           groupGiftPledgedHtml({

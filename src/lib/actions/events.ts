@@ -10,7 +10,7 @@ import { copyGuestTags, getEventTags, withTagIds } from "@/lib/guest-tags-server
 import { guestsWithTag } from "@/lib/guest-tags";
 import { eventImageUrlPrefix } from "@/lib/event-images";
 import { normalizeThemeColor } from "@/lib/event-colors";
-import { noEmailsMessage, reserveEmails, settleEmails, visitorEmailAllowance } from "@/lib/email-budget";
+import { noEmailsMessage, reserveEmails, settleEmails, takenAllowance, visitorEmailAllowance } from "@/lib/email-budget";
 import { notEnoughLeftMessage } from "@/lib/account-levels";
 import {
   eventHostIds,
@@ -129,6 +129,7 @@ import {
   rsvpHeadline,
   sendEventCancelledEmails,
   sendEventChangeEmails,
+  stillEmailed,
 } from "@/lib/email";
 import { rsvpPushBody } from "@/lib/push";
 import { sendPush } from "@/lib/push-server";
@@ -2491,10 +2492,13 @@ async function insertFamilyPeople(
  * their wishlist, gift ideas and (when gifts are mailed) shipping address.
  * Once names are drawn, nobody joins or leaves from here; the host handles
  * that. Guests can still update their wishlist and address.
+ *
+ * `confirmationSkipped` says the guest's own confirmation email was over a
+ * limit, so none is coming.
  */
 export async function submitRsvp(
   input: RsvpInput,
-): Promise<Result<{ token: string; waitlisted?: boolean; requested?: boolean }>> {
+): Promise<Result<{ token: string; waitlisted?: boolean; requested?: boolean; confirmationSkipped?: true }>> {
   const event = await findEventBySlug(input.slug);
   if (!event) return { error: "This event wasn't found." };
   // A cancelled event, or one whose host closed RSVPs on the reply-by date,
@@ -2796,10 +2800,13 @@ export async function submitRsvp(
   if (event.capacity && wasGoing) await admitFromWaitlist(event);
 
   const coming = plan.people.filter((p) => savedStatusOf(p) !== "no").length;
+  // Every email counts against the event's visitor email limit. The guest's
+  // own is taken now, so the page can say when none is coming.
+  const allow = visitorEmailAllowance({ pageId: event.id, ownerId: event.owner_id }, "rsvp");
+  const ownEmail = guest.email && (await stillEmailed(event, guest.email)) ? guest.email : null;
+  const confirmed = ownEmail ? (await allow(1, ownEmail)) > 0 : false;
   after(async () => {
     const savedSheet = await getSignupSheet(event.id);
-    // Every email counts against the event's visitor email limit.
-    const allow = visitorEmailAllowance({ pageId: event.id, ownerId: event.owner_id }, "rsvp");
     // What the guest signed up for, as it stands after this RSVP.
     const claims: GuestClaim[] = savedSheet ? (claimsByGuest(savedSheet).get(guest.id) ?? []) : [];
     const tasks: Promise<void>[] = [];
@@ -2817,7 +2824,7 @@ export async function submitRsvp(
       const fields = exchangeByPerson.get(person) ?? {};
       tasks.push(
         confirmRsvpToGuest({
-          allow,
+          allow: person === mine ? takenAllowance(confirmed) : allow,
           event,
           exchange,
           inExchange: fields.in_exchange === true || (person === mine && guest.in_exchange),
@@ -2871,7 +2878,7 @@ export async function submitRsvp(
 
   track("rsvp_submitted", { guest: true }, { answer: savedStatus });
   revalidateEvent(event);
-  return { error: null, token: guest.token, waitlisted };
+  return { error: null, token: guest.token, waitlisted, ...(ownEmail && !confirmed ? { confirmationSkipped: true } : {}) };
 }
 
 export interface RsvpAnswersInput {

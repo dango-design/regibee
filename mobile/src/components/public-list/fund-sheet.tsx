@@ -9,6 +9,7 @@ import { Image } from "expo-image";
 import { useState } from "react";
 import { View } from "react-native";
 
+import { NO_CONFIRMATION_EMAIL } from "@shared/account-levels";
 import { fundPayAmount, paymentNote } from "@shared/payment-links";
 import type { PublicListFund, PublicListPageData } from "@shared/public-list-page-types";
 
@@ -51,6 +52,8 @@ export function FundSheet({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [contributed, setContributed] = useState<number | null>(given ?? null);
+  // The confirmation for the last thing saved was over a limit, so it never went.
+  const [emailSkipped, setEmailSkipped] = useState(false);
   // They copied a handle or opened a payment app from the form, so the
   // thank-you doesn't tell them to send the money a second time.
   const [startedPaying, setStartedPaying] = useState(false);
@@ -77,8 +80,9 @@ export function FundSheet({
     contribute.mutate(
       { fundId: fund.id, amount, buyerName: name.trim(), buyerEmail: email.trim(), message: message.trim() },
       {
-        onSuccess: () => {
+        onSuccess: (result) => {
           haptic("success");
+          setEmailSkipped(Boolean(result?.confirmationSkipped));
           setContributed(amount);
         },
         onError: (e) => {
@@ -99,6 +103,11 @@ export function FundSheet({
         <Text variant="callout" tone="secondary" style={{ textAlign: "center" }}>
           You contributed {formatPrice(contributed)} to “{fund.title}”! {page.parentName} will really appreciate it. ❤️
         </Text>
+        {emailSkipped ? (
+          <Text variant="footnote" tone="tertiary" style={{ textAlign: "center" }}>
+            {NO_CONFIRMATION_EMAIL}
+          </Text>
+        ) : null}
         {/* The gift is saved, but the guest still sends the money: a button
             per app opens it with the amount and the fund's name filled in. */}
         {hasMethods ? (

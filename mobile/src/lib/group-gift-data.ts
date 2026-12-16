@@ -42,35 +42,46 @@ export type GroupGiftChange =
   | { kind: "bought" }
   | { kind: "calloff" };
 
-/** Runs one of the page's actions, then reloads the group gift and the pages that show it. */
+/**
+ * Runs one of the page's actions, then reloads the group gift and the pages
+ * that show it. `emailSkipped` says a pledge's confirmation email was over a
+ * limit, so none is coming.
+ */
 export function useChangeGroupGift(token: string) {
   const accountId = useAccountId();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (change: GroupGiftChange) => {
+    mutationFn: async (change: GroupGiftChange): Promise<{ emailSkipped?: boolean }> => {
       switch (change.kind) {
         case "pledge": {
           const { amount, name, email } = change;
           const pledgeToken = await readPledge(accountId, token);
-          const saved = await act<{ pledgeToken: string }>("groupGifts.pledgeToGroupGift", { token, amount, name, email, pledgeToken });
+          const saved = await act<{ pledgeToken: string; confirmationSkipped?: true }>("groupGifts.pledgeToGroupGift", {
+            token,
+            amount,
+            name,
+            email,
+            pledgeToken,
+          });
           await rememberPledge(accountId, token, saved.pledgeToken);
-          return;
+          return { emailSkipped: Boolean(saved.confirmationSkipped) };
         }
         case "change":
           await act("groupGifts.changePledge", token, change.pledgeToken, change.amount);
-          return;
+          return {};
         case "withdraw":
           await act("groupGifts.withdrawPledge", token, change.pledgeToken);
           await rememberPledge(accountId, token, null);
-          return;
+          return {};
         case "paid":
           await act("groupGifts.setPledgePaid", token, change.pledgeId, change.paid);
-          return;
+          return {};
         case "bought":
           await act("groupGifts.markGroupGiftBought", token);
-          return;
+          return {};
         case "calloff":
           await act("groupGifts.callOffGroupGift", token);
+          return {};
       }
     },
     onSettled: () =>
