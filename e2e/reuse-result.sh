@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Decides whether a pull request's push, a merge to main or main's schedule
-# needs the end-to-end tests to run, for .github/workflows/e2e.yml. It writes
-# run=true, run=false (the check passes without running them) or run=stale to
-# $GITHUB_OUTPUT.
+# Decides whether a pull request's push or a merge to main needs the end-to-end
+# tests to run, for .github/workflows/e2e.yml. It writes run=true, run=false (the
+# check passes without running them) or run=stale to $GITHUB_OUTPUT. The daily run
+# on main and runs started by hand always test, so they don't use this.
 #
 # The workflow starts on every pull request, so the check always reports and
 # can be required. It passes without running the tests when:
@@ -15,13 +15,13 @@
 #    one (no force push or rebase), and the previous commit's run passed. When
 #    that run is still going, this waits for it to finish.
 #
-# On main, after a merge or on the schedule, it skips the tests when:
+# After a merge to main, it skips the tests when:
 #
 # 1. None of those files changed since the last run on main that tested, and
 #    that run passed.
 #
 # 2. That run started less than an hour ago, whatever its result. The first
-#    merge or scheduled run after the hour tests everything merged since. So
+#    merge after the hour, or the daily run, tests everything merged since. So
 #    after a failure main is tested again, at most hourly, until a run passes.
 #
 # Anything else, including any error here, runs the tests.
@@ -93,8 +93,8 @@ find_last_tested() {
   done <<<"$runs"
 }
 
-# Main, after a merge or on its schedule.
-if [ "$EVENT" = push ] || [ "$EVENT" = schedule ]; then
+# Main, after a merge.
+if [ "$EVENT" = push ]; then
   find_last_tested
   [ -n "$tested" ] || run_tests "no recent run on main tested anything"
   url="https://github.com/$REPO/actions/runs/$(jq -r .databaseId <<<"$tested")"
@@ -115,8 +115,8 @@ if [ "$EVENT" = push ] || [ "$EVENT" = schedule ]; then
   fi
 
   if [ "$minutes" -lt 60 ]; then
-    echo "Not tested: $url started testing main $minutes minutes ago. The first merge or scheduled run an hour after it tests this commit too."
-    summary "**This commit isn't tested yet.** [The last run]($url) started testing main $minutes minutes ago, and main is tested at most once an hour. The first merge or scheduled run an hour after it tests this commit too."
+    echo "Not tested: $url started testing main $minutes minutes ago. The first merge an hour after it, or the daily run, tests this commit too."
+    summary "**This commit isn't tested yet.** [The last run]($url) started testing main $minutes minutes ago, and main is tested at most once an hour after merges. The first merge an hour after it, or the daily run, tests this commit too."
     out run false
     exit 0
   fi

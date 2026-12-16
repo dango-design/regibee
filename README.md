@@ -211,8 +211,9 @@ Only `main` deploys. `git.deploymentEnabled` in `vercel.json` turns other branch
 | `NEXT_PUBLIC_SITE_URL` | Client + Server | The site's address, used in links in emails. Defaults to `http://localhost:3000` |
 | `RESEND_API_KEY` | Server only | Resend key for notification emails |
 | `RESEND_TEST_RECIPIENT` | Server only | Optional. Sends every email to this address instead, for testing |
-| `CRON_SECRET` | Server only | Needed by the four daily jobs in `vercel.json`. Vercel Cron sends it, and without it the jobs don't run: no reservation reminders, no releasing reservations that ran out, no completion discount emails, no event reminders the day before, no birthday reminders. Supabase's account email check sends it too, from the `cron_secret` secret in Supabase Vault |
-| `ALERT_EMAIL` | Server only | Where to send warnings about the site itself: when Supabase's hourly limit on account emails is nearly used up, or used up. Without it, nothing is sent. See "Account emails" in [.claude/rules/emails.md](.claude/rules/emails.md) |
+| `CRON_SECRET` | Server only | Needed by the five daily jobs in `vercel.json`. Vercel Cron sends it, and without it the jobs don't run: no reservation reminders, no releasing reservations that ran out, no completion discount emails, no event reminders the day before, no birthday reminders, no daily test of `main`. Supabase's account email check sends it too, from the `cron_secret` secret in Supabase Vault |
+| `ALERT_EMAIL` | Server only | Where to send warnings about the site itself: when Supabase's hourly limit on account emails is nearly used up, or used up, and when the daily test of `main` didn't start. Without it, nothing is sent. See "Account emails" in [.claude/rules/emails.md](.claude/rules/emails.md) |
+| `GITHUB_TESTS_TOKEN` | Server only | Production only. Lets the daily job start the end-to-end tests on `main`. Without it, they don't start. See "The daily test of main" in [e2e/README.md](e2e/README.md) |
 | `AUTH_EMAIL_HOURLY_LIMIT` | Server only | Optional. The number set under Authentication → Rate Limits in Supabase, for those warnings. Defaults to 30 |
 | `EMAIL_TRANSPORT`, `MAILPIT_URL` | Server only | End-to-end tests only. `mailpit` sends every email to the local Mailpit inbox instead of Resend. See [e2e/README.md](e2e/README.md) |
 

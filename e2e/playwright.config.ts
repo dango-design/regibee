@@ -55,6 +55,8 @@ export default defineConfig({
       NEXT_PUBLIC_SEND_UNDO_SECONDS: "1",
       MAILPIT_URL: supabase.mailpitUrl,
       CRON_SECRET,
+      // Blank, so a local run never starts the tests on GitHub.
+      GITHUB_TESTS_TOKEN: "",
       // Lets tests call Resend's webhook route, signed (src/app/api/webhooks/resend/route.ts).
       RESEND_WEBHOOK_SECRET,
       // The account email warning (auth-email-alerts.spec.ts). With a limit of
