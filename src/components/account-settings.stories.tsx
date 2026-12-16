@@ -89,6 +89,7 @@ export const NewAccount: Story = {
       full_name: "Remi & Max",
       discoverable: true,
       findable_by_email: true,
+      show_friends_in_common: true,
     },
     follows: { requests: [], followers: [], following: [] },
     giftProfile: {},

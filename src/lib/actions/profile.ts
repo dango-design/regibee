@@ -44,6 +44,9 @@ export async function saveProfile(formData: FormData) {
   if (formData.has("emailFollowRequests")) {
     update.email_follow_requests = formData.get("emailFollowRequests") === "true";
   }
+  if (formData.has("showFriendsInCommon")) {
+    update.show_friends_in_common = formData.get("showFriendsInCommon") === "true";
+  }
 
   // The public note, which anyone who opens the profile sees. Older builds of
   // the phone app don't send it, and then it stays as it is.

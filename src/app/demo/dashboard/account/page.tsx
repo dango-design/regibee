@@ -23,6 +23,7 @@ export default function DemoAccountPage() {
           discoverable: DEMO_ME.discoverable,
           findable_by_email: DEMO_ME.findable_by_email,
           email_follow_requests: true,
+          show_friends_in_common: true,
         }}
         registries={demoOwnRegistries(today).map((registry) => ({
           id: registry.id,

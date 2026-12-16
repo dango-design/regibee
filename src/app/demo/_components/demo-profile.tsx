@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { FollowButton } from "@/components/follow-button";
 import { PublicProfile } from "@/components/public-profile";
 import { listHeader, profileHeader, type ListHeader } from "@/lib/list-headers";
-import { demoFollowState, demoOk, demoProfileAbout, demoProfilePath, findDemoPerson } from "@/lib/demo-people";
+import { demoFollowState, demoFriendsInCommon, demoOk, demoProfileAbout, demoProfilePath, findDemoPerson } from "@/lib/demo-people";
 import { demoSharedEvents } from "@/lib/demo-events";
 import { demoProfileRegistries } from "@/lib/demo-registries";
 import { publicIdFromPath } from "@/lib/profile-link";
@@ -34,6 +34,7 @@ export function DemoProfile({ segment }: { segment: string }) {
       <PublicProfile
         fullName={person.full_name}
         registries={sortListedRegistries(demoProfileRegistries(today, person, isOwnProfile || state === "approved"), today)}
+        friendsInCommon={demoFriendsInCommon(person.public_id)}
         sharedEvents={isOwnProfile ? [] : demoSharedEvents(today, person)}
         today={today}
         isOwnProfile={isOwnProfile}
