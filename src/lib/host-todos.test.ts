@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hostTodos, latestReplies } from "./host-todos.ts";
+import { hostTodos, hostTodosFor, latestReplies } from "./host-todos.ts";
 import { eventTabs, readEventTab } from "./event-tabs.ts";
 
 const NOW = Date.parse("2026-03-01T12:00:00Z");
@@ -134,5 +134,27 @@ test("hostTodos lists guests who asked to change their email", () => {
   assert.deepEqual(
     todos.find((t) => t.id === "email_changes"),
     { id: "email_changes", text: "Glinda asked to change their email", tab: "guests" },
+  );
+});
+
+test("a co-host only hears about what they can do", () => {
+  const input = {
+    guests: [
+      guest({ name: "Mine", can_change: true }),
+      guest({ name: "Theirs", can_change: false }),
+    ],
+    requests: [{ name: "Boq", rsvp_status: "requested" }],
+    needsGifts: true,
+    drawStale: true,
+    now: NOW,
+  };
+  const ids = (role: Parameters<typeof hostTodosFor>[0]) => hostTodosFor(role, input).map((t) => t.id);
+  assert.deepEqual(ids("owner"), ["requests", "send", "draw_again", "gifts"]);
+  assert.deepEqual(ids("edit"), ["requests", "send", "draw_again", "gifts"]);
+  assert.deepEqual(ids("manage_guests"), ["requests", "send"]);
+  assert.deepEqual(ids("view"), []);
+  assert.deepEqual(
+    hostTodosFor("add_guests", input).map((t) => t.text),
+    ["Mine hasn't been sent the invitation"],
   );
 });

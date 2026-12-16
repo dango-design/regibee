@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Crown, Eye, Link2, Loader2, LogOut, Pencil, Send, UserMinus, X } from "lucide-react";
+import { Check, Crown, Eye, Link2, Loader2, LogOut, Pencil, Send, UserMinus, UserPlus, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -11,7 +11,7 @@ import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { PreviewEmailButton, type EventEmailAbout } from "@/components/email-pane";
 import { PhotoAskLine } from "@/components/photo-ask-line";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
-import { SegmentedControl } from "@/components/segmented-control";
+import { SelectField } from "@/components/base/select/select-field";
 import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import {
   createCoHostLink,
@@ -32,6 +32,7 @@ import {
   coHostRoleLabel,
   handOffWarning,
   readCoHostRole,
+  roleChanges,
   type CoHostRole,
   type EventHostRole,
 } from "@/lib/event-host-roles";
@@ -66,6 +67,8 @@ export interface EventCoHostsProps {
   actions?: Partial<CoHostActions>;
 }
 
+const ROLE_ICONS = { view: Eye, add_guests: UserPlus, manage_guests: Users, edit: Pencil } satisfies Record<CoHostRole, unknown>;
+
 /** A host's role, for a server from before roles, where every co-host could edit. */
 function roleOf(host: { isOwner: boolean; role?: EventHostRole }): EventHostRole {
   return host.isOwner ? "owner" : readCoHostRole(host.role);
@@ -76,7 +79,7 @@ function roleOf(host: { isOwner: boolean; role?: EventHostRole }): EventHostRole
  * host's event page. Changing a co-host's role, handing them the event,
  * removing them, leaving and taking back an invitation are in each row's
  * "…" menu, so they can't be clicked by accident. Handing off, removing and
- * leaving ask first. A co-host who can only view sees the hosts and can leave.
+ * leaving ask first. A co-host who can't edit sees the hosts and can leave.
  */
 export function EventCoHosts({ eventId, hosts, invites, viewerId, emailAbout, actions: overrides }: EventCoHostsProps) {
   const router = useRouter();
@@ -186,14 +189,15 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, emailAbout, ac
         <h2 className="font-medium text-primary">Hosts</h2>
         <ul className="flex flex-col gap-1.5">
           {hosts.map((host) => {
-            const hostRole = roleOf(host);
             const isViewer = host.userId === viewerId;
             const manage = canManageHost(viewerRole, { isOwner: host.isOwner, isViewer });
             const menu: RowAction[] = manage
               ? [
-                  hostRole === "view"
-                    ? { id: "edit", label: "Let them edit", icon: Pencil }
-                    : { id: "view", label: "Change to view only", icon: Eye },
+                  ...roleChanges(readCoHostRole(host.role), host.name).map((change) => ({
+                    id: change.role,
+                    label: change.label,
+                    icon: ROLE_ICONS[change.role],
+                  })),
                   { id: "handoff", label: "Make owner", icon: Crown },
                   { id: "remove", label: "Remove co-host", icon: UserMinus, destructive: true },
                 ]
@@ -212,11 +216,9 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, emailAbout, ac
                   disabled={busy}
                   actions={menu}
                   onAction={(id) => {
-                    if (id === "edit" || id === "view") {
-                      void run(
-                        () => actions.setRole(eventId, host.userId, id),
-                        id === "view" ? `${host.name} can only view now` : `${host.name} can edit now`,
-                      );
+                    const change = roleChanges(readCoHostRole(host.role), host.name).find((c) => c.role === id);
+                    if (change) {
+                      void run(() => actions.setRole(eventId, host.userId, change.role), change.done);
                     } else if (id === "handoff") {
                       setHandOffError("");
                       setHandingTo({ userId: host.userId, name: host.name });
@@ -252,12 +254,11 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, emailAbout, ac
             <h3 id={inviteHeading} className="text-sm font-medium text-primary">
               Invite a co-host
             </h3>
-            <SegmentedControl
-              label="What co-hosts you invite can do"
-              hideLabel
+            <SelectField
+              aria-label="What co-hosts you invite can do"
               value={role}
-              onChange={setRole}
-              options={CO_HOST_ROLES}
+              onChange={(value) => setRole(readCoHostRole(value))}
+              options={CO_HOST_ROLES.map(({ value, label, hint }) => ({ value, label, description: hint }))}
             />
             <Input
               label="Email"

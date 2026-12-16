@@ -26,7 +26,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { deletePhrase } from "@shared/delete-confirmation";
 import { eventBandLook } from "@shared/event-design";
-import { canEditEvent, pageRole } from "@shared/event-host-roles";
+import { canAddGuests, canEditEvent, canManageGuests, pageRole, roleNotice } from "@shared/event-host-roles";
 import type { EditEventSection } from "@shared/edit-event-sections";
 import { eventTabs, readEventTab, type EventTab } from "@shared/event-tabs";
 import { usuallyHasGifts } from "@shared/occasions";
@@ -99,9 +99,13 @@ function EventHostScreen({
   const { event } = data;
   const band = useEventBand({ ...event, look: eventBandLook(event) });
   const cancelled = Boolean(event.cancelled_at);
-  // A co-host who can only view sees the screen read-only, like the website:
-  // what only leads to changes is left out, and the panels can't be tapped.
-  const viewOnly = !canEditEvent(pageRole(data));
+  // A co-host who can't edit the event sees the screen read-only, like the
+  // website: what only leads to changes is left out, and the panels can't be
+  // tapped. One who can add or manage guests still has what their role lets
+  // them do on the Guests and Messages tabs (@shared/event-host-roles).
+  const role = pageRole(data);
+  const viewOnly = !canEditEvent(role);
+  const notice = roleNotice(role);
   // Guests who get the "cancelled" email. A cancelled event emails nobody when it's deleted.
   const cancellationCount = cancellationRecipients(data.event, data.guests).length;
   // And how many more would, but for addresses Regibee stopped emailing.
@@ -225,8 +229,8 @@ function EventHostScreen({
       <View style={{ gap: spacing.lg }}>
         {/* Invitations and reminders sent to picked guests. Older websites don't send them.
             It isn't read-only for a co-host who can only view: they can still see the sent emails. */}
-        {data.sendSetup ? <SendsPanel data={data} viewOnly={viewOnly} /> : null}
-        <MessagesPanel data={data} viewOnly={viewOnly} onChangeReminder={() => edit("rsvps")} />
+        {data.sendSetup ? <SendsPanel data={data} viewOnly={!canAddGuests(role)} /> : null}
+        <MessagesPanel data={data} viewOnly={!canManageGuests(role)} onChangeReminder={viewOnly ? undefined : () => edit("rsvps")} />
       </View>
     ),
     signups: data.signupSheet ? (
@@ -314,10 +318,10 @@ function EventHostScreen({
         {/* At least a screen tall, so a short tab can still scroll its tabs up to the header. */}
         <View style={[column(pageWidth), { paddingTop: spacing.lg, gap: spacing.lg, minHeight: screen.height - insets.top - 44 - 49 }]}>
           {update === "failed" ? <UpdateFailedNotice onRetry={() => page.refetch()} /> : null}
-          {viewOnly ? (
+          {notice ? (
             <Card>
               <Text variant="footnote" tone="secondary">
-                You can see this event but not change it. Ask the owner if you need to edit.
+                {notice}
               </Text>
             </Card>
           ) : null}

@@ -129,7 +129,8 @@ export interface EventPageData {
   /**
    * The viewer's part: "owner", or their role as a co-host
    * (src/lib/event-host-roles.ts). With "view", the page shows everything
-   * read-only. Missing from older servers, where every co-host could edit.
+   * read-only. With "add_guests", each guest's `can_change` says whether it's
+   * one they added. Missing from older servers, where every co-host could edit.
    */
   role?: EventHostRole;
   viewerId: string;

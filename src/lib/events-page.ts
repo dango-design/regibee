@@ -59,7 +59,7 @@ import { countsByTag } from "@/lib/guest-tags";
 import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { claimsByGuest, describeClaim, hidesAddressUntilSignup, signupForPreview, signupRowsForHost, withAddressFor } from "@/lib/signups";
 import { claimsThatEmail } from "@/lib/signup-removals";
-import { canEditEvent, type EventHostRole } from "@/lib/event-host-roles";
+import { canAddGuests, canEditEvent, canManageGuests, changeableGuestIds, type EventHostRole } from "@/lib/event-host-roles";
 import { orderGuests } from "@/lib/guest-order";
 import type { InvitationSignup } from "@/lib/invitation-page-types";
 import type {
@@ -168,7 +168,8 @@ export async function loadEventsTab(): Promise<EventsTabData | null> {
 
 /**
  * An event's manage page, for its owner and co-hosts. Null for anyone else.
- * A co-host who can only view gets it too, with `role: "view"` and less in it.
+ * A co-host who can't do everything gets it too, with their role and less in
+ * it (src/lib/event-host-roles.ts).
  */
 export async function loadEventPage(eventId: string): Promise<EventPageData | null> {
   const viewer = await getViewer();
@@ -197,7 +198,7 @@ export async function loadEventPageForSupport(eventId: string): Promise<EventPag
 }
 
 /**
- * A guest as a co-host who can only view sees them: without their RSVP link,
+ * A guest as a co-host who can't change them sees them: without their RSVP link,
  * which would let them answer as the guest, or their phone number, which is
  * only for texting the invitation.
  */
@@ -213,6 +214,8 @@ async function buildEventPage(
 ): Promise<EventPageData> {
   const isOwner = role === "owner";
   const canEdit = canEditEvent(role);
+  const managesGuests = canManageGuests(role);
+  const addsGuests = canAddGuests(role);
 
   const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, guestTags, requests, guestComments, otherEvents] =
     await Promise.all([
@@ -228,7 +231,7 @@ async function buildEventPage(
       getSignupSheet(event.id),
       getEventMessages(event.id, 12),
       listFollowedAccounts(viewer.id),
-      loadInvitationComments(event, { guestId: null, hostId: viewer.id, readOnly: !canEdit, hostPage: true }),
+      loadInvitationComments(event, { guestId: null, hostId: viewer.id, readOnly: !managesGuests, hostPage: true }),
       // Guest tags are for hosts only, and this page is only built for them
       // (src/lib/guest-tags.ts).
       getEventTags(event.id),
@@ -237,10 +240,13 @@ async function buildEventPage(
       loadGuestComments(event.id),
       // Only events this viewer hosts too, for a guest's details
       // (src/lib/guest-history.ts). A co-host who can only view has no details to open.
-      canEdit ? otherHostedGuests(viewer.id, event.id) : { events: [], rows: [] },
+      addsGuests ? otherHostedGuests(viewer.id, event.id) : { events: [], rows: [] },
     ]);
   // In the hosts' order, each family together (src/lib/guest-order.ts).
   const allGuests = withTagIds(orderGuests(untaggedGuests, event.guest_order), guestTags.byGuest);
+  // The guests this host can change: all of them, the ones they added, or none.
+  // Requests to join are passed too, so a family with one waiting isn't theirs.
+  const changeable = changeableGuestIds(role, viewer.id, [...untaggedGuests, ...requests]);
   // A guest invited from a follow shows their email only to a host they
   // follow both ways (src/lib/guest-emails.ts).
   const [mutualIds, follows] = await Promise.all([
@@ -303,11 +309,11 @@ async function buildEventPage(
   });
   const autoReminder = autoReminderDate(event);
   const [sends, hostName, gifts] = await Promise.all([
-    getEventSends(event.id, sendContext),
+    getEventSends(event.id, sendContext, { id: viewer.id, role }),
     senderName(event, viewer.id),
     // What each guest gave, as far as this host may see (src/lib/guest-gifts.ts).
     // A co-host who can only view has no details to open.
-    canEdit ? loadGuestGifts(event, registries.map((r) => r.id), viewer.id) : { byGuest: new Map(), info: null },
+    addsGuests ? loadGuestGifts(event, registries.map((r) => r.id), viewer.id) : { byGuest: new Map(), info: null },
   ]);
 
   return {
@@ -321,29 +327,32 @@ async function buildEventPage(
     // Each person is a guest; household_id says who's a family (src/lib/households.ts).
     guests: allGuests.map((g) => {
       const host = showEmailTo(guestForHost(g), viewer.id, mutualIds);
+      const canChange = changeable.has(g.id);
       return {
-        ...(canEdit ? host : guestForViewer(host)),
+        ...(canChange ? host : guestForViewer(host)),
+        can_change: canChange,
         follow: follows.get(g.id) ?? null,
         message: messagesByGuest.get(g.id) ?? null,
-        other_events: histories.get(g.id) ?? [],
-        gifts: gifts.byGuest.get(g.id) ?? [],
+        // For the guest's details, which open only for a guest they can change.
+        other_events: canChange ? (histories.get(g.id) ?? []) : [],
+        gifts: canChange ? (gifts.byGuest.get(g.id) ?? []) : [],
         // Whether Regibee has stopped emailing the guest's address (src/lib/email-bounces.ts).
         email_stopped: emailStopped(g, event),
       };
     }),
     // Kept apart from `guests`, so older app builds never see a request.
-    requests: requests.map((r) => (canEdit ? guestForHost(r) : guestForViewer(guestForHost(r)))),
+    requests: requests.map((r) => (managesGuests ? guestForHost(r) : guestForViewer(guestForHost(r)))),
     registries: registries.map((r) => ({ id: r.id, slug: r.slug, title: r.title, honoree: r.honoree })),
     exchange,
     exchangeStatus: status,
     exclusions,
     hosts,
-    // A co-host who can only view doesn't see invitation links, which
-    // would let them co-host as someone else, or anything they'd only use
-    // to change the event.
+    // Only a host who can edit sees invitation links, which would let
+    // anyone else co-host with more than their own role.
     invites: canEdit ? invites : [],
-    copySources: canEdit ? copySources : [],
-    groups: canEdit ? groups : [],
+    // What a host adds guests from.
+    copySources: addsGuests ? copySources : [],
+    groups: addsGuests ? groups : [],
     listRequests,
     signupSheet: signupSheet
       ? {
@@ -379,7 +388,7 @@ async function buildEventPage(
       replyHosts: hosts.map((h) => ({ id: h.userId, name: h.name, isYou: h.userId === viewer.id })),
       autoReminderOn: autoReminder && formatShortEventDate(autoReminder),
     },
-    followedPeople: (canEdit ? followed : []).map((person) => ({
+    followedPeople: (addsGuests ? followed : []).map((person) => ({
       publicId: person.public_id,
       name: displayName(person),
       photoUrl: person.photoUrl,

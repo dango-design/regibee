@@ -51,9 +51,10 @@ export function MessagesPanel({
   onChangeReminder,
 }: {
   data: EventPageData;
-  /** A co-host who can only view: what went out, with nothing to send or change. */
+  /** A co-host who can't message guests: what went out, with nothing to send or change. */
   viewOnly?: boolean;
-  onChangeReminder: () => void;
+  /** Opens the reminder's setting. Left out for a co-host who can't edit the event. */
+  onChangeReminder?: () => void;
 }) {
   const { run } = useRunEventAction();
   const { event, audienceCounts: counts, audienceTotals: totals, messages } = data;
@@ -192,7 +193,7 @@ export function MessagesPanel({
       <Text variant="headline">Messages to guests</Text>
       <Text variant="footnote" tone="secondary">
         {remindDayBefore ? "Everyone going gets a reminder the day before. " : "The day-before reminder is off. "}
-        {viewOnly ? null : (
+        {!onChangeReminder ? null : (
           <Text variant="footnote" tone="tint" accessibilityRole="link" onPress={onChangeReminder}>
             Change
           </Text>

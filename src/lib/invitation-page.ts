@@ -9,6 +9,7 @@
 // account ids.
 
 import { splitEventFamilies } from "@/lib/household-split-server";
+import { canManageGuests } from "@/lib/event-host-roles";
 import { eventDesign, giftListsColor } from "@/lib/event-design";
 import { waitingForInvitation } from "@/lib/event-sends";
 import { cache } from "react";
@@ -201,7 +202,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
 
   // Whether the person looking hosts the event. Hosts see everyone's
   // wishlists, the guest list and the comments, like a guest on their link.
-  // A co-host who can only view reads the comments but can't delete them.
+  // A co-host who can't manage the guests reads the comments but can't delete them.
   const hostAccess = viewer ? getEventForManager(event.id, viewer.id) : Promise.resolve(null);
   const hostCheck: Promise<boolean> = hostAccess.then(Boolean);
 
@@ -339,7 +340,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
         guestId: guest?.id ?? null,
         guestStatus: guest?.rsvp_status ?? null,
         hostId: host && viewer ? viewer.id : null,
-        readOnly: Boolean(host && !host.canEdit),
+        readOnly: Boolean(host && !canManageGuests(host.role)),
       }),
     ),
   ]);

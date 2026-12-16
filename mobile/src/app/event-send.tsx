@@ -13,7 +13,7 @@ import { router, Stack, useLocalSearchParams, usePreventRemove } from "expo-rout
 import { useState } from "react";
 import { Alert, Platform, Pressable, View } from "react-native";
 
-import { canEditEvent, pageRole } from "@shared/event-host-roles";
+import { canAddGuests, canChangeGuest, pageRole } from "@shared/event-host-roles";
 import type { EventPageData, SendSetup } from "@shared/events-page-types";
 import { familyEmails } from "@shared/event-updates";
 import { namesList } from "@shared/households";
@@ -93,7 +93,7 @@ export default function EventSendScreen() {
   const theme = useTheme();
   const page = useEventPage(params.eventId);
   const data = page.data;
-  const draft = params.draftId ? (data?.sends ?? []).find((s) => s.id === params.draftId && s.status === "draft") : undefined;
+  const draft = params.draftId ? (data?.sends ?? []).find((s) => s.id === params.draftId && s.status === "draft" && s.can_change !== false) : undefined;
 
   let body;
   if (!data) {
@@ -101,7 +101,7 @@ export default function EventSendScreen() {
   } else if (!data.sendSetup) {
     // Only opened when the website sends this, so this means an older website.
     body = <EmptyState icon="error" title="Not available yet" message="Send invitations from the guest list instead." />;
-  } else if (!canEditEvent(pageRole(data))) {
+  } else if (!canAddGuests(pageRole(data))) {
     body = <EmptyState icon="lock" title="You can't send emails" message="Ask the event's owner if you need to." />;
   } else if (params.draftId && !draft) {
     body = <EmptyState icon="error" title="This draft is gone" message="It may have been sent or deleted on another device." />;
@@ -110,7 +110,8 @@ export default function EventSendScreen() {
     const guestIds = draft?.guestIds ?? (params.guests ? params.guests.split(",").filter(Boolean) : []);
     body = (
       <Composer
-        data={data}
+        // The guests they can email: a co-host who can only add guests emails the ones they added.
+        data={{ ...data, guests: data.guests.filter((g) => canChangeGuest(pageRole(data), g)) }}
         setup={data.sendSetup}
         startKind={kind}
         startGuestIds={guestIds}

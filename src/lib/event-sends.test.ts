@@ -21,6 +21,7 @@ import {
   replyNames,
   replyByLine,
   sendAudience,
+  sendForViewer,
   sendFromName,
   sendStart,
   sendGiftsPath,
@@ -578,4 +579,37 @@ test("only a guest with just a save the date waits for the invitation", () => {
   assert.equal(waitingForInvitation({ invited_at: "y", save_the_date_at: "x", rsvp_status: "pending" }), false);
   assert.equal(waitingForInvitation({ invited_at: null, save_the_date_at: "x", rsvp_status: "yes" }), false);
   assert.equal(waitingForInvitation({ invited_at: null, rsvp_status: "pending" }), false);
+});
+
+test("a co-host who can only add guests changes only the emails they wrote", () => {
+  const viewer = { id: "me", role: "add_guests" as const };
+  const theirs = { createdBy: "owner", ownGuestsOnly: false };
+  const mine = { createdBy: "me", ownGuestsOnly: true };
+  assert.deepEqual(sendForViewer(viewer, { ...mine, status: "draft" }), { can_change: true, not_a_start: false });
+  // They start from the invitation the host sent, but never take over the host's draft.
+  assert.deepEqual(sendForViewer(viewer, { ...theirs, status: "sent" }), { can_change: false, not_a_start: false });
+  assert.deepEqual(sendForViewer(viewer, { ...theirs, status: "draft" }), { can_change: false, not_a_start: true });
+  assert.equal(sendForViewer({ id: "venue", role: "view" }, { ...theirs, status: "draft" }).can_change, false);
+});
+
+test("nobody else's next email starts from one a co-host sent to their own guests", () => {
+  const limited = { createdBy: "co-host", ownGuestsOnly: true, status: "sent" as const };
+  assert.deepEqual(sendForViewer({ id: "owner", role: "owner" }, limited), { can_change: true, not_a_start: true });
+  assert.equal(sendForViewer({ id: "other", role: "add_guests" }, limited).not_a_start, true);
+
+  const send = (id: string, sentAt: string, extra: Partial<EventSendSummary> = {}) =>
+    ({
+      id,
+      kind: "invitation",
+      status: "sent",
+      content: { ...defaultSendContent("invitation", shower), subject: id },
+      guestIds: ["g1"],
+      sentAt,
+      createdAt: sentAt,
+      automatic: false,
+      ...extra,
+    }) as EventSendSummary;
+  const owners = send("owners", "2026-02-01T00:00:00Z");
+  const coHosts = send("co-hosts", "2026-02-02T00:00:00Z", { not_a_start: true });
+  assert.equal(sendStart("invitation", [coHosts, owners], shower).content.subject, "owners");
 });

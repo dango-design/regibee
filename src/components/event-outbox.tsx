@@ -51,6 +51,7 @@ export function EventOutbox({
   eventId,
   sends,
   guests,
+  sendableGuests = guests,
   setup,
   replyToEmail,
   readOnly = false,
@@ -62,6 +63,8 @@ export function EventOutbox({
   eventId: string;
   sends: EventSendSummary[];
   guests: EventGuest[];
+  /** The guests the viewer can email, for the composer. A co-host who can only add guests emails the ones they added. */
+  sendableGuests?: EventGuest[];
   setup: SendSetup;
   replyToEmail: string | null;
   /** For a co-host who can only view, and the support page: the list, with nothing to change. */
@@ -172,7 +175,9 @@ export function EventOutbox({
             const names = sendRecipients(send, guests)
               .filter((r) => r.result !== "Skipped")
               .map((r) => r.name);
-            const menu = readOnly
+            // A co-host who can only add guests leaves other hosts' emails alone.
+            const canChange = !readOnly && send.can_change !== false;
+            const menu = !canChange
               ? []
               : send.status === "draft"
                 ? [{ id: "delete", label: "Delete draft", icon: Trash2, destructive: true }]
@@ -200,7 +205,7 @@ export function EventOutbox({
                 onOpen={
                   send.status !== "draft"
                     ? () => setViewing(send)
-                    : readOnly
+                    : !canChange
                       ? undefined
                       : () => setComposing({ kind: send.kind, guestIds: send.guestIds, content: send.content, draftId: send.id })
                 }
@@ -242,7 +247,7 @@ export function EventOutbox({
           open
           onOpenChange={(open) => !open && setComposing(null)}
           eventId={eventId}
-          guests={guests}
+          guests={sendableGuests}
           setup={setup}
           start={composing}
           sends={sends}

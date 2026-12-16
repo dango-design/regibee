@@ -5,6 +5,7 @@ import { router, Stack } from "expo-router";
 import { useState } from "react";
 
 import type { EventGuest } from "@shared/events";
+import { canManageGuests } from "@shared/event-host-roles";
 import type { EventPageData } from "@shared/events-page-types";
 import { MAX_MESSAGE_BODY_LENGTH, MAX_MESSAGE_SUBJECT_LENGTH } from "@shared/event-updates";
 
@@ -20,7 +21,7 @@ import { pageContent } from "@/lib/layout";
 import { spacing, useTheme } from "@/lib/theme";
 
 export default function EventGuestMessageScreen() {
-  return <GuestScreen>{(data, guest) => <MessageForm data={data} guest={guest} />}</GuestScreen>;
+  return <GuestScreen can={canManageGuests}>{(data, guest) => <MessageForm data={data} guest={guest} />}</GuestScreen>;
 }
 
 function MessageForm({ data, guest }: { data: EventPageData; guest: EventGuest }) {

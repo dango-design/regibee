@@ -8,7 +8,7 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 
-import { canEditEvent, pageRole } from "@shared/event-host-roles";
+import { canManageGuests, pageRole } from "@shared/event-host-roles";
 import { joinMode } from "@shared/event-rsvp-rules";
 import { defaultSendSubject, sendFromName, sendKindLabel, type EventSendSummary } from "@shared/event-sends";
 import { updateReach, updateReachText, type EventMessage } from "@shared/event-updates";
@@ -105,8 +105,8 @@ function MessageEmail({ data, message }: { data: EventPageData; message: EventMe
           : "",
       ].filter(Boolean)}
     >
-      {/* Only a host's own message can be drawn again. A co-host who can only view can't ask the server for it. */}
-      {message.kind === "message" && canEditEvent(pageRole(data)) ? (
+      {/* Only a host's own message can be drawn again. Only a host who can send messages can ask the server for it. */}
+      {message.kind === "message" && canManageGuests(pageRole(data)) ? (
         <ActionEmailPreview
           action="emailPreviews.previewEventMessage"
           args={[event.id, { subject: message.subject, body: message.body ?? "" }]}

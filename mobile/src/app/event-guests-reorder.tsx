@@ -16,7 +16,7 @@ import { useState } from "react";
 import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
 import ReorderableList, { reorderItems, useReorderableDrag } from "react-native-reorderable-list";
 
-import { canEditEvent, pageRole } from "@shared/event-host-roles";
+import { canManageGuests, pageRole } from "@shared/event-host-roles";
 import type { EventGuest } from "@shared/events";
 import { byHousehold, familyOf, householdKey, householdName } from "@shared/households";
 import { dropTargetIn, type DropTarget } from "@shared/manual-order";
@@ -45,7 +45,7 @@ export default function ReorderGuestsScreen() {
   let body;
   if (!data) {
     body = page.isError ? <ErrorState message={errorMessage(page.error)} onRetry={() => page.refetch()} /> : <LoadingState />;
-  } else if (!canEditEvent(pageRole(data))) {
+  } else if (!canManageGuests(pageRole(data))) {
     body = <EmptyState icon="lock" title="You can't change guests" message="Ask the event's owner if you need to edit." />;
   } else {
     const family = openFamily ? data.guests.filter((g) => householdKey(g) === openFamily) : [];

@@ -28,6 +28,7 @@ import {
   replyHostIds,
   replyNames,
   sendAudience,
+  sendForViewer,
   type EventSendSummary,
   type SendContent,
   type SendContext,
@@ -35,6 +36,7 @@ import {
   type SendKind,
   type SendStatus,
 } from "@/lib/event-sends";
+import type { EventHostRole } from "@/lib/event-host-roles";
 import { exchangeKind, type EventDetails, type GiftExchange } from "@/lib/events";
 
 /** A row of event_sends. */
@@ -51,13 +53,15 @@ export interface SendRow {
   email_count: number;
   error: string | null;
   automatic: boolean;
+  /** Sent by a co-host who could only change the guests they added (src/lib/event-host-roles.ts). */
+  own_guests_only: boolean;
   created_by: string | null;
   created_at: string;
   updated_at: string;
 }
 
 const SEND_COLUMNS =
-  "id, event_id, kind, status, content, guest_ids, send_at, sent_at, sent_count, email_count, error, automatic, created_by, created_at, updated_at";
+  "id, event_id, kind, status, content, guest_ids, send_at, sent_at, sent_count, email_count, error, automatic, own_guests_only, created_by, created_at, updated_at";
 
 /** What the event has, for the composer's choices and defaults. */
 export function sendContextFor(
@@ -156,8 +160,13 @@ export async function underTestLimit(userId: string): Promise<boolean> {
   return true;
 }
 
-/** The latest content a host chose for this kind of send, so a late guest gets the same email. */
-export async function latestSendContent(eventId: string, kind: SendKind): Promise<unknown | null> {
+/**
+ * The latest content a host chose for this kind of send, so a late guest gets
+ * the same email. One from a co-host who could only change the guests they
+ * added was for those guests, so only that co-host (`userId`) starts from it:
+ * their words never reach the rest of the guest list.
+ */
+export async function latestSendContent(eventId: string, kind: SendKind, userId?: string): Promise<unknown | null> {
   const { data } = await supabaseAdmin
     .from("event_sends")
     .select("content")
@@ -165,6 +174,7 @@ export async function latestSendContent(eventId: string, kind: SendKind): Promis
     .eq("kind", kind)
     .eq("status", "sent")
     .eq("automatic", false)
+    .or(`own_guests_only.eq.false${userId ? `,created_by.eq.${userId}` : ""}`)
     .order("sent_at", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -321,7 +331,15 @@ export async function deliverSend(sendId: string, now: Date = new Date()): Promi
  */
 export async function sendRightAway(
   event: EventDetails,
-  input: { kind: SendKind; content: unknown; guestIds: string[]; userId: string; replyTo: string | null },
+  input: {
+    kind: SendKind;
+    content: unknown;
+    guestIds: string[];
+    userId: string;
+    replyTo: string | null;
+    /** The sender can only change the guests they added. */
+    ownGuestsOnly?: boolean;
+  },
 ): Promise<SendResult> {
   const now = new Date().toISOString();
   const { context } = await loadSendContext(event);
@@ -335,6 +353,7 @@ export async function sendRightAway(
       guest_ids: input.guestIds,
       send_at: now,
       created_by: input.userId,
+      own_guests_only: input.ownGuestsOnly === true,
     })
     .select(SEND_COLUMNS)
     .single();
@@ -470,8 +489,17 @@ async function sendHistory(sendIds: string[]): Promise<HistoryRow[]> {
   return rows;
 }
 
-/** The event's sends for the Messages tab, newest first, with how each one went. */
-export async function getEventSends(eventId: string, context: SendContext, limit = 30): Promise<EventSendSummary[]> {
+/**
+ * The event's sends for the Messages tab, newest first, with how each one
+ * went, and what this viewer can do with each (sendForViewer in
+ * src/lib/event-sends.ts).
+ */
+export async function getEventSends(
+  eventId: string,
+  context: SendContext,
+  viewer: { id: string; role: EventHostRole },
+  limit = 30,
+): Promise<EventSendSummary[]> {
   const { data } = await supabaseAdmin
     .from("event_sends")
     .select(SEND_COLUMNS)
@@ -508,6 +536,7 @@ export async function getEventSends(eventId: string, context: SendContext, limit
     emailCount: r.email_count,
     error: r.error,
     automatic: r.automatic,
+    ...sendForViewer(viewer, { createdBy: r.created_by, ownGuestsOnly: r.own_guests_only, status: r.status }),
     ...(counts.get(r.id) ?? { delivered: 0, opened: 0, bounced: 0 }),
     results: results.get(r.id) ?? {},
   }));

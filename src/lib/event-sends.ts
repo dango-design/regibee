@@ -10,6 +10,7 @@
 // phone app can use it through @shared/*. Sending is in
 // src/lib/event-sends-server.ts, and the actions in src/lib/actions/event-sends.ts.
 
+import { canAddGuests, canManageGuests, type EventHostRole } from "./event-host-roles.ts";
 import { DEFAULT_REMINDER_NOTE, REMINDER_GAP_MS } from "./event-updates.ts";
 import { namesList } from "./households.ts";
 import { invitationGiftPath } from "./invitation-page-types.ts";
@@ -452,7 +453,8 @@ export interface SendStart {
  * Closing the composer with changes, or undoing a send, keeps the email as a
  * draft with no guests: the host's unsent copy. That one opens first. Without
  * it, the latest one they sent, scheduled or saved as a draft does. Emails
- * Regibee sent by itself don't count. The first reminder starts from the
+ * Regibee sent by itself don't count, and neither do ones that aren't this
+ * host's to start from (sendForViewer). The first reminder starts from the
  * latest invitation, like the one Regibee sends before the reply-by date.
  */
 export function sendStart(kind: SendKind, sends: readonly EventSendSummary[], context: SendContext): SendStart {
@@ -461,7 +463,7 @@ export function sendStart(kind: SendKind, sends: readonly EventSendSummary[], co
   const newest = (list: EventSendSummary[]) =>
     list.reduce<EventSendSummary | null>((best, s) => (!best || when(s) > when(best) ? s : best), null);
   const lastOf = (k: SendKind) => {
-    const ours = sends.filter((s) => s.kind === k && !s.automatic);
+    const ours = sends.filter((s) => s.kind === k && !s.automatic && !s.not_a_start);
     return newest(ours.filter(isUnsentCopy)) ?? newest(ours);
   };
   const last = lastOf(kind);
@@ -898,6 +900,29 @@ export interface EventSendSummary {
    * The guest list's Emails view reads it. Older servers leave it out.
    */
   results?: Record<string, "sent" | "delivered" | "opened" | "bounced">;
+  /** The viewer can open this draft, or stop this scheduled send. Missing from older servers: then whoever can send can. */
+  can_change?: boolean;
+  /** The viewer's next email doesn't start from this one (sendStart). */
+  not_a_start?: boolean;
+}
+
+/**
+ * What a viewer can do with a send, by their role (src/lib/event-host-roles.ts).
+ * A co-host who can only add guests changes only their own drafts and
+ * scheduled sends, and starts from what went to everyone or what they sent
+ * themself, never another host's draft. And what they send goes to the guests
+ * they added, so nobody else's next email starts from it.
+ */
+export function sendForViewer(
+  viewer: { id: string; role: EventHostRole },
+  send: { createdBy: string | null; ownGuestsOnly: boolean; status: SendStatus },
+): Pick<EventSendSummary, "can_change" | "not_a_start"> {
+  const own = send.createdBy === viewer.id;
+  const manages = canManageGuests(viewer.role);
+  return {
+    can_change: manages || (canAddGuests(viewer.role) && own),
+    not_a_start: !own && (send.ownGuestsOnly || (!manages && send.status !== "sent")),
+  };
 }
 
 /** Why a time picked for a scheduled send won't do, or null. */

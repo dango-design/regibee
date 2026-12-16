@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireAccount } from "@/lib/require-account";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getEventForManager, getEventGuests, getSignupSheet } from "@/lib/events-server";
-import { VIEW_ONLY_ERROR } from "@/lib/event-host-roles";
+import { roleError } from "@/lib/event-host-roles";
 import { insertSignupSheet } from "@/lib/signups-server";
 import { signupRemovalEmails } from "@/lib/signup-removals";
 import { sendSignupRemovedEmails } from "@/lib/email";
@@ -34,7 +34,7 @@ async function requireHost(eventId: string) {
   if (error || !user) return { error: error ?? "You need an account to do this." } as const;
   const found = await getEventForManager(eventId, user.id);
   if (!found) return { error: "That event wasn't found, or you can't manage it." } as const;
-  if (!found.canEdit) return { error: VIEW_ONLY_ERROR } as const;
+  if (!found.canEdit) return { error: roleError(found.role) } as const;
   return { error: null, user, event: found.event } as const;
 }
 

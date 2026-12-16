@@ -75,8 +75,11 @@ export function SendsPanel({ data, viewOnly }: { data: EventPageData; viewOnly: 
   const seeEmail = (send: EventSendSummary) =>
     router.push({ pathname: "/event-email", params: { eventId, sendId: send.id } });
 
+  // A co-host who can only add guests leaves other hosts' emails alone.
+  const canChange = (send: EventSendSummary) => !viewOnly && send.can_change !== false;
+
   function menuFor(send: EventSendSummary): HeaderMenuChoice[] {
-    if (viewOnly) return [];
+    if (!canChange(send)) return [];
     if (send.status === "draft") {
       return [
         {
@@ -151,7 +154,7 @@ export function SendsPanel({ data, viewOnly }: { data: EventPageData; viewOnly: 
                 opens={draft ? "Opens the draft" : "Opens the email"}
                 onOpen={
                   draft
-                    ? viewOnly
+                    ? !canChange(send)
                       ? undefined
                       : () => openComposer(eventId, send.kind, send.guestIds, send.id)
                     : () => seeEmail(send)

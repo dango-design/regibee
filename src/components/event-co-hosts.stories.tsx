@@ -40,11 +40,13 @@ type Story = StoryObj<typeof EventCoHosts>;
 const hosts = [
   { userId: "user-linda", name: "Linda Upland", isOwner: true, role: "owner" as const },
   { userId: "user-jo", name: "Grandma Jo", isOwner: false, role: "edit" as const },
+  { userId: "user-kylie", name: "Kylie Owens", isOwner: false, role: "manage_guests" as const },
+  { userId: "user-gary", name: "Gary Hallet", isOwner: false, role: "add_guests" as const },
   { userId: "user-venue", name: "Rose Garden Events", isOwner: false, role: "view" as const },
 ];
 
 /**
- * Linda owns the event. Grandma Jo can edit, the venue can only view, and an
+ * Linda owns the event. Each co-host has a different role, and an
  * invitation for Dorothy to view is waiting.
  */
 export const OwnerViewing: Story = {
@@ -62,22 +64,24 @@ export const Phone: Story = {
   globals: { viewport: { value: "mobile1" } },
 };
 
-/** Inviting someone who can only view: the role first, then their email, then Send invite. */
+/** Inviting someone who can add guests: the role first, then their email, then Send invite. */
 export const ChoosingARole: Story = {
   args: { ...OwnerViewing.args, actions: { invite: fn(async () => ({ error: null })) } },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    const roles = canvas.getByRole("radiogroup", { name: "What co-hosts you invite can do" });
-    await expect(within(roles).getByRole("radio", { name: "Can edit" })).toBeChecked();
-    await userEvent.click(within(roles).getByRole("radio", { name: "Can view" }));
-    await expect(within(roles).getByRole("radio", { name: "Can view" })).toBeChecked();
+    const role = canvas.getByRole("button", { name: /What co-hosts you invite can do/ });
+    await expect(role).toHaveTextContent("Can edit");
+    await userEvent.click(role);
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await body.findByRole("option", { name: "Can add guests" }));
+    await waitFor(() => expect(role).toHaveTextContent("Can add guests"));
     await typeInto(canvas.getByRole("textbox", { name: "Email" }), "dorothy@example.com");
     await userEvent.click(canvas.getByRole("button", { name: "Send invite" }));
-    await expect(args.actions?.invite).toHaveBeenCalledWith(expect.any(String), "dorothy@example.com", "view");
+    await expect(args.actions?.invite).toHaveBeenCalledWith(expect.any(String), "dorothy@example.com", "add_guests");
   },
 };
 
-/** The owner's "…" menu on a co-host who can edit: view only, make owner, remove. */
+/** The owner's "…" menu on a co-host who can edit: the other roles, make owner, remove. */
 export const CoHostMenu: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: OwnerViewing.args,

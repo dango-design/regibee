@@ -118,6 +118,7 @@ import {
   unremindableGuests,
 } from "@/lib/event-updates";
 import { SEEN_LABELS, SEEN_STATES, type SeenState } from "@/lib/guest-opens";
+import { canChangeGuest, canManageGuests, type EventHostRole } from "@/lib/event-host-roles";
 import { deleteGuestTag, renameGuestTag, tagGuests, untagGuests } from "@/lib/actions/guest-tags";
 import { setGuestInviteMethod } from "@/lib/actions/event-sends";
 import { EventSendComposer, type ComposerStart, type SendActions } from "@/components/event-send-composer";
@@ -287,6 +288,12 @@ export interface EventGuestManagerProps {
    */
   readOnly?: boolean;
   /**
+   * The viewer's role. A co-host who can only add guests sees every guest,
+   * but opens, picks, invites and reminds only the ones they added
+   * (`can_change` on each guest), and has nothing that's for the whole list.
+   */
+  role?: EventHostRole;
+  /**
    * The support team's copy (with `readOnly`): each guest's row opens their
    * details to look at, with nothing in them that can be changed, and the
    * row has no follow button, since it would follow from the support account.
@@ -413,6 +420,7 @@ export function EventGuestManager({
   hostedBy = null,
   tags = [],
   readOnly = false,
+  role = "owner",
   inspect = false,
   comments,
   timeZone = null,
@@ -447,6 +455,12 @@ export function EventGuestManager({
     }
     router.refresh();
   };
+  // What's for the whole guest list: its order, its tags, messages, saving it
+  // as a group and requests to join.
+  const managesAll = !readOnly && canManageGuests(role);
+  const canChange = (guest: EventGuest) => inspect || (!readOnly && canChangeGuest(role, guest));
+  // The guests the host can change, who the to-dos and the buttons are about.
+  const yours = guests.filter(canChange);
   const [filter, setFilter] = useState<Filter>("all");
   // The table (src/components/guest-table.tsx): its view, sort, family grouping and search.
   const [view, setView] = useState<GuestTableView>("answers");
@@ -499,14 +513,14 @@ export function EventGuestManager({
   // guest whose email is private still gets it (src/lib/guest-emails.ts).
   // Addresses that bounced twice in a row aren't emailed (src/lib/email-bounces.ts).
   const emailable = (g: EventGuest) => canEmail(g) && !g.email_stopped;
-  const uninvited = guests.filter((g) => emailable(g) && !g.invited_at && g.rsvp_status === "pending");
+  const uninvited = yours.filter((g) => emailable(g) && !g.invited_at && g.rsvp_status === "pending");
   // Matches sendEventReminders (src/lib/event-updates.ts).
-  const remindable = remindableGuests(guests, now, emailable);
-  const remindStopped = remindableGuests(guests, now, canEmail).length - remindable.length;
-  const unremindable = unremindableGuests(guests, canEmail).length;
-  const textable = textQueue(guests);
+  const remindable = remindableGuests(yours, now, emailable);
+  const remindStopped = remindableGuests(yours, now, canEmail).length - remindable.length;
+  const unremindable = unremindableGuests(yours, canEmail).length;
+  const textable = textQueue(yours);
   // What needs the host, above the list (src/lib/guest-table.ts).
-  const todos = guestTodos(guests, now);
+  const todos = guestTodos(yours, now);
   // Not sent anything that counts as an invitation, among the guests the tag filter shows.
   const taggedTodos = guestTodos(tagged, now);
   const notSentIds = new Set([...taggedTodos.toEmail, ...taggedTodos.toText, ...taggedTodos.noWay].map((g) => g.id));
@@ -845,7 +859,7 @@ export function EventGuestManager({
                 // skipped, and so does anyone their family's addresses reach.
                 setComposing({
                   kind: "invitation",
-                  guestIds: guests
+                  guestIds: yours
                     .filter((g) => (canEmail(g) || todos.toEmail.includes(g)) && !g.invited_at && g.rsvp_status === "pending")
                     .map((g) => g.id),
                 })
@@ -854,7 +868,7 @@ export function EventGuestManager({
           onText={() => setTexting(textable.map((g) => ({ id: g.id, name: g.name, phone: g.phone as string })))}
           onRemind={() =>
             sendSetup
-              ? setComposing({ kind: "reminder", guestIds: remindableGuests(guests, now, canEmail).map((g) => g.id) })
+              ? setComposing({ kind: "reminder", guestIds: remindableGuests(yours, now, canEmail).map((g) => g.id) })
               : setReminding(true)
           }
           onOpen={setEditingId}
@@ -870,10 +884,10 @@ export function EventGuestManager({
         askKids={askKids}
         questions={questions}
         actions={requestActions}
-        readOnly={readOnly}
+        readOnly={!managesAll}
       />
 
-      <EmailChangeRequests eventId={eventId} guests={guests} actions={emailChangeActions} readOnly={readOnly} />
+      <EmailChangeRequests eventId={eventId} guests={guests} actions={emailChangeActions} readOnly={readOnly} canAnswer={canChange} />
 
       {/* The list */}
       <section aria-labelledby="guest-list-heading">
@@ -896,7 +910,7 @@ export function EventGuestManager({
               className="w-44 max-sm:w-36"
             />
           )}
-          {guests.length > 0 && !readOnly && (
+          {yours.length > 0 && !readOnly && (
             <Button
               variant={selecting ? "default" : "outline"}
               size="sm"
@@ -916,7 +930,7 @@ export function EventGuestManager({
             <RowActionsMenu
               label="More guest list actions"
               actions={[
-                ...(readOnly ? [] : [{ id: "group", label: "Save as a group", icon: Users }]),
+                ...(!managesAll ? [] : [{ id: "group", label: "Save as a group", icon: Users }]),
                 { id: "csv", label: "Download CSV", icon: Download },
               ]}
               onAction={(id) => {
@@ -983,7 +997,7 @@ export function EventGuestManager({
                   onChange={setTagFilter}
                   options={tagFilterOptions(tags, guests)}
                 />
-                {!readOnly && (
+                {managesAll && (
                   <Button variant="ghost" size="sm" onClick={() => setManagingTags(true)}>
                     <span className="inline-flex items-center gap-1.5">
                       <Tag className="size-4" />
@@ -1061,10 +1075,10 @@ export function EventGuestManager({
         {selecting && (
           <SelectionBar
             tags={tags}
-            shown={shown}
+            shown={shown.filter(canChange)}
             selected={selectedGuests}
             busy={tagging}
-            onSelectAll={() => setSelected(new Set(shown.map((g) => g.id)))}
+            onSelectAll={() => setSelected(new Set(shown.filter(canChange).map((g) => g.id)))}
             onClear={() => setSelected(new Set())}
             onCombine={() => setCombining(true)}
             onTakeOut={selectedGuests.some((g) => inFamily(g, guests)) ? () => setTakingOut(true) : undefined}
@@ -1128,7 +1142,7 @@ export function EventGuestManager({
             sort={sort}
             onSort={(key) => setSort(nextSort(sort, key))}
             reorder={
-              readOnly || sort || !groupFamilies || selecting
+              !managesAll || sort || !groupFamilies || selecting
                 ? undefined
                 : {
                     moveFamily: (guestId, target) =>
@@ -1153,8 +1167,9 @@ export function EventGuestManager({
             tags={tags}
             followActions={followActions}
             onOpen={readOnly && !inspect ? undefined : setEditingId}
+            canChange={canChange}
             onlyLook={inspect}
-            onMessage={readOnly ? undefined : (guest) => setMessaging({ id: guest.id, name: guest.name })}
+            onMessage={!managesAll ? undefined : (guest) => setMessaging({ id: guest.id, name: guest.name })}
             canMessage={(guest) => canEmail(guest) && !guest.email_stopped}
             selecting={selecting}
             selected={selected}
@@ -1175,13 +1190,14 @@ export function EventGuestManager({
       <EventResponses
         questions={questions}
         guests={guests}
-        onOpenGuest={readOnly && !inspect ? undefined : setEditingId}
+        // Names open details where every guest has some to open.
+        onOpenGuest={managesAll || inspect ? setEditingId : undefined}
       />
 
       <GuestActivity
         activity={guestActivity(guests, comments)}
         timeZone={timeZone}
-        onOpenGuest={readOnly && !inspect ? undefined : setEditingId}
+        onOpenGuest={managesAll || inspect ? setEditingId : undefined}
       />
 
       {combining && (
@@ -1270,10 +1286,14 @@ export function EventGuestManager({
           onlyLook={inspect}
           onClose={() => setEditingId(null)}
           onSaved={() => router.refresh()}
-          onMessage={(guest) => {
-            setEditingId(null);
-            setMessaging({ id: guest.id, name: guest.name });
-          }}
+          onMessage={
+            managesAll || inspect
+              ? (guest) => {
+                  setEditingId(null);
+                  setMessaging({ id: guest.id, name: guest.name });
+                }
+              : undefined
+          }
           onInvite={(guest) => {
             setEditingId(null);
             if (sendSetup) setComposing({ kind: "invitation", guestIds: [guest.id] });
@@ -1292,7 +1312,7 @@ export function EventGuestManager({
             setSelected(new Set());
           }}
           eventId={eventId}
-          guests={guests}
+          guests={yours}
           setup={sendSetup}
           start={composing}
           sends={sends}

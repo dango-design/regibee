@@ -20,7 +20,8 @@ import {
 } from "@/lib/events";
 import { joinMode, joinModeText, videoHost } from "@/lib/event-rsvp-rules";
 import { ACTIVITY_ID } from "@/lib/guest-activity";
-import { hostTodos, latestReplies } from "@/lib/host-todos";
+import type { EventHostRole } from "@/lib/event-host-roles";
+import { hostTodosFor, latestReplies } from "@/lib/host-todos";
 import { guestPageNoun } from "@/lib/occasions";
 import { RSVP_STATUS_STYLES } from "@/lib/rsvp-status-styles";
 import { designerHref, editSectionHref, type EditEventSection } from "@/lib/edit-event-sections";
@@ -50,6 +51,7 @@ export function EventOverview({
   needsGifts,
   drawStale,
   viewOnly,
+  role,
   signupStarter,
   registries = [],
   exchange = null,
@@ -69,8 +71,10 @@ export function EventOverview({
   /** The occasion usually has gifts and none were added. */
   needsGifts: boolean;
   drawStale: boolean;
-  /** A co-host who can only view: no to-dos, and nothing that leads to a change. */
+  /** A co-host who can't edit the event: nothing that leads to a change of it. */
   viewOnly: boolean;
+  /** The viewer's role, for which to-dos are theirs (hostTodosFor). */
+  role: EventHostRole;
   /** "Add a sign-up sheet", for an event without one. */
   signupStarter?: ReactNode;
   /** For the picture of the invitation. */
@@ -86,7 +90,7 @@ export function EventOverview({
   const edit = (section: EditEventSection, label: string) =>
     viewOnly ? null : { href: editSectionHref(editPath, section, "overview"), label };
   const summary = summarizeRsvps(guests);
-  const todos = viewOnly ? [] : hostTodos({ guests, requests, needsGifts, drawStale });
+  const todos = hostTodosFor(role, { guests, requests, needsGifts, drawStale });
   const replies = latestReplies(guests);
 
   return (

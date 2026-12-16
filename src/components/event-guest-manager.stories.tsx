@@ -909,6 +909,29 @@ export const ViewOnlyWithTags: Story = {
 };
 
 /**
+ * A co-host who can only add guests: they see every guest, but open, pick and
+ * remind only the one they added, Elphaba. The tags, the order, messages and
+ * saving the list are for hosts who manage every guest.
+ */
+export const CanAddGuests: Story = {
+  args: {
+    guests: taggedGuests.map((g) => (g.name === "Elphaba Thropp" ? { ...g, can_change: true } : { ...g, can_change: false, token: "", phone: null })),
+    tags: sampleTags,
+    role: "add_guests",
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: "Add guests" })).toBeInTheDocument();
+    await expect(canvas.getAllByRole("button", { name: /^See / })).toHaveLength(1);
+    await expect(canvas.getByRole("button", { name: "See Elphaba Thropp" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Edit tags" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: /^Message / })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Select" }));
+    await expect(canvas.getAllByRole("checkbox", { name: /^Select / })).toHaveLength(1);
+  },
+};
+
+/**
  * Filtered to "Family": only their rows show, and the RSVP filters count
  * them alone. Download CSV adds a Tags column.
  */
