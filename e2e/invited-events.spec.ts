@@ -87,14 +87,29 @@ test("the Events tab lists events you're invited to apart from the ones you host
   await partyCard.getByRole("link", { name: "RSVP" }).click();
   await page.waitForURL(`**/e/${party.slug}?g=${partyToken}`);
 
-  // "Coming up" on My registries lists it too, with Gil's reply, next to the
-  // dinner Gil hosts.
+  // Home asks Gil to answer it, first in "Needs you", and "Coming up" has only
+  // the dinner Gil hosts.
   await page.goto("/dashboard");
+  const rsvp = page.getByRole("region", { name: "Needs you" }).getByRole("link", { name: `RSVP to Pool Party ${id}` });
+  await expect(rsvp).toHaveAttribute("href", `/e/${party.slug}?g=${partyToken}`);
   const comingUp = page.getByRole("region", { name: "Coming up" });
   const cards = comingUp.getByRole("listitem").getByRole("link");
+  await expect(cards).toHaveCount(1);
+  await expect(cards.nth(0)).toHaveAccessibleName(new RegExp(`^Gil's Dinner ${id}\\s*\\. 10 days to go\\.`));
+  await expect(cards.nth(0)).toHaveAttribute("href", `/dashboard/events/${dinner.id}`);
+
+  // Once Gil answers, it moves to "Coming up" with the answer.
+  const { error: replyError } = await db.from("event_guests").update({ rsvp_status: "maybe" }).eq("token", partyToken);
+  if (replyError) throw replyError;
+  await page.reload();
   await expect(cards).toHaveCount(2);
-  await expect(cards.nth(0)).toHaveAccessibleName(new RegExp(`^Pool Party ${id}\\s*\\. 4 days to go\\..*You haven't replied`));
+  await expect(cards.nth(0)).toHaveAccessibleName(new RegExp(`^Pool Party ${id}\\s*\\. 4 days to go\\..*You said maybe`));
   await expect(cards.nth(0)).toHaveAttribute("href", `/e/${party.slug}?g=${partyToken}`);
-  await expect(cards.nth(1)).toHaveAccessibleName(new RegExp(`^Gil's Dinner ${id}\\s*\\. 10 days to go\\.`));
-  await expect(cards.nth(1)).toHaveAttribute("href", `/dashboard/events/${dinner.id}`);
+  await expect(rsvp).toHaveCount(0);
+
+  // A cancelled event isn't on Home.
+  const { error: cancelError } = await db.from("events").update({ cancelled_at: new Date().toISOString() }).eq("id", party.id);
+  if (cancelError) throw cancelError;
+  await page.reload();
+  await expect(cards).toHaveCount(1);
 });

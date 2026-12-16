@@ -185,6 +185,8 @@ export type InvitedEventEntry = Pick<
   | "design"
   | "hosted_by"
   | "cancelled_at"
+  | "rsvp_by"
+  | "close_at_rsvp_by"
 > & {
   rsvp_status: EventGuest["rsvp_status"];
   /** The user's own guest link token. */
@@ -253,7 +255,7 @@ export async function listInvitedEventsForUser(viewer: {
 
   const { data, error } = await supabaseAdmin
     .from("events")
-    .select("id, slug, title, event_type, event_date, start_time, end_time, time_zone, image_url, theme_color, header_pattern, design, hosted_by, cancelled_at")
+    .select("id, slug, title, event_type, event_date, start_time, end_time, time_zone, image_url, theme_color, header_pattern, design, hosted_by, cancelled_at, rsvp_by, close_at_rsvp_by")
     .in("id", [...guestByEvent.keys()])
     // A host on their own guest list sees the event under the ones they host.
     .neq("owner_id", viewer.id)
@@ -344,7 +346,12 @@ async function managedRegistryIds(userId: string): Promise<string[]> {
   return [...new Set([...(managed || []).map((m) => m.registry_id as string), ...(owned || []).map((r) => r.id as string)])];
 }
 
-export type LinkedEventEntry = Pick<EventDetails, "id" | "slug" | "title" | "event_date" | "event_type"> & {
+type LinkedEventColumns = Pick<
+  EventDetails,
+  "id" | "slug" | "title" | "event_date" | "event_type" | "image_url" | "theme_color" | "header_pattern" | "design" | "cancelled_at"
+>;
+
+export type LinkedEventEntry = LinkedEventColumns & {
   /** Which of the user's registries it links. */
   registryTitles: string[];
 };
@@ -360,7 +367,7 @@ export async function listLinkedEventsForUser(userId: string): Promise<LinkedEve
 
   const { data: links } = await supabaseAdmin
     .from("event_registries")
-    .select("event_id, registries(title), events(id, slug, title, event_date, event_type, owner_id)")
+    .select("event_id, registries(title), events(id, slug, title, event_date, event_type, image_url, theme_color, header_pattern, design, cancelled_at, owner_id)")
     .in("registry_id", registryIds);
   if (!links || links.length === 0) return [];
 
@@ -371,7 +378,7 @@ export async function listLinkedEventsForUser(userId: string): Promise<LinkedEve
   for (const link of links as unknown as {
     event_id: string;
     registries: { title: string } | null;
-    events: (Pick<EventDetails, "id" | "slug" | "title" | "event_date" | "event_type"> & { owner_id: string }) | null;
+    events: (LinkedEventColumns & { owner_id: string }) | null;
   }[]) {
     const event = link.events;
     if (!event || event.owner_id === userId || hostedIds.has(event.id)) continue;
@@ -381,6 +388,11 @@ export async function listLinkedEventsForUser(userId: string): Promise<LinkedEve
       title: event.title,
       event_date: event.event_date,
       event_type: event.event_type,
+      image_url: event.image_url,
+      theme_color: event.theme_color,
+      header_pattern: event.header_pattern,
+      design: event.design,
+      cancelled_at: event.cancelled_at,
       registryTitles: [],
     };
     if (link.registries?.title) entry.registryTitles.push(link.registries.title);

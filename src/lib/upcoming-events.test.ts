@@ -4,7 +4,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { countdownLabel, daysUntil } from "./occasions.ts";
-import { UPCOMING_EVENTS_LIMIT, pickUpcomingEvents, type UpcomingEventCandidate } from "./upcoming-events.ts";
+import {
+  UPCOMING_EVENTS_LIMIT,
+  pickUpcomingEvents,
+  waitingForReply,
+  type InvitationCandidate,
+  type UpcomingEventCandidate,
+} from "./upcoming-events.ts";
 
 const TODAY = "2026-11-20";
 
@@ -124,4 +130,53 @@ test("pickUpcomingEvents sorts events on the same day by title", () => {
     picked.map((e) => e.title),
     ["Afternoon tea", "Brunch"],
   );
+});
+
+function invitation(id: string, eventDate: string | null, overrides: Partial<InvitationCandidate> = {}): InvitationCandidate {
+  return {
+    id,
+    slug: `${id}-slug`,
+    title: id,
+    eventType: "birthday",
+    eventDate,
+    time: null,
+    imageUrl: null,
+    hostedBy: null,
+    replyBy: null,
+    guestToken: `${id}-token`,
+    rsvp: "pending",
+    closed: false,
+    ...overrides,
+  };
+}
+
+test("waitingForReply keeps unanswered invitations, soonest first and no-date ones last", () => {
+  const waiting = waitingForReply(
+    [
+      invitation("someday", null),
+      invitation("later", "2026-12-20"),
+      invitation("today", "2026-11-20"),
+      invitation("yesterday", "2026-11-19"),
+      invitation("going", "2026-11-22", { rsvp: "yes" }),
+      invitation("maybe", "2026-11-22", { rsvp: "maybe" }),
+      invitation("waitlisted", "2026-11-22", { rsvp: "waitlist" }),
+      invitation("closed", "2026-11-22", { closed: true }),
+    ],
+    TODAY,
+  );
+  assert.deepEqual(
+    waiting.map((e) => e.id),
+    ["today", "later", "someday"],
+  );
+  // What decided it doesn't go to the page.
+  assert.equal("closed" in waiting[0], false);
+});
+
+test("waitingForReply drops a reply-by date that's past", () => {
+  const [past, next] = waitingForReply(
+    [invitation("a", "2026-12-01", { replyBy: "2026-11-19" }), invitation("b", "2026-12-02", { replyBy: "2026-11-20" })],
+    TODAY,
+  );
+  assert.equal(past.replyBy, null);
+  assert.equal(next.replyBy, "2026-11-20");
 });

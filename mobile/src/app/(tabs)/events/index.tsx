@@ -1,7 +1,6 @@
 // The Events tab: the website's (src/components/events-overview.tsx and
 // groups-section.tsx), from the same loader (src/lib/events-page.ts).
 
-import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
 import { useState } from "react";
 import { Alert, RefreshControl, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
@@ -9,17 +8,11 @@ import { Alert, RefreshControl, StyleSheet, View, type StyleProp, type ViewStyle
 import { eventTypeLabel, formatShortEventDate, MY_RSVP_LABELS, rsvpStatsText, type RsvpStatus } from "@shared/events";
 import type { EventsTabCard, EventsTabInvite } from "@shared/events-page-types";
 import { memberCountLabel } from "@shared/groups";
-import { defaultEventIcon, eventPattern } from "@shared/event-design";
-import { eventScene } from "@shared/event-scenes";
 import { countdownLabel } from "@shared/occasions";
 
-import { BandPattern } from "@/components/band-pattern";
+import { EventPicture } from "@/components/event/event-picture";
 import { Icon, type IconName } from "@/components/icon";
-import { backdropFor } from "@/components/invitation/band-card";
-import { useInvitationColors } from "@/components/invitation/colors";
-import { eventIconName } from "@/components/invitation/event-icon";
 import { KeyboardScrollView } from "@/components/keyboard";
-import { SceneFill } from "@/components/list-cover-fill";
 import { NavRow } from "@/components/nav-row";
 import { Button, Card, Divider, EmptyState, ErrorState, Field, IconButton, LoadingState, Pill, Section, Text } from "@/components/ui";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
@@ -173,44 +166,6 @@ export default function EventsScreen() {
   );
 }
 
-/**
- * An event card's picture, as the website's card draws it
- * (src/components/event-card.tsx): the invitation's uploaded picture, or the
- * scene, the background when there's no card, or the cover's color and pattern.
- */
-function EventThumb({ event }: { event: EventsTabCard | EventsTabInvite }) {
-  const theme = useTheme();
-  const colors = useInvitationColors(event.themeColor, event.eventType);
-  // Older servers send no icon: the occasion's, as before.
-  const iconId = event.icon === undefined ? defaultEventIcon(event.eventType) : event.icon;
-  if (event.imageUrl) return <Image source={{ uri: event.imageUrl }} style={styles.thumb} contentFit="cover" />;
-  // A scene newer than this build is null here, so its card draws the cover's color.
-  const scene = eventScene(event.scene);
-  if (scene) {
-    return (
-      <View style={[styles.thumb, { backgroundColor: scene.wash, overflow: "hidden" }]}>
-        <SceneFill scene={scene} small />
-      </View>
-    );
-  }
-  const backdrop = backdropFor(event.backdrop ?? null, theme.dark);
-  return (
-    <View style={[styles.thumb, { backgroundColor: backdrop ?? colors.fill, alignItems: "center", justifyContent: "center", overflow: "hidden" }]}>
-      {/* White over the color, as on the cover. A background with no card has no pattern. */}
-      {backdrop ? null : (
-        <View style={[StyleSheet.absoluteFill, { opacity: theme.dark ? 0.1 : 0.7 }]}>
-          <BandPattern patternId={eventPattern(event.headerPattern).id} color="#FFFFFF" />
-        </View>
-      )}
-      {iconId ? (
-        <View style={[styles.thumbIcon, { backgroundColor: theme.surface }]}>
-          <Icon name={eventIconName(iconId)} size={16} color={colors.ink} />
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
 /** An event's card, as the website's EventCard (src/components/event-card.tsx) shows it. */
 function EventCard({ event, today, style }: { event: EventsTabCard; today: string; style?: StyleProp<ViewStyle> }) {
   const theme = useTheme();
@@ -218,7 +173,7 @@ function EventCard({ event, today, style }: { event: EventsTabCard; today: strin
   return (
     <Card onPress={open} accessibilityRole="button" style={style}>
       <View style={{ flexDirection: "row", gap: spacing.md, alignItems: "center" }}>
-        <EventThumb event={event} />
+        <EventPicture event={event} style={styles.thumb} />
         <View style={{ flex: 1, gap: 4 }}>
           <Text variant="caption" tone="tertiary" style={{ textTransform: "uppercase", letterSpacing: 0.4 }}>
             {eventTypeLabel(event.eventType)}
@@ -306,7 +261,7 @@ function InviteCard({
   return (
     <Card onPress={open} accessibilityRole="link" style={style}>
       <View style={{ flexDirection: "row", gap: spacing.md, alignItems: "center" }}>
-        <EventThumb event={event} />
+        <EventPicture event={event} style={styles.thumb} />
         <View style={{ flex: 1, gap: 4 }}>
           <Text variant="headline" numberOfLines={2}>
             {event.title}
@@ -404,5 +359,4 @@ function GroupsSection({ groups }: { groups: { id: string; name: string; memberC
 
 const styles = StyleSheet.create({
   thumb: { width: 60, height: 60, borderRadius: radius.md },
-  thumbIcon: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
 });
