@@ -526,7 +526,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 registry you last added to, and the gifts you gave on other people&apos;s lists, so the app knows
                 they&apos;re yours. It also keeps, for each account, the date of the newest update you closed What&apos;s
                 new on, so it shows only once. It keeps which invitations were opened on the phone, so each one&apos;s opening
-                animation plays once. If you close the offer of a free account on a page for guests, it keeps that, so the offer doesn&apos;t
+                animation plays once, and whether you turned on the compact guest list for your events. If you close the offer of a free account on a page for guests, it keeps that, so the offer doesn&apos;t
                 show again, and while you sign up or log in from the offer, it keeps the page to go back to, for up to a day. With notifications on, it also keeps the phone&apos;s notification token
                 and whether you turned notifications off. Signing out removes the session, the copy and the token. Deleting the app removes everything it kept.
               </li>
@@ -711,6 +711,10 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>
                 If you pick light or dark in the account menu, your browser remembers it. It stays in your browser
                 and isn&apos;t sent to us.
+              </li>
+              <li>
+                If you turn on the compact guest list for your events, your browser remembers it. It stays in your
+                browser and isn&apos;t sent to us.
               </li>
               <li>
                 When you&apos;re signed in, your browser remembers the date of the newest update you closed the
