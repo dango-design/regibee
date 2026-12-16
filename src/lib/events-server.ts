@@ -22,7 +22,7 @@ import {
   type LinkedRegistry,
 } from "@/lib/events";
 import type { SignupClaim, SignupItem, SignupSheet, SignupSheetWithRows } from "@/lib/signups";
-import { invitationUpdates, type EventMessage, type InvitationUpdate } from "@/lib/event-updates";
+import { dateIn, invitationUpdates, type EventMessage, type InvitationUpdate } from "@/lib/event-updates";
 import type { EventGuestContext } from "@/lib/event-guest-cookie";
 import { seesGuestAddress, type AddressAudience } from "@/lib/exchange-addresses";
 import { canEditEvent, readCoHostRole, type CoHostRole, type EventHostRole } from "@/lib/event-host-roles";
@@ -980,6 +980,52 @@ export async function eventGuestFromToken(
     ...(guest.unnamed ? { unnamed: true } : {}),
     email: (guest.email as string | null) ?? null,
     santa,
+  };
+}
+
+/**
+ * The event guest behind a gift given from a list's plain link, found by the
+ * email they gave. Only when everyone gives everyone, so the other guests see
+ * who reserved what however the giver opened the list.
+ *
+ * Nothing says which event the gift is for, so the list must be on just one
+ * event that's still coming. Anyone can type an email, so use this only to
+ * match a gift to a guest, never to show or prefill anything about them.
+ */
+export async function eventGuestFromEmail(registryIds: string[], email: string): Promise<EventGuestContext | null> {
+  const address = email.trim().toLowerCase();
+  if (!address || registryIds.length === 0) return null;
+  const found = await Promise.all(registryIds.map((id) => eventIdsForRegistry(id)));
+  const eventIds = [...new Set(found.flatMap(({ linked, guestLists }) => [...linked, ...guestLists]))];
+  if (eventIds.length === 0) return null;
+
+  const { data: events } = await supabaseAdmin
+    .from("events")
+    .select("id, event_date, time_zone")
+    .in("id", eventIds)
+    .is("cancelled_at", null);
+  const coming = (events ?? []).filter(
+    (event) => !event.event_date || event.event_date >= dateIn(event.time_zone as string | null),
+  );
+  if (coming.length !== 1) return null;
+  const eventId = coming[0].id as string;
+  if (exchangeKind(await getGiftExchange(eventId)) !== "everyone") return null;
+
+  const { data: guest } = await supabaseAdmin
+    .from("event_guests")
+    .select("id, name, unnamed, email")
+    .eq("event_id", eventId)
+    .eq("email", address)
+    .not("rsvp_status", "in", "(requested,declined)")
+    .maybeSingle();
+  if (!guest) return null;
+  return {
+    eventId,
+    guestId: guest.id as string,
+    name: guest.name as string,
+    ...(guest.unnamed ? { unnamed: true } : {}),
+    email: (guest.email as string | null) ?? null,
+    santa: null,
   };
 }
 

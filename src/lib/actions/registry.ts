@@ -55,6 +55,7 @@ import { parseStorePerksState, storePerksSettings } from "@/lib/store-perks";
 import { MY_GIFTS_COOKIE, MY_GIFTS_COOKIE_OPTIONS, withFundGift, withGift } from "@/lib/my-gifts-cookie";
 import { readEventGuestCookie } from "@/lib/event-guest-cookie";
 import {
+  eventGuestFromEmail,
   eventGuestFromToken,
   eventIncludesRegistry,
   eventRevealsFor,
@@ -132,6 +133,10 @@ function eventLinkFromForm(formData: FormData): { eventSlug: string; token: stri
  *   guests then see who reserved it (src/app/r/[slug]/page.tsx).
  * - Anywhere else, nothing changes.
  *
+ * A guest who opened the list from its plain link is matched by the email
+ * they gave (`buyerEmail`), but only for an everyone-gives-everyone event
+ * (eventGuestFromEmail).
+ *
  * The phone app has no cookie. It sends the event's slug and the guest's
  * RSVP token instead (`link`), which are checked the same way the gift link
  * route checks them.
@@ -143,11 +148,12 @@ function eventLinkFromForm(formData: FormData): { eventSlug: string; token: stri
 async function recordEventGuestOnGift(
   purchaseId: string,
   target: { itemId: string } | { fundId: string },
-  link: { eventSlug: string; token: string } | null = null
+  link: { eventSlug: string; token: string } | null = null,
+  buyerEmail: string | null = null,
 ): Promise<{ hideGiver: boolean }> {
   try {
     const cookieGuest = link ? null : await readEventGuestCookie();
-    if (!link && !cookieGuest) return { hideGiver: false };
+    if (!link && !cookieGuest && !buyerEmail) return { hideGiver: false };
 
     // An item can be on several of its owner's lists (src/lib/list-items.ts),
     // so a gift through any of them counts for each.
@@ -160,15 +166,18 @@ async function recordEventGuestOnGift(
     }
     if (registryIds.length === 0) return { hideGiver: false };
 
-    const guest = link ? await eventGuestFromToken(link.eventSlug, link.token, registryIds) : cookieGuest;
-    if (!guest || !isUuid(guest.eventId) || !isUuid(guest.guestId)) return { hideGiver: false };
+    let guest = link ? await eventGuestFromToken(link.eventSlug, link.token, registryIds) : cookieGuest;
+    if (guest && (!isUuid(guest.eventId) || !isUuid(guest.guestId))) guest = null;
 
-    let hideGiver = false;
-    if (guest.santa?.registryId && registryIds.includes(guest.santa.registryId)) {
-      hideGiver = true;
-    } else if (!(await eventIncludesRegistry(guest.eventId, registryIds))) {
-      return { hideGiver: false };
+    const hideGiver = Boolean(guest?.santa?.registryId && registryIds.includes(guest.santa.registryId));
+    if (!hideGiver) {
+      if (guest && !(await eventIncludesRegistry(guest.eventId, registryIds))) guest = null;
+      if (!guest && buyerEmail) {
+        guest = await eventGuestFromEmail(registryIds, buyerEmail);
+        if (guest && !(await eventIncludesRegistry(guest.eventId, registryIds))) guest = null;
+      }
     }
+    if (!guest) return { hideGiver: false };
 
     if (hideGiver) {
       // The list's owners can read their purchases with the anon key, so the
@@ -969,7 +978,7 @@ export async function reserveItem(formData: FormData): Promise<ReserveItemResult
   // and the list the guest was on for its name, link and address.
   const givenOn = await giftListId(itemId, listId).catch(() => null);
   await Promise.all([
-    recordEventGuestOnGift(purchaseId, { itemId }, eventLink),
+    recordEventGuestOnGift(purchaseId, { itemId }, eventLink, buyerEmail),
     givenOn ? recordGiftList(purchaseId, givenOn) : null,
   ]);
 
@@ -2330,7 +2339,7 @@ export async function coverParentPurchasedItem(formData: FormData): Promise<Cove
   // Before the emails below, as in reserveItem.
   const givenOn = await giftListId(itemId, String(formData.get("listId") ?? "") || null).catch(() => null);
   await Promise.all([
-    recordEventGuestOnGift(purchaseId, { itemId }, eventLinkFromForm(formData)),
+    recordEventGuestOnGift(purchaseId, { itemId }, eventLinkFromForm(formData), buyerEmail),
     givenOn ? recordGiftList(purchaseId, givenOn) : null,
   ]);
 
