@@ -62,7 +62,7 @@ Run additional checks matching what changed:
 - **`src/lib/auth-email-templates.ts`:** `npm run auth-emails`, and copy any new subject into `supabase/config.toml` (update production templates after merging).
 - **E2E flows / emails / `supabase/migrations` / `e2e/`:** if Docker is running and port `3100` is free (do not stop another session's test run), run relevant specs with `npm run test:e2e -- e2e/<file>.spec.ts` (run `npm run e2e:db` first only after adding a migration and when port `3100` is free). Otherwise let CI run **End-to-end tests**.
 - **`extension/` or shared extension libs (`extension.ts`, `gtin.ts`, `item-categories.ts`, `retailers.ts`, `store-item-name.ts`, `wishlist-import.ts`):** `npm run extension:build` and `npm run test:extension` (skips if saved store pages are absent).
-- **`mobile/`, `extension/src/product-reader.ts`, `@shared/*` files, or app-called loaders/actions:** run `npm run lint` and `npm run check` in `mobile/` (run `npm run product-reader` in `mobile/` first if `extension/src/product-reader.ts` changed; add new `@shared/*` files to `.github/workflows/mobile-update.yml` paths).
+- **`mobile/`, `extension/src/product-reader.ts`, `@shared/*` files, or app-called loaders/actions:** run `npm run lint`, `npm run check` and `npm test` in `mobile/` (run `npm run product-reader` in `mobile/` first if `extension/src/product-reader.ts` changed; add new `@shared/*` files to `.github/workflows/mobile-update.yml` paths).
 
 *(Note: root `npm run lint` currently fails because `eslint.config.mjs` imports `eslint-plugin-storybook`, which is not in `package.json`.)*
 
