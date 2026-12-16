@@ -5,6 +5,7 @@ import { addressRequestPath } from "@/lib/address-requests";
 import { checkInHomeText } from "@/lib/gift-checkin";
 import { EventPicture } from "@/components/event-picture";
 import { HomeSection } from "@/components/home-section";
+import { GiftArt } from "@/components/item-image";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { eventHref } from "@/components/upcoming-events";
 import type {
@@ -16,6 +17,7 @@ import type {
   DashboardHostInvite,
   DashboardUpdate,
 } from "@/lib/dashboard-page-types";
+import { giftArtFor } from "@/lib/gift-art";
 import type { UpcomingBirthday } from "@/lib/gift-profile";
 import {
   addressRequestText,
@@ -295,7 +297,7 @@ export function ListUpdates({
   );
 }
 
-/** One followed list's new items, with photos of up to three. */
+/** One followed list's new items, with pictures of up to three. */
 function FollowingCard({ update, now }: { update: DashboardFollowingUpdate; now: Date }) {
   const parts = followingUpdateText(update);
   return (
@@ -318,13 +320,16 @@ function FollowingCard({ update, now }: { update: DashboardFollowingUpdate; now:
           {update.items.map((item) => (
             <span key={item.id} className="flex min-w-0 flex-col gap-1.5">
               {/* Store photos keep a light tile in dark mode, since most have a white background. */}
-              <span className="flex aspect-square items-center justify-center overflow-hidden rounded-xl border border-secondary bg-white">
-                {item.imageUrl ? (
-                  <img src={item.imageUrl} alt="" loading="lazy" className="size-full object-contain" />
-                ) : (
-                  <Gift aria-hidden="true" className="size-6 text-gray-400" />
-                )}
-              </span>
+              {item.imageUrl ? (
+                <img
+                  src={item.imageUrl}
+                  alt=""
+                  loading="lazy"
+                  className="aspect-square w-full rounded-xl border border-secondary bg-white object-contain"
+                />
+              ) : (
+                <GiftArt art={giftArtFor({ title: item.title })} className="aspect-square w-full rounded-xl" />
+              )}
               <span className="truncate text-xs font-medium text-secondary">{item.title}</span>
             </span>
           ))}
