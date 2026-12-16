@@ -82,21 +82,23 @@ export function ChangeNoticeDialog({
   // The email says the new details the server just saved, so it draws it. On
   // a meal train, what a guest sees depends on whether they signed up, so
   // each audience asks again. The last one stays up until the next arrives.
-  const [email, setEmail] = useState<PreviewedEmail | null>(null);
+  // Until the first one, the dialog keeps its room, so the buttons don't move.
+  const [email, setEmail] = useState<PreviewedEmail | "loading" | "failed">("loading");
   useEffect(() => {
     if (!change || count === 0) return;
     let stale = false;
     previewAction(eventId, { before: change.before, audience })
       .then((result) => {
-        if (!stale) setEmail(result.error === null ? result : null);
+        if (!stale) setEmail(result.error === null ? result : "failed");
       })
       // Sending still works without the preview.
-      .catch(() => !stale && setEmail(null));
+      .catch(() => !stale && setEmail("failed"));
     return () => {
       stale = true;
     };
   }, [eventId, change, audience, count, previewAction]);
-  const preview = email && count > 0 ? { ...email, to: count === 1 ? "1 guest" : `${count} guests` } : null;
+  const preview =
+    count === 0 ? null : typeof email === "string" ? email : { ...email, to: count === 1 ? "1 guest" : `${count} guests` };
   // Guests whose address bounced too often aren't emailed (src/lib/email-bounces.ts).
   const skipped = stoppedNotice(change?.stopped?.[audience] ?? 0, count);
 
