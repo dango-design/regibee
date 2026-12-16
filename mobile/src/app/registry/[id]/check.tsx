@@ -5,7 +5,6 @@
 // tag.
 
 import { Stack, useLocalSearchParams } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import { Alert, RefreshControl, ScrollView, View } from "react-native";
 
 import { getStore } from "@shared/retailers";
@@ -17,6 +16,7 @@ import { EmptyState, ErrorState, LoadingState, Text } from "@/components/ui";
 import { errorMessage, useHidePlainLinks, useRegistry } from "@/lib/data";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
+import { openStoreRegistry } from "@/lib/store-registry";
 import { spacing, useTheme } from "@/lib/theme";
 import type { RegistryDetail } from "@/lib/types";
 import { pageContent } from "@/lib/layout";
@@ -87,7 +87,7 @@ function PlainLinksNotices({ detail }: { detail: RegistryDetail }) {
                 ? `Gifts bought through it won't count toward your ${store.name} registry. Add it there, then paste its registry link into the item.`
                 : `Gifts bought through them won't count toward your ${store.name} registry. Add them there, then paste each registry link into its item.`
             }
-            action={{ title: `Open my ${store.name} registry`, icon: "external", onPress: () => WebBrowser.openBrowserAsync(openUrl) }}
+            action={{ title: `Open my ${store.name} registry`, icon: "external", onPress: () => void openStoreRegistry(openUrl) }}
             secondary={{
               title: "Don't remind me",
               onPress: () =>

@@ -79,7 +79,9 @@ import { getChecklistProgress } from "@/lib/checklist-matching";
 import { listKindLabel } from "@/lib/occasions";
 import { copyForRegistry } from "@/lib/registry-copy";
 import { coveredQuantity, giftActivityFor, giftActivityTag, listProgress, MAX_ITEM_QUANTITY, ownerItemStatus } from "@/lib/gifts";
-import { parseRetailerRegistries, plainLinksByStore, type StoreId } from "@/lib/retailers";
+import { openableLink } from "@/lib/openable-link";
+import { parseRetailerRegistries, plainLinksByStore, storesWithRegistryLinks, type RetailerRegistry, type StoreId } from "@/lib/retailers";
+import { StoreLinkNotice } from "@/components/store-link-notice";
 import { StoreRegistryLine } from "@/components/store-registry-line";
 import { buildStorePerks, parseStorePerksState, readyPerkCount } from "@/lib/store-perks";
 import { demoEventsForRegistry } from "@/lib/demo-events";
@@ -363,6 +365,9 @@ function DemoAddItemDialog({
 function DemoEditItemDialog({
   item,
   categories,
+  registryId,
+  linkedRegistries,
+  storesWithRegistryLinks,
   open,
   onOpenChange,
   onSave,
@@ -370,6 +375,10 @@ function DemoEditItemDialog({
 }: {
   item: DemoItem;
   categories: { id: string; name: string }[];
+  registryId: string;
+  /** The list's store registries. Left out on lists without them, which show no notice. */
+  linkedRegistries?: RetailerRegistry[];
+  storesWithRegistryLinks: StoreId[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSave: (item: DemoItem) => void;
@@ -379,6 +388,8 @@ function DemoEditItemDialog({
   const [scrapeStatus, setScrapeStatus] = useState("");
   const [openToUsed, setOpenToUsed] = useState(false);
   const [imageUrl, setImageUrl] = useState(item.image_url || "");
+  const [externalUrl, setExternalUrl] = useState(item.external_url || "");
+  const openUrl = openableLink(externalUrl);
   const urlRef = React.useRef<HTMLInputElement>(null);
   const titleRef = React.useRef<HTMLInputElement>(null);
   const priceRef = React.useRef<HTMLInputElement>(null);
@@ -463,13 +474,14 @@ function DemoEditItemDialog({
               <InputGroup
                 leadingAddon={<InputPrefix>http://</InputPrefix>}
                 className="flex-1"
+                value={externalUrl}
+                onChange={setExternalUrl}
               >
                 <InputBase
                   ref={urlRef}
                   name="externalUrl"
                   type="url"
                   placeholder="www.target.com/..."
-                  defaultValue={item.external_url || ""}
                   onBlur={(e) => handleDemoScrape((e.target as HTMLInputElement).value)}
                 />
               </InputGroup>
@@ -489,7 +501,23 @@ function DemoEditItemDialog({
                   <Link01 className="h-6 w-6" />
                 )}
               </Button>
+              {openUrl && (
+                <Button variant="ghost" size="icon-lg" asChild>
+                  <a href={openUrl} target="_blank" rel="noopener noreferrer" aria-label="Open link in a new tab">
+                    <ExternalLink aria-hidden="true" className="h-6 w-6" />
+                  </a>
+                </Button>
+              )}
             </div>
+            {linkedRegistries && (
+              <StoreLinkNotice
+                url={externalUrl}
+                registryId={registryId}
+                linkedRegistries={linkedRegistries}
+                storesWithRegistryLinks={storesWithRegistryLinks}
+                basePath="/demo"
+              />
+            )}
             {scrapeStatus && (
               <p className="text-xs text-tertiary">{scrapeStatus}</p>
             )}
@@ -1360,8 +1388,13 @@ export function DemoManageRegistry({ registryId }: { registryId: string }) {
 
               {editingItem && (
                 <DemoEditItemDialog
+                  // Another item starts over with its own link and photo.
+                  key={editingItem.id}
                   item={editingItem}
                   categories={categories}
+                  registryId={registry.id}
+                  linkedRegistries={registry.registry_type === "baby" ? linkedRegistries : undefined}
+                  storesWithRegistryLinks={storesWithRegistryLinks(items.map((i) => i.external_url))}
                   open={!!editingItem}
                   onOpenChange={(open) => {
                     if (!open) setEditingItem(null);

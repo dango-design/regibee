@@ -23,6 +23,8 @@ interface StoreLinkNoticeProps {
    *  from. That shows the owner has a registry there even if they haven't
    *  linked it in settings yet. */
   storesWithRegistryLinks?: StoreId[];
+  /** Where the settings page lives. The demo passes "/demo". */
+  basePath?: string;
   className?: string;
 }
 
@@ -37,6 +39,7 @@ export function StoreLinkNotice({
   registryId,
   linkedRegistries,
   storesWithRegistryLinks = [],
+  basePath,
   className,
 }: StoreLinkNoticeProps) {
   // Remember which link the owner dismissed, so pasting a new one shows the
@@ -108,7 +111,7 @@ export function StoreLinkNotice({
         </div>
         <div className="flex flex-wrap items-center gap-3 pl-6.5">
           <a
-            href={registrySettingsHref(registryId, "store-registries")}
+            href={registrySettingsHref(registryId, "store-registries", basePath)}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex min-h-9 items-center rounded-full bg-primary px-3.5 text-sm font-semibold text-secondary ring-1 ring-primary ring-inset hover:bg-primary_hover"

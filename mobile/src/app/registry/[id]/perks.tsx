@@ -3,7 +3,6 @@
 // worked out by the same rules (src/lib/store-perks.ts).
 
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import { Alert, ScrollView, StyleSheet, View } from "react-native";
 
 import { canMarkRequested, welcomeBoxLabel, type PerkTone, type StorePerksRow } from "@shared/store-perks";
@@ -11,6 +10,7 @@ import { canMarkRequested, welcomeBoxLabel, type PerkTone, type StorePerksRow } 
 import { Notice } from "@/components/notice";
 import { Button, Card, ErrorState, LoadingState, Pill, Section, SwitchRow, Text } from "@/components/ui";
 import { errorMessage, useRegistry, useUpdateStorePerks } from "@/lib/data";
+import { openStoreRegistry } from "@/lib/store-registry";
 import { spacing, useTheme } from "@/lib/theme";
 import { pageContent } from "@/lib/layout";
 
@@ -82,7 +82,7 @@ export default function PerksScreen() {
             action={{
               title: `Request at ${row.name}`,
               icon: "external",
-              onPress: () => WebBrowser.openBrowserAsync(row.registryUrl ?? `https://www.${row.domain}`),
+              onPress: () => void openStoreRegistry(row.registryUrl ?? `https://www.${row.domain}`),
             }}
             secondary={{ title: "Done, hide this", onPress: () => done(row.storeId, true) }}
           />
@@ -105,7 +105,7 @@ export default function PerksScreen() {
                   </Text>
                 </View>
                 {row.registryUrl ? (
-                  <Button title="Open registry" size="small" variant="ghost" onPress={() => WebBrowser.openBrowserAsync(row.registryUrl!)} />
+                  <Button title="Open registry" size="small" variant="ghost" onPress={() => void openStoreRegistry(row.registryUrl!)} />
                 ) : (
                   <Button title="Link registry" size="small" variant="ghost" onPress={openSettings} />
                 )}

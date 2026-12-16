@@ -44,6 +44,7 @@ import type { PersonalEventType, RegistryType } from "@/lib/types";
 import { classifyStoreLink, fullLinkForShortLink, type RetailerRegistry, type StoreId } from "@/lib/retailers";
 import { cn } from "@/lib/utils";
 import { StoreLinkNotice } from "@/components/store-link-notice";
+import { openableLink } from "@/lib/openable-link";
 import { TaxZipPrompt, type SavedTaxZip } from "@/components/tax-zip-prompt";
 import { ItemImage } from "@/components/item-image";
 import { GiftChangeDialogs, GiftDetails, type GiftActions, type GiftChange, type Purchase } from "@/components/item-gifts";
@@ -173,26 +174,6 @@ function withScheme(url: string): string {
 /** The link without its scheme and www, for showing in the one-line bar. */
 function shortLink(url: string): string {
   return url.trim().replace(/^https?:\/\/(www\.)?/i, "");
-}
-
-/**
- * The link as typed, ready to open in a new tab, or null when it isn't a web
- * link. A link typed without https:// gets it. Saving adds http:// instead,
- * and stores redirect that to https:// anyway.
- */
-function openableLink(raw: string): string | null {
-  const text = raw.trim();
-  if (!text) return null;
-  const scheme = /^https?:\/\//i.test(text) ? text : `https://${text}`;
-  try {
-    const url = new URL(scheme);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    if (!url.hostname.includes(".")) return null;
-    // Opened as typed, so the store's registry params stay exactly as they are.
-    return scheme;
-  } catch {
-    return null;
-  }
 }
 
 /**

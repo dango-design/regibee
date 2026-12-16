@@ -72,6 +72,7 @@ import { leftToMark } from "@/components/item-row";
 import { parsePrice } from "@/lib/format";
 import { pickPhoto, uploadListPhoto } from "@/lib/photos";
 import { itemMatchKey, normalizeLink, parseSharedText, storeLabel, type ReadProduct } from "@/lib/product";
+import { openStoreRegistry } from "@/lib/store-registry";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import { USED_CONDITIONS, type Item, type ItemInput, type RegistrySummary, type UsedCondition } from "@/lib/types";
 import { pageContent } from "@/lib/layout";
@@ -1365,9 +1366,9 @@ function OpenLinkButton({ url }: { url: string }) {
 /**
  * Whether gifts bought through the link count toward the owner's store
  * registry, worded as the website's StoreLinkNotice
- * (src/components/store-link-notice.tsx). It shows only the two clear cases: a
- * registry link, a plain link at a store where the owner has a registry, and
- * a link at a store where they might have one they haven't linked.
+ * (src/components/store-link-notice.tsx): a registry link, a plain link at a
+ * store where the owner has a registry, a link at a store where they might
+ * have one they haven't linked, and a link that could be either.
  */
 function StoreLinkStatus({
   link,
@@ -1383,6 +1384,7 @@ function StoreLinkStatus({
   const theme = useTheme();
   // Remember which link the owner dismissed, so a new one shows the warning again.
   const [dismissedFor, setDismissedFor] = useState<string | null>(null);
+  const [showSteps, setShowSteps] = useState(false);
 
   const result = classifyStoreLink(link);
   if (!result || dismissedFor === link) return null;
@@ -1448,7 +1450,56 @@ function StoreLinkStatus({
       </View>
     );
   }
-  if (!listPage && kind !== "plain") return null;
+  // We can't tell from the link alone, such as a short link, so explain rather than warn.
+  if (!listPage && kind !== "plain") {
+    return (
+      <View style={[styles.notice, { backgroundColor: theme.tintSoft }]} accessibilityLiveRegion="polite">
+        <Icon name="store" size={16} color={theme.tint} />
+        <View style={{ flex: 1, gap: spacing.sm }}>
+          <Text variant="footnote">
+            <Text variant="footnote" style={{ fontWeight: "600" }}>
+              {store.name} link.
+            </Text>{" "}
+            If it&apos;s from your {store.name} registry, gifts bought through it count toward it.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showSteps }}
+            hitSlop={8}
+            onPress={() => setShowSteps(!showSteps)}
+            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 4, opacity: pressed ? 0.6 : 1 })}
+          >
+            <Text variant="footnote" tone="tint" style={{ fontWeight: "600" }}>
+              How to copy your registry link
+            </Text>
+            <Icon name={showSteps ? "chevronUp" : "chevronDown"} size={14} color={theme.tint} />
+          </Pressable>
+          {showSteps ? (
+            <>
+              <View style={{ gap: 2 }}>
+                {copyLinkSteps(store, { onPhone: true }).map((step, index) => (
+                  <Text key={step} variant="footnote" tone="secondary">
+                    {index + 1}. {step}
+                  </Text>
+                ))}
+              </View>
+              {linked ? (
+                <View style={{ flexDirection: "row" }}>
+                  <Button
+                    title={`Open my ${store.name} registry`}
+                    icon="external"
+                    variant="secondary"
+                    size="small"
+                    onPress={() => void openStoreRegistry(linked.url)}
+                  />
+                </View>
+              ) : null}
+            </>
+          ) : null}
+        </View>
+      </View>
+    );
+  }
 
   const color = { color: theme.onAccentSoft };
   return (
@@ -1467,7 +1518,7 @@ function StoreLinkStatus({
           <Text variant="footnote" style={[color, { fontWeight: "600" }]}>
             {listPage ? "To use the item's link instead" : "To use your registry link instead"}
           </Text>
-          {copyLinkSteps(store).map((step, index) => (
+          {copyLinkSteps(store, { onPhone: true }).map((step, index) => (
             <Text key={step} variant="footnote" style={color}>
               {index + 1}. {step}
             </Text>
@@ -1480,7 +1531,7 @@ function StoreLinkStatus({
               icon="external"
               variant="secondary"
               size="small"
-              onPress={() => WebBrowser.openBrowserAsync(linked.url)}
+              onPress={() => void openStoreRegistry(linked.url)}
             />
           ) : null}
           <Pressable
