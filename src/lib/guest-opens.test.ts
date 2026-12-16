@@ -56,7 +56,7 @@ test("guestTimeline lists every step with its time, oldest first", () => {
   });
   assert.deepEqual(
     steps.map((s) => s.label),
-    ["Invited", "Delivered", "Opened email", "Viewed invite", "Replied"],
+    ["Invited", "Delivered", "May have opened email", "Viewed invite", "Replied"],
   );
 });
 

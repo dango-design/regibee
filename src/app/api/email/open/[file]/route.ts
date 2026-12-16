@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { guestIdFromPixel, sendIdFromPixel } from "@/lib/email-tracking";
-import { recordEmailOpen, recordSendOpen } from "@/lib/email-tracking-server";
+import { recordOpen } from "@/lib/email-tracking-server";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +9,8 @@ export const dynamic = "force-dynamic";
 // email app opened one. An older copy to a family person's own address names
 // the copy's id, which that person's guest row now has. It always answers with the image, so an unknown id
 // looks the same as a known one. The address ends in .gif, so the middleware
-// skips it and no session is read.
+// skips it and no session is read. A load the email app makes by itself, as
+// Gmail does when an email arrives, isn't recorded.
 const PIXEL_GIF = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
 
 export async function GET(request: Request, { params }: { params: Promise<{ file: string }> }) {
@@ -17,10 +18,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ file
   // An email from a send names it too (src/lib/event-sends.ts), for its history.
   const sendId = sendIdFromPixel(request.url);
   if (id) {
-    after(async () => {
-      await recordEmailOpen(id);
-      if (sendId) await recordSendOpen(sendId, id);
-    });
+    const at = new Date().toISOString();
+    const userAgent = request.headers.get("user-agent");
+    after(() => recordOpen({ id, sendId, at, userAgent }));
   }
   return new Response(PIXEL_GIF, {
     headers: {

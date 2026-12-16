@@ -6,7 +6,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
 import { chooseOption, createAccount, CRON_SECRET, db, RESEND_WEBHOOK_SECRET, saveEventEdits, signIn, uniqueEmail, uniqueId, waitForReact, openComposer, sendFromComposer } from "./fixtures";
-import { emailsTo, waitForEmail } from "./mailbox";
+import { emailsTo, linkCalled, waitForEmail } from "./mailbox";
 import { dateIn, MESSAGE_AUDIENCES, nextDate } from "../src/lib/event-updates";
 
 const WEDDING_QUESTIONS = [
@@ -97,10 +97,12 @@ test("a wedding RSVP asks each person's meal, someone added becomes a guest, and
   // Each of them hears what was saved for them.
   const confirmation = await waitForEmail(annEmail, `You're going to ${event.title}`);
   expect(confirmation.html).toContain("Your answers:");
+  expect(linkCalled(confirmation, "See the invitation")).toContain(`/e/${event.slug}?g=${guests[0].token}`);
   expect(confirmation.html).toContain("Fish");
   const toSam = await waitForEmail(samEmail, `You're going to ${event.title}`);
   expect(toSam.html).toContain("Chicken");
   const notice = await waitForEmail(host.email, `Ann is going to ${event.title}`);
+  expect(linkCalled(notice, "See your guest list")).toContain(`/dashboard/events/${event.id}`);
   expect(notice.html).toContain("Fish");
   expect(notice.html).toContain("Chicken");
 
@@ -334,6 +336,7 @@ test("the host messages everyone going, and replies go to the host", async ({ pa
 
   const email = await waitForEmail(yes, `About ${event.title}`);
   expect(email.html).toContain("Parking is behind the building.");
+  expect(linkCalled(email, "See the invitation or change your RSVP")).toContain(`/e/${event.slug}?g=`);
   expect(email.replyTo).toEqual([host.email]);
   expect(email.from).toBe("Hal Host via Regibee <regibee@invites.regibee.com>");
   expect((await emailsTo(maybe)).map((e) => e.subject)).not.toContain(`About ${event.title}`);
@@ -811,7 +814,7 @@ test("a guest opening their own link shows as opened, and the host's own visit d
   await expect(page.getByRole("table").getByText("Opener", { exact: true })).toBeVisible();
 });
 
-test("the image in an invitation email marks it opened, and a new address starts over", async ({ page }) => {
+test("the image in an invitation email marks it opened once a person loads it, and a new address starts over", async ({ page }) => {
   const host = await createAccount("Hal Host");
   const readerEmail = uniqueEmail("reader");
   const { event, guests } = await createEvent(host.id, { event_type: "birthday" }, [
@@ -833,9 +836,26 @@ test("the image in an invitation email marks it opened, and a new address starts
   expect(pixel).toContain(`/api/email/open/${reader.id}.gif`);
   expect(await emailOpenedAt()).toBeNull();
 
-  // The guest's email app loads it.
-  const image = await page.request.get(new URL(pixel!).pathname + new URL(pixel!).search);
-  expect(image.headers()["content-type"]).toBe("image/gif");
+  // An email app that loads it as the email arrives gets the image, but that isn't an open.
+  const load = (userAgent?: string) =>
+    page.request.get(new URL(pixel!).pathname + new URL(pixel!).search, userAgent ? { headers: { "user-agent": userAgent } } : {});
+  expect((await load()).headers()["content-type"]).toBe("image/gif");
+  // Opens are saved after the image is sent, so give a wrong one time to land.
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  expect(await emailOpenedAt()).toBeNull();
+  // Nor is Gmail's own early load, however late it comes.
+  await expect
+    .poll(async () => (await db.from("event_send_guests").select("send_id").eq("guest_id", reader.id)).data)
+    .toHaveLength(1);
+  await db.from("event_send_guests").update({ sent_at: daysAgo(1) }).eq("guest_id", reader.id);
+  await load(
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/42.0.2311.135 Safari/537.36 Edge/12.246 Mozilla/5.0",
+  );
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  expect(await emailOpenedAt()).toBeNull();
+
+  // Later, the guest opens the email.
+  await load("Mozilla/5.0 (Windows NT 5.1; rv:11.0) Gecko Firefox/11.0 (via ggpht.com GoogleImageProxy)");
   await expect.poll(emailOpenedAt).toBeTruthy();
   // The send's history counts the open too.
   await expect
@@ -846,7 +866,7 @@ test("the image in an invitation email marks it opened, and a new address starts
   const noReply = page.getByRole("button", { name: "No reply (1)" });
   await waitForReact(noReply);
   await noReply.click();
-  await expect(page.getByRole("button", { name: "Opened email (1)" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "May have opened email (1)" })).toBeVisible();
 
   // An unknown id gets the same image and changes nothing.
   const unknown = await page.request.get(`/api/email/open/${randomUUID()}.gif`);
@@ -861,7 +881,7 @@ test("the image in an invitation email marks it opened, and a new address starts
   expect(saved).toHaveLength(1);
   await page.getByRole("button", { name: "See Reader" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("region", { name: "Timeline" }).getByText("Opened email")).toBeVisible();
+  await expect(dialog.getByRole("region", { name: "Timeline" }).getByText("May have opened email")).toBeVisible();
   await dialog.getByRole("button", { name: "Edit", exact: true }).click();
   await dialog.getByRole("textbox", { name: "Email" }).fill(uniqueEmail("reader-new"));
   await dialog.getByRole("button", { name: "Save" }).click();

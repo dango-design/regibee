@@ -8,7 +8,7 @@ import { cx } from "@/lib/utils/cx";
 export interface EmailRecipient {
   id: string;
   name: string;
-  /** "Opened", "Delivered", "Bounced". Nothing when Regibee doesn't track it. */
+  /** "May have opened", "Delivered", "Bounced". Nothing when Regibee doesn't track it. */
   result?: string | null;
   /** Shown in red. */
   bad?: boolean;

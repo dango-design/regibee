@@ -113,6 +113,29 @@ export const TheirOwnWords: Story = {
   },
 };
 
+/** The host mentions the registry instead of linking to it, or leaves it out. Each has its own words. */
+export const MentionsRegistry: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  play: async () => {
+    const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
+    await waitForAnimations();
+    const preview = dialog.getByTitle("Email preview");
+    await waitFor(() => expect(emailPreviewHtml(preview)).toContain("See the registry"));
+    await userEvent.click(dialog.getByRole("button", { name: "Change other words" }));
+    await userEvent.type(dialog.getByRole("textbox", { name: "Link to gifts" }), "See our registry");
+    await waitFor(() => expect(emailPreviewHtml(preview)).toContain("See our registry"));
+    // "See our registry" would be wrong on a link that opens the invitation, so the mention has its own words.
+    await userEvent.click(dialog.getByRole("radio", { name: "Mention" }));
+    await waitFor(() => expect(emailPreviewHtml(preview)).toContain("The registry is on the invitation"));
+    await expect(emailPreviewHtml(preview)).not.toContain("See our registry");
+    await expect(dialog.getByRole("textbox", { name: "Line about gifts" })).toHaveValue("");
+    await userEvent.click(dialog.getByRole("radio", { name: "Leave out" }));
+    await waitFor(() => expect(emailPreviewHtml(preview)).not.toContain("The registry is on the invitation"));
+    await userEvent.click(dialog.getByRole("radio", { name: "Link" }));
+    await waitFor(() => expect(emailPreviewHtml(preview)).toContain("See our registry"));
+  },
+};
+
 /** The guests like the guest list: who hasn't had this email comes first, and each row says what they've had. */
 export const PickingGuests: Story = {
   args: { start: { kind: "invitation", guestIds: [] } },
@@ -182,7 +205,7 @@ export const ClosingKeepsChanges: Story = {
     const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
     await waitForAnimations();
     await userEvent.type(dialog.getByRole("textbox", { name: "From" }), "Remi&Max");
-    await userEvent.click(dialog.getByRole("checkbox", { name: "Gift lists" }));
+    await userEvent.click(dialog.getByRole("radio", { name: "Leave out" }));
     await userEvent.click(dialog.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(args.onOpenChange).toHaveBeenCalledWith(false));
     await expect(args.actions!.saveDraft).toHaveBeenCalledWith(sampleEvent.id, {

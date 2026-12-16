@@ -1268,7 +1268,7 @@ export async function sendEventInvitations(opts: {
               event: details,
               message: opts.event.message,
               rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
-              giftsUrl: `${siteUrl()}${sendGiftsPath(opts.event.slug, guest.token, opts.send?.gifts)}`,
+              giftsUrl: `${siteUrl()}${sendGiftsPath(opts.event.slug, guest.token, opts.send?.gifts, opts.send?.content.giftsVia ?? "link")}`,
               reminder: opts.reminder,
               note: opts.reminder ? opts.note : null,
               send: opts.send && { ...opts.send, greeting: greetingName(guest.name, guest.people) },
@@ -1332,7 +1332,7 @@ export async function sendTestInvitation(opts: {
         hostName,
         event: eventEmailDetails(withAddressFor(event, false), opts.exchange, opts.signupTitle ?? null),
         rsvpUrl: `${siteUrl()}/e/${event.slug}`,
-        giftsUrl: `${siteUrl()}${sendGiftsPath(event.slug, null, send.gifts)}`,
+        giftsUrl: `${siteUrl()}${sendGiftsPath(event.slug, null, send.gifts, send.content.giftsVia)}`,
         send,
       }),
     });

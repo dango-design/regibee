@@ -71,6 +71,7 @@ export function sendContextFor(
     // When everyone gives everyone, the lists are everyone's wishlists, which
     // the exchange line covers, as on the invitation (no gift row there either).
     hasGifts: exchangeKind(extras.exchange) !== "everyone" && (extras.registries > 0 || Boolean(event.gift_note?.trim())),
+    hasGiftLists: exchangeKind(extras.exchange) !== "everyone" && extras.registries > 0,
     giftsByDefault: usuallyHasGifts(event.event_type),
     hasExtras: extras.signup || Boolean(extras.exchange),
     hasSignup: extras.signup,

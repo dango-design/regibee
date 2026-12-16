@@ -26,6 +26,7 @@ import { SITE_UPDATED_COPY, answerFrom } from "@/lib/action-answer";
 import { eventInvitationHtml } from "@/lib/email-templates";
 import { familyEmails } from "@/lib/event-updates";
 import {
+  GIFT_CHOICES,
   MAX_SEND_FROM_LENGTH,
   MAX_SEND_MESSAGE_LENGTH,
   MAX_SEND_SUBJECT_LENGTH,
@@ -33,6 +34,7 @@ import {
   cleanSendContent,
   defaultSendContent,
   defaultSendSubject,
+  giftChoice,
   greetingName,
   openSendContent,
   replyHostIds,
@@ -44,6 +46,7 @@ import {
   sendStart,
   sendTimeProblem,
   sendWordFields,
+  setGiftChoice,
   setReplyHost,
   setSendLine,
   showsSendLine,
@@ -290,6 +293,8 @@ export function EventSendComposer({
         : audience.send.filter((g) => g.reminded_at).length;
   const skipped = skippedLines(audience.skipped);
   const saveTheDate = kind === "save_the_date";
+  // With only a gift note, there's no list to link to or mention.
+  const hasLists = setup.gifts.titles.length > 0;
 
   // Who a guest's reply reaches. The host's own account without a choice.
   const replyHosts = useMemo(() => setup.replyHosts ?? [], [setup]);
@@ -313,6 +318,7 @@ export function EventSendComposer({
         hostName: setup.hostName,
         event: setup.details,
         rsvpUrl: "#",
+        giftsUrl: "#",
         send: {
           kind,
           // Cleaned the way the server does it, so this is the email that goes out.
@@ -626,8 +632,8 @@ export function EventSendComposer({
                         onChange={(on) => set("replyBy", on)}
                       />
                     )}
-                    {context.hasGifts && !saveTheDate && (
-                      <Checkbox size="sm" label="Gift lists" isSelected={content.gifts} onChange={(on) => set("gifts", on)} />
+                    {context.hasGifts && !hasLists && !saveTheDate && (
+                      <Checkbox size="sm" label="Gift note" isSelected={content.gifts} onChange={(on) => set("gifts", on)} />
                     )}
                     {setup.details.signup && !saveTheDate && (
                       <Checkbox
@@ -652,6 +658,15 @@ export function EventSendComposer({
                       onChange={(on) => setLine("footer", on)}
                     />
                   </fieldset>
+
+                  {context.hasGifts && hasLists && !saveTheDate && (
+                    <SegmentedControl
+                      label="Gift lists"
+                      value={giftChoice(content)}
+                      onChange={(choice) => setContent((c) => setGiftChoice(c, choice))}
+                      options={GIFT_CHOICES}
+                    />
+                  )}
 
                   <div className="rounded-xl border border-secondary p-3 text-sm">
                     <button
