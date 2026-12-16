@@ -206,7 +206,8 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, emailAbout, ac
                 : [];
             return (
               <li key={host.userId} className="flex items-center justify-between gap-2 text-sm">
-                <span className="min-w-0 truncate text-primary">
+                {/* Wraps rather than cuts off: what they can do comes last. */}
+                <span className="min-w-0 break-words text-primary">
                   {host.name}
                   {isViewer ? " (you)" : ""}
                   <span className="text-tertiary"> · {host.isOwner ? "Owner" : coHostRoleLabel(readCoHostRole(host.role))}</span>
