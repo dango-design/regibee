@@ -12,7 +12,7 @@ name: End-to-end tests
 # request changes none of the files the tests depend on, and when a push
 # changes none of them after a passing run.
 #
-# Main is tested every hour, when something changed (see `schedule`).
+# A merge tests main too, at most once an hour (see `push`).
 #
 # The tests are split across four machines that run at the same time, each
 # with its own local Supabase and its own site. On one machine they took
@@ -26,16 +26,21 @@ name: End-to-end tests
 # newer version on purpose, in its own pull request.
 on:
   pull_request:
-  # Main is tested every hour, not after every merge. Each pull request
-  # already passed these tests, and regibee.com deploys on merge without waiting
-  # for them, so a run on main only finds pull requests that pass alone and
-  # break together. A run per merge took about a fifth of all the machine time,
-  # often while pull requests waited for a machine (GitHub runs 20 at once).
-  # The first job skips the tests when nothing they depend on changed on main
-  # since they last passed there. To test main sooner, start a run by hand:
-  # `gh workflow run e2e.yml --ref main`.
+  # A merge tests main, but at most once an hour. Each pull request already
+  # passed these tests, and regibee.com deploys on merge without waiting for
+  # them, so a run on main only finds pull requests that pass alone and break
+  # together. A run per merge took about a fifth of all the machine time, often
+  # while pull requests waited for a machine (GitHub runs 20 at once). The first
+  # job decides (see e2e/reuse-result.sh). There's no `paths` here, so that any
+  # merge after the hour, even one that only changes docs, tests what was merged
+  # during it. To test main sooner: `gh workflow run e2e.yml --ref main`.
+  push:
+    branches: [main]
+  # Tests what was merged in the hour after the last run, when no merge follows.
+  # It can't be the only trigger: GitHub starts this repository's scheduled runs
+  # many hours late (11 to 21 in December 2026).
   schedule:
-    - cron: "41 * * * *" # not on the hour, when GitHub's schedules run late
+    - cron: "41 * * * *"
   workflow_dispatch:
 
 # The reuse check reads this repository's runs and pull requests.
@@ -48,9 +53,9 @@ jobs:
   # Passes a pull request that changes none of the files the tests depend on,
   # and reuses the previous commit's passing result for a push that changes
   # none of them, such as accepted screenshots or docs. See
-  # e2e/reuse-result.sh. On main's schedule, it skips the tests when nothing
-  # they depend on changed since they last passed. Runs started by hand always
-  # test.
+  # e2e/reuse-result.sh. On main, it skips the tests when nothing they depend on
+  # changed since they last passed, or when main was tested in the past hour.
+  # Runs started by hand always test.
   changes:
     name: End-to-end tests (needed?)
     runs-on: ubuntu-24.04

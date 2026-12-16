@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Decides whether a pull request's push, or main's hourly run, needs
-# the end-to-end tests to run, for .github/workflows/e2e.yml. It writes
+# Decides whether a pull request's push, a merge to main or main's schedule
+# needs the end-to-end tests to run, for .github/workflows/e2e.yml. It writes
 # run=true, run=false (the check passes without running them) or run=stale to
 # $GITHUB_OUTPUT.
 #
@@ -15,15 +15,20 @@
 #    one (no force push or rebase), and the previous commit's run passed. When
 #    that run is still going, this waits for it to finish.
 #
-# On main's schedule, it skips the tests when none of those files changed since
-# the last run on main that passed. After a failure it tests again every
-# hour until one passes, so a broken main keeps showing as broken.
+# On main, after a merge or on the schedule, it skips the tests when:
+#
+# 1. None of those files changed since the last run on main that tested, and
+#    that run passed.
+#
+# 2. That run started less than an hour ago, whatever its result. The first
+#    merge or scheduled run after the hour tests everything merged since. So
+#    after a failure main is tested again, at most hourly, until a run passes.
 #
 # Anything else, including any error here, runs the tests.
 #
-# Reads GH_TOKEN, REPO and EVENT from the environment, SHA on the schedule, and
-# PR, BRANCH, ACTION, BASE, BEFORE and AFTER on a pull request. Needs the gh
-# CLI and jq, which GitHub's runners have.
+# Reads GH_TOKEN, REPO and EVENT from the environment, SHA and GITHUB_RUN_ID on
+# main, and PR, BRANCH, ACTION, BASE, BEFORE and AFTER on a pull request. Needs
+# the gh CLI and jq, which GitHub's runners have.
 
 # -E so a failure inside a function also reaches the ERR trap.
 set -Euo pipefail
@@ -36,7 +41,9 @@ run_tests() {
   out run true
   exit 0
 }
-trap 'run_tests "a step of the reuse check failed"' ERR
+# Inside $(...), the failure only ends that part, so the line around it fails and
+# decides once. Deciding in there would let the script carry on.
+trap '[ "$BASH_SUBSHELL" -eq 0 ] || exit 1; run_tests "a step of the reuse check failed"' ERR
 
 # Files that can change what the tests do.
 matters() {
@@ -65,23 +72,55 @@ compare_commits() {
   done <<<"$files"
 }
 
-# Main's schedule. A run that skipped the tests counts as passed too: nothing
-# that matters had changed since the run before it, back to one that tested.
-# Pull requests are left out, since a fork's branch can also be called main.
-if [ "$EVENT" = schedule ]; then
-  passed=$(gh run list -R "$REPO" --workflow e2e.yml --branch main --status success --limit 50 \
-    --json databaseId,headSha,event --jq '[.[] | select(.event != "pull_request")][0] // empty | "\(.databaseId) \(.headSha)"')
-  [ -n "$passed" ] || run_tests "no run on main has passed yet"
-  previous=${passed% *}
-  tested=${passed#* }
-  compare_commits "$tested" "$SHA"
-  [ "$status" = ahead ] || [ "$status" = identical ] || run_tests "main no longer follows on from the last commit that passed ($status)"
-  [ -z "$relevant" ] || run_tests "$relevant changed on main since the tests last passed"
-  url="https://github.com/$REPO/actions/runs/$previous"
-  echo "Nothing the tests depend on changed on main since $url passed."
-  summary "Nothing the end-to-end tests depend on changed on main since [run $previous]($url) passed, so there is nothing to test."
-  out run false
-  exit 0
+# Finds the last run on main that tested, and sets `tested` to it as JSON, or to
+# nothing. A run that skipped the tests passes too, so a run's result alone
+# doesn't say whether it tested: this looks for its four test machines. Pull
+# requests are left out, since a fork's branch can also be called main, and so
+# is a cancelled run, which may not have finished its tests.
+find_last_tested() {
+  local runs run id machines
+  runs=$(gh run list -R "$REPO" --workflow e2e.yml --branch main --limit 50 \
+    --json databaseId,headSha,event,conclusion,startedAt)
+  runs=$(jq -c '.[] | select(.event != "pull_request" and .conclusion != "cancelled")' <<<"$runs")
+  tested=
+  while IFS= read -r run; do
+    [ -n "$run" ] || continue
+    id=$(jq -r .databaseId <<<"$run")
+    [ "$id" != "$GITHUB_RUN_ID" ] || continue
+    machines=$(gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" \
+      --jq '[.jobs[] | select((.name | test("^End-to-end tests \\([0-9]+/[0-9]+\\)$")) and .conclusion != "skipped")] | length')
+    if [ "$machines" -gt 0 ]; then tested=$run; break; fi
+  done <<<"$runs"
+}
+
+# Main, after a merge or on its schedule.
+if [ "$EVENT" = push ] || [ "$EVENT" = schedule ]; then
+  find_last_tested
+  [ -n "$tested" ] || run_tests "no recent run on main tested anything"
+  url="https://github.com/$REPO/actions/runs/$(jq -r .databaseId <<<"$tested")"
+  result=$(jq -r '.conclusion // ""' <<<"$tested")
+  minutes=$(jq '(now - (.startedAt | fromdateiso8601)) / 60 | floor' <<<"$tested")
+
+  reason="the last run on main that tested ended as ${result:-unfinished}"
+  if [ "$result" = success ]; then
+    compare_commits "$(jq -r .headSha <<<"$tested")" "$SHA"
+    [ "$status" = ahead ] || [ "$status" = identical ] || run_tests "main no longer follows on from the last commit tested ($status)"
+    if [ -z "$relevant" ]; then
+      echo "Nothing the tests depend on changed on main since $url passed."
+      summary "Nothing the end-to-end tests depend on changed on main since [the last run]($url) passed, so there is nothing to test."
+      out run false
+      exit 0
+    fi
+    reason="$relevant changed on main since the tests last passed"
+  fi
+
+  if [ "$minutes" -lt 60 ]; then
+    echo "Not tested: $url started testing main $minutes minutes ago. The first merge or scheduled run an hour after it tests this commit too."
+    summary "**This commit isn't tested yet.** [The last run]($url) started testing main $minutes minutes ago, and main is tested at most once an hour. The first merge or scheduled run an hour after it tests this commit too."
+    out run false
+    exit 0
+  fi
+  run_tests "$reason"
 fi
 
 # 1. Nothing in the pull request matters.
