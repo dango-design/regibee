@@ -425,7 +425,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 and how many come with you. Your personal RSVP link has a secret code in it, so keep it to yourself.
                 When you open it, we record when, and the host and their co-hosts can see whether and when you first
                 and last opened it. A host&apos;s invitation and reminder emails hold a tiny image: when your email
-                app loads it, we record the first time, and the host and co-hosts see that you opened the email. Our
+                app loads it, we record the first time, and the host and co-hosts see that you may have opened the email. Our
                 email provider tells us whether the email was delivered or bounced, and they see that too. If the
                 host&apos;s emails to your address bounce twice in a row, we stop sending them there, unless the host
                 chooses to keep trying. Nobody else sees this. If the host invites your family as one and adds your
@@ -532,7 +532,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 registry you last added to, and the gifts you gave on other people&apos;s lists, so the app knows
                 they&apos;re yours. It also keeps, for each account, the date of the newest update you closed What&apos;s
                 new on, so it shows only once. It keeps which invitations were opened on the phone, so each one&apos;s opening
-                animation plays once. If you close the offer of a free account on a page for guests, it keeps that, so the offer doesn&apos;t
+                animation plays once, and whether you turned on the compact guest list for your events. If you close the offer of a free account on a page for guests, it keeps that, so the offer doesn&apos;t
                 show again, and while you sign up or log in from the offer, it keeps the page to go back to, for up to a day. With notifications on, it also keeps the phone&apos;s notification token
                 and whether you turned notifications off. Signing out removes the session, the copy and the token. Deleting the app removes everything it kept.
               </li>
@@ -717,6 +717,10 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>
                 If you pick light or dark in the account menu, your browser remembers it. It stays in your browser
                 and isn&apos;t sent to us.
+              </li>
+              <li>
+                If you turn on the compact guest list for your events, your browser remembers it. It stays in your
+                browser and isn&apos;t sent to us.
               </li>
               <li>
                 When you&apos;re signed in, your browser remembers the date of the newest update you closed the

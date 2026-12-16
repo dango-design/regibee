@@ -58,12 +58,17 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-15",
     size: "small",
-    title: "See the friends you share on a friend's profile. You can turn this off in your profile settings",
+    title: "Turn on Compact on an event's guest list to see one short line per guest",
   },
   {
     date: "2026-12-15",
     size: "small",
     title: "Mention your registry in an invitation email without linking straight to it",
+  },
+  {
+    date: "2026-12-15",
+    size: "small",
+    title: "See the friends you share on a friend's profile. You can turn this off in your profile settings",
   },
   {
     date: "2026-12-14",

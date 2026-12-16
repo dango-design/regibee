@@ -69,6 +69,7 @@ on:
       - src/lib/host-todos.ts
       - src/lib/groups.ts
       - src/lib/guest-activity.ts
+      - src/lib/guest-density.ts
       - src/lib/guest-details.ts
       - src/lib/guest-emails.ts
       - src/lib/guest-email-change.ts

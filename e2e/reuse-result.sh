@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Decides whether a pull request's push needs the end-to-end tests to run,
-# for .github/workflows/e2e.yml. It writes run=true, run=false (the check
-# passes without running them) or run=stale to $GITHUB_OUTPUT.
+# Decides whether a pull request's push, or main's hourly run, needs
+# the end-to-end tests to run, for .github/workflows/e2e.yml. It writes
+# run=true, run=false (the check passes without running them) or run=stale to
+# $GITHUB_OUTPUT.
 #
 # The workflow starts on every pull request, so the check always reports and
 # can be required. It passes without running the tests when:
@@ -14,10 +15,15 @@
 #    one (no force push or rebase), and the previous commit's run passed. When
 #    that run is still going, this waits for it to finish.
 #
+# On main's schedule, it skips the tests when none of those files changed since
+# the last run on main that passed. After a failure it tests again every
+# hour until one passes, so a broken main keeps showing as broken.
+#
 # Anything else, including any error here, runs the tests.
 #
-# Reads GH_TOKEN, REPO, PR, BRANCH, ACTION, BASE, BEFORE and AFTER from the
-# environment. Needs the gh CLI and jq, which GitHub's runners have.
+# Reads GH_TOKEN, REPO and EVENT from the environment, SHA on the schedule, and
+# PR, BRANCH, ACTION, BASE, BEFORE and AFTER on a pull request. Needs the gh
+# CLI and jq, which GitHub's runners have.
 
 # -E so a failure inside a function also reaches the ERR trap.
 set -Euo pipefail
@@ -32,11 +38,10 @@ run_tests() {
 }
 trap 'run_tests "a step of the reuse check failed"' ERR
 
-# Files that can change what the tests do. Keep in step with `paths` in e2e.yml,
-# which decides the same thing for pushes to main.
+# Files that can change what the tests do.
 matters() {
   case "$1" in
-    src/*.stories.tsx | src/stories/*) return 1 ;;
+    src/*.stories.tsx | src/stories/* | e2e/*.md) return 1 ;;
     src/* | e2e/* | supabase/* | package.json | package-lock.json | next.config.ts | .github/workflows/e2e.yml) return 0 ;;
     *) return 1 ;;
   esac
@@ -59,6 +64,25 @@ compare_commits() {
     if matters "$file"; then relevant=$file; break; fi
   done <<<"$files"
 }
+
+# Main's schedule. A run that skipped the tests counts as passed too: nothing
+# that matters had changed since the run before it, back to one that tested.
+# Pull requests are left out, since a fork's branch can also be called main.
+if [ "$EVENT" = schedule ]; then
+  passed=$(gh run list -R "$REPO" --workflow e2e.yml --branch main --status success --limit 50 \
+    --json databaseId,headSha,event --jq '[.[] | select(.event != "pull_request")][0] // empty | "\(.databaseId) \(.headSha)"')
+  [ -n "$passed" ] || run_tests "no run on main has passed yet"
+  previous=${passed% *}
+  tested=${passed#* }
+  compare_commits "$tested" "$SHA"
+  [ "$status" = ahead ] || [ "$status" = identical ] || run_tests "main no longer follows on from the last commit that passed ($status)"
+  [ -z "$relevant" ] || run_tests "$relevant changed on main since the tests last passed"
+  url="https://github.com/$REPO/actions/runs/$previous"
+  echo "Nothing the tests depend on changed on main since $url passed."
+  summary "Nothing the end-to-end tests depend on changed on main since [run $previous]($url) passed, so there is nothing to test."
+  out run false
+  exit 0
+fi
 
 # 1. Nothing in the pull request matters.
 compare_commits "$BASE" "$AFTER"

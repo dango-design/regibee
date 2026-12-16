@@ -5,6 +5,8 @@
     // Shared website files that Node's test runner loads import each other
     // with ".ts" (src/lib/checklist-matching.ts). Metro resolves them as written.
     "allowImportingTsExtensions": true,
+    // The names the tests use without importing, such as test and expect.
+    "types": ["jest"],
     "paths": {
       "@/*": ["./src/*"],
       "@/assets/*": ["./assets/*"],
