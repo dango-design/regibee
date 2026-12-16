@@ -223,7 +223,8 @@ test("a guest answers a question the host added after they RSVP'd, and changes a
   expect(await emailsTo(host.email)).toHaveLength(hostEmailsBefore);
 });
 
-test("after a new time or place, the host chooses whether to email guests, and whom", async ({ page }) => {
+/** A birthday at 2 PM in the park, with a guest for each answer, all sent the invitation, and one who wasn't. */
+async function createInvitedBirthday() {
   const host = await createAccount("Hal Host");
   const emails = { yes: uniqueEmail("yes"), maybe: uniqueEmail("maybe"), invited: uniqueEmail("invited"), no: uniqueEmail("no"), notSent: uniqueEmail("notsent") };
   const invitedAt = new Date().toISOString();
@@ -244,8 +245,16 @@ test("after a new time or place, the host chooses whether to email guests, and w
       { name: "Not sent", email: emails.notSent },
     ],
   );
-  const changeCount = async () =>
-    (await db.from("event_messages").select("id", { count: "exact", head: true }).eq("event_id", event.id).eq("kind", "change")).count;
+  return { host, emails, event, guests };
+}
+
+/** How many change lines are on the invitation. */
+async function changeCount(eventId: string) {
+  return (await db.from("event_messages").select("id", { count: "exact", head: true }).eq("event_id", eventId).eq("kind", "change")).count;
+}
+
+test("after a new time, the host emails the guests who might come", async ({ page }) => {
+  const { host, emails, event, guests } = await createInvitedBirthday();
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}/edit`);
@@ -286,7 +295,12 @@ test("after a new time or place, the host chooses whether to email guests, and w
   await page.goto(`/e/${event.slug}`);
   await expect(page.getByRole("heading", { name: event.title })).toBeVisible();
   await expect(updates).toBeHidden();
+});
 
+test("after a new place, the host can email everyone invited", async ({ page }) => {
+  const { host, emails, event } = await createInvitedBirthday();
+
+  await signIn(page, host);
   // Everyone invited includes the guest who said no, but not one never sent the invitation.
   await page.goto(`/dashboard/events/${event.id}/edit`);
   await waitForReact(page.getByRole("button", { name: "Save changes" }));
@@ -298,19 +312,23 @@ test("after a new time or place, the host chooses whether to email guests, and w
   await page.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);
   await waitForEmail(emails.no, `New place: ${event.title}`);
   expect((await emailsTo(emails.notSent)).map((e) => e.subject)).not.toContain(`New place: ${event.title}`);
-  expect(await changeCount()).toBe(2);
+  expect(await changeCount(event.id)).toBe(1);
+});
 
+test("after a new place, the host can choose not to email guests", async ({ page }) => {
+  const { host, emails, event } = await createInvitedBirthday();
+
+  await signIn(page, host);
   // Don't send: a small fix emails nobody and posts nothing.
   await page.goto(`/dashboard/events/${event.id}/edit`);
   await waitForReact(page.getByRole("button", { name: "Save changes" }));
-  await page.getByRole("combobox", { name: "Place", exact: true }).fill("The park by the lake, north side");
+  await page.getByRole("combobox", { name: "Place", exact: true }).fill("The park, north side");
   await saveEventEdits(page);
   await page.getByRole("dialog", { name: "Tell guests about the new place?" }).getByRole("button", { name: "Don't send" }).click();
   await page.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);
   await page.waitForTimeout(3000);
-  const placeEmails = (await emailsTo(emails.yes)).filter((e) => e.subject === `New place: ${event.title}`);
-  expect(placeEmails).toHaveLength(1);
-  expect(await changeCount()).toBe(2);
+  expect((await emailsTo(emails.yes)).map((e) => e.subject)).not.toContain(`New place: ${event.title}`);
+  expect(await changeCount(event.id)).toBe(0);
 });
 
 test("the host messages everyone going, and replies go to the host", async ({ page }) => {
