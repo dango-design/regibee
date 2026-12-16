@@ -1,18 +1,19 @@
-name: Android testing build
+name: Testing builds
 
-# Starts a new Android testing build, uploaded to Google Play's internal
-# testing track, when a merge to main changes the app's native code.
+# Starts new testing builds when a merge to main changes the app's native code:
+# Android, uploaded to Google Play's internal testing track, and iPhone,
+# uploaded to TestFlight.
 #
 # Over-the-air updates (mobile-update.yml) only reach builds whose native code
-# matches. Before this workflow, a change to native code needed someone to
-# build by hand, and testers stayed on an old build that no update reached.
-# mobile/scripts/testing-build.mjs compares the native code's fingerprint with
+# matches. Without this workflow, a change to native code would need someone to
+# build by hand, and testers would stay on an old build that no update reaches.
+# mobile/scripts/testing-build.mjs compares each platform's fingerprint with
 # the testing builds on EAS and starts a build only when none has it, so most
-# merges start nothing. See "Android testers" in mobile/README.md.
+# merges start nothing. See "Testing builds" in mobile/README.md.
 #
 # It needs the EXPO_TOKEN repo secret, the same one the App update workflow
-# uses. Without it, the run says so and builds nothing. iPhone builds wait for
-# the Apple Developer account.
+# uses. Without it, the run says so and builds nothing. EAS holds the Apple and
+# Google keys it signs and uploads with.
 on:
   push:
     branches: [main]
@@ -44,11 +45,11 @@ jobs:
           if [ -n "$EXPO_TOKEN" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::The EXPO_TOKEN secret isn't set, so no Android testing build was started. See mobile/README.md."
+            echo "::warning::The EXPO_TOKEN secret isn't set, so no testing build was started. See mobile/README.md."
           fi
 
   build:
-    name: Start a build if the native code changed
+    name: Start builds if the native code changed
     needs: token
     if: needs.token.outputs.ready == 'true'
     runs-on: ubuntu-latest
@@ -72,7 +73,7 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
       - run: npm ci
-      # The build runs in Expo's cloud. This only starts it (--no-wait), and
-      # EAS uploads it to Play when it finishes.
-      - name: Start the build if needed
+      # Builds run in Expo's cloud. This only starts them (--no-wait), and
+      # EAS uploads each to Play or TestFlight when it finishes.
+      - name: Start the builds if needed
         run: node scripts/testing-build.mjs
