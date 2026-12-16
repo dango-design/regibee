@@ -98,6 +98,12 @@ export interface AccountPageData {
     discoverable: boolean;
     findable_by_email: boolean;
     email_follow_requests: boolean;
+    /**
+     * Whether they're part of friends in common on profiles
+     * (src/lib/friends-in-common.ts). Missing from older servers, and until
+     * the setting can be saved.
+     */
+    show_friends_in_common?: boolean;
     /** What they wrote for everyone who opens their profile, or null. */
     public_note: string | null;
   };

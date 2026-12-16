@@ -60,6 +60,7 @@ export default async function ProfilePage({
           photoUrl={page.photoUrl}
           registries={page.registries}
           sharedEvents={page.sharedEvents}
+          friendsInCommon={page.friendsInCommon}
           today={page.today}
           isOwnProfile={page.isOwnProfile}
           canSeeMore={!page.isOwnProfile && relation.state !== "approved"}
