@@ -3,8 +3,7 @@
 // birthdays coming up. A card opens the list, and a birthday opens its list
 // or profile, as on the Friends tab. "See all" goes to the Friends tab.
 
-import { Image } from "expo-image";
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import type { DashboardFollowingUpdate } from "@shared/dashboard-page-types";
@@ -13,6 +12,7 @@ import { daysUntil, followingUpdateText, plainText, timeAgo } from "@shared/home
 
 import { HomeSection } from "@/components/home/home-section";
 import { UpdateText } from "@/components/home/update-text";
+import { ItemImage } from "@/components/item-image";
 import { NavRow } from "@/components/nav-row";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { Card, Divider, Section, Text } from "@/components/ui";
@@ -95,29 +95,18 @@ function FollowingUpdateCard({ update, now }: { update: DashboardFollowingUpdate
   );
 }
 
-/** An item's photo, or a plain square when it has none, with its title under it. */
+/** An item's picture with its title under it. Without a photo, ItemImage draws one that fits its name. */
 function ItemTile({ title, imageUrl }: { title: string; imageUrl: string | null }) {
   const theme = useTheme();
+  // ItemImage takes a size, so the tile is measured once it's laid out.
+  const [size, setSize] = useState(0);
   return (
     <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
       <View
-        style={[
-          styles.photo,
-          // Store photos mostly have a white background, as on ItemImage.
-          { backgroundColor: imageUrl && !theme.dark ? "#FFFFFF" : theme.surfaceAlt, borderColor: theme.border },
-        ]}
+        style={[styles.photo, { borderColor: theme.border }]}
+        onLayout={(event) => setSize(event.nativeEvent.layout.width)}
       >
-        {imageUrl ? (
-          <Image
-            source={{ uri: imageUrl }}
-            style={StyleSheet.absoluteFill}
-            contentFit="contain"
-            transition={150}
-            cachePolicy="memory-disk"
-            recyclingKey={imageUrl}
-            accessibilityIgnoresInvertColors
-          />
-        ) : null}
+        {size > 0 ? <ItemImage uri={imageUrl} size={size} rounded={0} art={{ title }} /> : null}
       </View>
       <Text variant="caption" tone="secondary" numberOfLines={1}>
         {title}
