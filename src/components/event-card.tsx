@@ -3,7 +3,7 @@ import { CircleCheck, CircleHelp, CircleX, ExternalLink, Hourglass, Mail } from 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { SceneFill } from "@/components/list-cover-fill";
+import { EventPicture } from "@/components/event-picture";
 import { countdownLabel } from "@/lib/occasion-theme";
 import {
   eventTheme,
@@ -15,13 +15,7 @@ import {
   type RsvpStatus,
   type RsvpSummary,
 } from "@/lib/events";
-import { eventPatternStyle } from "@/lib/event-band-style";
-import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
-import { defaultEventIcon, eventPattern, type EventCardLook } from "@/lib/event-design";
-import { eventIconComponent } from "@/lib/event-icons";
-import { eventScene } from "@/lib/event-scenes";
-import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
-import { BACKDROP_FILL, backdropVars } from "@/lib/invitation-style";
+import type { EventCardLook } from "@/lib/event-design";
 import { cx } from "@/lib/utils/cx";
 
 /** What every event card shows: the picture, the title and when it is. */
@@ -57,76 +51,22 @@ export interface InvitedEventCardProps extends EventCardBase {
   href: string;
 }
 
-const ZOOM = "transition duration-300 ease-out motion-safe:group-hover/card:scale-105";
-
-/**
- * The card's picture, edge to edge, with the days left (or the date, once
- * it's past). It's the invitation's uploaded picture. Without one, it's what
- * the event's own page shows at its top (src/components/event-host-band.tsx):
- * the scene, the background when there's no card, or the cover's color and
- * pattern.
- */
-function EventCardPicture({
-  eventType,
-  eventDate,
-  imageUrl,
-  themeColor,
-  headerPattern,
-  icon,
-  scene: sceneId,
-  backdrop,
-  today,
-  cancelled,
-}: EventCardBase) {
-  const scene = imageUrl ? null : eventScene(sceneId);
+/** The card's picture, edge to edge, with the days left (or the date, once it's past). */
+function EventCardPicture({ eventDate, today, cancelled, ...look }: EventCardBase) {
   return (
-    <div
-      className={cx("relative flex h-32 items-center justify-center overflow-hidden", imageUrl && "bg-secondary")}
-      style={scene ? { backgroundColor: scene.wash } : undefined}
-    >
-      {imageUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- uploaded pictures from Supabase Storage
-        <img src={imageUrl} alt="" className={cx("h-full w-full object-cover", ZOOM)} />
-      ) : scene ? (
-        <SceneFill scene={scene} className={ZOOM} />
-      ) : (
-        <EventCardPaint eventType={eventType} themeColor={themeColor} headerPattern={headerPattern} icon={icon} backdrop={backdrop} />
-      )}
+    <div className="relative h-32 overflow-hidden">
+      <EventPicture
+        eventType={look.eventType}
+        imageUrl={look.imageUrl}
+        themeColor={look.themeColor}
+        headerPattern={look.headerPattern}
+        icon={look.icon}
+        scene={look.scene}
+        backdrop={look.backdrop}
+      />
       {eventDate && !cancelled && (
         <span className="absolute top-3 right-3 rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary shadow-sm">
           {countdownLabel(eventDate, today, "personal")}
-        </span>
-      )}
-    </div>
-  );
-}
-
-/** The card's picture when there's no photo or scene: a color, with the cover's pattern and icon. */
-function EventCardPaint({
-  eventType,
-  themeColor,
-  headerPattern,
-  icon,
-  backdrop,
-}: Pick<EventCardBase, "eventType" | "themeColor" | "headerPattern" | "icon" | "backdrop">) {
-  const theme = eventTheme(eventType);
-  const hostColor = backdrop ? null : normalizeThemeColor(themeColor);
-  // The pattern is the cover's, so it isn't on a background with no card.
-  const pattern = backdrop ? null : eventPatternStyle(eventPattern(headerPattern).id);
-  const iconId = icon === undefined ? defaultEventIcon(eventType) : icon;
-  const Icon = iconId ? eventIconComponent(iconId) : null;
-  return (
-    <div
-      className={cx("absolute inset-0 flex items-center justify-center", backdrop ? BACKDROP_FILL : hostColor ? HOST_FILL : theme.bg)}
-      style={backdrop ? backdropVars(backdrop) : hostColor ? hostColorVars(themeColors(hostColor)) : undefined}
-    >
-      {pattern && <div aria-hidden="true" className="absolute inset-0 opacity-70 dark:opacity-10" style={pattern} />}
-      {Icon && (
-        <span className="relative flex size-12 items-center justify-center rounded-full bg-primary">
-          <Icon
-            aria-hidden="true"
-            className={cx("size-6 motion-safe:group-hover/card:animate-wiggle", hostColor ? HOST_INK : theme.icon)}
-          />
         </span>
       )}
     </div>

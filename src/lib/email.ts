@@ -91,9 +91,12 @@ interface Limited {
   allow?: EmailAllowance;
 }
 
-/** How many of `wanted` emails may go out: all of them when there's no allowance. */
-async function allowedCount(allow: EmailAllowance | undefined, wanted: number): Promise<number> {
-  return allow ? allow(wanted) : wanted;
+/**
+ * How many of `wanted` emails may go out: all of them when there's no
+ * allowance. `to` is the address a visitor typed, for the one email to it.
+ */
+async function allowedCount(allow: EmailAllowance | undefined, wanted: number, to?: string): Promise<number> {
+  return allow ? allow(wanted, to) : wanted;
 }
 
 // Resend's free testing sender can only deliver to the account email.
@@ -312,7 +315,7 @@ type ReservationEmailOpts = Parameters<typeof itemReservedBuyerHtml>[0] & { buye
 /** Tells a guest their reservation is held, with the address and links to finish. */
 export async function confirmItemReserved(opts: ReservationEmailOpts) {
   try {
-    if ((await allowedCount(opts.allow, 1)) < 1) return;
+    if ((await allowedCount(opts.allow, 1, opts.buyerEmail)) < 1) return;
     await sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.buyerEmail,
@@ -329,7 +332,7 @@ export async function remindItemReservation(
   opts: Parameters<typeof itemReservationReminderBuyerHtml>[0] & { buyerEmail: string } & Limited
 ) {
   try {
-    if ((await allowedCount(opts.allow, 1)) < 1) return;
+    if ((await allowedCount(opts.allow, 1, opts.buyerEmail)) < 1) return;
     await sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.buyerEmail,
@@ -346,7 +349,7 @@ export async function notifyItemReservationEnded(
   opts: Parameters<typeof itemReservationEndedBuyerHtml>[0] & { buyerEmail: string } & Limited
 ) {
   try {
-    if ((await allowedCount(opts.allow, 1)) < 1) return;
+    if ((await allowedCount(opts.allow, 1, opts.buyerEmail)) < 1) return;
     await sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.buyerEmail,
@@ -363,7 +366,7 @@ export async function notifyItemReservationCancelled(
   opts: Parameters<typeof itemReservationCancelledBuyerHtml>[0] & { buyerEmail: string } & Limited
 ) {
   try {
-    if ((await allowedCount(opts.allow, 1)) < 1) return;
+    if ((await allowedCount(opts.allow, 1, opts.buyerEmail)) < 1) return;
     await sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.buyerEmail,
@@ -380,7 +383,7 @@ export async function confirmItemGiven(
   opts: Parameters<typeof itemGivenBuyerHtml>[0] & { buyerEmail: string } & Limited
 ) {
   try {
-    if ((await allowedCount(opts.allow, 1)) < 1) return;
+    if ((await allowedCount(opts.allow, 1, opts.buyerEmail)) < 1) return;
     await sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.buyerEmail,
@@ -397,7 +400,7 @@ export async function confirmItemCovered(
   opts: Parameters<typeof itemCoveredBuyerHtml>[0] & { buyerEmail: string } & Limited
 ) {
   try {
-    if ((await allowedCount(opts.allow, 1)) < 1) return;
+    if ((await allowedCount(opts.allow, 1, opts.buyerEmail)) < 1) return;
     await sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.buyerEmail,
@@ -420,7 +423,7 @@ export async function confirmCashFundContribution(opts: {
   registryUrl?: string;
 } & Limited) {
   try {
-    if ((await allowedCount(opts.allow, 1)) < 1) return;
+    if ((await allowedCount(opts.allow, 1, opts.buyerEmail)) < 1) return;
     await sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.buyerEmail,
@@ -1185,7 +1188,7 @@ type BounceEvent = Pick<EventDetails, "id" | "retry_bounced_emails">;
  * bounced twice in a row, it doesn't, unless the host chose to keep trying
  * (src/lib/email-bounces.ts).
  */
-async function stillEmailed(event: BounceEvent, email: string): Promise<boolean> {
+export async function stillEmailed(event: BounceEvent, email: string): Promise<boolean> {
   return (await withoutStopped(event, [email], (e) => e)).length > 0;
 }
 
@@ -1364,7 +1367,7 @@ export async function confirmRsvpToGuest(opts: {
   try {
     const addresses = await addressesFor(opts.event, opts.guest);
     if (addresses.length === 0) return;
-    const allowed = await allowedCount(opts.allow, addresses.length);
+    const allowed = await allowedCount(opts.allow, addresses.length, opts.guest.email);
     if (allowed < 1) return;
     // A meal train's address goes only to people who signed up for a day.
     const event = withAddressFor(opts.event, (opts.signups?.claims.length ?? 0) > 0);
@@ -1495,7 +1498,7 @@ export async function notifyWaitlistAdmitted(opts: {
   try {
     const addresses = await addressesFor(opts.event, opts.guest);
     if (addresses.length === 0) return;
-    const allowed = await allowedCount(opts.allow, addresses.length);
+    const allowed = await allowedCount(opts.allow, addresses.length, opts.guest.email);
     if (allowed < 1) return;
     // A meal train's helpers sign up for days, and the address goes with
     // those. A waitlisted helper hasn't got a day yet, so it stays out.
@@ -1642,7 +1645,7 @@ export async function notifyJoinApproved(opts: {
 } & Limited) {
   try {
     if (!(await stillEmailed(opts.event, opts.guest.email))) return;
-    if ((await allowedCount(opts.allow, 1)) < 1) return;
+    if ((await allowedCount(opts.allow, 1, opts.guest.email)) < 1) return;
     // A meal train's helpers haven't picked a day yet, so its address stays out.
     const event = withAddressFor(opts.event, false);
     const eventUrl = `${siteUrl()}/e/${opts.event.slug}`;
@@ -1676,7 +1679,7 @@ export async function notifyJoinDeclined(opts: {
 } & Limited) {
   try {
     if (!(await stillEmailed(opts.event, opts.guest.email))) return;
-    if ((await allowedCount(opts.allow, 1)) < 1) return;
+    if ((await allowedCount(opts.allow, 1, opts.guest.email)) < 1) return;
     await sendEmail({
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.guest.email,

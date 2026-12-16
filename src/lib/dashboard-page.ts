@@ -23,7 +23,10 @@ import {
 import { loadDetailReviews, loadFollowingUpdates, loadFollowRequests, loadSoonBirthdays, loadUpdates } from "@/lib/home-feed-server";
 import { dueCheckIns } from "@/lib/gift-checkin-server";
 import { UPDATE_DAYS } from "@/lib/home-feed";
-import { pickUpcomingEvents } from "@/lib/upcoming-events";
+import { eventCardLook } from "@/lib/event-design";
+import { rsvpClosedReason } from "@/lib/event-rsvp-rules";
+import { dateIn } from "@/lib/event-updates";
+import { pickUpcomingEvents, waitingForReply, type UpcomingEventCandidate } from "@/lib/upcoming-events";
 import { getSessionUser } from "@/lib/viewer";
 import { getSupportViewer } from "@/lib/support";
 import {
@@ -42,7 +45,6 @@ import { profilePhotoUrl } from "@/lib/profile-photos";
 import type {
   DashboardCard,
   DashboardData,
-  DashboardEvent,
   DashboardHostInvite,
   DashboardManager,
 } from "@/lib/dashboard-page-types";
@@ -318,17 +320,47 @@ async function loadListOrder(supabase: ServerClient, userId: string): Promise<st
  * events they're invited to, and other people's events that link their lists,
  * as the Events tab lists them. An event that's in more than one keeps its
  * first entry, so one you're invited to that links your list shows your
- * reply, as on the Events tab.
+ * reply, as on the Events tab. Cancelled events are only on the Events tab.
+ *
+ * The invitations they haven't answered come apart, for "Needs you". They
+ * don't use up the places in "Coming up", and are in it too only for older
+ * app builds, which have no other place for them.
  */
-async function loadUpcomingEvents(user: User, today: string, hosted: EventListEntry[]): Promise<DashboardEvent[]> {
-  const [invited, linked] = await Promise.all([
+async function loadUpcomingEvents(
+  user: User,
+  today: string,
+  hosted: EventListEntry[],
+): Promise<Pick<DashboardData, "upcomingEvents" | "rsvpRequests">> {
+  const [allInvited, linked] = await Promise.all([
     // Invitations to the account's email count only once it's confirmed.
     listInvitedEventsForUser({ id: user.id, email: user.email_confirmed_at ? (user.email ?? null) : null }),
     listLinkedEventsForUser(user.id),
   ]);
-  return pickUpcomingEvents(
-    [
-      ...hosted.map((event) => {
+  const invited = allInvited.filter((event) => !event.cancelled_at);
+
+  const rsvpRequests = waitingForReply(
+    invited.map((event) => ({
+      id: event.id,
+      slug: event.slug,
+      title: event.title,
+      eventType: event.event_type,
+      eventDate: event.event_date,
+      time: formatEventTime(event),
+      imageUrl: event.image_url,
+      ...eventCardLook(event),
+      hostedBy: event.hosted_by,
+      replyBy: event.rsvp_by,
+      guestToken: event.guest_token,
+      rsvp: event.rsvp_status,
+      closed: rsvpClosedReason(event, dateIn(event.time_zone), false) !== null,
+    })),
+    today,
+  );
+
+  const candidates: UpcomingEventCandidate[] = [
+    ...hosted
+      .filter((event) => !event.cancelled_at)
+      .map((event) => {
         const { guests, attending, maybe, pending } = summarizeRsvps(event.event_guests);
         return {
           id: event.id,
@@ -337,23 +369,29 @@ async function loadUpcomingEvents(user: User, today: string, hosted: EventListEn
           eventType: event.event_type,
           eventDate: event.event_date,
           time: formatEventTime(event),
+          imageUrl: event.image_url,
+          ...eventCardLook(event),
           role: "host" as const,
           summary: { guests, attending, maybe, pending },
         };
       }),
-      ...invited.map((event) => ({
-        id: event.id,
-        slug: event.slug,
-        title: event.title,
-        eventType: event.event_type,
-        eventDate: event.event_date,
-        time: formatEventTime(event),
-        role: "guest" as const,
-        summary: null,
-        rsvp: event.rsvp_status,
-        guestToken: event.guest_token,
-      })),
-      ...linked.map((event) => ({
+    ...invited.map((event) => ({
+      id: event.id,
+      slug: event.slug,
+      title: event.title,
+      eventType: event.event_type,
+      eventDate: event.event_date,
+      time: formatEventTime(event),
+      imageUrl: event.image_url,
+      ...eventCardLook(event),
+      role: "guest" as const,
+      summary: null,
+      rsvp: event.rsvp_status,
+      guestToken: event.guest_token,
+    })),
+    ...linked
+      .filter((event) => !event.cancelled_at)
+      .map((event) => ({
         id: event.id,
         slug: event.slug,
         title: event.title,
@@ -361,12 +399,25 @@ async function loadUpcomingEvents(user: User, today: string, hosted: EventListEn
         eventDate: event.event_date,
         // The tab's "Celebrating you" list shows only the date.
         time: null,
+        imageUrl: event.image_url,
+        ...eventCardLook(event),
         role: "celebrating" as const,
         summary: null,
       })),
-    ],
+  ];
+  const waiting = new Set(rsvpRequests.map((request) => request.id));
+  const answered = pickUpcomingEvents(
+    candidates.filter((event) => !waiting.has(event.id)),
     today,
   );
+  const unanswered = pickUpcomingEvents(
+    candidates.filter((event) => waiting.has(event.id)),
+    today,
+  );
+  return {
+    upcomingEvents: pickUpcomingEvents([...answered, ...unanswered], today, answered.length + unanswered.length),
+    rsvpRequests,
+  };
 }
 
 /**
@@ -448,7 +499,7 @@ async function buildDashboard(
     { data: registries },
     sharedRegistries,
     followRequestCount,
-    upcomingEvents,
+    { upcomingEvents, rsvpRequests },
     listOrder,
     followRequests,
     followingUpdates,
@@ -464,15 +515,15 @@ async function buildDashboard(
     loadSharedRegistries(supabase, user, acceptInvites),
     user.is_anonymous ? 0 : countFollowRequests(user.id),
     // Guests (anonymous sessions) can't plan events. A failure here leaves
-    // "Coming up" out rather than the whole tab.
+    // "Coming up" and the invitations out rather than the whole tab.
     account
       ? hosted
           .then((events) => loadUpcomingEvents(user, today, events))
           .catch((error) => {
             console.error("[dashboard] Failed to load upcoming events:", error);
-            return [];
+            return { upcomingEvents: [], rsvpRequests: [] };
           })
-      : [],
+      : { upcomingEvents: [], rsvpRequests: [] },
     loadListOrder(supabase, user.id),
     withFeed ? loadFollowRequests(user.id) : [],
     withFeed ? loadFollowingUpdates(user.id, since).catch(() => []) : [],
@@ -551,6 +602,7 @@ async function buildDashboard(
     showProfilePrompt: !user.is_anonymous && owned.length > 0 && !owned.some((registry) => registry.listed_on_profile),
     upcomingEvents,
     today,
+    rsvpRequests,
     followRequests,
     hostInvites,
     addressRequests,

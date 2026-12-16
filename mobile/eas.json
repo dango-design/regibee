@@ -41,6 +41,9 @@
     "testing": {
       "android": {
         "track": "internal"
+      },
+      "ios": {
+        "ascAppId": "6846651832"
       }
     }
   }

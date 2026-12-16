@@ -8,6 +8,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, View, type ViewInstance } from "react-native";
 
+import { NO_CONFIRMATION_EMAIL } from "@shared/account-levels";
 import { formatEventDate } from "@shared/events";
 import { MAX_COMMENT_LENGTH } from "@shared/event-guest-list";
 import {
@@ -111,6 +112,8 @@ interface Saved {
   family: { name: string; status: Shown }[];
   /** Only the answers to the questions changed, so there's no thanks line. */
   answersOnly?: boolean;
+  /** Their confirmation email was over a limit, so none is coming. */
+  emailSkipped?: boolean;
 }
 
 /** One person on the form: someone in the guest's family, or someone they're adding. */
@@ -558,6 +561,11 @@ export function RsvpForm({
               : null
         }
       >
+        {saved?.emailSkipped ? (
+          <Text variant="footnote" tone="tertiary">
+            {NO_CONFIRMATION_EMAIL} Come back to this invitation to change your RSVP.
+          </Text>
+        ) : null}
         {/* Each person in the family, with their own answer. */}
         {current.family.length > 0 ? (
           <View style={{ gap: spacing.sm }}>
@@ -800,7 +808,7 @@ export function RsvpForm({
     setSending(true);
     setError("");
     try {
-      const result = await run<{ token?: string; waitlisted?: boolean; requested?: boolean }>("events.submitRsvp", {
+      const result = await run<{ token?: string; waitlisted?: boolean; requested?: boolean; confirmationSkipped?: true }>("events.submitRsvp", {
         slug: page.slug,
         token,
         name: guest ? undefined : name,
@@ -840,6 +848,7 @@ export function RsvpForm({
         inExchange,
         picks: answer === "no" ? new Map() : new Map(picks),
         answers: replies,
+        emailSkipped: Boolean(result?.confirmationSkipped),
       });
       if (answer === "no") setPicks(new Map());
       // A public message is in the comments now. Another RSVP starts a new one.

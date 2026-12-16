@@ -21,6 +21,7 @@ on:
     paths:
       - mobile/**
       - src/lib/account-deletion-summary.ts
+      - src/lib/account-levels.ts
       - src/lib/account-prompt.ts
       - src/lib/address-requests.ts
       - src/lib/analytics-urls.ts

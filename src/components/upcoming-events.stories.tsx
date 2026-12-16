@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import type { DashboardEvent } from "@/lib/dashboard-page-types";
+import { eventCardLook } from "@/lib/event-design";
 import { UpcomingEvents } from "./upcoming-events";
 import { PHONE_MODES } from "@/stories/viewports";
 
@@ -13,6 +14,7 @@ const shower: DashboardEvent = {
   eventType: "baby_shower",
   eventDate: "2026-11-21",
   time: "2 – 5 PM PST",
+  imageUrl: "/demo/baby-shower-invitation.svg",
   role: "host",
   summary: { guests: 18, attending: 11, maybe: 2, pending: 4 },
 };
@@ -24,6 +26,7 @@ const santa: DashboardEvent = {
   eventType: "gift_exchange",
   eventDate: "2026-12-12",
   time: "7 PM PST",
+  ...eventCardLook({ event_type: "gift_exchange", design: { scene: "painted-winter", cover: "none" } }),
   role: "host",
   summary: { guests: 8, attending: 6, maybe: 0, pending: 2 },
 };
@@ -35,6 +38,7 @@ const birthday: DashboardEvent = {
   eventType: "birthday",
   eventDate: "2026-12-30",
   time: null,
+  ...eventCardLook({ event_type: "birthday", theme_color: "#d9c8f0", header_pattern: "balloons" }),
   role: "host",
   summary: { guests: 0, attending: 0, maybe: 0, pending: 0 },
 };
@@ -58,7 +62,7 @@ type Story = StoryObj<typeof UpcomingEvents>;
 // Soonest first. The next one stands out.
 export const ThreeComingUp: Story = {};
 
-// An event today, a party you're invited to and haven't answered, and a
+// An event today, a party you said maybe to, and a
 // shower a friend is throwing. The last two open their invitations.
 export const TodayAndCelebratingYou: Story = {
   parameters: { storyScreenshot: { skip: true } },
@@ -74,7 +78,7 @@ export const TodayAndCelebratingYou: Story = {
         time: "7 – 10 PM PST",
         role: "guest",
         summary: null,
-        rsvp: "pending",
+        rsvp: "maybe",
         guestToken: "sample-guest-token",
       },
       {

@@ -47,7 +47,7 @@ paths:
 - Setting it up, once (Denise can change the auth settings; Brian can't):
   1. Run `20261209074247_sign_in_with_google_and_apple.sql` on production.
   2. Google: in the `regibee` Google Cloud project, make an OAuth client of type "Web application", with `https://ibfvmgpfwhhyrhnxaxig.supabase.co/auth/v1/callback` as its redirect URI. Fill in the consent screen with the privacy policy link. Put its client id and secret in Supabase's Google provider.
-  3. Apple: in the Apple Developer account, turn on Sign in with Apple for the `com.regibee.app` App ID, make a Services ID for the website with the same callback URL as its return URL and regibee.com as its domain, and make a Sign in with Apple key. In Supabase's Apple provider, list the Services ID and `com.regibee.app` as client ids, and make the secret from the key, which Apple lets last at most six months: set a reminder to make a new one.
+  3. Apple: Sign in with Apple is already on for the `com.regibee.app` App ID (the first iPhone build did it). In the Apple Developer account, make a Services ID for the website with the same callback URL as its return URL and regibee.com as its domain, and make a Sign in with Apple key. In Supabase's Apple provider, list the Services ID and `com.regibee.app` as client ids, and make the secret from the key, which Apple lets last at most six months: set a reminder to make a new one.
   4. Add `regibee://**` to Supabase's Redirect URLs (Authentication → URL Configuration), for the app.
-  5. Make a new iPhone and Android build, so the app has the Apple package.
+  5. Check that testers' builds have the Apple package. The testing builds on Play (version code 14) and TestFlight (build 1) and later do.
 - Then add a What's new line, once people can use it.

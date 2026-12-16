@@ -10,7 +10,7 @@ The Regibee app, built with Expo (SDK 58) and React Native. It does what an acco
 - **Store registries.** An item whose link counts toward the owner's Amazon, Target or other store registry says so: "Amazon registry" in the list, and the same notices as the website in the editor, including a warning for a plain store link where the owner has a registry. The linked stores come from the registry's settings. An Open button by the link opens the page.
 - **Catches duplicates.** A link already on the registry, matched on the store's product ID the same way as the website and extension, gets a warning first.
 - **Tabs.** Home, Gift lists, Saved, Events and Friends, as on the website. There's no Account tab: the round avatar at the top right of Home opens the Account screen, and a red dot on it means follow requests are waiting.
-- **Home.** Sections in order of urgency, each shown only when it has something: an event today or tomorrow in a large card, Needs you (follow requests to approve or decline, lists with new prices or items to review, and the prompt to put a list on your profile), Coming up, On your lists (gifts, items a co-manager added, suggestions and RSVPs lately), From people you follow (items they added and birthdays coming up), and the first few of your lists. The website's Home loader (`src/lib/dashboard-page.ts`) sends it all, and the sentences come from `src/lib/home-feed.ts`, shared with the website. An older server sends none of the new sections, so Home then shows only Coming up and your lists.
+- **Home.** Sections in order of urgency, each shown only when it has something: an event today or tomorrow in a large card, Needs you (invitations to answer, follow requests to approve or decline, lists with new prices or items to review, and the prompt to put a list on your profile), Coming up, On your lists (gifts, items a co-manager added, suggestions and RSVPs lately), From people you follow (items they added and birthdays coming up), and the first few of your lists. The website's Home loader (`src/lib/dashboard-page.ts`) sends it all, and the sentences come from `src/lib/home-feed.ts`, shared with the website. An older server sends none of the new sections, so Home then shows only Coming up and your lists.
 - **Gift lists.** Every registry you own or help manage, in your own order, with Reorder to change it. On a list: items (including ones placed from your other lists), gift funds, gift activity, the Suggestions Inbox, the baby checklist, Store perks, linked events and the plain store links notice. Add, edit and remove items, with a photo you take or choose, and estimated sales tax. Long-press an item on iPhone for quick actions.
 - **List settings.** Photo, details, who can open it and a new link, "Hide what's been reserved from me", a child's gift profile, sharing with groups, categories, location, payment methods, shipping address, store registries, managers and invite links, and deleting the list.
 - **Saved.** Every item on your lists in one place, which lists each is on, and putting items on more lists or taking them off. Gift ideas for other people, which only you can see. A product shared from another app can go to a gift idea instead of a list.
@@ -65,7 +65,7 @@ To check what a phone decided, run `adb shell pm get-app-links com.regibee.app`.
 - Each push leaves a row in `push_sends`: the account, the kind of push, how many phones, and what Expo answered, never the push's text (`src/lib/push-log.ts`, `supabase/migrations/20261207081433_push_sends.sql`). Every 15 minutes a pg_cron job calls `/api/cron/push-receipts`, which asks Expo whether each push reached Apple or Google and fills in `delivered` and `failed`. Rows go after 30 days. To see whether notifications go out, run the query in the migration's header in the Supabase SQL Editor. Sending a push takes a kind (`PushKind`), and a new kind goes in `PUSH_KINDS` and in a new migration that replaces the check, as `20261215060959_push_comments_suggestions_addresses.sql` does.
 - Gift pushes go to the people `getRegistryManagerEmails` picks, so an owner who hides what's been reserved gets none. Never put a gift idea in a push.
 - An RSVP push goes to the event's owner even when "Email me when someone RSVPs" is off. That setting is only about the email.
-- **iPhone** needs an Apple push key in EAS: once the Apple Developer account exists, `npx eas-cli@latest credentials --platform ios` sets one up. Until then iPhone builds get no token. The iOS simulator can get one with Xcode 14 or later.
+- **iPhone** needs an Apple push key in EAS. `npx eas-cli@latest credentials --platform ios` shows whether there is one and sets it up. Without it, pushes to iPhones fail. The iOS simulator can get one with Xcode 14 or later.
 - **Android** gets notifications through Firebase Cloud Messaging (FCM), Google's push service. It needs two things from the `regibee` Firebase project, which is the `regibee` Google Cloud project:
   - `google-services.json`, Firebase's config for the app `com.regibee.app`. It isn't in the repo. EAS keeps it as the `GOOGLE_SERVICES_JSON` file variable in all three environments, and `scripts/copy-google-services.mjs` copies it into this folder before each EAS build. For a local build, download it from the Firebase console (Project settings → General → Your apps) into this folder; `.gitignore` keeps it out of commits. To replace it on EAS, run `npx eas-cli@latest env:set --name GOOGLE_SERVICES_JSON --type file --value <path> --visibility secret --environment development --environment preview --environment production`, then make a new build by hand, since the file doesn't change the fingerprint.
   - An FCM V1 service account key, which lets Expo send to Android phones. Make it in the Firebase console under Project settings → Service accounts → Generate new private key, and upload it on expo.dev under Credentials → Android → `com.regibee.app` → FCM V1 service account key (https://docs.expo.dev/push-notifications/fcm-credentials/). Never commit it.
@@ -103,7 +103,7 @@ EAS builds the app in Expo's cloud and gives you a link to install it. The Expo 
 The anon key is already in EAS for the development, preview and production builds. To change it, use `npx eas-cli@latest env:set --name EXPO_PUBLIC_SUPABASE_ANON_KEY --value <key> --visibility plaintext --environment development --environment preview --environment production`.
 
 - **Android:** `npx eas-cli@latest build --profile development --platform android`. Open the link on the phone and allow your browser to install apps.
-- **iPhone:** this needs an active Apple Developer Program membership. A paid enrollment that's still pending won't do, so wait for Apple's welcome email. Register each phone once with `npx eas-cli@latest device:create`: open its link on the phone and install the profile. Then run `npx eas-cli@latest build --profile development --platform ios` and let EAS manage the certificates. After installing, turn on Developer Mode in Settings → Privacy & Security and restart the phone.
+- **iPhone:** to only try the app, install it from TestFlight (see "iPhone testers"). A development build needs someone who can sign in to the Apple Developer account. Register each phone once with `npx eas-cli@latest device:create`: open its link on the phone and install the profile. Then run `npx eas-cli@latest build --profile development --platform ios` and let EAS manage the certificates. After installing, turn on Developer Mode in Settings → Privacy & Security and restart the phone.
 
 Then run `npx expo start` with the phone on the same Wi-Fi as your computer, and open Regibee: it lists your computer's server, or scan the QR code. A development build loads its JavaScript from your computer, so it reads your `.env.local`. Rebuild after adding native code or changing `app.config.ts`, which includes the Safari share reader.
 
@@ -119,9 +119,9 @@ Preview builds get changes over the air. When a merge to main changes the app, t
 
 The workflow runs when a merge changes `mobile/` or one of the website files the app imports through `@shared/*`, directly or through another shared file. Its `paths` name each of those files. `scripts/check-update-paths.mjs` fails when the list is missing one, or names a file the app no longer imports, and prints the lines to add or remove. `npm run check` runs it, and so does the **App update paths** check on pull requests. So when the app starts importing a new website file, add that file to the workflow's `paths` in the same pull request.
 
-**Account › This version** says which code the app is running: the newest pull request in it, the commit, and whether it's running an update or the version it was built with. **Check for updates** checks straight away, downloads a newer update, and offers **Restart now**. The section shows in builds on the `preview` channel (preview builds and the Play testing builds below) and while developing, not in the public store version. `scripts/build-info.js` reads the commit and pull request from git when a build or update is made.
+**Account › This version** says which code the app is running: the newest pull request in it, the commit, and whether it's running an update or the version it was built with. **Check for updates** checks straight away, downloads a newer update, and offers **Restart now**. The section shows in builds on the `preview` channel (preview builds and the testing builds below) and while developing, not in the public store version. `scripts/build-info.js` reads the commit and pull request from git when a build or update is made.
 
-An update can't change native code. Adding a package with native code, upgrading Expo, or changing a config plugin needs a new build. The runtime version is a fingerprint of the native code, so an update only reaches builds that match it, and an older build keeps what it has. "You have the latest update for this build" means there's no newer update for that build. A newer build may still be waiting on Google Play: see "Newer builds on Google Play" below. For Android testers, the Android testing build workflow makes that new build (see "Android testers"). `fingerprint.config.js` leaves out the commit and pull request, the product reader the iPhone share extension runs, and whether `google-services.json` is in this folder, so they don't count as a native change. An iPhone build keeps the reader it was built with for pages shared from Safari until the next native change; everywhere else the app uses its own copy, which updates over the air. To see whether a change needs a new build, compare this before and after:
+An update can't change native code. Adding a package with native code, upgrading Expo, or changing a config plugin needs a new build. The runtime version is a fingerprint of the native code, so an update only reaches builds that match it, and an older build keeps what it has. "You have the latest update for this build" means there's no newer update for that build. A newer build may still be waiting on Google Play: see "Newer builds on Google Play" below. For testers, the Testing builds workflow makes that new build (see "Testing builds"). `fingerprint.config.js` leaves out the commit and pull request, the product reader the iPhone share extension runs, and whether `google-services.json` is in this folder, so they don't count as a native change. An iPhone build keeps the reader it was built with for pages shared from Safari until the next native change; everywhere else the app uses its own copy, which updates over the air. To see whether a change needs a new build, compare this before and after:
 
 ```bash
 npx expo-updates fingerprint:generate --platform android
@@ -138,19 +138,13 @@ npx eas-cli@latest update --channel preview --environment preview --message "Wha
 - Add an Expo access token that can publish to the project as the repo secret `EXPO_TOKEN`. Until then the workflow publishes nothing and says why.
 - Make a new preview build. Builds from before updates were set up can't get them.
 
-## Android testers
+## Testing builds
 
-Testers install Regibee from the Play Store, through Google Play's internal testing track, and Play updates it for them like any other app. The `testing` build profile puts these builds on the `preview` channel, so they also get each merge to main over the air once `EXPO_TOKEN` is set (see "Updates"), and show **Account › This version**.
+Testers install Regibee from Google Play's internal testing track or from TestFlight, which update it like any other app. The `testing` build profile puts these builds on the `preview` channel, so they also get each merge to main over the air once `EXPO_TOKEN` is set (see "Updates"), and show **Account › This version**.
 
-**Once:**
+**New builds start by themselves.** When a merge to main changes native code, the **Testing builds** workflow (`.github/workflows/mobile-build.yml`) starts a new testing build for each platform it changed. EAS builds it in Expo's cloud and uploads it (`submit.testing` in `eas.json`): Android to the internal testing track, iPhone to TestFlight. The workflow runs `scripts/testing-build.mjs`, which compares each platform's fingerprint with the testing builds on EAS and builds only when none has it, so most merges start nothing. A build that failed doesn't count, so the next merge that touches `mobile/` tries again. Changes that aren't native need no new build: they arrive over the air.
 
-1. Your Expo account needs to be in the team that owns the project (see "On a real phone").
-2. In Play Console, create the app: Regibee, App, Free. A free app can't become paid later.
-3. Make a Google service account key, so EAS can upload to Play: https://expo.fyi/creating-google-service-account. Give it to EAS with `npx eas-cli@latest credentials --platform android`, or when `eas submit` asks for it. EAS keeps it on Expo's servers. Never commit the key file.
-
-**New builds start by themselves.** When a merge to main changes native code, the **Android testing build** workflow (`.github/workflows/mobile-build.yml`) starts a new testing build. It builds a signed `.aab` in Expo's cloud and uploads it to the internal testing track (`submit.testing` in `eas.json`), and Play then updates testers' phones. It runs `scripts/testing-build.mjs`, which compares the Android fingerprint with the testing builds on EAS and builds only when none has it, so most merges start nothing. A build that failed doesn't count, so the next merge that touches `mobile/` tries again. Changes that aren't native need no new build: they arrive over the air.
-
-To check or start one by hand, from this folder:
+To check or start them by hand, from this folder:
 
 ```bash
 node scripts/testing-build.mjs --dry-run
@@ -160,9 +154,42 @@ node scripts/testing-build.mjs --dry-run
 node scripts/testing-build.mjs
 ```
 
-The first says whether a build is needed. The second starts one if it is. To build regardless, use `npx eas-cli@latest build --platform android --profile testing --auto-submit`. Each build counts toward EAS's monthly build limit.
+The first says whether builds are needed. The second starts the ones that are. Add `--platform ios` or `--platform android` for one platform. To build regardless, use `npx eas-cli@latest build --platform <ios or android> --profile testing --auto-submit`. Each build counts toward EAS's monthly build limit.
 
-If testers' phones say "You have the latest update for this build" but don't have a recent change, either a newer build is waiting on Play (the app says so, see below), or no build has the new native code's fingerprint: check that workflow's runs.
+If testers' phones say "You have the latest update for this build" but don't have a recent change, either a newer build is waiting on Play or TestFlight, or no build has the new native code's fingerprint: check that workflow's runs.
+
+The build number goes up by itself (`autoIncrement`, stored on EAS). Change `version` in `app.config.ts` when testers should see a new version number.
+
+Don't release a testing build to the public: it would keep taking every merge to main. The public release needs a build from the `production` profile, on the `production` channel.
+
+## iPhone testers
+
+**Once (done 12 Dec 2026):** the first build was run by hand, signed in to the Apple Developer account. That registered `com.regibee.app` and its share extension, made the app in App Store Connect, and gave EAS the certificate, the provisioning profiles and an App Store Connect API key. `ascAppId` in `eas.json` is the app's id in App Store Connect. With those, the workflow builds and uploads without an Apple login.
+
+**Build by hand, signed in to Apple,** when the workflow's iPhone build fails over credentials. It can't sign in to Apple, so it can't renew an expired certificate or profile, which last a year, or add a capability the app didn't have:
+
+```bash
+npx eas-cli@latest build --platform ios --profile testing --auto-submit
+```
+
+**TestFlight builds stop opening after 90 days.** The script treats an iPhone build older than 75 days as out of date, so the next merge that touches `mobile/` starts a new one. If nothing has merged for that long, run the script by hand.
+
+To see what's on TestFlight: `npx eas-cli@latest submit:status --platform ios --profile testing`.
+
+**Adding testers:** in App Store Connect, open Regibee › TestFlight.
+
+- **Internal testers** get each build as soon as Apple has processed it, with no review. Each person first needs a place under Users and Access. Up to 100.
+- **External testers** need only an email invitation or the group's public link. Apple reviews the first build of each version first. Tell the reviewer that "Look around first" on the sign-in screen opens a demo without an account. Up to 10,000.
+
+Testers install Apple's TestFlight app, then Regibee from inside it.
+
+## Android testers
+
+**Once:**
+
+1. Your Expo account needs to be in the team that owns the project (see "On a real phone").
+2. In Play Console, create the app: Regibee, App, Free. A free app can't become paid later.
+3. Make a Google service account key, so EAS can upload to Play: https://expo.fyi/creating-google-service-account. Give it to EAS with `npx eas-cli@latest credentials --platform android`, or when `eas submit` asks for it. EAS keeps it on Expo's servers. Never commit the key file.
 
 ### Newer builds on Google Play
 
@@ -176,9 +203,7 @@ Play installs a new build by itself, but only when the phone is idle, often over
 - iPhone has no such check. TestFlight and the App Store update the app there.
 
 - The first build offers to make an Android keystore. Say yes. EAS keeps it, and Google signs the copy people install with its own key (Play App Signing).
-- The version code goes up by itself (`autoIncrement`, stored on EAS). Change `version` in `app.config.ts` when testers should see a new version number.
 - Play keeps the app as a draft until the store listing and setup tasks in Play Console are done. Only a public release needs those.
-- Don't promote a testing build to production: it would keep taking every merge to main. The public release needs a build from the `production` profile, on the `production` channel.
 
 **Adding testers:** in Play Console, open Testing › Internal testing › Testers, make an email list of each tester's Google account, and copy the join link. A tester opens the link on their Android phone, taps "Become a tester", then installs Regibee from Play. Internal testing takes up to 100 testers, with no review by Google.
 
@@ -209,9 +234,9 @@ The root `tsconfig.json` leaves out `mobile/`, so the website's checks don't rea
 
 The privacy policy URL for both store listings is https://www.regibee.com/privacy. Its "The Regibee app" section says what the app reads and keeps on the phone, so update it when that changes. Apple's privacy questions and Google Play's data safety form should match it.
 
-- **Store accounts.** The Google Play developer account is set up. iPhone still needs an Apple Developer account. The bundle id is `com.regibee.app` for both, set in `app.config.ts`. The first upload locks it, so change it before then if you want another.
+- **Store accounts.** The Google Play and Apple developer accounts are set up, and a build has been uploaded to each, so the id `com.regibee.app` (`app.config.ts`) can't change.
 - **Public release on Play.** A personal Play developer account needs a closed test, with at least 12 testers opted in for 14 days in a row, before Google allows a public release. Internal testing doesn't count. An organization account skips this.
-- **Real phones.** On an Android phone, sharing from the Amazon and Target apps opens the add form, and a Target product filled in from the hidden web view (checked 19 Nov 2026 on the testing build, version code 3). Someone else's list and its gift sheet were checked on the Android 14 emulator against local Supabase on 26 Nov 2026: light and dark mode, the back button, the keyboard, reserving, the store and back, the reservation banner, releasing, and an invitation gift link opened from outside the app. Not yet tried on a phone: sharing from Walmart and Safari, whether an Amazon product fills in, and anything on an iPhone.
-- **Notifications.** Android gets them: on 7 Dec 2026 the testing build (version code 12) saved a push token, and an RSVP notification reached the phone. iPhone still needs the Apple push key (see "Push notifications").
-- **Sign in with Apple.** The App Store requires it alongside Google sign-in. The app has it (`expo-apple-authentication`, with `usesAppleSignIn` in `app.config.ts`), but it needs Sign in with Apple turned on for `com.regibee.app` in the Apple Developer account, and the bundle id listed in Supabase's Apple provider. Not yet tried on a phone.
+- **Real phones.** On an Android phone, sharing from the Amazon and Target apps opens the add form, and a Target product filled in from the hidden web view (checked 19 Nov 2026 on the testing build, version code 3). Someone else's list and its gift sheet were checked on the Android 14 emulator against local Supabase on 26 Nov 2026: light and dark mode, the back button, the keyboard, reserving, the store and back, the reservation banner, releasing, and an invitation gift link opened from outside the app. Not yet tried on a phone: sharing from Walmart and Safari, whether an Amazon product fills in, and anything on an iPhone, which has had a TestFlight build since 12 Dec 2026.
+- **Notifications.** Android gets them: on 7 Dec 2026 the testing build (version code 12) saved a push token, and an RSVP notification reached the phone. Not yet tried on an iPhone (see "Push notifications").
+- **Sign in with Apple.** The App Store requires it alongside Google sign-in. The app has it (`expo-apple-authentication`, with `usesAppleSignIn` in `app.config.ts`), and the first iPhone build turned it on for `com.regibee.app` in the Apple Developer account. It still needs the bundle id listed in Supabase's Apple provider. Not yet tried on a phone.
 - **App group.** The iPhone share extension shares data with the app through `group.com.regibee.app`. EAS sets it up when it manages your credentials.

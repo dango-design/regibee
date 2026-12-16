@@ -384,6 +384,33 @@ export const Release: Story = {
   play: openWith(/^cancel$/i),
 };
 
+// The guest's confirmation was over a sending limit, so the dialog doesn't promise one.
+export const ReservedWithNoEmail: Story = {
+  args: {
+    item: soundMachine,
+    hasShippingAddress: true,
+    actions: {
+      ...mockActions,
+      reserve: async () => ({
+        success: true,
+        purchaseId: "p1",
+        status: "reserved",
+        reservedUntil: RESERVED_UNTIL,
+        shippingAddress: ADDRESS,
+        confirmationSkipped: true,
+      }),
+    },
+  },
+  play: async (context) => {
+    await openWith(/gift this/i)!(context);
+    await context.userEvent.click(screen.getByRole("button", { name: /reserve for 24 hours/i }));
+    await context.userEvent.type(screen.getByLabelText(/your name/i), "Alex Kim");
+    await context.userEvent.type(screen.getByLabelText(/your email/i), "alex@example.com");
+    await context.userEvent.click(screen.getByRole("button", { name: /reserve for 24 hours/i }));
+    await screen.findByText(/couldn't email you a confirmation/i);
+  },
+};
+
 // After confirming, the card offers the gift's details, with a way to undo it.
 export const GiftDetails: Story = {
   args: {
