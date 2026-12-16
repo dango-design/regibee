@@ -13,7 +13,7 @@ export type PickGuest = TableGuest & SendGuest;
 
 /** What a guest has had of one kind of email. */
 export interface SentSoFar {
-  /** "Opened", "Delivered", "Sent", "Bounced", "Scheduled", "Text", "In person" or "By mail". */
+  /** "May have opened", "Delivered", "Sent", "Bounced", "Scheduled", "Text", "In person" or "By mail". */
   label: string;
   /** When the latest one went, or goes. */
   at: string | null;

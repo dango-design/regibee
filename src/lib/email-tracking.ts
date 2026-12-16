@@ -18,6 +18,8 @@
 //   src/app/api/email/open/[file]/route.ts with the guest's id. The id, not
 //   the RSVP token, goes in the image's address: image proxies such as
 //   Gmail's log the addresses they fetch, and the token lets someone RSVP.
+//   Some email apps load the image by themselves as the email arrives. Loads
+//   that are clearly one of those don't count (isAutomaticLoad, isTooSoon).
 //
 // This file has no imports, so tests can use it.
 
@@ -72,6 +74,35 @@ export function sendIdFromPixel(url: string): string | null {
 export function guestIdFromPixel(file: string): string | null {
   const id = file.replace(/\.gif$/i, "");
   return isGuestId(id) ? id.toLowerCase() : null;
+}
+
+/**
+ * Gmail loads an email's images as it arrives when the person has Gmail open,
+ * before they look at the email. Those loads name a 2015 version of Edge that
+ * nobody uses now. When the person opens the email, Gmail loads the image
+ * again through its image proxy, which names itself GoogleImageProxy.
+ */
+const GMAIL_EARLY_LOAD = /\bEdge\/12\.246\b/;
+
+/** Whether the image was loaded by an email app on its own, by its user agent. */
+export function isAutomaticLoad(userAgent: string | null | undefined): boolean {
+  return Boolean(userAgent && GMAIL_EARLY_LOAD.test(userAgent));
+}
+
+/**
+ * How long after an email arrives a load of its image is too soon to be a
+ * person. On a real send, Gmail's own loads came within 3 seconds. This
+ * catches email apps isAutomaticLoad doesn't know. Someone who does open the
+ * email this fast shows once they load it again or view the invitation.
+ */
+export const TOO_SOON_MS = 10 * 1000;
+
+/** Whether a load came too soon after the email was sent, or delivered if that's later. */
+export function isTooSoon(at: string, email: { sent_at: string | null; delivered_at: string | null }): boolean {
+  const arrived = [email.sent_at, email.delivered_at]
+    .map((time) => (time ? Date.parse(time) : NaN))
+    .filter((time) => Number.isFinite(time));
+  return arrived.length > 0 && Date.parse(at) - Math.max(...arrived) < TOO_SOON_MS;
 }
 
 /**

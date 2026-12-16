@@ -350,7 +350,7 @@ function downloadCsv(
       "Invited",
       "Delivered",
       "Email bounced",
-      "Opened email",
+      "May have opened email",
       "Viewed invite",
       "Last viewed",
     ],

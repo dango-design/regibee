@@ -29,7 +29,7 @@ export function namesOf(guests: { id: string; name: string }[], ids: readonly st
 export interface SendRecipient {
   id: string;
   name: string;
-  /** "Opened", or for a child reached through a parent, "Opened via Krystal". Null before it goes. */
+  /** "May have opened", or for a child reached through a parent, "May have opened via Krystal". Null before it goes. */
   result: string | null;
   bad: boolean;
 }
@@ -51,11 +51,11 @@ export function sendRecipients<G extends TableGuest>(send: GridSend, guests: rea
   });
 }
 
-/** How a sent email went, for its row: "Opened" for one guest, "3 of 4 opened" for more. */
+/** How a sent email went, for its row: "May have opened" for one guest, "3 of 4 may have opened" for more. */
 export function sendOutcome(send: { sentCount: number; delivered: number; opened: number; bounced: number }): string {
   const { sentCount: sent, delivered, opened, bounced } = send;
-  if (sent === 1) return bounced > 0 ? "Bounced" : opened > 0 ? "Opened" : delivered > 0 ? "Delivered" : "Sent";
-  const parts = [opened > 0 ? `${opened} of ${sent} opened` : delivered > 0 ? `${delivered} of ${sent} delivered` : "Sent"];
+  if (sent === 1) return bounced > 0 ? "Bounced" : opened > 0 ? SEND_CELL_LABELS.opened : delivered > 0 ? "Delivered" : "Sent";
+  const parts = [opened > 0 ? `${opened} of ${sent} may have opened` : delivered > 0 ? `${delivered} of ${sent} delivered` : "Sent"];
   if (bounced > 0) parts.push(`${bounced} bounced`);
   return parts.join(" · ");
 }
