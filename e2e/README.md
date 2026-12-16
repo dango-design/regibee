@@ -132,7 +132,7 @@ The screenshots, a `steps.json` and the page land in `test-results/flows/<flow>/
 ## Writing a test
 
 - `fixtures.ts` creates test data with the service-role key, such as an owner with a registry and an item, and has steps several tests share, such as reserving a gift.
-- `mailbox.ts` reads Mailpit. `waitForEmail(to, subject)` waits for an email, since the site sends most of them after it answers the request. `linkIn(email, pattern)` finds a link in an email to open next.
+- `mailbox.ts` reads Mailpit. `waitForEmail(to, subject)` waits for an email, since the site sends most of them after it answers the request. `linkCalled(email, words)` gives the address behind a link's words, such as "See the registry", so a test fails when the two don't match. Use it for a link a guest clicks. `linkIn(email, pattern)` finds a link by its address, for one whose words don't matter.
 - `pushes.ts` reads the pushes the site sent. `addPhone(userId)` gives an account a phone with notifications on, and `waitForPush(token, title)` waits for one.
 - Make every email address and slug new (`uniqueEmail`, `uniqueId`), so tests don't depend on each other or on a fresh database.
 - For something that happens later, such as a reservation running out, change the time in the database and call the cron route with `CRON_SECRET`, as `guest-reserve.spec.ts` does.

@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
 import { CRON_SECRET, chooseOption, createAccount, createWishlist, db, openComposer, sendFromComposer, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
-import { emailsTo, waitForEmail } from "./mailbox";
+import { emailsTo, linkCalled, waitForEmail } from "./mailbox";
 
 async function createShower(hostId: string, names: string[]) {
   const id = uniqueId();
@@ -250,8 +250,6 @@ test("the email's gift link opens the list, or the gifts on the invitation when 
   };
   const { registry } = await createWishlist(host.id);
   await link(registry.id, 0);
-  const giftLinkIn = (html: string, words: string) =>
-    html.match(new RegExp(`<a href="([^"]+)"[^>]*>${words}</a>`))?.[1].replaceAll("&amp;", "&") ?? "";
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=guests`);
@@ -261,7 +259,7 @@ test("the email's gift link opens the list, or the gifts on the invitation when 
 
   // One list: straight to it, with the guest remembered for their gift.
   const first = await waitForEmail(glinda.email, `You're invited: ${event.title}`);
-  const toList = new URL(giftLinkIn(first.html, "See the wishlist"));
+  const toList = new URL(linkCalled(first, "See the wishlist"));
   expect(toList.pathname + toList.search).toBe(`/e/${event.slug}/gifts?g=${glinda.token}&to=${registry.slug}`);
   const guestContext = await browser.newContext();
   const guestPage = await guestContext.newPage();
@@ -277,7 +275,7 @@ test("the email's gift link opens the list, or the gifts on the invitation when 
   await openComposer(page, "Email 1");
   await sendFromComposer(page);
   const second = await waitForEmail(nessa.email, `You're invited: ${event.title}`);
-  const toGifts = new URL(giftLinkIn(second.html, "See the wishlists"));
+  const toGifts = new URL(linkCalled(second, "See the wishlists"));
   expect(toGifts.pathname + toGifts.search + toGifts.hash).toBe(`/e/${event.slug}?g=${nessa.token}#gifts`);
   await guestPage.setViewportSize({ width: 390, height: 500 });
   await guestPage.goto(toGifts.pathname + toGifts.search + toGifts.hash);
@@ -289,6 +287,57 @@ test("the email's gift link opens the list, or the gifts on the invitation when 
   await guestPage.goto(toList.pathname + toList.search);
   await expect(guestPage).toHaveURL(new RegExp(`/e/${event.slug}\\?g=${glinda.token}$`));
   await guestContext.close();
+});
+
+test("a host can mention the gift list without linking to it, or leave it out", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const host = await createAccount("Anna Host");
+  const { event, guests } = await createShower(host.id, ["Glinda Upland", "Nessa Thropp", "Boq Mulgrew"]);
+  const [glinda, nessa, boq] = guests;
+  const { registry } = await createWishlist(host.id);
+  const { error } = await db.from("event_registries").insert({ event_id: event.id, registry_id: registry.id, linked_by: host.id, sort_order: 0 });
+  if (error) throw error;
+  const subject = `You're invited: ${event.title}`;
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=guests`);
+  await pick(page, [glinda.name]);
+  const composer = await openComposer(page, "Email 1");
+  await expect(composer.getByRole("radio", { name: "Link", exact: true })).toBeChecked();
+  await composer.getByRole("radio", { name: "Mention", exact: true }).click();
+  await sendFromComposer(page);
+
+  // It says there's a list, and opens the gifts on the guest's own invitation.
+  const mentioned = await waitForEmail(glinda.email, subject);
+  expect(mentioned.html).not.toContain("See the wishlist");
+  expect(mentioned.html).not.toContain(registry.slug);
+  const toGifts = new URL(linkCalled(mentioned, "The wishlist is on the invitation"));
+  expect(toGifts.pathname + toGifts.search + toGifts.hash).toBe(`/e/${event.slug}?g=${glinda.token}#gifts`);
+  const guestContext = await browser.newContext({ viewport: { width: 390, height: 500 } });
+  const guestPage = await guestContext.newPage();
+  await guestPage.goto(toGifts.pathname + toGifts.search + toGifts.hash);
+  await expect(guestPage.getByRole("link", { name: registry.title })).toBeInViewport();
+  await guestContext.close();
+
+  // The next email opens the same way, and the host leaves the list out of it.
+  await page.reload();
+  await pick(page, [nessa.name]);
+  const next = await openComposer(page, "Email 1");
+  await expect(next.getByRole("radio", { name: "Mention", exact: true })).toBeChecked();
+  await next.getByRole("radio", { name: "Leave out", exact: true }).click();
+  await sendFromComposer(page);
+  expect((await waitForEmail(nessa.email, subject)).html).not.toContain("wishlist");
+
+  // At a potluck, where guests don't usually bring gifts, the list is mentioned without the host asking.
+  const { error: changed } = await db.from("events").update({ event_type: "potluck" }).eq("id", event.id);
+  if (changed) throw changed;
+  const { error: cleared } = await db.from("event_sends").delete().eq("event_id", event.id);
+  if (cleared) throw cleared;
+  await page.reload();
+  await pick(page, [boq.name]);
+  await openComposer(page, "Email 1");
+  await sendFromComposer(page);
+  linkCalled(await waitForEmail(boq.email, subject), "The wishlist is on the invitation");
 });
 
 test("a host with no guests writes the invitation and sends a test to themself and to a friend", async ({ page }) => {

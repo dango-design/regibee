@@ -121,6 +121,7 @@ export function EventOutbox({
         hostName: setup.hostName,
         event: setup.details,
         rsvpUrl: "#",
+        giftsUrl: "#",
         send: {
           kind: send.kind,
           content: send.content,

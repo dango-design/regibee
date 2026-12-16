@@ -794,7 +794,7 @@ function cardUrl(url: string, hosts: boolean): string {
 /**
  * The invitation a host emails to a guest, the save the date, and the
  * reminder to guests who haven't replied. The picture and the button open the
- * guest's own RSVP link, and the gift link opens `giftsUrl`. With `send`, the host's
+ * guest's own RSVP link, and the gift line opens `giftsUrl`. With `send`, the host's
  * choices for that send decide the words, the picture, the greeting and which
  * lines show. Without it, it's the invitation or reminder as it was before
  * sends.
@@ -812,8 +812,12 @@ export function eventInvitationHtml(opts: {
   /** The host's own words, shown as they wrote them. Ignored with `send`, which has its own. */
   message?: string | null;
   rsvpUrl: string;
-  /** Where the gift link goes (sendGiftsPath). The RSVP link without it, which is only right for a preview whose links go nowhere. */
-  giftsUrl?: string;
+  /**
+   * Where the gift line goes (sendGiftsPath), used only when the email shows
+   * one. It's required so a new caller can't send guests to the wrong page
+   * without an error: the line once opened the RSVP by mistake.
+   */
+  giftsUrl: string;
   reminder?: boolean;
   /** For a reminder: the host's own note, which takes the place of the line about them. */
   note?: string | null;
@@ -830,6 +834,7 @@ export function eventInvitationHtml(opts: {
       details: true,
       replyBy: true,
       gifts: false,
+      giftsVia: "link",
       extras: true,
       button: "",
       from: "",
@@ -872,10 +877,12 @@ export function eventInvitationHtml(opts: {
     content.replyBy && !saveTheDate && event.rsvpBy
       ? `<p style="${EMAIL_SMALL_STYLE}">${escapeHtml(replyByLine(words.replyBy, event.rsvpBy))}</p>`
       : "";
+  const giftWords =
+    content.giftsVia === "mention" ? words.giftsMention || defaults.giftsMention : words.gifts || defaults.gifts;
   const giftLine =
     content.gifts && !saveTheDate && gifts
       ? [
-          defaults.gifts ? `<p>${emailLink(opts.giftsUrl ?? opts.rsvpUrl, words.gifts || defaults.gifts, colors)}</p>` : "",
+          defaults.gifts ? `<p>${emailLink(opts.giftsUrl, giftWords, colors)}</p>` : "",
           gifts.note?.trim() ? `<p><strong>Gifts:</strong> ${multiline(gifts.note.trim())}</p>` : "",
         ].join("")
       : "";

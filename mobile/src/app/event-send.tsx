@@ -21,10 +21,12 @@ import {
   cleanSendContent,
   defaultSendContent,
   defaultSendSubject,
+  giftChoice,
   isSendKind,
   openSendContent,
   replyHostIds,
   replyNames,
+  GIFT_CHOICES,
   MAX_SEND_FROM_LENGTH,
   MAX_SEND_MESSAGE_LENGTH,
   MAX_SEND_SUBJECT_LENGTH,
@@ -36,6 +38,7 @@ import {
   sendStart,
   sendTimeProblem,
   sendWordFields,
+  setGiftChoice,
   setReplyHost,
   setSendLine,
   showsSendLine,
@@ -210,6 +213,8 @@ function Composer({
         : audience.send.filter((g) => g.reminded_at).length;
   const skipped = skippedLines(audience.skipped);
   const saveTheDate = kind === "save_the_date";
+  // With only a gift note, there's no list to link to or mention.
+  const hasLists = setup.gifts.titles.length > 0;
   // Who a guest's reply reaches. The host's own account without a choice.
   const replyHosts = setup.replyHosts ?? [];
   const you = replyHosts.find((h) => h.isYou)?.id ?? "";
@@ -503,8 +508,8 @@ function Composer({
                   onValueChange={(on) => set("replyBy", on)}
                 />
               ) : null}
-              {context.hasGifts && !saveTheDate ? (
-                <SwitchRow label="Gift lists" value={content.gifts} onValueChange={(on) => set("gifts", on)} />
+              {context.hasGifts && !hasLists && !saveTheDate ? (
+                <SwitchRow label="Gift note" value={content.gifts} onValueChange={(on) => set("gifts", on)} />
               ) : null}
               {setup.details.signup && !saveTheDate ? (
                 <SwitchRow label="Sign-ups" value={showsSendLine(content, "signup")} onValueChange={(on) => setLine("signup", on)} />
@@ -522,6 +527,18 @@ function Composer({
                 onValueChange={(on) => setLine("footer", on)}
               />
             </View>
+
+            {context.hasGifts && hasLists && !saveTheDate ? (
+              <View style={{ gap: spacing.sm }}>
+                <FieldLabel>Gift lists</FieldLabel>
+                <SegmentedControl
+                  accessibilityLabel="Gift lists"
+                  options={GIFT_CHOICES}
+                  value={giftChoice(content)}
+                  onChange={(choice) => setContent((c) => setGiftChoice(c, choice))}
+                />
+              </View>
+            ) : null}
 
             <View style={{ borderWidth: 1, borderColor: theme.border, borderRadius: radius.md, backgroundColor: theme.surface, padding: spacing.md, gap: spacing.md }}>
               <Pressable

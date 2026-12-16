@@ -396,6 +396,7 @@ export const sampleSendSetup: SendSetup = {
     hasPicture: true,
     hasReplyBy: true,
     hasGifts: true,
+    hasGiftLists: true,
     giftsByDefault: true,
     hasExtras: false,
   },
