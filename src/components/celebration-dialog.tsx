@@ -26,6 +26,8 @@ interface CelebrationDialogProps {
   amount?: number;
   shippingAddress?: string;
   paymentMethods?: PaymentMethods;
+  /** The guest already copied a handle or opened a payment app, so they may have paid. */
+  startedPaying?: boolean;
   shopUrl?: string;
   /** The demo registry: pay buttons don't open anything. */
   demo?: boolean;
@@ -54,6 +56,7 @@ export function CelebrationDialog({
   amount,
   shippingAddress,
   paymentMethods,
+  startedPaying,
   shopUrl,
   demo,
   account = null,
@@ -136,7 +139,11 @@ export function CelebrationDialog({
               style={{ animation: "celebration-fade-in 0.5s ease-out 0.5s both" }}
             >
               <p className="text-sm font-medium text-primary">
-                {amount ? `Send ${formatPrice(amount)} to ${midSentence(parentName)}` : `Send it to ${midSentence(parentName)}`}
+                {startedPaying
+                  ? "If you haven't sent it yet:"
+                  : amount
+                    ? `Send ${formatPrice(amount)} to ${midSentence(parentName)}`
+                    : `Send it to ${midSentence(parentName)}`}
               </p>
               <PaymentOptions
                 paymentMethods={paymentMethods}

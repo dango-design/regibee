@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { CheckCircle2, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { answerFrom } from "@/lib/action-answer";
 import { chooseSwappedLink, finishLinkReview } from "@/lib/actions/item-details";
 import { linkReviewHeading, linkReviewMessage, type LinkSide } from "@/lib/link-swaps";
 import type { ListPageLinkReview } from "@/lib/list-page-types";
@@ -63,9 +64,10 @@ export function LinkReview({
   const choose = async (review: ListPageLinkReview, side: LinkSide) => {
     setError("");
     setPicked((current) => ({ ...current, [review.itemId]: side }));
-    const result = await enqueue(() => chooseAction(registryId, review.itemId, side)).catch(() => ({
-      error: "Couldn't save that. Try again.",
-    }));
+    const result = await answerFrom(
+      enqueue(() => chooseAction(registryId, review.itemId, side)),
+      "Couldn't save that. Try again.",
+    );
     if (result?.error) {
       setError(result.error);
       // Put back what the page shows, unless a later click already changed it.
@@ -81,12 +83,15 @@ export function LinkReview({
     setFinishing(true);
     setError("");
     // Waits for any switch still saving, since a finished review can't be changed.
-    const result = await enqueue(() =>
-      finishAction(
-        registryId,
-        reviews.map((r) => r.itemId),
+    const result = await answerFrom(
+      enqueue(() =>
+        finishAction(
+          registryId,
+          reviews.map((r) => r.itemId),
+        ),
       ),
-    ).catch(() => ({ error: "Couldn't save that. Try again." }));
+      "Couldn't save that. Try again.",
+    );
     setFinishing(false);
     if (result?.error) setError(result.error);
     else setFinishedFor(reviewsKey);

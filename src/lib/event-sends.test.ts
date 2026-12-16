@@ -10,6 +10,7 @@ import {
   defaultSendContent,
   defaultSendSubject,
   defaultSendWords,
+  giftChoice,
   greetingLine,
   greetingName,
   hostsOnCard,
@@ -27,6 +28,7 @@ import {
   sendTimeProblem,
   sendWordFields,
   setReplyHost,
+  setGiftChoice,
   setSendLine,
   showsSendLine,
   skippedLines,
@@ -64,8 +66,31 @@ test("an uploaded picture leads by default", () => {
   assert.equal(defaultSendContent("invitation", { ...shower, hasPicture: true }).hero, "picture");
 });
 
-test("the gift line is off by default where guests don't usually bring gifts", () => {
-  assert.equal(defaultSendContent("invitation", { ...shower, giftsByDefault: false }).gifts, false);
+test("where guests don't usually bring gifts, a list is mentioned and a note alone stays out", () => {
+  const potluck = { ...shower, giftsByDefault: false };
+  assert.equal(giftChoice(defaultSendContent("invitation", shower)), "link");
+  assert.equal(giftChoice(defaultSendContent("invitation", { ...potluck, hasGiftLists: true })), "mention");
+  assert.equal(giftChoice(defaultSendContent("invitation", { ...potluck, hasGiftLists: false })), "none");
+  // An older server doesn't say whether there's a list.
+  assert.equal(giftChoice(defaultSendContent("invitation", potluck)), "none");
+});
+
+test("the host's choice for the gift lists is kept, and older emails stay as they were", () => {
+  const potluck = { ...shower, giftsByDefault: false, hasGiftLists: true };
+  const start = defaultSendContent("invitation", shower);
+  for (const choice of ["link", "mention", "none"] as const) {
+    const saved = JSON.parse(JSON.stringify(setGiftChoice(start, choice)));
+    assert.equal(giftChoice(cleanSendContent(saved, "invitation", shower)), choice);
+    assert.equal(giftChoice(openSendContent(saved, "invitation", potluck)), choice);
+    assert.equal(giftChoice(cleanSendContent(reminderFromInvitation(saved), "reminder", shower)), choice);
+  }
+  // From before the choice: on was a link to the list, and off was off.
+  assert.equal(giftChoice(cleanSendContent({ gifts: true }, "invitation", potluck)), "link");
+  assert.equal(giftChoice(cleanSendContent({ gifts: false }, "invitation", potluck)), "none");
+  assert.equal(giftChoice(cleanSendContent({ gifts: true, giftsVia: "other" }, "invitation", potluck)), "link");
+  // Leaving it out from "Change other words" and adding it back keeps how it was shown.
+  const back = setSendLine(setSendLine(setGiftChoice(start, "mention"), "gifts", false), "gifts", true);
+  assert.equal(giftChoice(back), "mention");
 });
 
 test("a save the date has no RSVP, reply-by or gift lines", () => {
@@ -173,6 +198,11 @@ test("the usual words follow the From name, the kind of send and the lists", () 
   assert.equal(words("invitation", showerEmail, ["Wishlist", "Wishlist"]).gifts, "See the wishlists");
   assert.equal(words("invitation", showerEmail, ["Baby registry", "Wedding registry"]).gifts, "See the registries");
   assert.equal(words("invitation", showerEmail, ["Baby registry", "Wishlist"]).gifts, "See the gift lists");
+  const mention = (...kinds: string[]) => words("invitation", showerEmail, kinds).giftsMention;
+  assert.equal(mention(), "");
+  assert.equal(mention("Baby registry"), "The registry is on the invitation");
+  assert.equal(mention("Wishlist", "Wishlist"), "The wishlists are on the invitation");
+  assert.equal(mention("Baby registry", "Wishlist"), "The gift lists are on the invitation");
   // An older server doesn't say what the list is.
   assert.equal(
     defaultSendWords("invitation", { fromName: "Linda", event: showerEmail, gifts: { titles: ["A"], note: null } }).gifts,
@@ -185,12 +215,15 @@ test("the usual words follow the From name, the kind of send and the lists", () 
 test("the gift link opens the list, not the RSVP", () => {
   const lists = (...slugs: string[]) => ({ titles: slugs.map(() => "A list"), note: null, slugs });
   // One list: straight to it, by the guest's own gift link, so their gift is matched to their RSVP.
-  assert.equal(sendGiftsPath("shower-k3m9", "to/ken", lists("remis-list-2k9d")), "/e/shower-k3m9/gifts?g=to%2Fken&to=remis-list-2k9d");
+  assert.equal(sendGiftsPath("shower-k3m9", "to/ken", lists("remis-list-2k9d"), "link"), "/e/shower-k3m9/gifts?g=to%2Fken&to=remis-list-2k9d");
   // A host's test has no guest.
-  assert.equal(sendGiftsPath("shower-k3m9", null, lists("remis-list-2k9d")), "/r/remis-list-2k9d");
+  assert.equal(sendGiftsPath("shower-k3m9", null, lists("remis-list-2k9d"), "link"), "/r/remis-list-2k9d");
   // Several lists: the gift row on the invitation, which links each one.
-  assert.equal(sendGiftsPath("shower-k3m9", "token", lists("a-list-1", "b-list-2")), "/e/shower-k3m9?g=token#gifts");
-  assert.equal(sendGiftsPath("shower-k3m9", null, lists("a-list-1", "b-list-2")), "/e/shower-k3m9#gifts");
+  assert.equal(sendGiftsPath("shower-k3m9", "token", lists("a-list-1", "b-list-2"), "link"), "/e/shower-k3m9?g=token#gifts");
+  assert.equal(sendGiftsPath("shower-k3m9", null, lists("a-list-1", "b-list-2"), "link"), "/e/shower-k3m9#gifts");
+  // Only mentioned: the invitation, however many lists there are.
+  assert.equal(sendGiftsPath("shower-k3m9", "token", lists("remis-list-2k9d"), "mention"), "/e/shower-k3m9?g=token#gifts");
+  assert.equal(sendGiftsPath("shower-k3m9", null, lists("remis-list-2k9d"), "mention"), "/e/shower-k3m9#gifts");
 });
 
 test("the composer offers every line the event has something for", () => {
@@ -207,6 +240,10 @@ test("the composer offers every line the event has something for", () => {
   // A line that's off stays in the list, so the host can put it back.
   const off = sendWordFields("invitation", { ...content, greeting: false, replyBy: false, gifts: false, extras: false }, opts);
   assert.deepEqual(off.filter((f) => !f.shown).map((f) => f.id), ["greeting", "replyBy", "gifts", "signup"]);
+  // A mention has words of its own, and leaves with the same switch.
+  const mention = sendWordFields("invitation", { ...content, giftsVia: "mention" }, opts).find((f) => f.line === "gifts");
+  assert.equal(mention?.id, "giftsMention");
+  assert.equal(mention?.placeholder, "The registry is on the invitation");
   // Guests reply with the button, and the closing note starts empty.
   assert.deepEqual(off.filter((f) => !f.line).map((f) => f.id), ["button", "closing"]);
   // When everyone gives everyone, the email has no gift link to put back.
@@ -381,6 +418,10 @@ test("a line the event gained since shows, and one the host left out stays out",
 
   // Never a line a new email wouldn't show: gifts at an event that has none by default, or any on a save the date.
   assert.equal(openSendContent(bare, "invitation", { ...all, giftsByDefault: false }).gifts, false);
+  // A list added to a potluck is mentioned in the next email.
+  const potluck = { ...none, giftsByDefault: false };
+  const first = saved(defaultSendContent("invitation", potluck), potluck);
+  assert.equal(giftChoice(openSendContent(first, "invitation", { ...potluck, hasGifts: true, hasGiftLists: true })), "mention");
   assert.deepEqual(lines(openSendContent(defaultSendContent("save_the_date", none), "save_the_date", all)), []);
   // An email from before this was kept can't say why a line is off.
   const { offered: _offered, ...older } = bare;

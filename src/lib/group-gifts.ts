@@ -152,6 +152,75 @@ export interface GroupGiftViewer {
   prefill: { name: string; email: string | null } | null;
 }
 
+// ── What the page says ───────────────────────────────────────────────────
+// The website's page and the phone app's screen both read these.
+
+/** The note under the gift once it's bought, called off or taken off the list. Null while it's collecting. */
+export function groupGiftBanner(
+  view: GroupGiftView,
+  { role, myPledge }: Pick<GroupGiftViewer, "role" | "myPledge">,
+): { kind: "bought" | "ended" | "offList"; title: string | null; body: string | null } | null {
+  const organizer = role === "organizer";
+  if (view.status === "bought") {
+    return {
+      kind: "bought",
+      title: organizer ? "You bought it" : `${view.organizerName} bought it`,
+      body: organizer
+        ? null
+        : myPledge && !myPledge.paid
+          ? `Remember to pay ${view.organizerName} back.`
+          : "Thanks for chipping in.",
+    };
+  }
+  if (view.status === "ended") {
+    return {
+      kind: "ended",
+      title: "This group gift was called off",
+      body: organizer
+        ? view.pledges.some((p) => p.paid)
+          ? "Send the money back to anyone marked paid below."
+          : `The ${view.item.title} is open again on ${view.recipientName}'s list.`
+        : myPledge?.paid
+          ? `${view.organizerName} had marked your share as paid. Ask them to send it back.`
+          : "Nobody needs to chip in.",
+    };
+  }
+  if (!view.item.onList) {
+    return {
+      kind: "offList",
+      title: null,
+      body: `This item was taken off ${view.recipientName}'s list.${
+        organizer ? " You can call off the group gift below." : ` Check with ${view.organizerName} before you pay.`
+      }`,
+    };
+  }
+  return null;
+}
+
+/** What the organizer is asked before marking it bought or calling it off, with the two buttons. */
+export function groupGiftFinishText(kind: "bought" | "calloff", view: GroupGiftView): { question: string; confirm: string; cancel: string } {
+  return kind === "bought"
+    ? {
+        question: `Mark the ${view.item.title} as bought? ${view.recipientName} will hear it's from you and others.`,
+        confirm: "Yes, I bought it",
+        cancel: "Not yet",
+      }
+    : {
+        question: `Call off this group gift? The ${view.item.title} opens up again on ${view.recipientName}'s list, and everyone who chipped in gets an email.${
+          view.pledges.some((p) => p.paid) ? " Send back any money you've been paid." : ""
+        }`,
+        confirm: "Call it off",
+        cancel: "Keep it going",
+      };
+}
+
+/** What the page says once it's marked bought or called off. */
+export function groupGiftFinishedText(kind: "bought" | "calloff", view: GroupGiftView): string {
+  return kind === "bought"
+    ? `Marked bought. ${view.recipientName} will hear it's from you and others.`
+    : `Called off. The ${view.item.title} is open again on ${view.recipientName}'s list.`;
+}
+
 /** A group gift as it shows on an event's page, to its guests. */
 export interface EventGroupGift {
   token: string;

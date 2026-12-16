@@ -63,6 +63,7 @@ on:
       - src/lib/gift-note-presets.ts
       - src/lib/gift-profile.ts
       - src/lib/gifts.ts
+      - src/lib/group-gift-page-types.ts
       - src/lib/group-gifts.ts
       - src/lib/home-feed.ts
       - src/lib/host-todos.ts
@@ -86,6 +87,8 @@ on:
       - src/lib/invitation-page-types.ts
       - src/lib/item-categories.ts
       - src/lib/item-details.ts
+      - src/lib/invite-page-types.ts
+      - src/lib/invite-words.ts
       - src/lib/item-share.ts
       - src/lib/link-swaps.ts
       - src/lib/list-access.ts
@@ -105,6 +108,7 @@ on:
       - src/lib/profile-next-up.ts
       - src/lib/profile-page-types.ts
       - src/lib/payment-links.ts
+      - src/lib/payment-marks.ts
       - src/lib/people-page-types.ts
       - src/lib/account-email.ts
       - src/lib/place-search.ts

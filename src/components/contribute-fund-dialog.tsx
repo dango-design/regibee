@@ -16,11 +16,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { PaymentMethodsDisplay } from "@/components/payment-methods-display";
+import { PaymentOptions } from "@/components/payment-methods-display";
+import { answerFrom } from "@/lib/action-answer";
 import { contributeToCashFund } from "@/lib/actions/registry";
 import { CelebrationDialog } from "@/components/celebration-dialog";
 import type { PaymentMethods } from "@/lib/types";
 import { formatDollars, formatPrice } from "@/lib/money";
+import { fundPayAmount, paymentNote } from "@/lib/payment-links";
 import { useGuestPrefill } from "@/components/guest-prefill-context";
 import { useAccountOffer } from "@/components/account-prompt";
 import { LIST_OWNER } from "@/lib/registry-copy";
@@ -72,6 +74,16 @@ export function ContributeFundDialog({
   // The last gift, for the thank-you, and everything this guest gave, for the card.
   const [contributedAmount, setContributedAmount] = useState<number>(previousAmount ?? 0);
   const [totalGiven, setTotalGiven] = useState<number>(previousAmount ?? 0);
+  // What's typed in Amount, which the Pay buttons under it fill in.
+  const [amountText, setAmountText] = useState("");
+  // The guest copied a handle or opened a payment app from the form, so the
+  // thank-you doesn't tell them to send the money a second time.
+  const [startedPaying, setStartedPaying] = useState(false);
+  const openForm = () => {
+    setAmountText("");
+    setStartedPaying(false);
+    setOpen(true);
+  };
 
   const remaining =
     fund.goal_amount != null
@@ -90,7 +102,10 @@ export function ContributeFundDialog({
     setGiverEmail(String(formData.get("buyerEmail") ?? "").trim() || null);
     setGiverName(String(formData.get("buyerName") ?? "").trim() || null);
 
-    const result = await (action ?? contributeToCashFund)(formData);
+    const result = await answerFrom(
+      (action ?? contributeToCashFund)(formData),
+      "Your gift may have been saved. Reload the page to check before you try again.",
+    );
     if (result?.error) {
       setError(result.error);
     } else {
@@ -109,7 +124,7 @@ export function ContributeFundDialog({
   // database refuses a gift past the goal.
   const canGive = remaining == null || remaining > 0;
   const contributeButton = (
-    <Button className="!bg-mint-500 hover:!bg-mint-600 !ring-mint-500 !text-brand-900" onClick={() => setOpen(true)}>
+    <Button onClick={openForm}>
       <span className="inline-flex items-center gap-1.5"><DollarSign className="h-4 w-4 shrink-0" />Contribute</span>
     </Button>
   );
@@ -130,7 +145,7 @@ export function ContributeFundDialog({
             View details
           </button>
           {canGive && (
-            <Button variant="secondary" onClick={() => setOpen(true)}>
+            <Button variant="secondary" onClick={openForm}>
               <span className="inline-flex items-center gap-1.5"><DollarSign className="h-4 w-4 shrink-0" />Give again</span>
             </Button>
           )}
@@ -146,6 +161,7 @@ export function ContributeFundDialog({
         variant="contribute"
         amount={contributedAmount}
         paymentMethods={paymentMethods}
+        startedPaying={startedPaying}
         demo={demo}
         account={
           offerAccount
@@ -177,17 +193,19 @@ export function ContributeFundDialog({
             </div>
           )}
   
-          {/* No amount up here. The goal is in the progress row above, and a big
-              number next to "Send payment via" reads like the price to pay. */}
-          <div className="flex flex-col gap-2 overflow-hidden rounded-xl px-4">
-            <PaymentMethodsDisplay paymentMethods={paymentMethods} />
-          </div>
-  
-          <form action={handleSubmit} className="space-y-4">
+          {/* onSubmit, not action: React resets a form after its action runs, even
+              when it failed, and what was typed would be gone. */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!loading) void handleSubmit(new FormData(e.currentTarget));
+            }}
+            className="space-y-4"
+          >
             {/* Amounts are saved in dollars, like every amount on Regibee. An
                 icon, not InputGroup's prefix: the prefix only sits inside the
                 field's border when the group also holds a select. */}
-            <InputGroup label="Amount" isRequired>
+            <InputGroup label="Amount" isRequired value={amountText} onChange={setAmountText}>
               <InputBase
                 icon={DollarSign}
                 name="amount"
@@ -199,6 +217,15 @@ export function ContributeFundDialog({
                 placeholder="0.00"
               />
             </InputGroup>
+            {/* Under the amount, so a Pay button opens with it filled in. */}
+            <PaymentOptions
+              paymentMethods={paymentMethods}
+              amount={fundPayAmount(amountText ? Number(amountText) : null, remaining)}
+              note={paymentNote(fund.title)}
+              parentName={parentName}
+              demo={demo}
+              onUse={() => setStartedPaying(true)}
+            />
             <Input
               label="Your Name"
               name="buyerName"

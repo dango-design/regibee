@@ -56,6 +56,12 @@ export interface SendWords {
   replyBy: string;
   /** The link to the gift lists, under the button: "See the registry". */
   gifts: string;
+  /**
+   * The line in its place when the host only mentions the lists (giftsVia):
+   * "The registry is on the invitation". It has words of its own, since "See
+   * our registry" would be wrong on a link that opens the invitation.
+   */
+  giftsMention: string;
   signup: string;
   exchange: string;
   /** The last line in the card, after everything else. Nothing by default. */
@@ -69,8 +75,9 @@ export type SendWord = keyof SendWords;
 /**
  * A line the host can leave out of the email. Not the closing note, which is
  * empty until the host writes one, or the button, which is how guests reply.
+ * "gifts" is the gift line either way, linked or mentioned.
  */
-export type SendLine = Exclude<SendWord, "closing">;
+export type SendLine = Exclude<SendWord, "closing" | "giftsMention">;
 
 /** The lines with no switch of their own in SendContent, kept in `leftOut`. */
 const NO_SWITCH = ["eyebrow", "heading", "hosted", "signup", "exchange", "footer"] as const;
@@ -82,6 +89,7 @@ export const NO_SEND_WORDS: SendWords = {
   hosted: "",
   replyBy: "",
   gifts: "",
+  giftsMention: "",
   signup: "",
   exchange: "",
   closing: "",
@@ -96,6 +104,7 @@ export const MAX_SEND_WORDS: Record<SendWord, number> = {
   hosted: 160,
   replyBy: 160,
   gifts: 60,
+  giftsMention: 120,
   signup: 300,
   exchange: 300,
   closing: 500,
@@ -122,6 +131,13 @@ export interface SendContent {
   replyBy: boolean;
   /** The event's gift lists and gift note. */
   gifts: boolean;
+  /**
+   * How the email points to the lists while `gifts` is on: a link to the list
+   * itself, or a mention that opens the gifts on the invitation. Read and set
+   * the two together with giftChoice and setGiftChoice. Older app builds only
+   * know `gifts`, and their emails link to the list.
+   */
+  giftsVia: GiftsVia;
   /** The sign-up sheet and gift exchange lines. Either can also be left out alone (leftOut). */
   extras: boolean;
   /** The button's words, or empty for the default (defaultSendButton). */
@@ -142,6 +158,27 @@ export interface SendContent {
    * Null for an email from before this was kept.
    */
   offered: EventLine[] | null;
+}
+
+/** "link" opens the gift list. "mention" says there is one and opens the invitation's gifts. */
+export type GiftsVia = "link" | "mention";
+
+/** What the host picks for the gift lists in the composer. */
+export type GiftChoice = GiftsVia | "none";
+
+export const GIFT_CHOICES: { value: GiftChoice; label: string }[] = [
+  { value: "link", label: "Link" },
+  { value: "mention", label: "Mention" },
+  { value: "none", label: "Leave out" },
+];
+
+export function giftChoice(content: Pick<SendContent, "gifts" | "giftsVia">): GiftChoice {
+  return content.gifts ? content.giftsVia : "none";
+}
+
+/** Leaving the lists out keeps how they were shown, so putting them back does too. */
+export function setGiftChoice(content: SendContent, choice: GiftChoice): SendContent {
+  return choice === "none" ? { ...content, gifts: false } : { ...content, gifts: true, giftsVia: choice };
 }
 
 /** A line that shows only when the event has something for it. */
@@ -190,6 +227,8 @@ export interface SendContext {
   hasReplyBy: boolean;
   /** The event has a gift list or a gift note. */
   hasGifts: boolean;
+  /** The event has a gift list, not only a note. Older servers leave it out. */
+  hasGiftLists?: boolean;
   /** Guests usually bring gifts to this kind of event (usuallyHasGifts in src/lib/occasions.ts). */
   giftsByDefault: boolean;
   /** The event has a sign-up sheet or a gift exchange. */
@@ -208,7 +247,10 @@ export function defaultSendContent(kind: SendKind, context: SendContext): SendCo
     greeting: true,
     details: true,
     replyBy: context.hasReplyBy,
-    gifts: context.hasGifts && context.giftsByDefault,
+    // Where guests don't usually bring gifts, a list is mentioned, so a guest
+    // can tell there is one, and a note alone stays on the invitation.
+    gifts: context.hasGifts && (context.giftsByDefault || Boolean(context.hasGiftLists)),
+    giftsVia: context.giftsByDefault ? "link" : "mention",
     extras: context.hasExtras,
     button: "",
     from: "",
@@ -315,6 +357,9 @@ export function cleanSendContent(value: unknown, kind: SendKind, context: SendCo
   for (const key of ["greeting", "details", "replyBy", "gifts", "extras"] as const) {
     if (typeof input[key] === "boolean") content[key] = input[key] as boolean;
   }
+  if (input.giftsVia === "link" || input.giftsVia === "mention") content.giftsVia = input.giftsVia;
+  // From before the choice, or an older app build: gifts on meant a link to the list.
+  else if (input.gifts === true) content.giftsVia = "link";
   if (!context.hasReplyBy || kind === "save_the_date") content.replyBy = false;
   if (!context.hasGifts) content.gifts = false;
   if (!context.hasExtras) content.extras = false;
@@ -526,24 +571,30 @@ export interface SendGifts {
 export const INVITATION_GIFTS_ID = "gifts";
 
 /**
- * Where the email's gift link goes. With one list, it opens that list, by the
- * guest's own gift link, so a gift there is matched to their RSVP. With
- * several, it opens the gift row on their invitation, where each list has its
- * own link. Without a token, as in a host's test, it's the same for anyone.
+ * Where the email's gift line goes. With one list, a link opens that list, by
+ * the guest's own gift link, so a gift there is matched to their RSVP. With
+ * several, or when the host only mentions the lists, it opens the gift row on
+ * their invitation, where each list has its own link. Without a token, as in
+ * a host's test, it's the same for anyone.
  */
-export function sendGiftsPath(eventSlug: string, guestToken: string | null, gifts: SendGifts | null | undefined): string {
+export function sendGiftsPath(
+  eventSlug: string,
+  guestToken: string | null,
+  gifts: SendGifts | null | undefined,
+  via: GiftsVia,
+): string {
   const slugs = gifts?.slugs ?? [];
-  if (slugs.length === 1) return invitationGiftPath(eventSlug, guestToken, slugs[0]);
+  if (via === "link" && slugs.length === 1) return invitationGiftPath(eventSlug, guestToken, slugs[0]);
   return `/e/${eventSlug}${guestToken ? `?g=${encodeURIComponent(guestToken)}` : ""}#${INVITATION_GIFTS_ID}`;
 }
 
-/** What the link to the gift lists says: "See the registry". */
-function giftLinkLabel(gifts: SendGifts): string {
+/** What the email calls the event's lists: "registry", "wishlists", "gift lists". */
+function giftListsNoun(gifts: SendGifts): string {
   const many = gifts.titles.length > 1;
   const kinds = gifts.kinds ?? [];
-  if (kinds.length > 0 && kinds.every((kind) => /registry$/i.test(kind))) return many ? "See the registries" : "See the registry";
-  if (kinds.length > 0 && kinds.every((kind) => /wishlist$/i.test(kind))) return many ? "See the wishlists" : "See the wishlist";
-  return many ? "See the gift lists" : "See the gift list";
+  if (kinds.length > 0 && kinds.every((kind) => /registry$/i.test(kind))) return many ? "registries" : "registry";
+  if (kinds.length > 0 && kinds.every((kind) => /wishlist$/i.test(kind))) return many ? "wishlists" : "wishlist";
+  return many ? "gift lists" : "gift list";
 }
 
 /**
@@ -593,7 +644,11 @@ export function defaultSendWords(
     greeting: DEFAULT_GREETING,
     hosted: event.hostedBy && event.hostedBy !== fromName ? `Hosted by ${event.hostedBy}` : "",
     replyBy: event.rsvpBy ? DEFAULT_REPLY_BY : "",
-    gifts: gifts && gifts.titles.length > 0 ? giftLinkLabel(gifts) : "",
+    gifts: gifts && gifts.titles.length > 0 ? `See the ${giftListsNoun(gifts)}` : "",
+    giftsMention:
+      gifts && gifts.titles.length > 0
+        ? `The ${giftListsNoun(gifts)} ${gifts.titles.length > 1 ? "are" : "is"} on the invitation`
+        : "",
     signup: event.signup
       ? `${event.signup.title}: ${
           mealTrain
@@ -665,6 +720,15 @@ export function sendWordFields(
     shown: showsSendLine(content, id),
   });
   const invites = kind !== "save_the_date";
+  const giftField: SendWordField =
+    content.giftsVia === "mention"
+      ? {
+          ...field("gifts", "Line about gifts", "It opens the gifts on the invitation."),
+          id: "giftsMention",
+          placeholder: defaults.giftsMention,
+          maxLength: MAX_SEND_WORDS.giftsMention,
+        }
+      : field("gifts", "Link to gifts");
   // The design says who hosts too, so leaving the line out, or rewording it,
   // takes it off the picture (hostsOnCard). With neither, and a From name that
   // says it already, the email has no such line to leave out.
@@ -689,7 +753,7 @@ export function sendWordFields(
       shown: true,
     },
     ...(invites && defaults.replyBy ? [field("replyBy", "Reply-by line", "[date] is your reply-by date.")] : []),
-    ...(invites && opts.context.hasGifts && defaults.gifts ? [field("gifts", "Link to gifts")] : []),
+    ...(invites && opts.context.hasGifts && defaults.gifts ? [giftField] : []),
     ...(invites && defaults.signup ? [field("signup", "Sign-up line")] : []),
     ...(invites && defaults.exchange ? [field("exchange", "Gift exchange line")] : []),
     { id: "closing" as const, label: "Closing note", placeholder: "", maxLength: MAX_SEND_WORDS.closing, shown: true },

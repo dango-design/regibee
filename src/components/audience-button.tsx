@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Check, ChevronDown, Globe, Lock, MessageCircle, UserCheck, Users, type LucideIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { noAnswer } from "@/lib/action-answer";
 import type { AudienceIcon, AudienceOption } from "@/lib/audience-icons";
 import { cx } from "@/lib/utils/cx";
 
@@ -87,8 +88,8 @@ export function AudienceButton<T extends string>({
       const outcome = await result;
       if (outcome && outcome.error) setError(outcome.error);
       else setSaved(true);
-    } catch {
-      setError("That didn't save. Try again.");
+    } catch (thrown) {
+      setError(noAnswer(thrown, "That didn't save. Try again."));
     }
     setPending(null);
   };

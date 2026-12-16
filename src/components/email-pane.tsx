@@ -9,6 +9,7 @@
 import { useState, type ReactNode } from "react";
 import { Eye, Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { EmailFrame } from "@/components/email-frame";
 import { SegmentedControl } from "@/components/segmented-control";
 import { cx } from "@/lib/utils/cx";
 
@@ -22,14 +23,13 @@ export interface PreviewedEmail {
   to?: string | null;
 }
 
-// The preview's links don't go anywhere. Some are made up, since the real
-// ones are made when the email is sent.
-const NO_LINKS = "<style>a{pointer-events:none}</style>";
-
-/** The email: who it's from and to, its subject, then the email itself. */
-export function EmailPane({ email, className }: { email: PreviewedEmail; className?: string }) {
+/**
+ * The email: who it's from and to, its subject, then the email itself. With
+ * `fill`, the email is as tall as the room there is, in a flex column.
+ */
+export function EmailPane({ email, className, fill = false }: { email: PreviewedEmail; className?: string; fill?: boolean }) {
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    <div className={cx("flex min-w-0 flex-col gap-2", fill && "min-h-0 flex-1")}>
       <div className="rounded-xl bg-secondary px-3 py-2 text-sm">
         <p className="truncate text-tertiary">
           From <span className="font-medium text-secondary">{email.from}</span>
@@ -42,12 +42,7 @@ export function EmailPane({ email, className }: { email: PreviewedEmail; classNa
         </p>
         <p className="truncate font-medium text-primary">{email.subject}</p>
       </div>
-      <iframe
-        title="Email preview"
-        srcDoc={email.html + NO_LINKS}
-        sandbox=""
-        className={cx("w-full rounded-xl border border-secondary bg-white", className ?? "h-[26rem]")}
-      />
+      <EmailFrame html={email.html} className={fill ? "min-h-0 flex-1" : (className ?? "h-[26rem]")} />
     </div>
   );
 }

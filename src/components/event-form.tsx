@@ -10,6 +10,7 @@ import { TextArea } from "@/components/base/textarea/textarea";
 import { PlaceFields, type PlaceValue } from "@/components/place-fields";
 import { SelectField } from "@/components/base/select/select-field";
 import { ListSwatch } from "@/components/list-swatch";
+import { answerFrom } from "@/lib/action-answer";
 import type { PickableList } from "@/lib/list-look";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { createEvent, lookupRegistryLink, setEventImage, updateEvent } from "@/lib/actions/events";
@@ -428,7 +429,7 @@ export function EventForm({
     if (!link) return;
     setLookingUp(true);
     setLinkError("");
-    const result = await lookupAction(link);
+    const result = await answerFrom(lookupAction(link));
     setLookingUp(false);
     if (result.error !== null) {
       setLinkError(result.error);
@@ -639,7 +640,7 @@ export function EventForm({
     if (eventId) {
       const data = formData();
       if (imageFile) {
-        const upload = await uploadImage(eventId, imageFile);
+        const upload = await answerFrom(uploadImage(eventId, imageFile), "The picture didn't upload. Try again.");
         if ("error" in upload) {
           setError(upload.error);
           setSaving(false);
@@ -649,7 +650,7 @@ export function EventForm({
       } else if (!imageUrl && initial.image_url) {
         data.set("imageUrl", "");
       }
-      const result = await updateAction(eventId, data);
+      const result = await answerFrom(updateAction(eventId, data));
       if (result.error) {
         setError(result.error);
         setSaving(false);
@@ -666,7 +667,10 @@ export function EventForm({
       return;
     }
 
-    const created = await createAction(formData());
+    const created = await answerFrom(
+      createAction(formData()),
+      "Your event may have been made. Check your events before you try again.",
+    );
     if (created.error || !created.id) {
       setError(created.error ?? "The event wasn't saved. Try again.");
       setSaving(false);
@@ -676,8 +680,8 @@ export function EventForm({
     // the event is still saved: the event page asks for the picture again.
     let imageFailed = false;
     if (imageFile) {
-      const upload = await uploadImage(created.id, imageFile);
-      imageFailed = "error" in upload || Boolean((await setImageAction(created.id, upload.url)).error);
+      const upload = await answerFrom(uploadImage(created.id, imageFile), "The picture didn't upload. Try again.");
+      imageFailed = "error" in upload || Boolean((await answerFrom(setImageAction(created.id, upload.url))).error);
     }
     leave(`/dashboard/events/${created.id}${imageFailed ? "?image=failed" : ""}`);
   };

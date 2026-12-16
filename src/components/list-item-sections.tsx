@@ -3,6 +3,7 @@
 import { createContext, useContext, useOptimistic, type ReactNode } from "react";
 import { toast } from "sonner";
 import { DragSort } from "@/components/drag-sort";
+import { answerFrom } from "@/lib/action-answer";
 import { moveListItem } from "@/lib/actions/item-order";
 import { dropTargetIn } from "@/lib/manual-order";
 
@@ -74,12 +75,12 @@ export function ListItemSections({
           );
         }}
         onMove={async ({ id, from, to, layout }) => {
-          const result = await save(
+          const result = await answerFrom(save(
             registryId,
             id,
             dropTargetIn(layout[to], id),
             from === to ? undefined : to === OTHER ? null : to,
-          );
+          ));
           if (result.error) {
             toast.error(result.error);
             return { error: result.error };

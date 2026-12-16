@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { Check } from "lucide-react";
 import { PhotoUploadButton } from "@/components/photo-upload-button";
 import { Button } from "@/components/ui/button";
+import { answerFrom } from "@/lib/action-answer";
 import { closePhotoAsk, setProfilePhoto } from "@/lib/actions/profile";
 import { hidePhotoAsk, shownPhotoAsk, subscribePhotoAsk } from "@/lib/photo-ask";
 import { uploadProfilePhoto } from "@/lib/upload-profile-photo";
@@ -42,7 +43,7 @@ export function PhotoAskLine({
   if (shown?.spot !== spot) return null;
 
   const save = async (url: string) => {
-    const result = await saveAction(url);
+    const result = await answerFrom(saveAction(url));
     if (result.error) setError(result.error);
     else setAdded(true);
   };

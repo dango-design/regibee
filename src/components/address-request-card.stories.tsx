@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { AddressRequestCard, type AddressRequestView } from "./address-request-card";
+import type { AddressRequestView } from "@/lib/invite-page-types";
+import { AddressRequestCard } from "./address-request-card";
 
 const request: AddressRequestView = {
   id: "r1",

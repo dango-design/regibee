@@ -5,8 +5,8 @@
 // TurboSnap compares a branch with the last builds before it. `main` has one
 // build a day, so a branch that is up to date with `main` was also charged for
 // everything merged since that build, usually most of the stories. This lists
-// only the files the branch itself changed, and traces them with Chromatic's
-// own `trace` command, the one TurboSnap uses.
+// only the files the branch itself changed, and traces them
+// (scripts/affected-stories.mjs).
 //
 // Build Storybook first: `npm run build-storybook -- --stats-json`. Then run
 // `node scripts/chromatic-branch-stories.mjs [commit of the branch's last build]`.
@@ -20,10 +20,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { CONFIG, config, matches, traceStories, untraceable } from "./affected-stories.mjs";
 
-const CONFIG = "chromatic.config.json";
-const config = JSON.parse(readFileSync(CONFIG, "utf8"));
-const matches = (file, globs = []) => globs.some((glob) => path.matchesGlob(file, glob));
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
 const changedSince = (commit) => git("diff", "--name-only", "--no-renames", commit, "HEAD").split("\n").filter(Boolean);
 
@@ -50,28 +48,11 @@ if (lastBuild && spawnSync("git", ["merge-base", "--is-ancestor", lastBuild, "HE
 }
 
 files = files.filter((file) => !matches(file, config.untraced));
-const untraceable = files.find(
-  (file) => /(^|\/)package(-lock)?\.json$/.test(file) || file === CONFIG || file.startsWith(".storybook/") || matches(file, config.externals),
-);
-if (untraceable) useTurboSnap(`${untraceable} changed`);
+const everyStory = untraceable(files);
+if (everyStory) useTurboSnap(`${everyStory} changed`);
 
-files = files.filter((file) => file.startsWith("src/"));
-let stories = [];
-if (files.length) {
-  const trace = spawnSync(
-    "npx",
-    ["chromatic", "trace", "--mode", "compact", ...config.untraced.flatMap((glob) => ["--untraced", glob]), ...files],
-    { encoding: "utf8" },
-  );
-  const output = `${trace.stdout}${trace.stderr}`;
-  console.log(output);
-  // It prints this for a file .storybook/preview.ts imports, such as globals.css.
-  if (output.includes("TurboSnap disabled")) useTurboSnap("a file every story uses changed");
-  const found = output.match(/Traced \d+ changed files? to (\d+) potentially affected story file/);
-  // One per line: "— src/components/x.stories.tsx + 3 modules"
-  stories = [...output.matchAll(/^— (.+?\.stories\.tsx?)(?: \+ \d+ modules?)?$/gm)].map((match) => match[1]);
-  if (trace.status !== 0 || Number(found?.[1]) !== stories.length) useTurboSnap("the trace failed");
-}
+const { stories, every } = traceStories(files.filter((file) => file.startsWith("src/")));
+if (every) useTurboSnap(every);
 
 // Most story files have no story Chromatic snapshots.
 const snapshotted = stories.filter((file) => /disableSnapshot:\s*false/.test(readFileSync(file, "utf8")));

@@ -17,6 +17,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { noAnswer } from "@/lib/action-answer";
 import { deleteGiftIdea, saveGiftIdea } from "@/lib/actions/gift-ideas";
 import { fetchProductDetails } from "@/lib/fetch-product";
 import { NOTES_MAX, RECIPIENT_MAX, TITLE_MAX, recipientKey, type GiftIdea } from "@/lib/gift-ideas";
@@ -251,8 +252,8 @@ export function GiftIdeaDialog({
       const link = withHttps(url);
       const gtin = gtinForLink(readGtin.current, link) || null;
       result = await saveAction({ recipient, title, url, imageUrl, price, notes, gtin }, idea?.id);
-    } catch {
-      result = { error: "The idea wasn't saved. Try again in a moment." };
+    } catch (thrown) {
+      result = { error: noAnswer(thrown, "The idea wasn't saved. Try again in a moment.") };
     }
     const message = errorOf(result);
     if (message || !("success" in result)) {
@@ -272,8 +273,8 @@ export function GiftIdeaDialog({
     let message: string | null;
     try {
       message = errorOf(await deleteAction(idea.id));
-    } catch {
-      message = "The idea wasn't deleted. Try again in a moment.";
+    } catch (thrown) {
+      message = noAnswer(thrown, "The idea wasn't deleted. Try again in a moment.");
     }
     if (message) {
       setError(message);
