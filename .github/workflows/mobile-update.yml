@@ -55,6 +55,7 @@ on:
       - src/lib/events.ts
       - src/lib/exchange-addresses.ts
       - src/lib/friends-feed.ts
+      - src/lib/friends-in-common.ts
       - src/lib/gift-art.ts
       - src/lib/gift-checkin.ts
       - src/lib/gift-emails.ts

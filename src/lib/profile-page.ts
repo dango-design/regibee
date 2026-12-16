@@ -9,6 +9,7 @@
 // else a list is for. Anyone can call it, signed in or not, like the page.
 
 import { cache } from "react";
+import { loadFriendsInCommon } from "@/lib/friends-in-common-server";
 import { cleanPublicNote, parseGiftProfile, visibleGiftProfile } from "@/lib/gift-profile";
 import { sharedRegistrySlugsFrom } from "@/lib/groups-server";
 import { profileAudience, profileViewer, seesOnProfile } from "@/lib/list-access";
@@ -101,7 +102,7 @@ export async function loadProfilePage(segment: string): Promise<ProfilePageData 
   // with this person. Neither is for the owner or for someone who blocked them.
   const viewer = isOwnProfile || followState === "blocked" ? null : await getViewer();
   const today = new Date().toISOString().slice(0, 10);
-  const [{ data: listed }, sharedSlugs, giftRow, noteRow, sharedEvents, orderRow, savedHeader] = await Promise.all([
+  const [{ data: listed }, sharedSlugs, giftRow, noteRow, sharedEvents, orderRow, savedHeader, friendsInCommon] = await Promise.all([
     supabaseAdmin
       .from("registries")
       .select(`id, ${LISTED_REGISTRY_COLUMNS}, ${PROFILE_AUDIENCE_COLUMNS}`)
@@ -127,6 +128,8 @@ export async function loadProfilePage(segment: string): Promise<ProfilePageData 
     // 20261128085244_list_order.sql has run, which counts as no order.
     supabaseAdmin.from("profiles").select("profile_list_order").eq("id", profile.id).maybeSingle(),
     savedProfileHeader(profile.id),
+    // Only a friend sees who else is friends with both of them.
+    viewer && viewerKind === "friend" ? loadFriendsInCommon(viewer.id, profile.id) : Promise.resolve([]),
   ]);
   // The person chooses who sees their birthday, their sizes, and their likes
   // and dislikes (src/lib/gift-profile.ts). The parts this viewer may not see
@@ -161,6 +164,7 @@ export async function loadProfilePage(segment: string): Promise<ProfilePageData 
     publicNote,
     registries,
     sharedEvents,
+    friendsInCommon,
     giftProfile,
     isOwnProfile,
     relation: { state: followState, followsYou: relation.followsYou },

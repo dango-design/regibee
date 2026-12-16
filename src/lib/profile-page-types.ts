@@ -5,6 +5,7 @@
 
 import type { GiftProfile } from "./gift-profile";
 import type { HeaderChoice } from "./list-headers";
+import type { PersonSummary } from "./people-page-types";
 import type { ListedRegistry } from "./registry-listing";
 import type { SharedEvent } from "./shared-events";
 
@@ -23,6 +24,12 @@ export interface ProfilePageData {
   registries: ListedRegistry[];
   /** Events the viewer and this person both go or went to. Only the viewer sees them. */
   sharedEvents: SharedEvent[];
+  /**
+   * People who are friends with both the viewer and this person, by name
+   * (src/lib/friends-in-common.ts). Empty for anyone who isn't this person's
+   * friend. Missing from older servers.
+   */
+  friendsInCommon?: PersonSummary[];
   /**
    * The parts of the gift profile this viewer may see (visibleGiftProfile).
    * On their own profile it holds their choices of who sees each part too.
