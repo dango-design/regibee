@@ -384,6 +384,10 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               Someone whose follow you&apos;ve approved can add you to an event&apos;s guest list, and we send the
               invitation to your account&apos;s email address. They see that address only if you follow each other.
             </P>
+            <P>
+              When you and someone else are both going to an event, or host it, each of you sees it on the
+              other&apos;s profile. Friends also see it on their Friends tab.
+            </P>
           </Section>
 
           <Section id="guests">

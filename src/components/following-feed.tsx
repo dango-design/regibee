@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 import { PeopleSearch } from "@/components/people-search";
 import { BirthdaysComingUp } from "@/components/birthdays-coming-up";
-import { BirthdayPost, FaceButtonCircle, FriendFaces, FriendsPostCard } from "@/components/friends-feed";
+import { BirthdayPost, ComingUpTogether, FaceButtonCircle, FriendFaces, FriendsPostCard } from "@/components/friends-feed";
 import { HomeFollowRequests } from "@/components/home-follow-requests";
 import { HomeSection } from "@/components/home-section";
 import { ProfileRegistryCard } from "@/components/profile-registry-card";
@@ -117,7 +117,9 @@ function useFeedFilter(offered: FeedFilter[]): [FeedFilter, (next: FeedFilter) =
  * On a wide screen, finding people, follow requests and birthdays sit in a
  * column at the right. On a phone, a Find button at the start of the row
  * opens the search, requests go above the feed, and the birthdays are only
- * in the feed and its Birthdays filter. With nothing new, everyone's lists
+ * in the feed and its Birthdays filter. The events the viewer is going to with
+ * friends are in that column too, and above the filters on a phone, whichever
+ * filter is on. With nothing new, everyone's lists
  * show straight away in place of the feed.
  *
  * The phone app's tab does the same (mobile/src/app/(tabs)/following/index.tsx).
@@ -128,6 +130,7 @@ export function FollowingFeed({
   shared = [],
   birthdays = [],
   posts = [],
+  eventsTogether = [],
   followRequests = [],
   followRequestCount = 0,
   today,
@@ -137,7 +140,7 @@ export function FollowingFeed({
   followActions,
   basePath = "",
 }: Pick<FollowingTabData, "people" | "registries" | "today"> &
-  Partial<Pick<FollowingTabData, "shared" | "birthdays" | "posts" | "followRequests" | "followRequestCount">> & {
+  Partial<Pick<FollowingTabData, "shared" | "birthdays" | "posts" | "eventsTogether" | "followRequests" | "followRequestCount">> & {
     /** Now, as an ISO time, for "2 hours ago". Passed in so stories stay the same. */
     now: string;
     searchAction?: typeof searchPeople;
@@ -231,6 +234,7 @@ export function FollowingFeed({
               />
             </HomeSection>
           )}
+          <ComingUpTogether events={eventsTogether} basePath={basePath} />
           <BirthdaysComingUp
             birthdays={birthdays}
             today={today}

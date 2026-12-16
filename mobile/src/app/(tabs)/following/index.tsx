@@ -29,6 +29,7 @@ import { offerPhotoAsk } from "@shared/photo-ask";
 import { PreviewEmailToggle } from "@/components/event/email-preview";
 import { FriendFaces } from "@/components/friends/faces";
 import { BirthdayPost, FriendsPostCard } from "@/components/friends/posts";
+import { ComingUpTogether } from "@/components/friends/together";
 import { HomeSection } from "@/components/home/home-section";
 import { FollowRequestCard } from "@/components/home/needs-you";
 import { KeyboardScrollView } from "@/components/keyboard";
@@ -123,6 +124,7 @@ export default function FollowingScreen() {
               </View>
             </HomeSection>
           ) : null}
+          <ComingUpTogether events={data.eventsTogether ?? []} />
           <WhatsNew data={data} picked={picked} onPick={setPicked} />
         </>
       )}
