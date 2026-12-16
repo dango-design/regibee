@@ -12,6 +12,8 @@ name: End-to-end tests
 # request changes none of the files the tests depend on, and when a push
 # changes none of them after a passing run.
 #
+# Main is tested every hour, when something changed (see `schedule`).
+#
 # The tests are split across four machines that run at the same time, each
 # with its own local Supabase and its own site. On one machine they took
 # 12 to 17 minutes. e2e/shards.mjs splits them by how long each file takes.
@@ -24,21 +26,16 @@ name: End-to-end tests
 # newer version on purpose, in its own pull request.
 on:
   pull_request:
-  push:
-    branches: [main]
-    # The files the tests depend on. Keep in step with `matters` in
-    # e2e/reuse-result.sh, which decides the same thing for pull requests.
-    paths:
-      - src/**
-      - e2e/**
-      - supabase/**
-      - package.json
-      - package-lock.json
-      - next.config.ts
-      - .github/workflows/e2e.yml
-      # Stories only run in Storybook. The site never imports them.
-      - "!src/**/*.stories.tsx"
-      - "!src/stories/**"
+  # Main is tested every hour, not after every merge. Each pull request
+  # already passed these tests, and regibee.com deploys on merge without waiting
+  # for them, so a run on main only finds pull requests that pass alone and
+  # break together. A run per merge took about a fifth of all the machine time,
+  # often while pull requests waited for a machine (GitHub runs 20 at once).
+  # The first job skips the tests when nothing they depend on changed on main
+  # since they last passed there. To test main sooner, start a run by hand:
+  # `gh workflow run e2e.yml --ref main`.
+  schedule:
+    - cron: "41 * * * *" # not on the hour, when GitHub's schedules run late
   workflow_dispatch:
 
 # The reuse check reads this repository's runs and pull requests.
@@ -51,7 +48,9 @@ jobs:
   # Passes a pull request that changes none of the files the tests depend on,
   # and reuses the previous commit's passing result for a push that changes
   # none of them, such as accepted screenshots or docs. See
-  # e2e/reuse-result.sh. Pushes to main and runs started by hand always test.
+  # e2e/reuse-result.sh. On main's schedule, it skips the tests when nothing
+  # they depend on changed since they last passed. Runs started by hand always
+  # test.
   changes:
     name: End-to-end tests (needed?)
     runs-on: ubuntu-24.04
@@ -60,7 +59,7 @@ jobs:
       run: ${{ steps.decide.outputs.run }}
     steps:
       - uses: actions/checkout@v7
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'workflow_dispatch'
         with:
           sparse-checkout: e2e/reuse-result.sh
           sparse-checkout-cone-mode: false
@@ -69,6 +68,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
           PR: ${{ github.event.pull_request.number }}
           BRANCH: ${{ github.head_ref }}
           ACTION: ${{ github.event.action }}
@@ -76,7 +77,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ "${{ github.event_name }}" != pull_request ]; then
+          if [ "$EVENT" = workflow_dispatch ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             bash e2e/reuse-result.sh
@@ -91,8 +92,7 @@ jobs:
     # A newer push to the same pull request that runs the tests cancels the
     # machines still testing an older commit. This sits on the test job, not
     # the whole workflow, so a push that reuses a result doesn't cancel the run
-    # it is waiting for. On main nothing is cancelled, so every merge gets a
-    # result even when the next one lands a minute later.
+    # it is waiting for. On main nothing is cancelled.
     concurrency:
       group: e2e-${{ github.event.pull_request.number || github.sha }}-${{ matrix.shard }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
