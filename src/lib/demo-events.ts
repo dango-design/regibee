@@ -23,7 +23,7 @@ import {
 import { formatEventTime, type EventDetails, type EventGuest, type GiftExchange, type RsvpStatus } from "@/lib/events";
 import type { EventMessage, MessageAudience } from "@/lib/event-updates";
 import { newQuestion, presetQuestion, type RsvpAnswers, type RsvpQuestion } from "@/lib/rsvp-questions";
-import { sortSharedEvents, type SharedEvent } from "@/lib/shared-events";
+import { eventParts, nextEventsTogether, sortSharedEvents, type EventWithFriends, type SharedEvent } from "@/lib/shared-events";
 import type { SignupSheetWithRows } from "@/lib/signups";
 
 export interface DemoHost {
@@ -776,20 +776,47 @@ export function findDemoEvent(today: string, match: { id?: string; slug?: string
  * demo, so each opens its host page.
  */
 export function demoSharedEvents(today: string, person: { full_name: string; email: string }): SharedEvent[] {
-  const events = demoEvents(today).filter(
-    (event) =>
-      isDemoHost(event) &&
-      (event.hosts.some((host) => host.name === person.full_name) ||
-        event.guests.some((guest) => guest.email === person.email && guest.rsvp_status === "yes")),
-  );
   return sortSharedEvents(
-    events.map((event) => ({
-      id: event.id,
-      title: event.title,
-      eventType: event.event_type,
-      eventDate: event.event_date,
-      time: formatEventTime(event),
-      href: `/dashboard/events/${event.id}`,
+    demoEvents(today)
+      .filter((event) => isDemoHost(event) && demoGoes(event, person))
+      .map(demoSharedEvent),
+    today,
+  );
+}
+
+/** Whether a demo person hosts the event or said yes to it. */
+function demoGoes(event: DemoEvent, person: { full_name: string; email: string }): boolean {
+  return (
+    event.hosts.some((host) => host.name === person.full_name) ||
+    event.guests.some((guest) => guest.email === person.email && guest.rsvp_status === "yes")
+  );
+}
+
+/** An event Remi & Max host, opening its host page. */
+function demoSharedEvent(event: DemoEvent): SharedEvent {
+  return {
+    id: event.id,
+    title: event.title,
+    eventType: event.event_type,
+    eventDate: event.event_date,
+    time: formatEventTime(event),
+    href: `/dashboard/events/${event.id}`,
+  };
+}
+
+/** "Coming up together" on the demo's Friends tab, by the rules the real one uses. */
+export function demoEventsTogether(
+  today: string,
+  friends: { public_id: string; full_name: string; email: string }[],
+): EventWithFriends[] {
+  const events = demoEvents(today).filter(isDemoHost);
+  const hosting = (ids: string[]) => eventParts(ids, []);
+  return nextEventsTogether(
+    events.map(demoSharedEvent),
+    hosting(events.map((event) => event.id)),
+    friends.map((friend) => ({
+      person: { public_id: friend.public_id, full_name: friend.full_name },
+      parts: hosting(events.filter((event) => demoGoes(event, friend)).map((event) => event.id)),
     })),
     today,
   );

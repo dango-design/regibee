@@ -131,14 +131,16 @@ export async function listFollows(userId: string) {
  * the user back.
  *
  * `feedLists` and `friends` are for the What's new feed
- * (src/lib/friends-feed-server.ts). They hold list ids and dates, so they
- * stay on the server.
+ * (src/lib/friends-feed-server.ts), and `friendAccounts` is for "Coming up
+ * together" (src/lib/shared-events-server.ts). They hold list ids, dates and
+ * account ids, so they stay on the server.
  */
 export async function listFollowingFeed(userId: string): Promise<{
   people: FollowPerson[];
   registries: FeedRegistry[];
   feedLists: FeedListRow[];
   friends: FeedFriendRow[];
+  friendAccounts: { id: string; person: PersonSummary }[];
 }> {
   const [{ data: rows }, { data: followerRows }] = await Promise.all([
     supabaseAdmin
@@ -175,8 +177,12 @@ export async function listFollowingFeed(userId: string): Promise<{
     return [{ person: toSummary(row.person!), at }];
   });
 
+  const friendAccounts = approved
+    .filter((row) => followedBackAt.has(row.person!.id))
+    .map((row) => ({ id: row.person!.id, person: toSummary(row.person!) }));
+
   const owners = new Map(approved.map((row) => [row.person!.id, toSummary(row.person!)]));
-  if (owners.size === 0) return { people, registries: [], feedLists: [], friends };
+  if (owners.size === 0) return { people, registries: [], feedLists: [], friends, friendAccounts };
 
   const { data: listed } = await supabaseAdmin
     .from("registries")
@@ -207,6 +213,7 @@ export async function listFollowingFeed(userId: string): Promise<{
     })),
     feedLists,
     friends,
+    friendAccounts,
   };
 }
 

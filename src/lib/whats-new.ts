@@ -71,6 +71,11 @@ export const UPDATES: Update[] = [
     title: "Mention your registry in an invitation email without linking straight to it",
   },
   {
+    date: "2026-12-15",
+    size: "small",
+    title: "The Friends tab shows the next event you're going to with each friend",
+  },
+  {
     date: "2026-12-14",
     size: "big",
     icon: "event",

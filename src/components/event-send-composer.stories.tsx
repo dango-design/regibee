@@ -97,6 +97,8 @@ export const Sending: Story = {
 export const TheirOwnWords: Story = {
   play: async ({ args }) => {
     const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
+    // Typing scrolls the dialog, so let it finish opening first.
+    await waitForAnimations();
     await userEvent.type(dialog.getByRole("textbox", { name: "From" }), "Remi&Max 🍼");
     await expect(dialog.getByText('Guests see "Remi&Max 🍼 via Regibee".')).toBeVisible();
     await userEvent.click(dialog.getByRole("button", { name: "Change other words" }));
