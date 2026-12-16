@@ -4,6 +4,7 @@ import { ChangeNoticeDialog } from "./change-notice-dialog";
 import type { LoadEmail } from "./email-pane";
 import { eventChangedHtml } from "@/lib/email-templates";
 import type { PendingChange } from "@/lib/event-updates";
+import { waitForAnimations } from "@/stories/settle";
 import { PHONE_MODES } from "@/stories/viewports";
 
 const newTime: PendingChange = {
@@ -54,29 +55,22 @@ const meta: Meta<typeof ChangeNoticeDialog> = {
 export default meta;
 type Story = StoryObj<typeof ChangeNoticeDialog>;
 
-/** After saving a new time, the host chooses whether to email guests, and whom. */
-export const Default: Story = {
-  play: async () => {
-    await expect(await within(document.body).findByTitle("Email preview")).toBeInTheDocument();
-  },
-};
-
 /** Where the Send button is, once the dialog has finished opening. */
 const sendButtonTop = async () => {
-  const button = await within(document.body).findByRole("button", { name: "Send to 14 guests" });
-  const dialog = within(document.body).getByRole("dialog");
-  await Promise.all(
-    (dialog.parentElement?.getAnimations() ?? []).map((animation) => animation.finished.catch(() => {})),
-  );
+  await waitForAnimations();
+  const button = within(document.body).getByRole("button", { name: "Send to 14 guests" });
   return Math.round(button.getBoundingClientRect().top);
 };
 
-// Answers LoadingPreview's request for the email.
+// Answers the Default story's request for the email.
 let showPreview = () => {};
 
-/** The email comes from the server. Until it does, the dialog keeps its room, so the buttons don't move under a click. */
-export const LoadingPreview: Story = {
-  parameters: { storyScreenshot: { skip: true } },
+/**
+ * After saving a new time, the host chooses whether to email guests, and whom.
+ * The email comes from the server. Until it does, the dialog keeps its room,
+ * so the buttons don't move under a click.
+ */
+export const Default: Story = {
   args: {
     previewAction: () =>
       new Promise((resolve) => {
