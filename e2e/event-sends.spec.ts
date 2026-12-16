@@ -7,6 +7,13 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
 import { CRON_SECRET, chooseOption, createAccount, createWishlist, db, openComposer, sendFromComposer, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
 import { emailsTo, linkCalled, waitForEmail } from "./mailbox";
+import { DAILY_TEST_EMAILS, NO_TESTS_LEFT } from "../src/lib/account-levels";
+
+/** Logs that the account already sent this many tests today. */
+async function alreadyTested(userId: string, tests: number) {
+  const { error } = await db.from("test_email_sends").insert(Array.from({ length: tests }, () => ({ user_id: userId })));
+  if (error) throw error;
+}
 
 async function createShower(hostId: string, names: string[]) {
   const id = uniqueId();
@@ -382,11 +389,34 @@ test("a host with no guests writes the invitation and sends a test to themself a
   const { data: countedNow } = await db.from("email_sends").select("kind, emails").eq("user_id", host.id);
   expect(countedNow).toEqual([{ kind: "test", emails: 1 }]);
 
-  // Twenty in a day is the most.
-  const { error } = await db.from("test_email_sends").insert(Array.from({ length: 18 }, () => ({ user_id: host.id })));
-  if (error) throw error;
+  // With those two, a basic account is at its daily limit.
+  await alreadyTested(host.id, DAILY_TEST_EMAILS.basic - 2);
   await composer.getByRole("button", { name: "Send test" }).click();
-  await expect(composer.getByText("You've sent a lot of tests today. Try again tomorrow.")).toBeVisible();
+  await expect(composer.getByText(NO_TESTS_LEFT)).toBeVisible();
+});
+
+test("a star account can send more tests in a day, up to its own limit", async ({ page }) => {
+  const host = await createAccount("Tilda Tester");
+  const { event } = await createShower(host.id, []);
+  const coHost = uniqueEmail("cohost");
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=messages`);
+  const composer = await openComposer(page, "Write an invitation");
+  await composer.getByRole("button", { name: "Send a test" }).click();
+  await composer.getByRole("textbox", { name: "Send a test to" }).fill(coHost);
+
+  // Past the basic limit, it still goes.
+  await alreadyTested(host.id, DAILY_TEST_EMAILS.basic);
+  await composer.getByRole("button", { name: "Send test" }).click();
+  await expect(page.getByText(`Sent a test to ${coHost}`)).toBeVisible();
+
+  // At its own limit nothing goes, and no daily email is used up.
+  await alreadyTested(host.id, DAILY_TEST_EMAILS.star);
+  await composer.getByRole("button", { name: "Send test" }).click();
+  await expect(composer.getByText(NO_TESTS_LEFT)).toBeVisible();
+  const { data: counted } = await db.from("email_sends").select("kind, emails").eq("user_id", host.id);
+  expect(counted).toEqual([{ kind: "test", emails: 1 }]);
 });
 
 test("a scheduled send waits, can become a draft, and goes when it's due", async ({ page }) => {

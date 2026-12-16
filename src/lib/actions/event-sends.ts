@@ -26,6 +26,7 @@ import { designCardUrl } from "@/lib/share-links-server";
 import { eventEmailColors } from "@/lib/event-email-colors";
 import { deliverSend, getSend, loadSendContext, senderName, sendReplies, underTestLimit } from "@/lib/event-sends-server";
 import { looksLikeEmail, normalizeEmail } from "@/lib/email-address";
+import { NO_TESTS_LEFT } from "@/lib/account-levels";
 import { noEmailsMessage, reserveEmails, settleEmails } from "@/lib/email-budget";
 import { withoutStopped } from "@/lib/email-bounces-server";
 import type { EventDetails } from "@/lib/events";
@@ -325,7 +326,7 @@ export async function sendTestEmail(
     return { error: "Emails to that address bounced, so Regibee stopped sending to it." };
   }
   if (!(await underTestLimit(user.id))) {
-    return { error: "You've sent a lot of tests today. Try again tomorrow." };
+    return { error: NO_TESTS_LEFT };
   }
 
   const [{ context, gifts, exchange, signupTitle }, hostName, myName] = await Promise.all([

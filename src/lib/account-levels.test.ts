@@ -7,7 +7,9 @@ import {
   BASIC_SITE_DAILY_EMAILS,
   BASIC_SITE_DAILY_VISITOR_EMAILS,
   DAILY_EMAILS,
+  DAILY_TEST_EMAILS,
   DAILY_VISITOR_EMAILS,
+  NO_TESTS_LEFT,
   noEmailsLeftMessage,
   notEnoughLeftMessage,
   partlySentMessage,
@@ -15,6 +17,10 @@ import {
 
 test("star accounts can send more than basic ones", () => {
   assert.ok(DAILY_EMAILS.star > DAILY_EMAILS.basic);
+});
+
+test("star accounts can send more test emails than basic ones", () => {
+  assert.ok(DAILY_TEST_EMAILS.star > DAILY_TEST_EMAILS.basic);
 });
 
 test("basic accounts together stay under Resend's free 100 a day", () => {
@@ -67,6 +73,7 @@ test("a message or draw that doesn't fit says how many are left", () => {
 test("no message talks about paying or upgrading", () => {
   const messages = [
     noEmailsLeftMessage(),
+    NO_TESTS_LEFT,
     partlySentMessage(10, 20)!,
     notEnoughLeftMessage(30, 10, "message"),
     notEnoughLeftMessage(30, 10, "draw"),

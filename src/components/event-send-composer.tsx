@@ -801,6 +801,8 @@ export function EventSendComposer({
                   onChange={setTestTo}
                   placeholder={replyToEmail ?? "name@example.com"}
                   autoFocus
+                  // Selected, so typing another address replaces the host's own.
+                  onFocus={(e) => (e.target as HTMLInputElement).select()}
                   className="flex-1"
                 />
                 <Button type="submit" disabled={busy !== null}>

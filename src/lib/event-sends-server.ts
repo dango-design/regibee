@@ -16,7 +16,7 @@ import { withStopped } from "@/lib/email-bounces";
 import { eventEmailColors } from "@/lib/event-email-colors";
 import { familyEmails } from "@/lib/event-updates";
 import { noEmailsMessage, reserveEmails, settleEmails } from "@/lib/email-budget";
-import { partlySentMessage } from "@/lib/account-levels";
+import { DAILY_TEST_EMAILS, partlySentMessage } from "@/lib/account-levels";
 import { track } from "@/lib/analytics-server";
 import { usuallyHasGifts } from "@/lib/occasions";
 import { sendResult } from "@/lib/guest-table";
@@ -130,24 +130,24 @@ async function giftsFor(event: EventDetails): Promise<SendGifts> {
   return sendGifts(event, await getEventRegistries(event.id));
 }
 
-/** The most test emails one account can send itself in a day. */
-const MAX_TESTS_PER_DAY = 20;
-
 /**
  * Logs one test email and says whether the account is still under its daily
- * limit. Tests go to the account's own address, so they don't count against
- * its daily emails (src/lib/account-levels.ts). This only stops someone from
- * pressing the button over and over. If the count fails (say the table
- * doesn't exist yet, 20261213222553_test_email_limit.sql), the test is allowed.
+ * limit (DAILY_TEST_EMAILS), which depends on its level. If the level can't
+ * be read, it's basic. If the count fails (say the table doesn't exist yet,
+ * 20261213222553_test_email_limit.sql), the test is allowed: one to someone
+ * else's address is still held to the account's daily emails (sendTestEmail).
  */
 export async function underTestLimit(userId: string): Promise<boolean> {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const { count } = await supabaseAdmin
-    .from("test_email_sends")
-    .select("user_id", { count: "exact", head: true })
-    .eq("user_id", userId)
-    .gte("sent_at", since);
-  if ((count ?? 0) >= MAX_TESTS_PER_DAY) return false;
+  const [{ count }, { data: level }] = await Promise.all([
+    supabaseAdmin
+      .from("test_email_sends")
+      .select("user_id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .gte("sent_at", since),
+    supabaseAdmin.rpc("account_level", { p_user: userId }),
+  ]);
+  if ((count ?? 0) >= DAILY_TEST_EMAILS[level === "star" ? "star" : "basic"]) return false;
   // Only the last day counts, so older rows can go.
   await Promise.all([
     supabaseAdmin.from("test_email_sends").insert({ user_id: userId }),
