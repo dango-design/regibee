@@ -13,7 +13,8 @@
 //   src/lib/email-tracking-server.ts (email_delivered_at, email_bounced_at).
 // - Opening the email: a 1x1 image in invitations and reminders
 //   (email_opened_at, src/lib/email-tracking.ts). Some email apps load every
-//   image when the email arrives, so it's a hint, not proof.
+//   image when the email arrives. The ones Regibee can spot don't count, but
+//   Apple Mail's look like a person's, so it says "may have".
 //
 // This file has no imports, so the browser, the server, the phone app and
 // tests can all use it.
@@ -26,13 +27,13 @@ export const SEEN_STATES: SeenState[] = ["opened", "email_opened", "delivered", 
 
 export const SEEN_LABELS: Record<SeenState, string> = {
   opened: "Viewed invite",
-  email_opened: "Opened email",
+  email_opened: "May have opened email",
   delivered: "Delivered",
   not_opened: "Not opened yet",
   bounced: "Email bounced",
 };
 
-/** Said wherever a host sees "Opened email", since it can be wrong. */
+/** Said wherever a host sees "May have opened email", to say why it isn't certain. */
 export const EMAIL_OPEN_HINT = "Some email apps open every email on their own, so this can show before the guest reads it.";
 
 export interface GuestProgress {
@@ -113,7 +114,7 @@ export function guestTimeline(guest: GuestProgress): GuestStep[] {
     step("Reminded", guest.reminded_at),
     step("Delivered", guest.email_delivered_at),
     step(bouncedLabel(guest.email_bounces), guest.email_bounced_at, "bounce"),
-    step("Opened email", guest.email_opened_at),
+    step("May have opened email", guest.email_opened_at),
     step("Viewed invite", guest.first_opened_at),
     guest.rsvp_status === "pending" ? null : step(guest.added_by_guest ? "RSVPed from the event link" : "Replied", guest.responded_at, "reply"),
   ];

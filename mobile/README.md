@@ -188,8 +188,20 @@ Play installs a new build by itself, but only when the phone is idle, often over
 npm run typecheck
 npm run lint
 npm run check   # App update paths, product reader up to date, types, and a full iOS and Android bundle
+npm test        # Which screen the app opens on (see Tests below)
 npx expo-doctor
 ```
+
+### Tests
+
+`npm test` starts the whole app in Node, once as an iPhone and once as Android, and checks which screen it opens on: signed out, signed in, in the demo, and from each kind of guest link (`tests/launch.test.tsx`). No other check opens the app. The **App tests** check runs it on pull requests that change `mobile/` or `src/lib/`.
+
+- The tests use the real root layout and the real screens, through Expo Router's testing library. The stand-ins for native modules are in `tests/setup.tsx`, and each test file answers the app's requests itself, so nothing reaches Supabase or the website.
+- When you add a package with native code, the tests may fail with "Cannot find native module" or "doesn't seem to be linked". Add a stand-in for it to `tests/setup.tsx`. Many packages ship one.
+- When you add a screen for a guest link, add the link to the list in `tests/launch.test.tsx`.
+- Keep tests out of `src/app/`: Expo Router makes a screen of every file there.
+- `fingerprint.config.js` leaves the `test` script out of the native fingerprint (see "Updates"). Any other change to the npm scripts counts as a native change, so installed builds stop getting updates.
+- They don't draw anything or run native code, so they can't catch a crash in a native module or a layout problem. Check those in a simulator or on a phone.
 
 The root `tsconfig.json` leaves out `mobile/`, so the website's checks don't read the app.
 

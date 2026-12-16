@@ -6,7 +6,9 @@ import {
   guestEmailTags,
   guestIdFromPixel,
   invitationTags,
+  isAutomaticLoad,
   isForCurrentAddress,
+  isTooSoon,
   openPixelUrl,
   sendIdFromPixel,
   withOpenPixel,
@@ -33,6 +35,32 @@ test("the pixel ignores anything that isn't a guest id", () => {
   for (const file of ["abc.gif", "", ".gif", "../x.gif", `${guestId}x.gif`]) {
     assert.equal(guestIdFromPixel(file), null, file);
   }
+});
+
+test("Gmail loading the image as the email arrives isn't a person, but its image proxy is", () => {
+  const early =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/42.0.2311.135 Safari/537.36 Edge/12.246 Mozilla/5.0";
+  assert.equal(isAutomaticLoad(early), true);
+  for (const agent of [
+    "Mozilla/5.0 (Windows NT 5.1; rv:11.0) Gecko Firefox/11.0 (via ggpht.com GoogleImageProxy)",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
+    "Mozilla/5.0",
+    "",
+    null,
+  ]) {
+    assert.equal(isAutomaticLoad(agent), false, String(agent));
+  }
+});
+
+test("a load within seconds of the email arriving is too soon to be a person", () => {
+  const sent_at = "2027-03-01T10:00:00Z";
+  assert.equal(isTooSoon("2027-03-01T10:00:03Z", { sent_at, delivered_at: null }), true);
+  assert.equal(isTooSoon("2027-03-01T10:00:10Z", { sent_at, delivered_at: null }), false);
+  // An email that took a while to arrive counts from when it did.
+  const delivered_at = "2027-03-01T10:05:00Z";
+  assert.equal(isTooSoon("2027-03-01T10:05:02Z", { sent_at, delivered_at }), true);
+  assert.equal(isTooSoon("2027-03-01T10:05:30Z", { sent_at, delivered_at }), false);
+  assert.equal(isTooSoon("2027-03-01T10:00:03Z", { sent_at: null, delivered_at: null }), false);
 });
 
 test("the pixel goes just before </body>, or last", () => {

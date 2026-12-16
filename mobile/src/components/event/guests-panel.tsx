@@ -116,7 +116,7 @@ function guestListCsv(data: EventPageData) {
       "Invited",
       "Delivered",
       "Email bounced",
-      "Opened email",
+      "May have opened email",
       "Viewed invite",
       "Last viewed",
     ],

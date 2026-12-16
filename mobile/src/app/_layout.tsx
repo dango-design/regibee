@@ -99,7 +99,10 @@ function RootNavigator({ ready }: { ready: boolean }) {
           contentStyle: { backgroundColor: theme.background },
         }}
       >
-        <Stack.Protected guard={signedIn}>
+        {/* Keep redirectTo. Signed out, the app would otherwise open on the
+            allowed screen with the shortest name, which is "web": the
+            website's home page, with no way to sign in. */}
+        <Stack.Protected guard={signedIn} redirectTo="/sign-in">
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           {/* Every screen past a tab's first one opens here, on top of the
               tabs, not inside a tab. Then back always returns to the screen
