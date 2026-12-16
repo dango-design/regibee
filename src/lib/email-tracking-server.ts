@@ -2,16 +2,54 @@
 // (src/lib/email-tracking.ts says how it's tracked).
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { type DeliveryChange, isForCurrentAddress } from "@/lib/email-tracking";
+import { type DeliveryChange, isAutomaticLoad, isForCurrentAddress, isTooSoon } from "@/lib/email-tracking";
 
 /**
- * Sets the first time the email app loaded the image in an invitation. The
- * id is the guest's. A copy sent to a family person's own address before
+ * Records that the image in an invitation loaded: on the guest, and on the
+ * send it came from, when it names one. A load the email app made by itself
+ * changes nothing (isAutomaticLoad and isTooSoon in src/lib/email-tracking.ts).
+ * The id is the guest's. A copy sent to a family person's own address before
  * 2026-12-08 named the copy, and the person's row took that id when the
- * family was split (src/lib/household-split.ts). Later loads change
- * nothing. An unknown id changes nothing too.
+ * family was split (src/lib/household-split.ts).
  */
-export async function recordEmailOpen(id: string, at = new Date().toISOString()): Promise<void> {
+export async function recordOpen(opts: {
+  id: string;
+  sendId?: string | null;
+  at: string;
+  /** What loaded the image. Left out for an open from Resend's own tracking. */
+  userAgent?: string | null;
+}): Promise<void> {
+  const { id, sendId, at } = opts;
+  if (isAutomaticLoad(opts.userAgent)) return;
+  if (!sendId) return recordEmailOpen(id, at);
+
+  const { data: copy } = await supabaseAdmin.from("event_guest_emails").select("guest_id").eq("id", id).maybeSingle();
+  const guestId = (copy?.guest_id as string | undefined) ?? id;
+  if (await cameTooSoon(sendId, guestId, at)) return;
+  await recordEmailOpen(id, at);
+  await recordSendDelivery(sendId, guestId, "opened", at);
+}
+
+/**
+ * Whether a load came too soon after a send's email to a guest. The guest's
+ * row is saved once every email in the send has gone, so while it's missing
+ * and the send is still going, the email has only just left.
+ */
+async function cameTooSoon(sendId: string, guestId: string, at: string): Promise<boolean> {
+  const { data: sent, error } = await supabaseAdmin
+    .from("event_send_guests")
+    .select("sent_at, delivered_at")
+    .eq("send_id", sendId)
+    .eq("guest_id", guestId)
+    .maybeSingle();
+  if (error) console.error("[email] Failed to read when a send's email went:", error.message);
+  if (sent) return isTooSoon(at, sent as { sent_at: string | null; delivered_at: string | null });
+  const { data: send } = await supabaseAdmin.from("event_sends").select("status").eq("id", sendId).maybeSingle();
+  return send?.status === "sending";
+}
+
+/** Sets the first time a guest opened an invitation. Later opens, and an unknown id, change nothing. */
+async function recordEmailOpen(id: string, at: string): Promise<void> {
   const { error } = await supabaseAdmin
     .from("event_guests")
     .update({ email_opened_at: at })
@@ -76,15 +114,15 @@ function invitationGuestId(change: Extract<DeliveryChange, { kind: "invitation" 
  */
 export async function recordDelivery(change: DeliveryChange): Promise<void> {
   const addresses = await addressesFor(change);
+  if (change.status === "opened") {
+    const sendId = change.kind === "invitation" ? change.sendId : null;
+    for (const address of addresses) await recordOpen({ id: address.id, sendId, at: change.at });
+    return;
+  }
   if (change.kind === "invitation" && change.sendId && addresses.length > 0) {
     await recordSendDelivery(change.sendId, invitationGuestId(change), change.status, change.at);
   }
   for (const address of addresses) {
-    if (change.status === "opened") {
-      await recordEmailOpen(address.id, change.at);
-      continue;
-    }
-
     let update: Record<string, unknown>;
     if (change.status === "delivered") {
       update = {
@@ -145,13 +183,4 @@ export async function recordSendDelivery(
   }
   const { error } = await query;
   if (error) console.error("[email] Failed to record a send's delivery:", error.message);
-}
-
-/**
- * Records an open from the image in a send's email. The id is the guest's,
- * or a copy's to a family person's own address, which counts for its family.
- */
-export async function recordSendOpen(sendId: string, id: string, at = new Date().toISOString()): Promise<void> {
-  const { data: copy } = await supabaseAdmin.from("event_guest_emails").select("guest_id").eq("id", id).maybeSingle();
-  await recordSendDelivery(sendId, (copy?.guest_id as string | undefined) ?? id, "opened", at);
 }

@@ -160,12 +160,12 @@ test("Messages names who got each email, and a click opens it", async ({ page })
 
   const invitation = page.getByRole("listitem").filter({ hasText: "Come play" });
   await expect(invitation).toContainText("Glinda Upland, Nessa Thropp and Boq Woodsman");
-  await expect(invitation).toContainText("1 of 3 opened");
+  await expect(invitation).toContainText("1 of 3 may have opened");
   // Anywhere on the row opens the email, with how it went for each guest.
-  await invitation.getByText("1 of 3 opened").click({ force: true });
+  await invitation.getByText("1 of 3 may have opened").click({ force: true });
   const email = page.getByRole("dialog", { name: "Come play" });
   await expect(email.getByTitle("The email")).toBeVisible();
-  await expect(email.getByRole("listitem").filter({ hasText: "Glinda" })).toContainText("Opened");
+  await expect(email.getByRole("listitem").filter({ hasText: "Glinda" })).toContainText("May have opened");
   await expect(email.getByRole("listitem").filter({ hasText: "Nessa" })).toContainText("Delivered");
   await page.keyboard.press("Escape");
   await expect(email).toBeHidden();

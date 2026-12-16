@@ -113,7 +113,7 @@ const TONES: Record<SeenState, ProgressTone> = {
  * how each email went is on the Emails view. Null when there's nothing to
  * say.
  *
- * It describes the guest, not the last thing sent: "Opened email" is the
+ * It describes the guest, not the last thing sent: "May have opened email" is the
  * first open of any tracked email, and a bounce can come from any email.
  *
  * A guest with no address of their own, reached through a family member's
@@ -457,7 +457,7 @@ export function sendResult(row: { delivered_at: string | null; opened_at: string
 }
 
 export const SEND_CELL_LABELS: Record<Exclude<SendCell, null>, string> = {
-  opened: "Opened",
+  opened: "May have opened",
   delivered: "Delivered",
   sent: "Sent",
   bounced: "Bounced",

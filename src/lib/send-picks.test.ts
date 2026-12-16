@@ -66,7 +66,7 @@ test("a child with no address shows how their parent's email went", () => {
   const parent = guest({ id: "p", household_id: "h", invited_at: FEB_3 });
   const child = guest({ id: "c", household_id: "h", email: null, invited_at: FEB_3 });
   const sends = [send({ id: "1", kind: "invitation", sentAt: FEB_3, results: { p: "opened", c: "sent" } })];
-  assert.equal(sentSoFar("invitation", child, sends, [parent, child])?.label, "Opened");
+  assert.equal(sentSoFar("invitation", child, sends, [parent, child])?.label, "May have opened");
 });
 
 test("not sent yet is who never got this kind and hasn't answered", () => {
