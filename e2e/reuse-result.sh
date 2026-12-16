@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Decides whether a pull request's push, or main's run every two hours, needs
+# Decides whether a pull request's push, or main's hourly run, needs
 # the end-to-end tests to run, for .github/workflows/e2e.yml. It writes
 # run=true, run=false (the check passes without running them) or run=stale to
 # $GITHUB_OUTPUT.
@@ -16,8 +16,8 @@
 #    that run is still going, this waits for it to finish.
 #
 # On main's schedule, it skips the tests when none of those files changed since
-# the last run on main that passed. After a failure it tests again every two
-# hours until one passes, so a broken main keeps showing as broken.
+# the last run on main that passed. After a failure it tests again every
+# hour until one passes, so a broken main keeps showing as broken.
 #
 # Anything else, including any error here, runs the tests.
 #

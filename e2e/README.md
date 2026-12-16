@@ -68,7 +68,7 @@ colima stop
 
 The workflow starts on every pull request, so the check always reports and can be required. On one that changes none of those files, the check passes in a few seconds without running the tests.
 
-Merging doesn't run the tests again. `main` is tested every two hours instead, and only when one of those files changed since the tests last passed there. That catches pull requests that pass alone but break together. After a failure, it tests `main` every two hours until a run passes. To test `main` sooner, such as after merging several large pull requests, run `gh workflow run e2e.yml --ref main`.
+Merging doesn't run the tests again. `main` is tested every hour instead, and only when one of those files changed since the tests last passed there. That catches pull requests that pass alone but break together. After a failure, it tests `main` every hour until a run passes. To test `main` sooner, such as after merging several large pull requests, run `gh workflow run e2e.yml --ref main`.
 
 The tests are split across four machines that run at the same time. Each machine starts its own local Supabase and its own site, then runs its share of the test files. On a single machine the suite took about 15 minutes, almost all of it running the tests. The jobs `End-to-end tests (1/4)` to `(4/4)` do the work, and the job named **End-to-end tests** passes only when all four pass.
 

@@ -12,7 +12,7 @@ name: End-to-end tests
 # request changes none of the files the tests depend on, and when a push
 # changes none of them after a passing run.
 #
-# Main is tested every two hours, when something changed (see `schedule`).
+# Main is tested every hour, when something changed (see `schedule`).
 #
 # The tests are split across four machines that run at the same time, each
 # with its own local Supabase and its own site. On one machine they took
@@ -26,7 +26,7 @@ name: End-to-end tests
 # newer version on purpose, in its own pull request.
 on:
   pull_request:
-  # Main is tested every two hours, not after every merge. Each pull request
+  # Main is tested every hour, not after every merge. Each pull request
   # already passed these tests, and regibee.com deploys on merge without waiting
   # for them, so a run on main only finds pull requests that pass alone and
   # break together. A run per merge took about a fifth of all the machine time,
@@ -35,7 +35,7 @@ on:
   # since they last passed there. To test main sooner, start a run by hand:
   # `gh workflow run e2e.yml --ref main`.
   schedule:
-    - cron: "41 */2 * * *" # not on the hour, when GitHub's schedules run late
+    - cron: "41 * * * *" # not on the hour, when GitHub's schedules run late
   workflow_dispatch:
 
 # The reuse check reads this repository's runs and pull requests.
