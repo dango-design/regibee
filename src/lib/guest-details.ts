@@ -23,6 +23,7 @@ import { familySharedFacts, guestProgress, lastSent, type TableGuest } from "./g
 import { familyOf, firstName, namesList } from "./households.ts";
 import { messageOf, type GuestMessage } from "./guest-messages.ts";
 import { answerLines, storedAnswers, type RsvpAnswers, type RsvpQuestion } from "./rsvp-questions.ts";
+import { formatPhone } from "./text-invites.ts";
 
 export interface DetailFact {
   label: string;
@@ -140,7 +141,7 @@ export function contactParts(guest: TableGuest, everyone: readonly TableGuest[])
     const reachers = familyOf(guest, everyone).filter((g) => g.id !== guest.id && canEmail(g));
     if (reachers.length > 0) parts.push(`Emails go to ${namesList(reachers.map((g) => firstName(g.name)))}`);
   }
-  if (guest.phone) parts.push(guest.phone);
+  if (guest.phone) parts.push(formatPhone(guest.phone));
   return parts;
 }
 

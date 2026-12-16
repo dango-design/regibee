@@ -108,9 +108,9 @@ test("the reply line says when they replied, or how far they got", () => {
 });
 
 test("someone with no address says whose emails reach them", () => {
-  const maria = tableGuest("Maria Garcia", { household_id: "h", email: "m@example.com", phone: "555-0100" });
+  const maria = tableGuest("Maria Garcia", { household_id: "h", email: "m@example.com", phone: "5035550100" });
   const sofia = tableGuest("Sofia Garcia", { household_id: "h" });
-  assert.deepEqual(contactParts(maria, [maria, sofia]), ["m@example.com", "555-0100"]);
+  assert.deepEqual(contactParts(maria, [maria, sofia]), ["m@example.com", "(503) 555-0100"]);
   assert.deepEqual(contactParts(sofia, [maria, sofia]), ["Emails go to Maria"]);
   assert.deepEqual(contactParts(tableGuest("Priya", { email_hidden: true }), []), ["Private email"]);
   assert.deepEqual(contactParts(tableGuest("Priya"), []), []);
