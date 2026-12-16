@@ -64,9 +64,11 @@ colima stop
 
 ## On pull requests
 
-[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs the same two commands on GitHub's servers, for pull requests and pushes to `main` that change `src/` (except story files), `e2e/`, `supabase/`, `package.json`, `package-lock.json`, `next.config.ts` or the workflow itself. It shows on the pull request as **End-to-end tests**. It needs no secrets.
+[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs the same two commands on GitHub's servers, for pull requests that change `src/` (except story files), `e2e/` (except this file), `supabase/`, `package.json`, `package-lock.json`, `next.config.ts` or the workflow itself. It shows on the pull request as **End-to-end tests**. It needs no secrets.
 
 The workflow starts on every pull request, so the check always reports and can be required. On one that changes none of those files, the check passes in a few seconds without running the tests.
+
+Merging doesn't run the tests again. `main` is tested every hour instead, and only when one of those files changed since the tests last passed there. That catches pull requests that pass alone but break together. After a failure, it tests `main` every hour until a run passes. To test `main` sooner, such as after merging several large pull requests, run `gh workflow run e2e.yml --ref main`.
 
 The tests are split across four machines that run at the same time. Each machine starts its own local Supabase and its own site, then runs its share of the test files. On a single machine the suite took about 15 minutes, almost all of it running the tests. The jobs `End-to-end tests (1/4)` to `(4/4)` do the work, and the job named **End-to-end tests** passes only when all four pass.
 
