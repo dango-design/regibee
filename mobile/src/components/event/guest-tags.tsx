@@ -314,10 +314,11 @@ export function ManageTags({
 }
 
 /** A checkbox for choosing a guest while selecting. */
-export function SelectBox({ selected }: { selected: boolean }) {
+/** `centered` is for a row that centers it. Otherwise it's nudged down, beside the avatar. */
+export function SelectBox({ selected, centered = false }: { selected: boolean; centered?: boolean }) {
   const theme = useTheme();
   return (
-    <View style={{ paddingTop: 8 }}>
+    <View style={{ paddingTop: centered ? 0 : 8 }}>
       <Icon name={selected ? "checkbox" : "checkboxEmpty"} size={22} color={selected ? theme.tint : theme.textTertiary} />
     </View>
   );

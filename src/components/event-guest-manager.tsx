@@ -10,6 +10,7 @@ import {
   ListChecks,
   Loader2,
   MoreHorizontal,
+  Rows4,
   Search,
   Send,
   Tag,
@@ -32,6 +33,7 @@ import { guestActivity } from "@/lib/guest-activity";
 import type { InvitationComments } from "@/lib/event-guest-list";
 import { GuestTable, type GuestTableView } from "@/components/guest-table";
 import { GuestTodos } from "@/components/guest-todos";
+import { useCompactGuests } from "@/components/use-compact-guests";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { TightSelect } from "@/components/ui/tight-select";
 import { GuestTagPicker, ManageTagsDialog } from "@/components/guest-tags";
@@ -450,6 +452,7 @@ export function EventGuestManager({
   const [view, setView] = useState<GuestTableView>("answers");
   const [sort, setSort] = useState<Sort | null>(null);
   const [groupFamilies, setGroupFamilies] = useState(true);
+  const [compact, setCompact] = useCompactGuests();
   const [search, setSearch] = useState("");
   const hasFamilies = guests.some((g) => inFamily(g, guests));
   // Guest tags (src/lib/guest-tags.ts): the tag filter, and choosing several
@@ -1006,6 +1009,20 @@ export function EventGuestManager({
                 Group families
               </button>
             )}
+            <button
+              type="button"
+              aria-pressed={compact}
+              onClick={() => setCompact(!compact)}
+              className={cx(
+                "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition outline-none focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:min-h-11",
+                compact
+                  ? "border-brand-solid bg-brand-primary text-brand-secondary"
+                  : "border-secondary text-secondary hover:border-primary",
+              )}
+            >
+              <Rows4 aria-hidden="true" className="size-3.5" />
+              Compact
+            </button>
             {/* A sort shows another order only while it's on. Clearing it shows the list's own order, as the hosts dragged it. */}
             {sort && (
               <button
@@ -1106,6 +1123,7 @@ export function EventGuestManager({
             guests={sortGuests(shown, sort, { groupFamilies, everyone: guests })}
             everyone={guests}
             groupFamilies={groupFamilies}
+            compact={compact}
             view={columns.length > 0 ? view : "answers"}
             sort={sort}
             onSort={(key) => setSort(nextSort(sort, key))}
