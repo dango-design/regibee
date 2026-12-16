@@ -71,6 +71,7 @@ import { TextInvitesCard } from "@/components/event/text-invites-card";
 import { Icon } from "@/components/icon";
 import { SegmentedControl } from "@/components/segmented-control";
 import { Button, Card, Chip, Divider, Field, GroupHeading, haptic, Text } from "@/components/ui";
+import { useCompactGuests } from "@/lib/compact-guests";
 import { errorMessage } from "@/lib/data";
 import { openComposer } from "@/lib/event-sends-data";
 import { useRunEventAction } from "@/lib/events-data";
@@ -175,6 +176,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const [view, setView] = useState<"answers" | "emails">("answers");
   const [sort, setSort] = useState<Sort | null>(null);
   const [groupFamilies, setGroupFamilies] = useState(true);
+  const [compact, setCompact] = useCompactGuests();
   const [search, setSearch] = useState("");
   const hasFamilies = guests.some((g) => inFamily(g, guests));
   // Under "No reply": who opened their link and who hasn't (src/lib/guest-opens.ts).
@@ -890,7 +892,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             ))}
           </View>
         ) : null}
-        {guests.length > 0 && (tags.length > 0 || hasFamilies) ? (
+        {guests.length > 0 ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, alignItems: "center" }}>
             {tags.length > 0 ? (
               <>
@@ -915,6 +917,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                 onPress={() => setGroupFamilies(!groupFamilies)}
               />
             ) : null}
+            <Chip icon="list" label="Compact" selected={compact} onPress={() => setCompact(!compact)} />
           </View>
         ) : null}
         {managingTags && !viewOnly && tags.length > 0 ? (
@@ -999,7 +1002,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
               const familyHeader = groupFamilies && startsFamily(guest, index, ordered, guests);
               return (
                 <View key={guest.id}>
-                  {index > 0 ? <Divider inset={familyHeader ? 0 : 64} /> : null}
+                  {index > 0 ? <Divider inset={familyHeader || compact ? 0 : 64} /> : null}
                   {familyHeader ? (
                     <View style={[styles.familyHeader, { backgroundColor: theme.surfaceAlt }]}>
                       <Icon name="people" size={13} color={theme.textTertiary} />
@@ -1012,6 +1015,8 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                     data={data}
                     guest={guest}
                     view={shownView}
+                    compact={compact}
+                    underFamily={groupFamilies && guestInFamily}
                     sends={columns}
                     inFamily={guestInFamily}
                     familyLabel={!groupFamilies && guestInFamily ? householdName(family) : undefined}

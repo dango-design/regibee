@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import { EventGuestManager } from "./event-guest-manager";
 import { guestForHost, type EventGuest } from "@/lib/events";
+import { COMPACT_GUESTS_KEY } from "@/lib/guest-density";
 import type { EventSendSummary } from "@/lib/event-sends";
 import {
   sampleEvent,
@@ -849,6 +850,47 @@ export const WithTags: Story = {
   args: { guests: taggedGuests, tags: sampleTags },
 };
 
+// "Compact" is saved in the browser, so each story that turns it on starts and ends without it.
+const forgetCompact = () => {
+  localStorage.removeItem(COMPACT_GUESTS_KEY);
+  return () => localStorage.removeItem(COMPACT_GUESTS_KEY);
+};
+const turnOnCompact = async (canvasElement: HTMLElement) => {
+  const chip = within(canvasElement).getByRole("button", { name: "Compact" });
+  await userEvent.click(chip);
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+};
+const compactGuests = [...taggedGuests, ...nudgeGuests.filter((g) => !taggedGuests.some((t) => t.id === g.id))];
+
+/** Compact: one short line per guest, to scroll a long list quickly. The browser remembers it. */
+export const Compact: Story = {
+  args: { guests: compactGuests, tags: sampleTags },
+  beforeEach: forgetCompact,
+  play: async ({ canvasElement }) => {
+    await turnOnCompact(canvasElement);
+    await expect(localStorage.getItem(COMPACT_GUESTS_KEY)).toBe("1");
+  },
+};
+
+/** Compact on a phone: one list of names and RSVPs in place of the cards. */
+export const CompactOnPhone: Story = {
+  args: { guests: compactGuests, tags: sampleTags },
+  parameters: { chromatic: { modes: PHONE_MODES } },
+  globals: { viewport: { value: "mobile1" } },
+  beforeEach: forgetCompact,
+  play: async ({ canvasElement }) => turnOnCompact(canvasElement),
+};
+
+/** Compact works in the Emails view too. */
+export const CompactEmails: Story = {
+  args: { sendSetup: sampleSendSetup, sends: sampleSends },
+  beforeEach: forgetCompact,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("radio", { name: "Emails" }));
+    await turnOnCompact(canvasElement);
+  },
+};
+
 /**
  * A co-host who can only view sees the tags and can filter by them, but has
  * no Select or Edit tags.
@@ -1054,6 +1096,23 @@ export const Families: Story = {
     await expect(canvas.getByText(/Frex Thropp & family · 4 people/)).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "See Shell Thropp" })).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "See Nanny" })).toBeInTheDocument();
+  },
+};
+
+/** Compact keeps each family together under a thin line with its name. */
+export const CompactFamilies: Story = {
+  args: { guests: withFamily, askKids: true },
+  beforeEach: forgetCompact,
+  play: async ({ canvasElement }) => turnOnCompact(canvasElement),
+};
+
+/** A click anywhere on a guest's row opens the guest, not only one on the name. */
+export const ClickingARow: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const row = within(canvasElement).getByRole("button", { name: "See Glinda Upland" }).closest("tr")!;
+    await userEvent.click(within(row).getByText("Going"));
+    await expect(await screen.findByRole("dialog", { name: /Glinda Upland/ })).toBeInTheDocument();
   },
 };
 
