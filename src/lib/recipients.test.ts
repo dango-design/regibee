@@ -30,7 +30,7 @@ test("says how a send went for each guest it was for", () => {
   const guests = [guest("a", "Maria", { household_id: "f" }), guest("b", "Sofia", { household_id: "f", email: null }), guest("c", "Boq"), guest("d", "Oz")];
   assert.deepEqual(
     sendRecipients({ ...send, results: { a: "opened", b: "sent" } }, guests).map((r) => [r.name, r.result]),
-    [["Maria", "Opened"], ["Sofia", "Opened via Maria"], ["Boq", "Skipped"]],
+    [["Maria", "May have opened"], ["Sofia", "May have opened via Maria"], ["Boq", "Skipped"]],
   );
   // Not sent yet: just who it's for.
   assert.deepEqual(
@@ -40,7 +40,7 @@ test("says how a send went for each guest it was for", () => {
 });
 
 test("sums up how a send went", () => {
-  assert.equal(sendOutcome({ sentCount: 1, delivered: 1, opened: 1, bounced: 0 }), "Opened");
-  assert.equal(sendOutcome({ sentCount: 4, delivered: 4, opened: 3, bounced: 0 }), "3 of 4 opened");
+  assert.equal(sendOutcome({ sentCount: 1, delivered: 1, opened: 1, bounced: 0 }), "May have opened");
+  assert.equal(sendOutcome({ sentCount: 4, delivered: 4, opened: 3, bounced: 0 }), "3 of 4 may have opened");
   assert.equal(sendOutcome({ sentCount: 4, delivered: 3, opened: 0, bounced: 1 }), "3 of 4 delivered · 1 bounced");
 });

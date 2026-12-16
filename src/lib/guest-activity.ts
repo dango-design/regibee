@@ -100,7 +100,7 @@ export function guestActivity(guests: ActivityGuest[], comments: ActivityComment
 export const ACTIVITY_LABELS: Record<GuestActivityKind, string> = {
   replied: "replied",
   viewed: "viewed the invitation",
-  opened_email: "opened the email",
+  opened_email: "may have opened the email",
   commented: "commented",
 };
 

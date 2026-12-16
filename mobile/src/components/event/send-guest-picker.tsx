@@ -37,7 +37,7 @@ const SEARCH_FROM = 8;
 /** Rows shown before "Show all", so the rest of the email isn't a long scroll away. */
 const ROWS_FIRST = 8;
 
-/** "Feb 3 · Opened ×2", or "In person" for one with no date. */
+/** "Feb 3 · May have opened ×2", or "In person" for one with no date. */
 function sentText(sent: SentSoFar): string {
   return [sent.at && formatDay(sent.at), `${sent.label}${sent.times > 1 ? ` ×${sent.times}` : ""}`].filter(Boolean).join(" · ");
 }

@@ -804,7 +804,7 @@ export const HowFarTheyGot: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "No reply (5)" }));
     const seen = within(canvas.getByRole("group", { name: "How far they got" }));
     await expect(seen.getByRole("button", { name: "Viewed invite (2)" })).toBeInTheDocument();
-    await expect(seen.getByRole("button", { name: "Opened email (1)" })).toBeInTheDocument();
+    await expect(seen.getByRole("button", { name: "May have opened email (1)" })).toBeInTheDocument();
     await expect(seen.getByRole("button", { name: "Delivered (1)" })).toBeInTheDocument();
     await expect(seen.getByRole("button", { name: "Email bounced (1)" })).toBeInTheDocument();
     await expect(seen.queryByRole("button", { name: /Not opened yet/ })).not.toBeInTheDocument();
