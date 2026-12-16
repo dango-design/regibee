@@ -585,6 +585,13 @@ export function formatShortEventDate(date: string): string {
   });
 }
 
+/** "DEC", "7" and "Sat" for a YYYY-MM-DD date, the same calendar day everywhere. */
+export function eventDateParts(date: string): { month: string; day: string; weekday: string } {
+  const value = new Date(`${date}T00:00:00Z`);
+  const part = (options: Intl.DateTimeFormatOptions) => value.toLocaleDateString("en-US", { ...options, timeZone: "UTC" });
+  return { month: part({ month: "short" }).toUpperCase(), day: part({ day: "numeric" }), weekday: part({ weekday: "short" }) };
+}
+
 // ── "Coming up" on the home screen ───────────────────────────
 // The website's Home and the phone app's both list the next few events, and
 // both word each row with these.
