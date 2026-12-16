@@ -79,6 +79,10 @@ export function parseGuestList(text: string, { phones = false }: { phones?: bool
       }
     }
 
+    // Columns copied from a spreadsheet keep a tab between the first and
+    // last name. Saved that way, it shows as a wide gap, or none in the app.
+    name = name.replace(/\s+/g, " ").trim();
+
     if (email && !isEmail(email)) {
       skipped.push(typed);
       continue;

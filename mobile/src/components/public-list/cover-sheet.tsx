@@ -52,8 +52,7 @@ export function CoverSheet({
   const release = useReleaseGift();
 
   const prefill = page.guestPrefill;
-  const accountName = typeof session?.user.user_metadata?.full_name === "string" ? session.user.user_metadata.full_name : "";
-  const [name, setName] = useState(prefill?.name || accountName);
+  const [name, setName] = useState(prefill?.name ?? "");
   const [email, setEmail] = useState(prefill?.email || session?.user.email || "");
   const [message, setMessage] = useState("");
   const [quantity, setQuantity] = useState(1);

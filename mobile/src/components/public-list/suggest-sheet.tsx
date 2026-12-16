@@ -9,6 +9,7 @@ import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
 import { View } from "react-native";
 
+import type { PublicListPrefill } from "@shared/public-list-page-types";
 import { toWebUrl } from "@shared/web-url";
 
 import { Button, Field, haptic, IconButton, Text } from "@/components/ui";
@@ -23,22 +24,27 @@ import { ErrorLine, SheetFrame } from "./sheet-frame";
 export function SuggestSheet({
   registryId,
   link,
+  prefill,
   onClose,
 }: {
   registryId: string;
   link: EventLink | null;
+  /** The list loader's guestPrefill: the account's profile name, or the event guest's. */
+  prefill: PublicListPrefill | null;
   onClose: () => void;
 }) {
   const theme = useTheme();
   const { session } = useSession();
   const suggest = useSuggestItem(link);
-  const accountName = typeof session?.user.user_metadata?.full_name === "string" ? session.user.user_metadata.full_name : "";
+  // A suggestion goes to the owner with the name on it, so a Secret Santa
+  // starts with none.
+  const giver = prefill?.secretGiver ? null : prefill;
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [priceText, setPriceText] = useState("");
   const [notes, setNotes] = useState("");
-  const [name, setName] = useState(accountName);
-  const [email, setEmail] = useState(session?.user.email ?? "");
+  const [name, setName] = useState(giver?.name ?? "");
+  const [email, setEmail] = useState(giver?.email || session?.user.email || "");
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
   const openableUrl = toWebUrl(url);

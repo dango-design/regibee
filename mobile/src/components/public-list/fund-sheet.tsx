@@ -45,8 +45,7 @@ export function FundSheet({
   // A guest from an event invitation starts with the name and email they
   // gave the host. Anyone else starts with their account's.
   const prefill = page.guestPrefill;
-  const accountName = typeof session?.user.user_metadata?.full_name === "string" ? session.user.user_metadata.full_name : "";
-  const [name, setName] = useState(prefill?.name || accountName);
+  const [name, setName] = useState(prefill?.name ?? "");
   const [email, setEmail] = useState(prefill?.email || session?.user.email || "");
   const [amountText, setAmountText] = useState("");
   const [message, setMessage] = useState("");
