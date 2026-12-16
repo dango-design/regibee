@@ -11,11 +11,12 @@ import { HomeSection } from "@/components/home-section";
 import type { SaveListOrder } from "@/components/list-order-editor";
 import { PandaMark } from "@/components/panda-mark";
 import { ReadOnly } from "@/components/read-only";
+import { RsvpRequests } from "@/components/rsvp-requests";
 import { PhotoAskLine } from "@/components/photo-ask-line";
 import { UpcomingEvents } from "@/components/upcoming-events";
 import { setListOrder } from "@/lib/actions/list-order";
 import type { DashboardCard, DashboardData } from "@/lib/dashboard-page-types";
-import { featuredEvent, HOME_LISTS_SHOWN } from "@/lib/home-feed";
+import { comingUpEvents, featuredEvent, HOME_LISTS_SHOWN } from "@/lib/home-feed";
 import { listLook } from "@/lib/list-look";
 import { cx } from "@/lib/utils/cx";
 
@@ -45,7 +46,7 @@ export interface DashboardHomeProps
     Partial<
       Pick<
         DashboardData,
-        "followRequests" | "hostInvites" | "addressRequests" | "detailReviews" | "giftCheckIns" | "updates" | "followingUpdates" | "birthdays"
+        "rsvpRequests" | "followRequests" | "hostInvites" | "addressRequests" | "detailReviews" | "giftCheckIns" | "updates" | "followingUpdates" | "birthdays"
       >
     > {
   /**
@@ -116,9 +117,10 @@ function HomeNote({
 
 /**
  * Home: what matters to the person right now, most urgent first. An event
- * today or tomorrow, then what's waiting on them (follow requests, co-host
- * invitations, details to review), their events, what happened on their
- * lists, what people they follow added, and the first few of their lists.
+ * today or tomorrow, then what's waiting on them (invitations to answer,
+ * follow requests, co-host invitations, details to review), their events, what
+ * happened on their lists, what people they follow added, and the first few of
+ * their lists.
  * Each section shows only when it has something. On a wide screen, the
  * events sit in a column at the right. On a busy day the updates can run
  * long, so the lists move up: on a phone to a row that scrolls sideways
@@ -136,6 +138,7 @@ export function DashboardHome({
   upcomingEvents,
   today,
   now: nowIso,
+  rsvpRequests = [],
   followRequests,
   hostInvites = [],
   addressRequests = [],
@@ -155,13 +158,14 @@ export function DashboardHome({
   // Their support page lists all their lists.
   const seeAllHref = supportUserId ? `/support/users/${supportUserId}` : allListsHref;
   const featured = featuredEvent(upcomingEvents, today);
-  const comingUp = featured ? upcomingEvents.filter((event) => event.id !== featured.event.id) : upcomingEvents;
+  const comingUp = comingUpEvents(upcomingEvents, featured?.event.id, rsvpRequests);
   const hasNoLists = lists.length === 0;
   const shownLists = lists.slice(0, HOME_LISTS_SHOWN);
 
   // Without the request list (the demo), the requests show as one note.
   const answerHere = Boolean(followRequests && followRequests.length > 0);
   const needsYou =
+    rsvpRequests.length > 0 ||
     answerHere ||
     (followRequestCount > 0 && !followRequests) ||
     hostInvites.length > 0 ||
@@ -177,35 +181,37 @@ export function DashboardHome({
   const sideColumn = comingUp.length > 0 || (busy && shownLists.length > 0);
 
   const needsYouSection = needsYou && (
-    <ReadOnly on={support} className={support ? "contents" : undefined}>
     <HomeSection id="needs-you" title="Needs you" className="lg:col-start-1">
       <div className="flex flex-col gap-3">
-        {answerHere && <HomeFollowRequests requests={followRequests!} total={followRequestCount} basePath={basePath} />}
-        {!followRequests && followRequestCount > 0 && (
-          <HomeNote
-            href={`${basePath}/dashboard/account#follow-requests`}
-            icon={UserPlus}
-            tone="blush"
-            text={followRequestCount === 1 ? "1 person wants to follow you" : `${followRequestCount} people want to follow you`}
-            action={{ short: "Review", long: "Review requests" }}
-          />
-        )}
-        <HostInviteRows invites={hostInvites} basePath={basePath} />
-        <AddressRequestRows requests={addressRequests} basePath={basePath} />
-        <DetailReviewRows reviews={detailReviews} basePath={basePath} />
-        <GiftCheckInRows checkIns={giftCheckIns} basePath={basePath} />
-        {showProfilePrompt && (
-          <HomeNote
-            href={`${basePath}/dashboard/account#profile-registries`}
-            icon={Link2}
-            tone="brand"
-            text="Give friends one link to all your registries"
-            action={{ short: "Choose", long: "Choose registries" }}
-          />
-        )}
+        {/* On the support team's copy, these open the events' support pages. The rest can't be clicked. */}
+        <RsvpRequests requests={rsvpRequests} today={today} basePath={basePath} supportUserId={supportUserId} />
+        <ReadOnly on={support} className={support ? "contents" : undefined}>
+          {answerHere && <HomeFollowRequests requests={followRequests!} total={followRequestCount} basePath={basePath} />}
+          {!followRequests && followRequestCount > 0 && (
+            <HomeNote
+              href={`${basePath}/dashboard/account#follow-requests`}
+              icon={UserPlus}
+              tone="blush"
+              text={followRequestCount === 1 ? "1 person wants to follow you" : `${followRequestCount} people want to follow you`}
+              action={{ short: "Review", long: "Review requests" }}
+            />
+          )}
+          <HostInviteRows invites={hostInvites} basePath={basePath} />
+          <AddressRequestRows requests={addressRequests} basePath={basePath} />
+          <DetailReviewRows reviews={detailReviews} basePath={basePath} />
+          <GiftCheckInRows checkIns={giftCheckIns} basePath={basePath} />
+          {showProfilePrompt && (
+            <HomeNote
+              href={`${basePath}/dashboard/account#profile-registries`}
+              icon={Link2}
+              tone="brand"
+              text="Give friends one link to all your registries"
+              action={{ short: "Choose", long: "Choose registries" }}
+            />
+          )}
+        </ReadOnly>
       </div>
     </HomeSection>
-    </ReadOnly>
   );
 
   // `row` puts the cards in one row that scrolls sideways below a wide

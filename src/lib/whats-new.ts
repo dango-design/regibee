@@ -58,6 +58,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-15",
     size: "small",
+    title: "Home shows invitations you haven't answered first, and your events with their pictures",
+  },
+  {
+    date: "2026-12-15",
+    size: "small",
     title: "Turn on Compact on an event's guest list to see one short line per guest",
   },
   {

@@ -586,15 +586,8 @@ export function formatShortEventDate(date: string): string {
 }
 
 // ── "Coming up" on the home screen ───────────────────────────
-// The website's My registries tab and the phone app's home screen both list
-// the next few events as an agenda, and both word each row with these.
-
-/** "DEC", "7" and "Sat" for a YYYY-MM-DD date, the same calendar day everywhere. */
-export function eventDateParts(date: string): { month: string; day: string; weekday: string } {
-  const value = new Date(`${date}T00:00:00Z`);
-  const part = (options: Intl.DateTimeFormatOptions) => value.toLocaleDateString("en-US", { ...options, timeZone: "UTC" });
-  return { month: part({ month: "short" }).toUpperCase(), day: part({ day: "numeric" }), weekday: part({ weekday: "short" }) };
-}
+// The website's Home and the phone app's both list the next few events, and
+// both word each row with these.
 
 /** A row's short status: how many are coming to the user's own event, or the user's reply. */
 export function comingUpStatus(event: {

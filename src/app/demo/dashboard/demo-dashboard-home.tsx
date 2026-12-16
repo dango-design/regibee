@@ -4,6 +4,7 @@ import { DashboardHome, type HomeList } from "@/components/dashboard-home";
 import { demoOwnRegistries } from "@/lib/demo-registries";
 import { DEMO_FOLLOWS } from "@/lib/demo-people";
 import { demoEvents, isDemoHost } from "@/lib/demo-events";
+import { eventCardLook } from "@/lib/event-design";
 import { formatEventTime, summarizeRsvps } from "@/lib/events";
 import { pickUpcomingEvents } from "@/lib/upcoming-events";
 import { addDays } from "@/lib/demo-data";
@@ -31,6 +32,8 @@ export function DemoDashboardHome() {
         eventType: event.event_type,
         eventDate: event.event_date,
         time: formatEventTime(event),
+        imageUrl: event.image_url,
+        ...eventCardLook(event),
         role: "host" as const,
         summary: summarizeRsvps(event.guests),
       })),
@@ -43,6 +46,8 @@ export function DemoDashboardHome() {
           eventType: event.event_type,
           eventDate: event.event_date,
           time: null,
+          imageUrl: event.image_url,
+          ...eventCardLook(event),
           role: "celebrating" as const,
           summary: null,
         })),
