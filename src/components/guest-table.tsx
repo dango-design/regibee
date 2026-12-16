@@ -941,7 +941,7 @@ export function GuestTable({
               {answers ? (
                 <>
                   {/* Wider in compact rows, where the RSVP and how far they got share a line, and so do the email and its date. */}
-                  <SortHeading label="RSVP" sortKey="rsvp" sort={sort} onSort={onSort} className={compact ? "md:w-52" : "md:w-40"} />
+                  <SortHeading label="RSVP" sortKey="rsvp" sort={sort} onSort={onSort} className={compact ? "md:w-60" : "md:w-40"} />
                   <SortHeading label="Last sent" sortKey="sent" sort={sort} onSort={onSort} className={compact ? "md:w-44" : "md:w-36"} />
                   {answerColumns.map((q) => (
                     <PlainHeading key={q.id} className={ANSWER_WIDTH}>
