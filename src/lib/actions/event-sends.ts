@@ -287,7 +287,7 @@ export async function previewEventSend(
     hostName,
     event: eventEmailDetails(withAddressFor(event, false), exchange, signupTitle),
     rsvpUrl: `${site}/e/${event.slug}`,
-    giftsUrl: `${site}${sendGiftsPath(event.slug, null, gifts)}`,
+    giftsUrl: `${site}${sendGiftsPath(event.slug, null, gifts, content.giftsVia)}`,
     send: {
       kind: input.kind,
       content,

@@ -16,6 +16,7 @@ import { Input } from "@/components/base/input/input";
 import { Button } from "@/components/ui/button";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { answerFrom } from "@/lib/action-answer";
 import {
   MAX_TAG_LENGTH,
   cleanTagName,
@@ -322,7 +323,7 @@ export function ManageTagsDialog({
     if (!editingId) return;
     setBusy(true);
     setError("");
-    const result = await onRename(editingId, draft);
+    const result = await answerFrom(onRename(editingId, draft));
     setBusy(false);
     if (result.error) {
       setError(result.error);
@@ -335,7 +336,7 @@ export function ManageTagsDialog({
   const remove = async (tagId: string) => {
     setBusy(true);
     setError("");
-    const result = await onDelete(tagId);
+    const result = await answerFrom(onDelete(tagId));
     setBusy(false);
     if (result.error) {
       setError(result.error);

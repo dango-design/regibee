@@ -15,6 +15,7 @@ import { answerLabel } from "@/lib/rsvp-questions";
 import { formatPrice } from "@/lib/money";
 import { formatBirthdayDate } from "@/lib/gift-profile";
 import { holdLength } from "@/lib/gifts";
+import { paymentNote, paypalPayUrl, venmoPayUrl } from "@/lib/payment-links";
 import { midSentence } from "@/lib/registry-copy";
 import {
   NO_SEND_WORDS,
@@ -62,13 +63,20 @@ function itemDetails(opts: { quantity?: number; price?: number | null; storeName
   return parts.join(" · ");
 }
 
-function formatPaymentBlock(paymentMethods?: { venmo?: string; paypal?: string; zelle?: string }): string {
+/** The owners' handles, with a link that opens Venmo or PayPal with the amount filled in where one can be built. */
+function formatPaymentBlock(
+  paymentMethods: { venmo?: string; paypal?: string; zelle?: string } | undefined,
+  gift: { amount: number; title: string },
+): string {
   if (!paymentMethods || (!paymentMethods.venmo && !paymentMethods.paypal && !paymentMethods.zelle)) {
     return "";
   }
+  const venmoUrl = venmoPayUrl({ handle: paymentMethods.venmo, amount: gift.amount, note: paymentNote(gift.title) });
+  const paypalUrl = paypalPayUrl({ handle: paymentMethods.paypal, amount: gift.amount });
+  const payLink = (url: string | null) => (url ? ` &nbsp;·&nbsp; ${emailLink(url, `Pay ${formatPrice(gift.amount)}`)}` : "");
   const lines = [];
-  if (paymentMethods.venmo) lines.push(`<strong>Venmo:</strong> ${escapeHtml(paymentMethods.venmo)}`);
-  if (paymentMethods.paypal) lines.push(`<strong>PayPal:</strong> ${escapeHtml(paymentMethods.paypal)}`);
+  if (paymentMethods.venmo) lines.push(`<strong>Venmo:</strong> ${escapeHtml(paymentMethods.venmo)}${payLink(venmoUrl)}`);
+  if (paymentMethods.paypal) lines.push(`<strong>PayPal:</strong> ${escapeHtml(paymentMethods.paypal)}${payLink(paypalUrl)}`);
   if (paymentMethods.zelle) lines.push(`<strong>Zelle:</strong> ${escapeHtml(paymentMethods.zelle)}`);
   return `<p style="${EMAIL_BOX_STYLE}">If you haven't sent it yet:<br/>${lines.join("<br/>")}</p>`;
 }
@@ -288,7 +296,7 @@ export function cashFundContributionBuyerHtml(opts: {
     heading: `Thanks for giving ${formatPrice(opts.amount)}!`,
     body: `
       <p>Your gift goes to <strong>${escapeHtml(opts.fundTitle)}</strong>. ${escapeHtml(opts.parentName)} will really appreciate it.</p>
-      ${formatPaymentBlock(opts.paymentMethods)}
+      ${formatPaymentBlock(opts.paymentMethods, { amount: opts.amount, title: opts.fundTitle })}
       ${opts.registryUrl ? emailButton(opts.registryUrl, "See the list") : ""}`,
     footer: `You're getting this because you gave to a gift fund on ${escapeHtml(opts.registryTitle)}. Regibee never handles the money.`,
   });
@@ -786,7 +794,7 @@ function cardUrl(url: string, hosts: boolean): string {
 /**
  * The invitation a host emails to a guest, the save the date, and the
  * reminder to guests who haven't replied. The picture and the button open the
- * guest's own RSVP link, and the gift link opens `giftsUrl`. With `send`, the host's
+ * guest's own RSVP link, and the gift line opens `giftsUrl`. With `send`, the host's
  * choices for that send decide the words, the picture, the greeting and which
  * lines show. Without it, it's the invitation or reminder as it was before
  * sends.
@@ -804,8 +812,12 @@ export function eventInvitationHtml(opts: {
   /** The host's own words, shown as they wrote them. Ignored with `send`, which has its own. */
   message?: string | null;
   rsvpUrl: string;
-  /** Where the gift link goes (sendGiftsPath). The RSVP link without it, which is only right for a preview whose links go nowhere. */
-  giftsUrl?: string;
+  /**
+   * Where the gift line goes (sendGiftsPath), used only when the email shows
+   * one. It's required so a new caller can't send guests to the wrong page
+   * without an error: the line once opened the RSVP by mistake.
+   */
+  giftsUrl: string;
   reminder?: boolean;
   /** For a reminder: the host's own note, which takes the place of the line about them. */
   note?: string | null;
@@ -822,6 +834,7 @@ export function eventInvitationHtml(opts: {
       details: true,
       replyBy: true,
       gifts: false,
+      giftsVia: "link",
       extras: true,
       button: "",
       from: "",
@@ -864,10 +877,12 @@ export function eventInvitationHtml(opts: {
     content.replyBy && !saveTheDate && event.rsvpBy
       ? `<p style="${EMAIL_SMALL_STYLE}">${escapeHtml(replyByLine(words.replyBy, event.rsvpBy))}</p>`
       : "";
+  const giftWords =
+    content.giftsVia === "mention" ? words.giftsMention || defaults.giftsMention : words.gifts || defaults.gifts;
   const giftLine =
     content.gifts && !saveTheDate && gifts
       ? [
-          defaults.gifts ? `<p>${emailLink(opts.giftsUrl ?? opts.rsvpUrl, words.gifts || defaults.gifts, colors)}</p>` : "",
+          defaults.gifts ? `<p>${emailLink(opts.giftsUrl, giftWords, colors)}</p>` : "",
           gifts.note?.trim() ? `<p><strong>Gifts:</strong> ${multiline(gifts.note.trim())}</p>` : "",
         ].join("")
       : "";

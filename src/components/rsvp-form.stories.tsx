@@ -693,3 +693,40 @@ export const AnsweredSignedOut: Story = {
     );
   },
 };
+
+/**
+ * The page was opened before Regibee's last update, so the server doesn't know
+ * its RSVP action. The box says to reload, and Send RSVP works again.
+ */
+export const PageFromBeforeAnUpdate: Story = {
+  args: {
+    submitAction: fn(async () => {
+      throw Object.assign(new Error("Server Action was not found on the server."), { name: "UnrecognizedActionError" });
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Going" }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Send RSVP/ }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "Regibee was updated. Reload the page and try again.",
+    );
+    await expect(canvas.getByRole("button", { name: /^Send RSVP/ })).toBeEnabled();
+  },
+};
+
+/** The connection dropped while the RSVP was on its way. It may have been sent, so the box says to check first. */
+export const NoAnswer: Story = {
+  args: {
+    submitAction: fn(async () => {
+      throw new TypeError("Failed to fetch");
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Going" }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Send RSVP/ }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("Your RSVP may have been sent.");
+    await expect(canvas.getByRole("button", { name: /^Send RSVP/ })).toBeEnabled();
+  },
+};

@@ -56,6 +56,11 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-15",
+    size: "small",
+    title: "Mention your registry in an invitation email without linking straight to it",
+  },
+  {
     date: "2026-12-14",
     size: "big",
     icon: "event",

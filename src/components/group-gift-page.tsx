@@ -8,8 +8,10 @@ import { Mail01 } from "@untitledui/icons";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { Input } from "@/components/base/input/input";
 import { ItemImage } from "@/components/item-image";
+import { PaymentOptions } from "@/components/payment-methods-display";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { answerFrom } from "@/lib/action-answer";
 import {
   callOffGroupGift,
   changePledge,
@@ -29,6 +31,7 @@ import {
   type GroupGiftViewer,
 } from "@/lib/group-gifts";
 import { formatAmount as money, formatPrice } from "@/lib/money";
+import { groupGiftPayback, paymentNote } from "@/lib/payment-links";
 import { cn } from "@/lib/utils";
 
 // The page others chip in from (/group-gift/<token>). Everyone sees the item,
@@ -68,17 +71,6 @@ export interface GroupGiftPageProps {
    * and only its links and the share link can be clicked.
    */
   readOnly?: boolean;
-}
-
-const FALLBACK_ERROR = "Something went wrong. Try again in a moment.";
-
-async function attempt<T extends { error?: string }>(run: () => Promise<T>): Promise<{ error: string } | T> {
-  try {
-    const result = await run();
-    return result.error ? { error: result.error } : result;
-  } catch {
-    return { error: FALLBACK_ERROR };
-  }
 }
 
 const linkClass =
@@ -192,15 +184,16 @@ export function GroupGiftPage({
     setPending("pledge");
     setError("");
     setNotice("");
-    const result = await attempt(() =>
+    const result = await answerFrom(
       act.pledge({ token: view.token, amount: value, name: name.trim(), email: email.trim() }),
+      "Your pledge may have been saved. Reload the page to check before you try again.",
     );
     setPending(null);
     if ("error" in result && result.error) {
       setError(result.error);
       return;
     }
-    const pledgeToken = "pledgeToken" in result ? result.pledgeToken : "";
+    const pledgeToken = "pledgeToken" in result ? (result.pledgeToken ?? "") : "";
     // Signed in, the server uses the account's name, or the one typed in when the account has none.
     const shownName = viewer.signedIn ? viewer.prefill?.name || name.trim() || "You" : name.trim();
     setView((v) => ({
@@ -231,7 +224,7 @@ export function GroupGiftPage({
     }
     setPending("change");
     setError("");
-    const result = await attempt(() => act.change(view.token, mine.token, value));
+    const result = await answerFrom(act.change(view.token, mine.token, value));
     setPending(null);
     if ("error" in result && result.error) {
       setError(result.error);
@@ -253,7 +246,7 @@ export function GroupGiftPage({
     if (!mine) return;
     setPending("withdraw");
     setError("");
-    const result = await attempt(() => act.withdraw(view.token, mine.token));
+    const result = await answerFrom(act.withdraw(view.token, mine.token));
     setPending(null);
     if ("error" in result && result.error) {
       setError(result.error);
@@ -276,7 +269,7 @@ export function GroupGiftPage({
     setSavingPaid((ids) => [...ids, id]);
     setError("");
     setView(flip(paid));
-    const result = await attempt(() => act.setPaid(view.token, id, paid));
+    const result = await answerFrom(act.setPaid(view.token, id, paid));
     setSavingPaid((ids) => ids.filter((x) => x !== id));
     if ("error" in result && result.error) {
       setView(flip(!paid));
@@ -289,7 +282,7 @@ export function GroupGiftPage({
   async function finish(kind: "bought" | "calloff") {
     setPending(kind);
     setError("");
-    const result = await attempt(() => (kind === "bought" ? act.markBought(view.token) : act.callOff(view.token)));
+    const result = await answerFrom(kind === "bought" ? act.markBought(view.token) : act.callOff(view.token));
     setPending(null);
     setConfirming(null);
     if ("error" in result && result.error) {
@@ -302,6 +295,9 @@ export function GroupGiftPage({
   }
 
   const banner = groupGiftBanner(view, viewer);
+  // Someone who chipped in and hasn't paid gets a card to copy or pay from.
+  // Anyone else sees the organizer's note as text.
+  const payback = groupGiftPayback(view, viewer);
   const statusBanner =
     banner?.kind === "bought" ? (
       <div className="flex items-start gap-3 rounded-2xl border border-mint-500 bg-mint-50 dark:bg-mint-500/10 p-4">
@@ -396,7 +392,8 @@ export function GroupGiftPage({
         {goal ? <Progress aria-labelledby={progressId} value={percent} /> : null}
       </section>
 
-      {view.paybackNote && open && (
+      {/* Once someone has chipped in, how to pay is in "Your share" below. */}
+      {view.paybackNote && open && !payback && (
         <p className="rounded-xl bg-secondary px-4 py-3 text-sm break-words text-secondary">
           {isOrganizer ? "How people pay you back: " : `Pay ${view.organizerName} back: `}
           <span className="font-medium text-primary">{view.paybackNote}</span>
@@ -422,6 +419,20 @@ export function GroupGiftPage({
                 You&apos;re chipping in <span className="font-semibold text-primary">{money(mine.amount)}</span>
                 {mine.paid && <PaidBadge />}
               </p>
+              {payback && (
+                <div className="flex flex-col gap-2">
+                  <p className="text-sm font-medium text-primary">
+                    {`Send ${money(mine.amount)} to ${view.organizerName}`}
+                  </p>
+                  <PaymentOptions
+                    paymentMethods={payback}
+                    amount={mine.amount}
+                    note={paymentNote(view.item.title)}
+                    parentName={view.organizerName}
+                    demo={basePath === "/demo"}
+                  />
+                </div>
+              )}
               {mine.paid ? (
                 !isOrganizer && (
                   <p className="text-sm text-tertiary">{view.organizerName} marked it paid. Thank you!</p>

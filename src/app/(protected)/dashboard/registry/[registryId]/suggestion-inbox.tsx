@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { ReadOnly } from "@/components/read-only";
 import { RowActionsMenu } from "@/components/row-actions-menu";
+import { answerFrom } from "@/lib/action-answer";
 import { acceptOffering, acceptSuggestion, declineSuggestion, deleteSuggestion } from "@/lib/actions/registry";
 import { SuggestionActions } from "./suggestion-actions";
 import { formatPrice } from "@/lib/money";
@@ -110,7 +111,7 @@ export function SuggestionInbox({
     if (!toDelete) return;
     setDeleting(true);
     setDeleteError(undefined);
-    const result = await actions.remove(toDelete);
+    const result = await answerFrom(actions.remove(toDelete));
     setDeleting(false);
     if (result.error) {
       setDeleteError(result.error);

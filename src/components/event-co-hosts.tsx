@@ -12,6 +12,7 @@ import { PreviewEmailButton, type EventEmailAbout } from "@/components/email-pan
 import { PhotoAskLine } from "@/components/photo-ask-line";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
 import { SegmentedControl } from "@/components/segmented-control";
+import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import {
   createCoHostLink,
   handOffEvent,
@@ -103,7 +104,7 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, emailAbout, ac
     if (!handingTo) return;
     setBusy(true);
     setHandOffError("");
-    const result = await actions.handOff(eventId, handingTo.userId);
+    const result = await answerFrom(actions.handOff(eventId, handingTo.userId), MAY_HAVE_SAVED);
     setBusy(false);
     if (result.error) {
       setHandOffError(result.error);
@@ -118,7 +119,7 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, emailAbout, ac
     if (!removing) return;
     setBusy(true);
     setRemoveError("");
-    const result = await actions.remove(eventId, removing.userId);
+    const result = await answerFrom(actions.remove(eventId, removing.userId));
     setBusy(false);
     if (result.error) {
       setRemoveError(result.error);
@@ -131,7 +132,7 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, emailAbout, ac
   const run = async (work: () => Promise<ActionResult>, success?: string) => {
     setBusy(true);
     setError("");
-    const result = await work();
+    const result = await answerFrom(work());
     setBusy(false);
     if (result.error) {
       setError(result.error);
@@ -150,13 +151,17 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, emailAbout, ac
       setError("That email address doesn't look right.");
       return;
     }
-    if (await run(() => actions.invite(eventId, address, role), `Invited ${address} to co-host`)) setEmail("");
+    const invited = await run(
+      () => answerFrom(actions.invite(eventId, address, role), MAY_HAVE_SAVED),
+      `Invited ${address} to co-host`,
+    );
+    if (invited) setEmail("");
   };
 
   const copyLink = async () => {
     setBusy(true);
     setError("");
-    const result = await actions.createLink(eventId, role);
+    const result = await answerFrom(actions.createLink(eventId, role));
     setBusy(false);
     if (result.error || !result.token) {
       setError(result.error ?? "The link wasn't made. Try again.");

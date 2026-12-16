@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "./test";
 import { createAccount, db, signIn, uniqueEmail, uniqueId, waitForReact, openComposer, sendFromComposer } from "./fixtures";
-import { linkIn, waitForEmail } from "./mailbox";
+import { linkCalled, waitForEmail } from "./mailbox";
 
 const token = () => randomUUID().replace(/-/g, "");
 
@@ -208,8 +208,8 @@ test("each person with an address gets their own invitation, and a kid's goes to
   const toMaria = await waitForEmail(maria, `You're invited: ${title}`);
   const toLuis = await waitForEmail(luis, `You're invited: ${title}`);
   // Each has their own link, and nobody sees another's address.
-  expect(linkIn(toMaria, new RegExp(`/e/${event.slug}\\?g=${tokenOf("Maria Garcia")}`))).toBeTruthy();
-  expect(linkIn(toLuis, new RegExp(`/e/${event.slug}\\?g=${tokenOf("Luis Garcia")}`))).toBeTruthy();
+  expect(linkCalled(toMaria, "RSVP")).toContain(`/e/${event.slug}?g=${tokenOf("Maria Garcia")}`);
+  expect(linkCalled(toLuis, "RSVP")).toContain(`/e/${event.slug}?g=${tokenOf("Luis Garcia")}`);
   expect(toLuis.to).toEqual([luis]);
   expect(toLuis.html).not.toContain(maria);
 

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { SavedStatus, useSavedFlash } from "@/components/saved-status";
+import { noAnswer } from "@/lib/action-answer";
 
 /**
  * A checkbox for one setting that saves as soon as it changes, then shows
@@ -32,8 +33,8 @@ export function SettingCheckbox({
     try {
       const result = await save(next);
       failed = result?.error ?? "";
-    } catch {
-      failed = "That didn't save. Try again.";
+    } catch (thrown) {
+      failed = noAnswer(thrown, "That didn't save. Try again.");
     }
     if (failed) {
       setOn(!next);

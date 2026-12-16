@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, CheckCircle2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/logo";
+import { answerFrom } from "@/lib/action-answer";
 import { connectExtension } from "@/lib/actions/extension";
 import {
   isExtensionMessage,
@@ -183,7 +184,7 @@ export function ExtensionConnect({ name }: { name: string }) {
   const onConnect = useCallback(async () => {
     setStatus("connecting");
     setError(null);
-    const result = await connectExtension();
+    const result = await answerFrom(connectExtension());
     if (!result.session) {
       setError(result.error ?? "We couldn't connect the extension. Try again.");
       setStatus("error");

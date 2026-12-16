@@ -22,6 +22,7 @@ import { ItemImage } from "@/components/item-image";
 import { PandaMark } from "@/components/panda-mark";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
+import { noAnswer } from "@/lib/action-answer";
 import { addItemsToList, dismissWishlistPrompt, removeItemsFromList, startMyWishlist } from "@/lib/actions/saved";
 import { formatPrice } from "@/lib/money";
 import type { SavedItem, SavedList } from "@/lib/saved-items";
@@ -155,8 +156,8 @@ function StartWishlistCallout({
     let message: string | null;
     try {
       message = (await dismissAction()).error;
-    } catch {
-      message = "That didn't save. Try again in a moment.";
+    } catch (thrown) {
+      message = noAnswer(thrown, "That didn't save. Try again in a moment.");
     }
     if (message) {
       setError(message);
@@ -173,8 +174,8 @@ function StartWishlistCallout({
       const result = await action();
       message = errorOf(result);
       if (!message && "registryId" in result) registryId = result.registryId;
-    } catch {
-      message = "Your wishlist wasn't made. Try again in a moment.";
+    } catch (thrown) {
+      message = noAnswer(thrown, "Your wishlist wasn't made. Try again in a moment.");
     }
     setBusy(false);
     if (message) {
@@ -671,8 +672,8 @@ export function SavedItems({
     let message: string | null;
     try {
       message = errorOf(await (on ? addAction : removeAction)(ids, listId));
-    } catch {
-      message = "Something went wrong. Try again in a moment.";
+    } catch (thrown) {
+      message = noAnswer(thrown);
     }
 
     setPendingIds((prev) => {

@@ -22,9 +22,11 @@ import { EmailPane } from "@/components/email-pane";
 import { Segmented } from "@/components/invitation-studio";
 import { SegmentedControl } from "@/components/segmented-control";
 import { SendGuestPicker, SendGuestRow } from "@/components/send-guest-picker";
+import { SITE_UPDATED_COPY, answerFrom } from "@/lib/action-answer";
 import { eventInvitationHtml } from "@/lib/email-templates";
 import { familyEmails } from "@/lib/event-updates";
 import {
+  GIFT_CHOICES,
   MAX_SEND_FROM_LENGTH,
   MAX_SEND_MESSAGE_LENGTH,
   MAX_SEND_SUBJECT_LENGTH,
@@ -32,6 +34,7 @@ import {
   cleanSendContent,
   defaultSendContent,
   defaultSendSubject,
+  giftChoice,
   greetingName,
   openSendContent,
   replyHostIds,
@@ -43,6 +46,7 @@ import {
   sendStart,
   sendTimeProblem,
   sendWordFields,
+  setGiftChoice,
   setReplyHost,
   setSendLine,
   showsSendLine,
@@ -95,20 +99,6 @@ const DEFAULT_ACTIONS: SendActions = {
   saveDraft: saveSendDraft,
   sendTest: sendTestEmail,
 };
-
-/**
- * What an action answered, or an error to show when it never answered: the
- * connection dropped, or the page is from before the site was last updated
- * and the server no longer knows its actions. Without this the composer would
- * stay on "Sending…" with every button off.
- */
-async function answer<T extends ActionResult>(action: Promise<T>, error: string): Promise<T | (ActionResult & Partial<T>)> {
-  try {
-    return await action;
-  } catch {
-    return { error } as ActionResult & Partial<T>;
-  }
-}
 
 // Reloading loses what closing the composer would have saved, so these say to copy it.
 const RELOAD = "Copy any words you want to keep, then reload the page";
@@ -164,8 +154,11 @@ export function startUndoableSend(opts: {
       onClick: async () => {
         undone = true;
         clearTimeout(timer);
-        const result = await answer(
+        // The send is saved and still goes out, so on an old page too the place
+        // to look is Messages (the repeated words). The same goes for deliver below.
+        const result = await answerFrom(
           actions.cancel(eventId, sendId, { undo: true }),
+          "We couldn't undo that. Reload the page and look in Messages.",
           "We couldn't undo that. Reload the page and look in Messages.",
         );
         if (result.error) toast.error(result.error);
@@ -177,8 +170,9 @@ export function startUndoableSend(opts: {
   const timer = setTimeout(async () => {
     if (undone) return;
     toast.dismiss(toastId);
-    const result = await answer(
+    const result = await answerFrom(
       actions.deliver(eventId, sendId),
+      "We couldn't check that it sent. Reload the page and look in Messages.",
       "We couldn't check that it sent. Reload the page and look in Messages.",
     );
     if (result.error) toast.error(result.error);
@@ -299,6 +293,8 @@ export function EventSendComposer({
         : audience.send.filter((g) => g.reminded_at).length;
   const skipped = skippedLines(audience.skipped);
   const saveTheDate = kind === "save_the_date";
+  // With only a gift note, there's no list to link to or mention.
+  const hasLists = setup.gifts.titles.length > 0;
 
   // Who a guest's reply reaches. The host's own account without a choice.
   const replyHosts = useMemo(() => setup.replyHosts ?? [], [setup]);
@@ -322,6 +318,7 @@ export function EventSendComposer({
         hostName: setup.hostName,
         event: setup.details,
         rsvpUrl: "#",
+        giftsUrl: "#",
         send: {
           kind,
           // Cleaned the way the server does it, so this is the email that goes out.
@@ -419,7 +416,7 @@ export function EventSendComposer({
     setBusy("send");
     setError("");
     // It may have been saved before the answer was lost, and then it still goes out.
-    const result = await answer(
+    const result = await answerFrom(
       actions.send(eventId, {
         kind,
         content,
@@ -428,6 +425,7 @@ export function EventSendComposer({
         draftId,
       }),
       `Something went wrong. ${RELOAD} and look in Messages before you send it again.`,
+      SITE_UPDATED_COPY,
     );
     if (result.error || !result.sendId) {
       setBusy(null);
@@ -457,7 +455,7 @@ export function EventSendComposer({
   const saveDraft = async () => {
     setBusy("draft");
     setError("");
-    const result = await answer(
+    const result = await answerFrom(
       actions.saveDraft(eventId, {
         draftId,
         kind,
@@ -465,6 +463,7 @@ export function EventSendComposer({
         guestIds: included.map((g) => g.id),
       }),
       `Your draft wasn't saved. ${RELOAD} and try again.`,
+      SITE_UPDATED_COPY,
     );
     if (result.error) {
       setBusy(null);
@@ -482,9 +481,10 @@ export function EventSendComposer({
     setBusy("test");
     setError("");
     setTestedTo(null);
-    const result = await answer(
+    const result = await answerFrom(
       actions.sendTest(eventId, { kind, content, to: testTo.trim() }),
       `Something went wrong. ${RELOAD} and try again.`,
+      SITE_UPDATED_COPY,
     );
     setBusy(null);
     if (result.error) setError(result.error);
@@ -632,8 +632,8 @@ export function EventSendComposer({
                         onChange={(on) => set("replyBy", on)}
                       />
                     )}
-                    {context.hasGifts && !saveTheDate && (
-                      <Checkbox size="sm" label="Gift lists" isSelected={content.gifts} onChange={(on) => set("gifts", on)} />
+                    {context.hasGifts && !hasLists && !saveTheDate && (
+                      <Checkbox size="sm" label="Gift note" isSelected={content.gifts} onChange={(on) => set("gifts", on)} />
                     )}
                     {setup.details.signup && !saveTheDate && (
                       <Checkbox
@@ -658,6 +658,15 @@ export function EventSendComposer({
                       onChange={(on) => setLine("footer", on)}
                     />
                   </fieldset>
+
+                  {context.hasGifts && hasLists && !saveTheDate && (
+                    <SegmentedControl
+                      label="Gift lists"
+                      value={giftChoice(content)}
+                      onChange={(choice) => setContent((c) => setGiftChoice(c, choice))}
+                      options={GIFT_CHOICES}
+                    />
+                  )}
 
                   <div className="rounded-xl border border-secondary p-3 text-sm">
                     <button

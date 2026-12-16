@@ -4,6 +4,7 @@ import { useState } from "react";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { SavedStatus, useSavedFlash } from "@/components/saved-status";
 import { Button } from "@/components/ui/button";
+import { answerFrom } from "@/lib/action-answer";
 import { saveShippingAddress } from "@/lib/actions/address-requests";
 import { MAX_ADDRESS_LENGTH, SAVED_ADDRESS_HINT, cleanAddress } from "@/lib/address-requests";
 
@@ -28,7 +29,7 @@ export function SavedAddressForm({
   const save = async () => {
     setSaving(true);
     setError("");
-    const result = await action(address);
+    const result = await answerFrom(action(address));
     setSaving(false);
     if (result.error) {
       setError(result.error);

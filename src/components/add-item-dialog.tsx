@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input, InputBase } from "@/components/base/input/input";
 import { InputGroup } from "@/components/base/input/input-group";
 import { QuantityField } from "@/components/base/input/quantity-field";
+import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import { MAX_ITEM_QUANTITY } from "@/lib/gifts";
 import { Label } from "@/components/base/input/label";
 import { CategoryField } from "@/components/category-field";
@@ -253,7 +254,7 @@ export function AddItemDialog({
     }
     const parsed = parseFloat(price);
     if (!zipCode || taxInfo || isNaN(parsed) || parsed <= 0) return;
-    const result = await estimateTax(zipCode, parsed);
+    const result = await estimateTax(zipCode, parsed).catch(() => null);
     if (result) {
       setPrice(result.priceWithTax);
       setTaxInfo({ original: parsed.toFixed(2), rate: result.taxRate });
@@ -280,7 +281,7 @@ export function AddItemDialog({
       setPrice(parsed.toFixed(2));
       return;
     }
-    const result = await estimateTax(zipCode, parsed);
+    const result = await estimateTax(zipCode, parsed).catch(() => null);
     if (result) {
       setPrice(result.priceWithTax);
       setTaxInfo({ original: parsed.toFixed(2), rate: result.taxRate });
@@ -388,7 +389,7 @@ export function AddItemDialog({
       if (result.price && !price) {
         let finalPrice = parseFloat(result.price).toFixed(2);
         if (parentPurchased && zipCode) {
-          const taxResult = await estimateTax(zipCode, parseFloat(result.price));
+          const taxResult = await estimateTax(zipCode, parseFloat(result.price)).catch(() => null);
           if (!stillCurrent()) return;
           if (taxResult) {
             setTaxInfo({ original: finalPrice, rate: taxResult.taxRate });
@@ -502,7 +503,7 @@ export function AddItemDialog({
     formData.set("gtin", gtinForLink(readGtin.current, formData.get("externalUrl") as string | null));
     // A guessed category the list doesn't have yet is added now.
     if (formData.get("categoryId") === NEW_CATEGORY_KEY) {
-      const made = newCategoryName ? await createCategory(registryId, newCategoryName) : null;
+      const made = newCategoryName ? await answerFrom(createCategory(registryId, newCategoryName)) : null;
       if (made?.category) {
         const category = made.category;
         setCategories((before) => (before.some((c) => c.id === category.id) ? before : [...before, category]));
@@ -512,7 +513,7 @@ export function AddItemDialog({
         formData.set("categoryId", "");
       }
     }
-    const result = await addRegistryItem(registryId, formData);
+    const result = await answerFrom(addRegistryItem(registryId, formData), MAY_HAVE_SAVED);
     if (result?.error) {
       setError(result.error);
     } else {
@@ -541,7 +542,15 @@ export function AddItemDialog({
         <DialogHeader>
           <DialogTitle>{saveTo ? "Save an item" : "Add an item"}</DialogTitle>
         </DialogHeader>
-        <form action={handleSubmit} className="min-w-0 space-y-5">
+        {/* onSubmit, not action: React resets a form after its action runs, even
+            when it failed, and what was typed would be gone. */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!loading) void handleSubmit(new FormData(e.currentTarget));
+          }}
+          className="min-w-0 space-y-5"
+        >
           {defaultValues?.checklistEntry && (
             <input type="hidden" name="checklistEntry" value={defaultValues.checklistEntry} />
           )}
@@ -691,7 +700,7 @@ export function AddItemDialog({
             onChange={setCategoryId}
             hint={pendingChosen ? "New category" : undefined}
             onCreate={async (name) => {
-              const result = await createCategory(registryId, name);
+              const result = await answerFrom(createCategory(registryId, name));
               if (result?.error) return result.error;
               if (result?.category) {
                 const made = result.category;

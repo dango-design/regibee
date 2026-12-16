@@ -6,7 +6,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
 import { chooseOption, createAccount, CRON_SECRET, db, RESEND_WEBHOOK_SECRET, saveEventEdits, signIn, uniqueEmail, uniqueId, waitForReact, openComposer, sendFromComposer } from "./fixtures";
-import { emailsTo, waitForEmail } from "./mailbox";
+import { emailsTo, linkCalled, waitForEmail } from "./mailbox";
 import { dateIn, MESSAGE_AUDIENCES, nextDate } from "../src/lib/event-updates";
 
 const WEDDING_QUESTIONS = [
@@ -97,10 +97,12 @@ test("a wedding RSVP asks each person's meal, someone added becomes a guest, and
   // Each of them hears what was saved for them.
   const confirmation = await waitForEmail(annEmail, `You're going to ${event.title}`);
   expect(confirmation.html).toContain("Your answers:");
+  expect(linkCalled(confirmation, "See the invitation")).toContain(`/e/${event.slug}?g=${guests[0].token}`);
   expect(confirmation.html).toContain("Fish");
   const toSam = await waitForEmail(samEmail, `You're going to ${event.title}`);
   expect(toSam.html).toContain("Chicken");
   const notice = await waitForEmail(host.email, `Ann is going to ${event.title}`);
+  expect(linkCalled(notice, "See your guest list")).toContain(`/dashboard/events/${event.id}`);
   expect(notice.html).toContain("Fish");
   expect(notice.html).toContain("Chicken");
 
@@ -334,6 +336,7 @@ test("the host messages everyone going, and replies go to the host", async ({ pa
 
   const email = await waitForEmail(yes, `About ${event.title}`);
   expect(email.html).toContain("Parking is behind the building.");
+  expect(linkCalled(email, "See the invitation or change your RSVP")).toContain(`/e/${event.slug}?g=`);
   expect(email.replyTo).toEqual([host.email]);
   expect(email.from).toBe("Hal Host via Regibee <regibee@invites.regibee.com>");
   expect((await emailsTo(maybe)).map((e) => e.subject)).not.toContain(`About ${event.title}`);

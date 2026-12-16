@@ -99,3 +99,21 @@ export function linkIn(email: ReceivedEmail, pattern: RegExp): string {
   }
   return found[0];
 }
+
+/**
+ * Where the link with these words goes. A test that follows an email uses
+ * this instead of linkIn when it can: linkIn finds the address it expects
+ * even when the words on it promise another page.
+ */
+export function linkCalled(email: ReceivedEmail, words: string): string {
+  const links = [...email.html.matchAll(/<a\b[^>]*?href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)].map((match) => ({
+    href: decodeEntities(match[1]),
+    words: decodeEntities(match[2].replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim(),
+  }));
+  const found = [...new Set(links.filter((link) => link.words === words).map((link) => link.href))];
+  if (found.length !== 1) {
+    const seen = links.map((link) => `${JSON.stringify(link.words)} (${link.href})`).join(", ");
+    throw new Error(`${found.length || "No"} links called ${JSON.stringify(words)} in "${email.subject}". Links: ${seen}`);
+  }
+  return found[0];
+}
