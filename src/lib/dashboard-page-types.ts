@@ -2,6 +2,7 @@
 // the website's page and the phone app. Only types, and only relative type
 // imports of shareable files, so the app can share it through @shared/*.
 
+import type { EventCardLook } from "./event-design";
 import type { EventType, RsvpStatus, RsvpSummary } from "./events";
 import type { UpcomingBirthday } from "./gift-profile";
 import type { ListProgress } from "./gifts";
@@ -61,8 +62,11 @@ export interface DashboardCard {
   managers?: DashboardManager[];
 }
 
-/** An event in "Coming up" (src/lib/upcoming-events.ts). */
-export interface DashboardEvent {
+/**
+ * An event in "Coming up" (src/lib/upcoming-events.ts). Its look is what its
+ * card on the Events tab draws. Older servers send none of it.
+ */
+export interface DashboardEvent extends EventCardLook {
   id: string;
   slug: string;
   title: string;
@@ -71,6 +75,8 @@ export interface DashboardEvent {
   eventDate: string;
   /** "2 – 5 PM PDT", or null without a time. */
   time: string | null;
+  /** The invitation's uploaded picture. */
+  imageUrl?: string | null;
   /**
    * "host": the user hosts or co-hosts it, and it opens the event's page.
    * "guest": someone else hosts it and the user is on its guest list. It
@@ -85,6 +91,29 @@ export interface DashboardEvent {
   rsvp?: RsvpStatus;
   /** The user's guest link token, for /e/<slug>?g=<token>. Only for events they're a guest at. */
   guestToken?: string;
+}
+
+/**
+ * An invitation the user hasn't answered, for "Needs you"
+ * (waitingForReply in src/lib/upcoming-events.ts).
+ */
+export interface DashboardRsvpRequest extends EventCardLook {
+  /** The event's id. */
+  id: string;
+  slug: string;
+  title: string;
+  eventType: EventType;
+  /** YYYY-MM-DD, today or later, or null when the event has no date yet. */
+  eventDate: string | null;
+  /** "2 – 5 PM PDT", or null without a time. */
+  time: string | null;
+  imageUrl: string | null;
+  /** The "Hosted by" line on the invitation, or null when the host left it empty. */
+  hostedBy: string | null;
+  /** The reply-by date, YYYY-MM-DD, or null without one or once it's past. */
+  replyBy: string | null;
+  /** The user's guest link token, for /e/<slug>?g=<token>. */
+  guestToken: string;
 }
 
 /** Someone waiting for the user to approve their follow. */
@@ -209,6 +238,8 @@ export interface DashboardData {
   /**
    * "Coming up": the next few dated events from today on, soonest first, that
    * the user hosts, is invited to, or that celebrate them. Empty for guests.
+   * It holds the dated ones in `rsvpRequests` too, for older app builds. Show
+   * the rest with comingUpEvents (src/lib/home-feed.ts).
    */
   upcomingEvents: DashboardEvent[];
   /** YYYY-MM-DD in UTC, for the cards' countdowns. */
@@ -218,6 +249,8 @@ export interface DashboardData {
   // for guests (anonymous sessions) and on the Gift lists tab, which doesn't
   // show them.
 
+  /** Invitations the user hasn't answered, soonest first, with no-date events last. */
+  rsvpRequests?: DashboardRsvpRequest[];
   /** The newest few follow requests, to answer on Home. */
   followRequests?: DashboardFollowRequest[];
   /** Co-host invitations waiting for the user's answer. */

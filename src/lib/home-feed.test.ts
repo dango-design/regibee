@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import type { DashboardEvent, DashboardUpdate } from "./dashboard-page-types.ts";
 import {
   birthdayIsSoon,
+  comingUpEvents,
   daysUntil,
   featuredEvent,
   followingUpdateText,
@@ -134,4 +135,13 @@ test("a co-host invitation names who asked and the event, in bold", () => {
 
 test("a co-host invitation opens its accept page", () => {
   assert.equal(hostInvitePath({ token: "abc123" }), "/host-invite/abc123");
+});
+
+test("Coming up leaves out the large card's event and invitations to answer", () => {
+  const events = [event({ id: "tomorrow" }), event({ id: "invited", role: "guest", rsvp: "pending" }), event({ id: "later" })];
+  assert.deepEqual(
+    comingUpEvents(events, "tomorrow", [{ id: "invited" }]).map((e) => e.id),
+    ["later"],
+  );
+  assert.equal(comingUpEvents(events, undefined, []).length, 3);
 });

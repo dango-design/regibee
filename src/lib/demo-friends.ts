@@ -2,11 +2,13 @@
 // lately, for the website's demo and the app's (src/lib/demo-app-loaders.ts).
 // The demo's lists and items have no dates of their own, so they're here.
 
-import { DEMO_FOLLOWS, DEMO_GLINDA } from "@/lib/demo-people";
+import { demoEventsTogether } from "@/lib/demo-events";
+import { DEMO_FOLLOWS, DEMO_GLINDA, findDemoPerson } from "@/lib/demo-people";
 import { demoFeedRegistries, findDemoRegistry } from "@/lib/demo-registries";
 import { buildFriendsFeed, FEED_DAYS } from "@/lib/friends-feed";
 import { addDays } from "@/lib/gift-profile";
 import type { FriendsPost } from "@/lib/people-page-types";
+import type { EventWithFriends } from "@/lib/shared-events";
 
 /** Items friends "added" lately: by list id, the item ids newest first, and how many days ago. */
 export const DEMO_FRIEND_ADDITIONS: { listId: string; itemIds: string[]; daysAgo: number }[] = [
@@ -51,4 +53,13 @@ export function demoFriendsPosts(today: string): FriendsPost[] {
     ],
     since: at(FEED_DAYS),
   });
+}
+
+/** The next event Remi & Max have with each friend: the people they follow who follow them back. */
+export function demoFriendEvents(today: string): EventWithFriends[] {
+  const followers = new Set(DEMO_FOLLOWS.followers.map((p) => p.public_id));
+  const friends = DEMO_FOLLOWS.following
+    .filter((p) => p.status === "approved" && followers.has(p.public_id))
+    .map((p) => findDemoPerson(p.public_id)!);
+  return demoEventsTogether(today, friends);
 }

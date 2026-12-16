@@ -2,7 +2,14 @@
 // and the phone app's Home tab. The loader is src/lib/dashboard-page.ts.
 // Shared with the app through @shared/*, so only relative type imports.
 
-import type { DashboardAddressRequest, DashboardEvent, DashboardFollowingUpdate, DashboardHostInvite, DashboardUpdate } from "./dashboard-page-types";
+import type {
+  DashboardAddressRequest,
+  DashboardEvent,
+  DashboardFollowingUpdate,
+  DashboardHostInvite,
+  DashboardRsvpRequest,
+  DashboardUpdate,
+} from "./dashboard-page-types";
 
 /** How far back Home looks for updates. */
 export const UPDATE_DAYS = 14;
@@ -10,6 +17,8 @@ export const UPDATE_DAYS = 14;
 export const UPDATES_SHOWN = 5;
 /** How many lists "From people you follow" shows. */
 export const FOLLOWING_UPDATES_SHOWN = 3;
+/** How many unanswered invitations "Needs you" shows. The rest are on the Events tab. */
+export const RSVP_REQUESTS_SHOWN = 3;
 /** How many follow requests "Needs you" shows. The rest are on the Account page. */
 export const FOLLOW_REQUESTS_SHOWN = 3;
 /** How many days ahead Home shows birthdays of people the user follows. */
@@ -130,6 +139,19 @@ export function featuredEvent(
     return { event, when: event.eventDate === today ? "Today" : "Tomorrow" };
   }
   return null;
+}
+
+/**
+ * The events for "Coming up": the ones Home doesn't already show in its large
+ * card (`featuredId`) or among the invitations to answer in "Needs you".
+ */
+export function comingUpEvents(
+  events: DashboardEvent[],
+  featuredId: string | undefined,
+  rsvpRequests: Pick<DashboardRsvpRequest, "id">[],
+): DashboardEvent[] {
+  const waiting = new Set(rsvpRequests.map((request) => request.id));
+  return events.filter((event) => event.id !== featuredId && !waiting.has(event.id));
 }
 
 /** Whether a birthday on `date` (YYYY-MM-DD) is close enough to show on Home. */

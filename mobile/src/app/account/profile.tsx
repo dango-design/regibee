@@ -66,6 +66,8 @@ function ProfileCard({
     discoverable: boolean;
     findable_by_email: boolean;
     email_follow_requests: boolean;
+    // Missing from a website that doesn't have the setting yet.
+    show_friends_in_common?: boolean;
     // Missing from a website that doesn't have the public note yet.
     public_note?: string | null;
   };
@@ -210,18 +212,24 @@ function ProfileCard({
   );
 }
 
-type SwitchField = "discoverable" | "findableByEmail" | "emailFollowRequests";
+type SwitchField = "discoverable" | "findableByEmail" | "showFriendsInCommon" | "emailFollowRequests";
 
 /** The profile's switches. Each saves as soon as it changes, apart from the name and note. */
 function ProfileSwitches({
   profile,
 }: {
-  profile: { discoverable: boolean; findable_by_email: boolean; email_follow_requests: boolean };
+  profile: {
+    discoverable: boolean;
+    findable_by_email: boolean;
+    email_follow_requests: boolean;
+    show_friends_in_common?: boolean;
+  };
 }) {
   const { run } = useRunPeopleAction();
   const [values, setValues] = useState<Record<SwitchField, boolean>>({
     discoverable: profile.discoverable,
     findableByEmail: profile.findable_by_email,
+    showFriendsInCommon: profile.show_friends_in_common ?? false,
     emailFollowRequests: profile.email_follow_requests,
   });
   const [busy, setBusy] = useState<SwitchField | null>(null);
@@ -260,6 +268,15 @@ function ProfileSwitches({
           disabled={busy === "findableByEmail"}
           onValueChange={(on) => change("findableByEmail", on)}
         />
+        {profile.show_friends_in_common !== undefined ? (
+          <SwitchRow
+            label="Show friends in common"
+            description="Your friends see which of their other friends you're friends with."
+            value={values.showFriendsInCommon}
+            disabled={busy === "showFriendsInCommon"}
+            onValueChange={(on) => change("showFriendsInCommon", on)}
+          />
+        ) : null}
         <SwitchRow
           label="Email me when someone asks to follow me"
           value={values.emailFollowRequests}

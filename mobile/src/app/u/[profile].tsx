@@ -43,6 +43,7 @@ import { eventIconName } from "@/components/invitation/event-icon";
 import { useListFill } from "@/components/list-cover-fill";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { FollowControl } from "@/components/profile/follow-control";
+import { FriendsInCommon } from "@/components/profile/friends-in-common";
 import { ProfileHeaderSheet } from "@/components/profile/profile-header-sheet";
 import { GiftProfileDetails, hasGiftProfileDetails } from "@/components/public-list/hero";
 import { Button, Card, EmptyState, haptic, IconButton, LoadingState, Pill, Text } from "@/components/ui";
@@ -232,6 +233,7 @@ function Profile({ data, page }: { data: ProfilePageData; page: ReturnType<typeo
               {data.publicNote}
             </Text>
           ) : null}
+          <FriendsInCommon friends={data.friendsInCommon ?? []} />
           {next || sharedEvents.length > 0 ? (
             <View style={styles.pills}>
               {next ? (

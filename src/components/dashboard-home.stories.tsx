@@ -3,6 +3,7 @@ import { expect, userEvent, within } from "storybook/test";
 import { PHONE_MODES } from "@/stories/viewports";
 import { DashboardHome, GiftListsPage, type DashboardHomeProps, type HomeList } from "./dashboard-home";
 import { DashboardTabs } from "./dashboard-tabs";
+import { eventCardLook } from "@/lib/event-design";
 import { leadsTo } from "@/stories/flows/flow-edges";
 
 // A fixed "today" and "now", so the countdowns and "2 hours ago" don't change
@@ -107,6 +108,35 @@ const busy: Partial<DashboardHomeProps> = {
     { publicId: "sam", name: "Sam Rivera", photoUrl: null },
     { publicId: "lee", name: "Lee Park", photoUrl: null },
   ],
+  // Two invitations to answer, one of them past Coming up's dates.
+  rsvpRequests: [
+    {
+      id: "shower",
+      slug: "mayas-baby-shower-7h3k",
+      title: "Maya's baby shower",
+      eventType: "baby_shower",
+      eventDate: "2026-12-05",
+      time: "2 – 5 PM PST",
+      imageUrl: null,
+      ...eventCardLook({ event_type: "baby_shower", design: { scene: "paper-woodland", cover: "none" } }),
+      hostedBy: "Priya Shah",
+      replyBy: "2026-11-28",
+      guestToken: "sample-guest-token",
+    },
+    {
+      id: "cookies",
+      slug: "cookie-swap-2m9d",
+      title: "Cookie swap",
+      eventType: "holiday",
+      eventDate: "2026-12-19",
+      time: null,
+      imageUrl: null,
+      ...eventCardLook({ event_type: "holiday", theme_color: "#d9c8f0", header_pattern: "stars" }),
+      hostedBy: null,
+      replyBy: null,
+      guestToken: "sample-guest-token",
+    },
+  ],
   detailReviews: [{ listId: "kitchen", listTitle: "Kitchen ideas", items: 3, pricesOnly: true }],
   upcomingEvents: [
     {
@@ -116,6 +146,7 @@ const busy: Partial<DashboardHomeProps> = {
       eventType: "gathering",
       eventDate: "2026-11-21",
       time: "7 – 10 PM PST",
+      ...eventCardLook({ event_type: "gathering", design: { scene: "painted-autumn", cover: "none" } }),
       role: "host",
       summary: { guests: 13, attending: 8, maybe: 2, pending: 3 },
     },
@@ -126,9 +157,23 @@ const busy: Partial<DashboardHomeProps> = {
       eventType: "gathering",
       eventDate: "2026-11-26",
       time: "5 PM PST",
+      ...eventCardLook({ event_type: "gathering", theme_color: "#f9dc8c", header_pattern: "food" }),
       role: "guest",
       summary: null,
       rsvp: "yes",
+      guestToken: "sample-guest-token",
+    },
+    // The loader sends an unanswered invitation here too, for older app builds.
+    {
+      id: "shower",
+      slug: "mayas-baby-shower-7h3k",
+      title: "Maya's baby shower",
+      eventType: "baby_shower",
+      eventDate: "2026-12-05",
+      time: "2 – 5 PM PST",
+      role: "guest",
+      summary: null,
+      rsvp: "pending",
       guestToken: "sample-guest-token",
     },
   ],
@@ -231,6 +276,13 @@ export const Busy: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { name: "Game night" })).toBeInTheDocument();
+    // The invitations come first in Needs you, and not again in Coming up.
+    const needsYou = within(canvas.getByRole("region", { name: "Needs you" }));
+    await expect(needsYou.getByRole("link", { name: "RSVP to Maya's baby shower" })).toHaveAttribute(
+      "href",
+      "/e/mayas-baby-shower-7h3k?g=sample-guest-token",
+    );
+    await expect(within(canvas.getByRole("region", { name: "Coming up" })).getAllByRole("listitem")).toHaveLength(1);
     await expect(canvas.getAllByRole("button", { name: "Approve" })).toHaveLength(2);
     await expect(canvas.getByRole("link", { name: "See all 3 requests" })).toBeInTheDocument();
   },

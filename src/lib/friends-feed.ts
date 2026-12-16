@@ -4,6 +4,7 @@
 // Shared with the app through @shared/*, so only relative imports of shared
 // files.
 
+import { friendsGoingLine } from "./event-guest-list.ts";
 import type { UpcomingBirthday } from "./gift-profile.ts";
 import type { TextPart } from "./home-feed.ts";
 import { listNounFor } from "./occasions.ts";
@@ -173,6 +174,18 @@ export function birthdayText(birthday: UpcomingBirthday, today: string): TextPar
   const days = daysFrom(today, birthday.date);
   const when = days <= 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
   return [{ text: `${birthday.name}'s birthday`, strong: true }, { text: ` is ${when}` }];
+}
+
+// ── Coming up together ───────────────────────────────────────────────────
+
+/** How many events "Coming up together" lists in the website's right-hand column before "Show all". */
+export const TOGETHER_SHOWN = 3;
+/** How many friends' photos an event shows. */
+export const TOGETHER_FACES = 3;
+
+/** "Glinda Upland and Oz Diggs are going", in the invitation's words. */
+export function togetherLine(friends: PersonSummary[]): string {
+  return friendsGoingLine(friends.map((friend) => ({ name: displayName(friend) })));
 }
 
 // ── The row of faces ─────────────────────────────────────────────────────

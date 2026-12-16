@@ -1,6 +1,6 @@
 // The large card at the top of Home for an event today or tomorrow that the
-// person hosts or is going to (featuredEvent in src/lib/home-feed.ts). It
-// shows when it is, the title, and for a host how the RSVPs stand. The whole
+// person hosts or is going to (featuredEvent in src/lib/home-feed.ts). Under
+// its invitation's picture, it shows when it is, the title, and for a host how the RSVPs stand. The whole
 // card opens the event, the same way its row in Coming up does.
 
 import { Pressable, StyleSheet, View } from "react-native";
@@ -9,6 +9,7 @@ import type { DashboardEvent } from "@shared/dashboard-page-types";
 import { comingUpStatus } from "@shared/events";
 import { occasionFor } from "@shared/occasions";
 
+import { EventPicture } from "@/components/event/event-picture";
 import { openEvent } from "@/components/home/coming-up";
 import { useTintColors } from "@/components/invitation/colors";
 import { Button, Text } from "@/components/ui";
@@ -43,22 +44,27 @@ export function FeaturedEvent({ event, when }: { event: DashboardEvent; when: "T
         { backgroundColor: colors.fill, opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.99 : 1 }] },
       ]}
     >
-      <Text variant="caption" style={{ color: colors.ink, fontWeight: "700", letterSpacing: 0.8 }}>
-        {eyebrow.toUpperCase()}
-      </Text>
-      <Text numberOfLines={3} style={{ fontFamily: fonts.display, fontSize: 28, lineHeight: 33, color: theme.text }}>
-        {event.title}
-      </Text>
-      <Text variant="subhead" style={{ color: theme.text }}>
-        {status}
-      </Text>
-      <View style={{ marginTop: spacing.sm }}>
-        <Button title="Open event" size="medium" onPress={() => openEvent(event)} />
+      <EventPicture event={event} large style={styles.picture} />
+      <View style={styles.body}>
+        <Text variant="caption" style={{ color: colors.ink, fontWeight: "700", letterSpacing: 0.8 }}>
+          {eyebrow.toUpperCase()}
+        </Text>
+        <Text numberOfLines={3} style={{ fontFamily: fonts.display, fontSize: 28, lineHeight: 33, color: theme.text }}>
+          {event.title}
+        </Text>
+        <Text variant="subhead" style={{ color: theme.text }}>
+          {status}
+        </Text>
+        <View style={{ marginTop: spacing.sm }}>
+          <Button title="Open event" size="medium" onPress={() => openEvent(event)} />
+        </View>
       </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: radius.xl - 2, padding: spacing.xl, gap: spacing.sm },
+  card: { borderRadius: radius.xl - 2, overflow: "hidden" },
+  picture: { height: 144 },
+  body: { padding: spacing.xl, gap: spacing.sm },
 });

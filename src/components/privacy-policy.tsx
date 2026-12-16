@@ -384,6 +384,16 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               Someone whose follow you&apos;ve approved can add you to an event&apos;s guest list, and we send the
               invitation to your account&apos;s email address. They see that address only if you follow each other.
             </P>
+            <P>
+              When you and someone else are both going to an event, or host it, each of you sees it on the
+              other&apos;s profile. Friends also see it on their Friends tab.
+            </P>
+            <P>
+              A friend who opens your profile sees which of their other friends you&apos;re friends with. You&apos;re
+              named the same way on your friends&apos; profiles, only to people who are friends with both of you. You
+              can turn this off on your Account page. That takes it off your profile, and stops you being named on
+              anyone else&apos;s.
+            </P>
           </Section>
 
           <Section id="guests">
