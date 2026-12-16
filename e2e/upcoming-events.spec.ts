@@ -58,7 +58,7 @@ test("the dashboard shows the soonest events and the days left", async ({ page }
 
   await comingUp.getByRole("link", { name: "All events" }).click();
   await page.waitForURL(/\/dashboard\/events$/);
-  await expect(page.getByText(`Someday Picnic ${id}`, { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: `Someday Picnic ${id}`, exact: true })).toBeVisible();
 });
 
 test("an account with no dated events sees no Coming up", async ({ page }) => {

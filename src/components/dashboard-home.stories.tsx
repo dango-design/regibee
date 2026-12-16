@@ -118,7 +118,7 @@ const busy: Partial<DashboardHomeProps> = {
       eventDate: "2026-12-05",
       time: "2 – 5 PM PST",
       imageUrl: null,
-      ...eventCardLook({ event_type: "baby_shower", design: { scene: "paper-woodland", cover: "none" } }),
+      ...eventCardLook({ event_type: "baby_shower", title_font: "classic", design: { scene: "paper-woodland", cover: "none" } }),
       hostedBy: "Priya Shah",
       replyBy: "2026-11-28",
       guestToken: "sample-guest-token",

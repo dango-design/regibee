@@ -282,13 +282,18 @@ test("an event's card gets its scene, or its background when there's no card", (
     icon: "cake",
     scene: null,
     backdrop: null,
+    titleFont: null,
+    photoPlacement: null,
   });
+  assert.equal(eventCardLook({ ...event, title_font: "script" }).titleFont, "script");
   // The scene shows with a card on it too, as at the top of the event's own page.
   assert.equal(eventCardLook({ ...event, design: { scene: "painted-winter", cover: "none" } }).scene, "painted-winter");
   assert.equal(eventCardLook({ ...event, design: { scene: "painted-winter" } }).scene, "painted-winter");
   // A photo behind it all takes the scene's place.
   const behind = { ...event, image_url: "https://example.com/p.jpg", design: { scene: "painted-winter", photo_placement: "behind" } };
   assert.equal(eventCardLook(behind).scene, null);
+  assert.equal(eventCardLook(behind).photoPlacement, "behind");
+  assert.equal(eventCardLook({ ...event, image_url: "https://example.com/p.jpg" }).photoPlacement, "top");
   // With a card, the cover's color is drawn, not the background's.
   assert.equal(eventCardLook({ ...event, design: { backdrop: "sage" } }).backdrop, null);
   const noCard = { ...event, design: { backdrop: "sage", cover: "none" } };

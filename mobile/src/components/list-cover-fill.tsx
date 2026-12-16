@@ -19,8 +19,11 @@ import { eventIconName } from "@/components/invitation/event-icon";
 import { SITE_URL } from "@/lib/supabase";
 import { useTheme } from "@/lib/theme";
 
-/** A scene filling a list's or an event's card. Its box clips. `small` is for a small box. */
-export function SceneFill({ scene, small = false }: { scene: EventScene; small?: boolean }) {
+/**
+ * A scene filling a list's or an event's card. Its box clips. `small` is for a
+ * small box. `words` is for an event's, which has its name on it.
+ */
+export function SceneFill({ scene, small = false, words = false }: { scene: EventScene; small?: boolean; words?: boolean }) {
   const { dark } = useTheme();
   return (
     <>
@@ -28,7 +31,7 @@ export function SceneFill({ scene, small = false }: { scene: EventScene; small?:
         source={{ uri: `${SITE_URL}${scenePicture(scene.id, small ? "small" : "wide")}` }}
         style={StyleSheet.absoluteFill}
         contentFit="cover"
-        contentPosition={sceneOnCard(scene)}
+        contentPosition={sceneOnCard(scene, words)}
         transition={small ? 0 : 150}
         cachePolicy="memory-disk"
         accessible={false}

@@ -56,6 +56,7 @@ function EventCardPicture({ eventDate, today, cancelled, ...look }: EventCardBas
   return (
     <div className="relative h-32 overflow-hidden">
       <EventPicture
+        title={look.title}
         eventType={look.eventType}
         imageUrl={look.imageUrl}
         themeColor={look.themeColor}
@@ -63,6 +64,8 @@ function EventCardPicture({ eventDate, today, cancelled, ...look }: EventCardBas
         icon={look.icon}
         scene={look.scene}
         backdrop={look.backdrop}
+        titleFont={look.titleFont}
+        photoPlacement={look.photoPlacement}
       />
       {eventDate && !cancelled && (
         <span className="absolute top-3 right-3 rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary shadow-sm">

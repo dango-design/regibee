@@ -1072,6 +1072,7 @@ interface LookColumns {
   image_url?: string | null;
   theme_color?: string | null;
   header_pattern?: string | null;
+  title_font?: string | null;
   design?: unknown;
 }
 
@@ -1087,10 +1088,9 @@ export function backdropWithoutCard(event: LookColumns): BackdropColors | null {
 }
 
 /**
- * An event's look outside its invitation, for its card on the Events tab. The
- * card draws the event's photo first, then the scene, then the background's
- * color, then the cover's color and pattern. Older app builds know only the
- * last two.
+ * An event's look outside its invitation, for its picture on the Events tab and
+ * Home (src/components/event-picture.tsx). Older app builds know only the
+ * cover's color and pattern.
  */
 export interface EventCardLook {
   /** The cover's color (events.theme_color), or null for the occasion's. */
@@ -1103,6 +1103,10 @@ export interface EventCardLook {
   scene?: string | null;
   /** The background's color when there's no card (backdropWithoutCard). Missing from older servers. */
   backdrop?: BackdropColors | null;
+  /** The font of the event's name (events.title_font), or null for the site's own. Missing from older servers. */
+  titleFont?: string | null;
+  /** Where the event's photo goes on the invitation, or null without one. Missing from older servers: on top. */
+  photoPlacement?: PhotoPlacement | null;
 }
 
 export function eventCardLook(event: LookColumns): Required<EventCardLook> {
@@ -1113,6 +1117,8 @@ export function eventCardLook(event: LookColumns): Required<EventCardLook> {
     icon: bandIcon(design, event.event_type),
     scene: invitationScene(design, event.image_url)?.id ?? null,
     backdrop: backdropWithoutCard(event),
+    titleFont: event.title_font ?? null,
+    photoPlacement: photoPlacement(design, event.image_url),
   };
 }
 
