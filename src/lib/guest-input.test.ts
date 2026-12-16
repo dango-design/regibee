@@ -124,3 +124,11 @@ test("a name for two or more people is one invitation for a family", () => {
     { name: "Ana & Tom Lee", email: "lees@example.com", members: [{ name: "Ana Lee" }, { name: "Tom Lee" }] },
   ]);
 });
+
+test("a name pasted from spreadsheet columns gets a space, not a tab", () => {
+  assert.deepEqual(parseGuestList("Glinda\tUpland\tglinda@example.com\nNessa\tThropp").guests, [
+    { name: "Glinda Upland", email: "glinda@example.com" },
+    { name: "Nessa Thropp", email: null },
+  ]);
+  assert.deepEqual(parseGuestList("Glinda\tUpland <glinda@example.com>").guests, [{ name: "Glinda Upland", email: "glinda@example.com" }]);
+});

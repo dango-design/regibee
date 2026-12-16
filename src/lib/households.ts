@@ -29,6 +29,16 @@ export const MAX_FAMILY = 20;
 export const MAX_PERSON_NAME_LENGTH = 100;
 
 /**
+ * A person's name as typed or pasted, on one line. A tab from a spreadsheet,
+ * a line break or a run of spaces becomes one space: a tab shows as a wide gap
+ * in a text field on the website and as no gap at all in the phone app.
+ * Every place that saves a guest's or a group member's name reads it with this.
+ */
+export function cleanPersonName(value: unknown): string {
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, MAX_PERSON_NAME_LENGTH).trim() : "";
+}
+
+/**
  * A person typed into a form for a new family: in Add guests, a pasted list
  * or a group. The server makes each one a guest in the family.
  */

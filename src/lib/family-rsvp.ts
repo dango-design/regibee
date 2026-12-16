@@ -24,7 +24,7 @@
 // No imports but other shared files, so the phone app can share it and its
 // tests run on plain Node.
 
-import { MAX_FAMILY, MAX_PERSON_NAME_LENGTH, familyLimit, unnamedGuestName } from "./households.ts";
+import { MAX_FAMILY, cleanPersonName, familyLimit, unnamedGuestName } from "./households.ts";
 import { readAnswers, storedAnswers, type RsvpAnswers, type RsvpQuestion } from "./rsvp-questions.ts";
 
 export type PersonAnswer = "yes" | "no" | "maybe";
@@ -77,7 +77,7 @@ export interface FamilyPlan {
 const ANSWERS = new Set(["yes", "no", "maybe"]);
 
 function cleanName(value: unknown): string {
-  return typeof value === "string" ? value.trim().slice(0, MAX_PERSON_NAME_LENGTH) : "";
+  return cleanPersonName(value);
 }
 
 function cleanEmail(value: unknown): string {
