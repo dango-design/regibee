@@ -42,6 +42,8 @@ export const DEMO_REGISTRY = {
       { store: "amazon" as const, url: "https://www.amazon.com/baby-reg/remi-max-demo" },
       { store: "target" as const, url: "https://www.target.com/gift-registry/gift-giver?registryId=demo-remi-max" },
     ],
+    // The same band as in the home page's picture of this registry (product-shots.tsx).
+    header: { color: "rose", pattern: "animals", font: "playful" },
   },
 };
 

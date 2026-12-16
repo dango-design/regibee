@@ -6,10 +6,11 @@
 // every change to an event or a follow.
 
 import { DEMO_ME_ID, demoEvents, findDemoEvent, isDemoHost, type DemoEvent } from "@/lib/demo-events";
+import { DEMO_FRIEND_ADDITIONS, demoFriendEvents, demoFriendsPosts } from "@/lib/demo-friends";
 import { DEMO_FOLLOWS, DEMO_ME, demoUpcomingBirthdays, findDemoPerson } from "@/lib/demo-people";
 import { demoFeedRegistries, demoOwnRegistries, findDemoRegistry } from "@/lib/demo-registries";
 import type { DashboardData, DashboardFollowingUpdate, DashboardUpdate } from "@/lib/dashboard-page-types";
-import { bandIcon, eventDesign } from "@/lib/event-design";
+import { eventCardLook } from "@/lib/event-design";
 import type { EventPageData, EventsTabCard, EventsTabData } from "@/lib/events-page-types";
 import { audienceCounts, MESSAGE_AUDIENCES, type MessageAudience } from "@/lib/event-updates";
 import {
@@ -56,9 +57,7 @@ export function demoEventsTab(today = utcToday()): EventsTabData {
       eventDate: event.event_date,
       time: formatEventTime(event),
       imageUrl: event.image_url,
-      themeColor: event.theme_color ?? null,
-      headerPattern: event.header_pattern ?? null,
-      icon: bandIcon(eventDesign(event.design), event.event_type),
+      ...eventCardLook(event),
       summary: summarizeRsvps(event.guests),
       coHost: event.owner_id !== DEMO_ME_ID,
       cancelled: Boolean(event.cancelled_at),
@@ -169,6 +168,8 @@ export function demoFollowingTab(today = utcToday()): FollowingTabData {
     registries: demoFeedRegistries(today, approvedIds),
     shared: [],
     birthdays: demoUpcomingBirthdays(today),
+    posts: demoFriendsPosts(today),
+    eventsTogether: demoFriendEvents(today),
     today,
   };
 }
@@ -234,16 +235,6 @@ export function demoGiftsGiven(today = utcToday()): GiftsGivenData {
 }
 
 /**
- * Items Remi & Max's friends "added" lately, for "From people you follow":
- * by list id, the item ids newest first, and how many days ago. The demo's
- * items have no dates of their own.
- */
-const DEMO_FRIEND_ADDITIONS: { listId: string; itemIds: string[]; daysAgo: number }[] = [
-  { listId: "glinda-wedding", itemIds: ["g-item-5", "g-item-4"], daysAgo: 2 },
-  { listId: "oz-christmas", itemIds: ["o-item-4"], daysAgo: 5 },
-];
-
-/**
  * Home's sections that come from the demo's events and people, like
  * loadDashboard's. The app adds the rest (its lists, and the gifts and
  * suggestions on them) from its own demo, which keeps the registry's changes.
@@ -263,6 +254,8 @@ export function demoHome(
         eventType: e.event_type,
         eventDate: e.event_date,
         time: formatEventTime(e),
+        imageUrl: e.image_url,
+        ...eventCardLook(e),
         role: "host" as const,
         summary: summarizeRsvps(e.guests),
       })),
@@ -275,6 +268,8 @@ export function demoHome(
           eventType: e.event_type,
           eventDate: e.event_date,
           time: formatEventTime(e),
+          imageUrl: e.image_url,
+          ...eventCardLook(e),
           role: "celebrating" as const,
           summary: null,
         })),

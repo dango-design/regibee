@@ -7,23 +7,25 @@
 
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 
 import { formatEventDate, storeName, type GuestWishList } from "@shared/events";
-import { groupGiftPath, groupGiftProgress, type EventGroupGift } from "@shared/group-gifts";
+import { groupGiftProgress, type EventGroupGift } from "@shared/group-gifts";
 import { initialsFor } from "@shared/initials";
 import { invitationGiftPath, type InvitationPageData, type InvitationRegistry } from "@shared/invitation-page-types";
 import { formatAmount } from "@shared/money";
 import { formatSlotDate, spotsLabel } from "@shared/signups";
+import { offerPhotoAsk } from "@shared/photo-ask";
 
 import { Icon, type IconName } from "@/components/icon";
 import { ItemImage } from "@/components/item-image";
 import { Button, haptic, ProgressBar, Text } from "@/components/ui";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
-import { openSite } from "@/lib/web";
+import { groupGiftFromInvitation, openSite } from "@/lib/web";
 
 import { useSectionColors, type PanelColors } from "./colors";
 import { useSectionBox } from "./section-surface";
@@ -353,12 +355,14 @@ function GuestFollowButton({ name, follow }: { name: string; follow: NonNullable
   const { run } = useRunEventAction();
   const [state, setState] = useState(follow.state);
   const [busy, setBusy] = useState(false);
+  const spot = useId();
 
   async function go(action: string, next: typeof state) {
     setBusy(true);
     try {
-      await run(action, follow.publicId);
+      const result = await run(action, follow.publicId);
       haptic("success");
+      offerPhotoAsk(spot, result, name);
       setState(next);
     } catch (e) {
       Alert.alert("That didn't work", errorMessage(e));
@@ -379,23 +383,26 @@ function GuestFollowButton({ name, follow }: { name: string; follow: NonNullable
   }
   const label = state === "pending" ? "Requested" : follow.followsYou ? "Follow back" : "Follow";
   return (
-    <Button
-      size="small"
-      variant="secondary"
-      icon={state === "pending" ? undefined : "add"}
-      loading={busy}
-      title={label}
-      accessibilityLabel={`${label} ${name}`}
-      style={{ alignSelf: "flex-start", marginLeft: 48 }}
-      onPress={() => {
-        if (state === "none") go("follows.requestFollow", "pending");
-        else
-          Alert.alert(`Withdraw your request to follow ${name}?`, undefined, [
-            { text: "Keep it", style: "cancel" },
-            { text: "Withdraw", style: "destructive", onPress: () => go("follows.cancelFollow", "none") },
-          ]);
-      }}
-    />
+    <View style={{ gap: spacing.sm }}>
+      <Button
+        size="small"
+        variant="secondary"
+        icon={state === "pending" ? undefined : "add"}
+        loading={busy}
+        title={label}
+        accessibilityLabel={`${label} ${name}`}
+        style={{ alignSelf: "flex-start", marginLeft: 48 }}
+        onPress={() => {
+          if (state === "none") go("follows.requestFollow", "pending");
+          else
+            Alert.alert(`Withdraw your request to follow ${name}?`, undefined, [
+              { text: "Keep it", style: "cancel" },
+              { text: "Withdraw", style: "destructive", onPress: () => go("follows.cancelFollow", "none") },
+            ]);
+        }}
+      />
+      <PhotoAskLine spot={spot} />
+    </View>
   );
 }
 
@@ -583,7 +590,16 @@ export function SecretSantaCard({ santa }: { santa: NonNullable<InvitationPageDa
  * Group gifts started from this event, on a guest's own link, so other
  * guests can chip in. Gifts for the guest's own lists are left out.
  */
-export function GroupGiftsSection({ gifts }: { gifts: EventGroupGift[] }) {
+export function GroupGiftsSection({
+  gifts,
+  slug,
+  guestToken,
+}: {
+  gifts: EventGroupGift[];
+  /** The event and the guest's RSVP token, so the gift's page knows who they are. */
+  slug: string;
+  guestToken: string | null;
+}) {
   const theme = useTheme();
   const box = useSectionBox();
   if (gifts.length === 0) return null;
@@ -629,7 +645,7 @@ export function GroupGiftsSection({ gifts }: { gifts: EventGroupGift[] }) {
               title={gift.status === "bought" ? "See the group gift" : "Chip in"}
               size="medium"
               variant="secondary"
-              onPress={() => openSite(groupGiftPath(gift.token))}
+              onPress={() => openSite(groupGiftFromInvitation(gift.token, slug, guestToken))}
             />
           </View>
         );

@@ -39,6 +39,18 @@ export const WithResults: Story = {
   },
 };
 
+// Someone without a photo is asked for one on the row they just followed.
+export const FollowedWithoutPhoto: Story = {
+  args: {
+    followActions: { requestAction: async () => ({ success: true, photoAsk: { publicId: "h5n7b4ce9w" } }) },
+  },
+  play: async ({ canvas }) => {
+    await typeInto(canvas.getByRole("searchbox", { name: /find people/i }), "rem");
+    fireEvent.click(await canvas.findByRole("button", { name: "Follow" }));
+    await canvas.findByText("Add a photo so Remi Wong can see it's you.");
+  },
+};
+
 // An email address that finds nobody offers to send an invite.
 export const EmailNotFound: Story = {
   play: async ({ canvas }) => {

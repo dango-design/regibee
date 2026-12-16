@@ -7,9 +7,10 @@ name: Chromatic
 # - A pull request that changes what Storybook shows gets one build when it
 #   opens or leaves draft.
 # - Anyone can run it again on a branch: `gh workflow run chromatic.yml --ref <branch>`,
-#   or "Run workflow" on the Actions tab. A run on a branch whose files the
-#   stories don't use since its last build costs no snapshots (TurboSnap skips
-#   the whole build).
+#   or "Run workflow" on the Actions tab.
+# - A branch's build only takes the stories the branch's own changes affect
+#   (scripts/chromatic-branch-stories.mjs). When there are none, or none since
+#   its last build, there is no build and it costs nothing.
 # - Main gets one build a day, which accepts its own changes. Merges don't run
 #   it: a merge commit can never skip a build, so each one cost at least a fifth
 #   of a snapshot for every snapshotted story.
@@ -29,7 +30,8 @@ on:
       - "!src/**/*.test.ts"
       - "!src/lib/actions/**"
       - "!src/lib/*-server.ts"
-      - "!src/lib/*-email.ts"
+      - "!src/lib/event-email.ts"
+      - "!src/lib/group-gift-email.ts"
       - "!src/lib/email.ts"
       - "!src/lib/email-budget.ts"
       - "!src/lib/mailer.ts"
@@ -95,10 +97,25 @@ jobs:
           cache: npm
       - run: npm ci
         if: steps.changes.outputs.skip != 'true'
+      # TurboSnap alone would also take every story changed on main since main's
+      # last build, so a branch lists its own.
+      - name: Find the stories this branch affects
+        id: stories
+        if: github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          npm run build-storybook -- --stats-json
+          last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow chromatic.yml --branch "$GITHUB_REF_NAME" --event workflow_dispatch --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
+          node scripts/chromatic-branch-stories.mjs "$last"
       - uses: chromaui/action@v18.17.0
-        if: steps.changes.outputs.skip != 'true'
+        if: steps.changes.outputs.skip != 'true' && steps.stories.outputs.skip != 'true'
         with:
           projectToken: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
-          # chromatic.config.json turns on onlyChanged (only snapshot stories the
-          # commit affects) and lists the files left out of that check.
+          # On a branch, the step above names the config and has already built
+          # Storybook. On main, chromatic.config.json turns on onlyChanged (only
+          # snapshot stories the commit affects) and lists the files left out of
+          # that check.
+          configFile: ${{ steps.stories.outputs.config || 'chromatic.config.json' }}
+          storybookBuildDir: ${{ steps.stories.outputs.config && 'storybook-static' || '' }}
           autoAcceptChanges: main # builds on main accept their changes, so merged work becomes the baseline

@@ -1,5 +1,6 @@
 ---
 paths:
+  - "src/lib/guest-gifts*"
   - "src/app/r/**"
   - "mobile/src/app/*tabs*/saved/**"
   - "src/app/api/cron/gift-*/**"
@@ -20,6 +21,8 @@ paths:
   - "src/lib/gift-note-*"
   - "src/lib/event-holds-server.ts"
   - "src/lib/group-gift*"
+  - "src/lib/payment-*"
+  - "src/components/payment-*"
   - "src/lib/registry-copy*"
   - "src/lib/reveal*"
   - "src/lib/account-prompt*"
@@ -104,9 +107,12 @@ paths:
 - When an item is also on another list that hides gifts, a gift from a list's own link waits while that other list has an event coming (`revealedThroughForItem` in `src/lib/reveal.ts`). Another list with no event coming holds nothing back, and an event made after the gift was revealed doesn't hide it again. The list's page, the cards and the count in the "gifts are revealed" email all follow this, and so does the database's access rule for gifts on items (`item_gift_hidden_from_owner`). The server still has to filter them, since it reads many gifts with the service-role client. On a "What's been gifted" list, an item that's also on a Hidden list shows only its revealed gifts.
 - The gift check-in (`src/lib/gift-checkin.ts`, which the phone app shares). Every 6 months after hiding started, the last reveal or the owner's last answer, the owner is asked "See what's been reserved?" on Home and on the list's page (`GiftCheckInCard` on the website and in the app). It's never asked while an event the list is on hasn't revealed its gifts, or from a month before the owner's birthday to a month after it (their gift profile's birthday): they may have a party then, and a question right after a birthday would point at gifts that may not have come. "Show gifts" (`showHiddenGifts`) saves a row in `gift_reveals` with no event, then the card lists the items still open, each with Gifted, Bought and Remove. "Not now" (`dismissGiftCheckIn`) asks again in 6 months. Both save `gift_check_in_at` in the list's settings. The tidy-up says how many gifts were reserved only when there were some.
 
+- A host sees a guest's gifts in the guest's details on the Guests tab only by these rules too: see "The guest list" in [event-guest-list.md](event-guest-list.md) (`src/lib/guest-gifts.ts`).
+
 ## Gift emails
 
 - Each account chooses how it hears about gifts on lists it manages: each gift, once a day, or off (`profiles.gift_emails`, on the Account page and in the app). Phone pushes don't change. The rules are in `src/lib/gift-emails.ts`.
+- An item can be on several lists, and its gifts show on all of them. So the managers of every one of those lists hear about a gift, each once, with the name and link of a list they manage (`getRegistryManagerEmails` in `src/lib/email.ts`). The list the guest was on comes first. Store perks and the thank-you reminder count placed items too. The reminder leaves out, for the owner, a gift that another of their lists hides.
 - A gift for a manager who chose "once a day" goes into `gift_email_digest` instead of an email (`managersToEmailNow` in `src/lib/email.ts`). The daily gift cron sends one summary per manager and deletes the rows (`src/lib/gift-digest-server.ts`). A new kind of gift email to managers should go through `managersToEmailNow` too.
 - Three days after a list's date, its managers get a thank-you reminder with who gave what, once per date (`registries.thanks_reminded_for`). Lists that hide what's been reserved get the gifts revealed email instead.
 
@@ -116,6 +122,12 @@ paths:
 - The manager then chooses, and can change at any time: guests can cover it by sending its price (`guests_can_cover`, on by default), or guests can't. `setBoughtItemChoice` saves it on the website and in the phone app. The manager can also mark it as gifted and say who paid them back (see "Gifts a manager marks"). Unmarking the item as bought puts both back (`20261127093601_bought_item_choices.sql`).
 - A baby registry's words for it are "Bought early": "Bought early for baby" on the guest page, and a gift dialog that says the parents already ordered it, so guests cover the cost instead of buying it at a store. Other lists say "Already bought". The words are in `src/lib/registry-copy.ts`, which the phone app shares.
 - An item a manager bought counts as gifted only once guests cover every one, counting gifts a manager marked. Until then it counts as "bought by you". `quantity_fulfilled` still equals `quantity_needed` for it, since nothing is left for guests to reserve, so never count gifts from `quantity_fulfilled` alone. Use `listProgress` and `itemProgress` in `src/lib/gifts.ts`, as the managers' progress bar, the dashboard cards and the guest page's count do.
+
+## Paying the owners
+
+- Wherever a guest is told to send money, show `PaymentOptions` (`src/components/payment-methods-display.tsx`, and `payment-options.tsx` in the app): a card per handle with Copy, and a Pay button that fills in the amount. It's in the cover dialog, the gift fund form and its thank-you, and a group gift's "Your share". The gift fund receipt email has a pay link instead.
+- In the gift fund form, the Pay button gets the typed amount only when the fund can take it (`fundPayAmount`). Someone who sent more than what's left of the goal couldn't save the gift. Once a guest has used the card in the form, the thank-you says "If you haven't sent it yet", so nobody pays twice.
+- A group gift's payback note is free text. `groupGiftPayback` (`src/lib/payment-links.ts`, which the app shares) makes a card from it only when the note is just a handle, for someone who chipped in and isn't marked paid. Otherwise the note shows as written.
 
 ## Gifts a manager marks
 
@@ -141,7 +153,7 @@ paths:
 - On a list with no shipping address, a guest can ask its owner for it from the gift dialog (`AddressAskProvider`, `src/components/address-ask.tsx`; the app's gift sheet does the same). They give their name and email, signed in or not. `canAskForAddress` from `loadPublicList` says when it's offered: not to the list's managers, and the dialogs leave it out for a Secret Santa, whose name the request would give away.
 - The address goes only to the email the guest typed. It never comes back to the page or the app, so a guest who types someone else's email learns nothing. `address_requests` (`20261212080203_address_requests.sql`) holds who asked, never the address.
 - A request never names the gift, in the email, on Home or on the answer page. The owner may hide what's been reserved, and can't help learning who asked: they need it to decide.
-- Only the list's owner gets the email and can answer, not the co-managers, since it's the owner's address. They answer at `/address-request/<id>`, signed in. The link alone shows nothing. Open requests also show in "Needs you" on Home.
+- Only the list's owner gets the email and the push, and can answer, not the co-managers, since it's the owner's address. They answer at `/address-request/<id>`, signed in. The link alone shows nothing. Open requests also show in "Needs you" on Home.
 - The guest gets the same answer whether the owner is emailed or not: when the owner turned them down before, when either blocked the other, or when they already asked in the last 3 days (`emailsOwner` in `src/lib/address-requests.ts`, which the app shares). Don't add a message that tells them which.
 - The owner's email counts against the list's visitor allowance (`address_request`), and with none left the request fails instead of saving without an email. The answer counts against the owner's own daily emails (`address_reply`), since a stranger typed the address and the owner writes what goes to it.
 - `profiles.shipping_address` is the account's saved address, on the Account page and in the app. It fills in the answer. Without one, the address on the owner's newest other list does (`addressFromOwnLists`), but not one from a list kept for someone else. It's separate from a list's own address (`settings.shipping_address`), which guests see once they reserve. Never show it to anyone but its owner and the support team.

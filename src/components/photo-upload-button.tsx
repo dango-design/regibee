@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { ImagePlus, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { answerFrom } from "@/lib/action-answer";
 import type { PhotoUploadResult } from "@/lib/upload-registry-photo";
 
 interface PhotoUploadButtonProps {
@@ -31,7 +32,7 @@ export function PhotoUploadButton({
     if (!file) return;
     setUploading(true);
     onError(null);
-    const result = await upload(file);
+    const result = await answerFrom(upload(file), "The photo didn't upload. Try again.");
     if ("error" in result) {
       onError(result.error);
     } else {

@@ -14,9 +14,11 @@ import { Alert } from "react-native";
 import {
   UNDO_SECONDS,
   type EventSendSummary,
-  type SendContent,
   type SendKind,
 } from "@shared/event-sends";
+import type { EventGuest } from "@shared/events";
+import { isMessageAudience, MESSAGE_AUDIENCES, type EventMessage } from "@shared/event-updates";
+import { namesOf, recipientsLine, sendRecipients } from "@shared/recipients";
 
 import { showToast } from "@/components/toast";
 import { runAction } from "@/lib/api";
@@ -43,38 +45,59 @@ export function formatSendTime(iso: string): string {
   });
 }
 
-function formatDay(iso: string): string {
+export function formatDay(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-/** The line under a send on the Messages tab: who it's for, when, and how it went. The website's sendLine. */
-export function sendLine(send: EventSendSummary): string {
-  if (send.status === "draft") return `Draft · ${plural(send.guestIds.length, "1 guest", "# guests")}`;
-  if (send.status === "scheduled") {
-    return `${send.sendAt ? `Goes ${formatSendTime(send.sendAt)}` : "Scheduled"} · ${plural(send.guestIds.length, "1 guest", "# guests")}`;
-  }
+/** When a send went or goes: "Sent Dec 6". `full` adds the day and the time, for the open email. The website's sendWhen. */
+export function sendWhen(send: EventSendSummary, full = false): string {
+  if (send.status === "draft") return "Draft";
+  if (send.status === "scheduled") return send.sendAt ? `Goes ${formatSendTime(send.sendAt)}` : "Scheduled";
   if (send.status === "sending") return "Sending…";
-  const parts = [
-    `${send.automatic ? "Sent by Regibee" : "Sent"} ${formatDay(send.sentAt ?? send.createdAt)}`,
-    plural(send.sentCount, "to 1 guest", "to # guests"),
-  ];
-  if (send.delivered > 0) parts.push(`${send.delivered} delivered`);
-  if (send.opened > 0) parts.push(`${send.opened} opened`);
-  if (send.bounced > 0) parts.push(plural(send.bounced, "1 bounced", "# bounced"));
-  return parts.join(" · ");
+  const at = send.sentAt ?? send.createdAt;
+  return `${send.automatic ? "Sent by Regibee" : "Sent"} ${full ? formatSendTime(at) : formatDay(at)}`;
 }
 
-/** The latest content the host sent of each kind, to start the next one from. Automatic sends don't count. */
-export function latestSendContent(sends: EventSendSummary[]): Partial<Record<SendKind, SendContent>> {
-  const latest: Partial<Record<SendKind, SendContent>> = {};
-  for (const send of sends) {
-    if (send.status === "sent" && !send.automatic && !latest[send.kind]) latest[send.kind] = send.content;
-  }
-  return latest;
+/** Who a send is for or went to, in a few words: "Maria, Luis and 3 others". */
+export function sendTo(send: EventSendSummary, guests: EventGuest[]): string {
+  const names = sendRecipients(send, guests)
+    .filter((r) => r.result !== "Skipped")
+    .map((r) => r.name);
+  if (send.status === "sent") return recipientsLine(names, send.sentCount);
+  return send.guestIds.length === 0 ? "no guests yet" : recipientsLine(names, send.guestIds.length);
 }
 
 /**
- * Opens the composer for these guests. `draftId` opens a saved draft, with
+ * What each entry under "Messages to guests" is, in the website's words. An
+ * "Automatic update" is the line Regibee writes when the date, time or place
+ * changes, so it isn't taken for a message the host wrote.
+ */
+export const MESSAGE_KIND_LABELS: Record<EventMessage["kind"], string> = {
+  message: "Message",
+  change: "Automatic update",
+  reminder: "Day-before reminder",
+};
+
+/** "Everyone going", or "Family, everyone going" for a message to a tag. */
+export function audienceLabel(message: EventMessage): string | null {
+  const label = isMessageAudience(message.audience) ? MESSAGE_AUDIENCES[message.audience].label : null;
+  if (!message.tag_name) return label;
+  return label ? `${message.tag_name}, ${label.toLowerCase()}` : message.tag_name;
+}
+
+/** Who a sent message went to, as the website's list says it. */
+export function messageTo(message: EventMessage, guests: EventGuest[]): string {
+  if (message.audience === "guest" && message.guest_name) return message.guest_name;
+  if (message.recipients === 0 && message.kind !== "reminder") return "nobody by email";
+  const names = namesOf(guests, message.guest_ids ?? []);
+  if (names.length > 0) return recipientsLine(names, message.recipients);
+  // From before names were kept: the group, and how many.
+  return [audienceLabel(message), recipientsLine([], message.recipients)].filter(Boolean).join(" · ");
+}
+
+/**
+ * Opens the composer with these guests ticked, or with none, to write the
+ * email first. `draftId` opens a saved draft, with
  * its own content and guests.
  */
 export function openComposer(eventId: string, kind: SendKind, guestIds: string[], draftId?: string | null) {

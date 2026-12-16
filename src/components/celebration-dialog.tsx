@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { PaymentOptions } from "@/components/payment-methods-display";
 import { AccountPrompt } from "@/components/account-prompt";
+import { NO_CONFIRMATION_EMAIL } from "@/lib/account-levels";
 import { paymentNote } from "@/lib/payment-links";
 import { formatPrice } from "@/lib/money";
 import type { PaymentMethods } from "@/lib/types";
@@ -24,8 +25,12 @@ interface CelebrationDialogProps {
   /** Gifts of items finish in the reserve and cover dialogs' own last steps. */
   variant: "contribute";
   amount?: number;
+  /** Their confirmation email was over a limit, so the dialog says none is coming. */
+  emailSkipped?: boolean;
   shippingAddress?: string;
   paymentMethods?: PaymentMethods;
+  /** The guest already copied a handle or opened a payment app, so they may have paid. */
+  startedPaying?: boolean;
   shopUrl?: string;
   /** The demo registry: pay buttons don't open anything. */
   demo?: boolean;
@@ -52,8 +57,10 @@ export function CelebrationDialog({
   parentName,
   variant,
   amount,
+  emailSkipped,
   shippingAddress,
   paymentMethods,
+  startedPaying,
   shopUrl,
   demo,
   account = null,
@@ -110,6 +117,7 @@ export function CelebrationDialog({
           >
             {getMessage(variant, itemTitle, parentName, amount)}
           </p>
+          {emailSkipped && <p className="text-sm text-tertiary">{NO_CONFIRMATION_EMAIL}</p>}
 
           {shopUrl && (
             <Button
@@ -136,7 +144,11 @@ export function CelebrationDialog({
               style={{ animation: "celebration-fade-in 0.5s ease-out 0.5s both" }}
             >
               <p className="text-sm font-medium text-primary">
-                {amount ? `Send ${formatPrice(amount)} to ${midSentence(parentName)}` : `Send it to ${midSentence(parentName)}`}
+                {startedPaying
+                  ? "If you haven't sent it yet:"
+                  : amount
+                    ? `Send ${formatPrice(amount)} to ${midSentence(parentName)}`
+                    : `Send it to ${midSentence(parentName)}`}
               </p>
               <PaymentOptions
                 paymentMethods={paymentMethods}

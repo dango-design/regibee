@@ -22,6 +22,7 @@ export type UpdateIcon =
   | "price"
   | "checklist"
   | "idea"
+  | "friends"
   | "eye";
 
 export type Update = {
@@ -55,6 +56,185 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-15",
+    size: "small",
+    title: "Home shows invitations you haven't answered first, and your events with their pictures",
+  },
+  {
+    date: "2026-12-15",
+    size: "small",
+    title: "Turn on Compact on an event's guest list to see one short line per guest",
+  },
+  {
+    date: "2026-12-15",
+    size: "small",
+    title: "Mention your registry in an invitation email without linking straight to it",
+  },
+  {
+    date: "2026-12-15",
+    size: "small",
+    title: "The Friends tab shows the next event you're going to with each friend",
+  },
+  {
+    date: "2026-12-15",
+    size: "small",
+    title: "See the friends you share on a friend's profile. You can turn this off in your profile settings",
+  },
+  {
+    date: "2026-12-14",
+    size: "big",
+    icon: "event",
+    title: "Emailing guests is easier",
+    body: "See what each guest has been sent as you pick who gets an email, starting with those who haven't had it. The email opens just as you left it, and the \"Hosted by\" line and the last line can change or go.",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "Send a test of an invitation to anyone, and pick which hosts get guests' replies",
+  },
+  {
+    date: "2026-12-14",
+    size: "big",
+    icon: "event",
+    title: "A closer look at each guest",
+    body: "Click a guest to see their whole family's answers, what they gave, when they replied and their link to copy. Changing anything, their RSVP included, waits behind Edit.",
+    app: {
+      body: "Tap a guest to see their whole family's answers, what they gave, when they replied and their link to copy. Changing anything, their RSVP included, waits behind Edit.",
+    },
+  },
+  {
+    date: "2026-12-14",
+    size: "big",
+    icon: "palette",
+    title: "Twelve designs for get-togethers",
+    body: "Pick a design made for a cookout, game night, the big game, pizza, brunch, cocktails, karaoke, a movie, book club, a campfire, a pool party or a day on the court. They work on your lists too.",
+  },
+  {
+    date: "2026-12-14",
+    size: "big",
+    icon: "palette",
+    title: "Ten new scenes",
+    body: "Put your invitation, registry or wishlist under the northern lights, under the sea or among the planets. There's also a birthday table, floating lanterns, lavender fields, a city at dusk, a desert sunset, dinosaurs and a haunted hill.",
+    app: {
+      body: "Put your invitation under the northern lights, under the sea or among the planets. There's also a birthday table, floating lanterns, lavender fields, a city at dusk, a desert sunset, dinosaurs and a haunted hill.",
+    },
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "Your invitation's scene now shows on your list's page and on co-host invites",
+    app: { title: "Your invitation's scene now shows at the top of your event's page and on your list" },
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "The phone app notifies you when a guest comments on your event, suggests an item or asks for your address",
+    app: { title: "Get a notification when a guest comments on your event, suggests an item or asks for your address" },
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "See your list's design on its card, and in the preview when you send its link",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "The phone app opens invite links itself, like one to co-host an event or help manage a list",
+    app: { title: "Invite links open right here, like one to co-host an event or help manage a list" },
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "The phone app opens group gifts itself, to chip in, see who's in and tick off who paid",
+    app: { title: "Group gifts open right here: chip in, see who's in and tick off who paid" },
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "The phone app opens people's profiles itself, in dark mode too, and can change your own profile's header",
+    app: { title: "People's profiles open right here, in dark mode too. The paintbrush on your own changes its header" },
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "See which links the browser extension changed to registry links, and switch any of them back",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "Plan an event again on any date, and pick what comes along from last time",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "See who got each email on an event's Messages tab, and everything guests did on its Guests tab",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "Find every invitation design in one place, with an RSVP button that matches the one you pick",
+  },
+  {
+    date: "2026-12-14",
+    size: "small",
+    title: "Preview your invitation as a guest who's going, and keep its scene still if you'd like",
+  },
+  {
+    date: "2026-12-13",
+    size: "big",
+    icon: "palette",
+    title: "Design your registry or wishlist",
+    body: "Put your list on an illustrated scene, a card or your own photo, with fonts and colors to match. Open Design, the palette at the top of your list.",
+    app: {
+      body: "Put your list on an illustrated scene, a card or your own photo, with fonts and colors to match. Open Design in the “…” menu at the top of your list.",
+    },
+  },
+  {
+    date: "2026-12-13",
+    size: "big",
+    icon: "event",
+    title: "Invitation emails that match your invitation",
+    body: "The whole email now takes your design's colors. Change any of its words, leave out lines you don't want, choose the name it comes from, and send yourself a test before it goes to guests.",
+  },
+  {
+    date: "2026-12-13",
+    size: "big",
+    icon: "friends",
+    title: "See what's new with friends",
+    body: "The Friends tab now shows what people you follow added, the lists they started and birthdays coming up. A ring on someone's photo means something new.",
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
+    title: "Open a guest's profile from an event's guest list, when they're on Regibee",
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
+    title: "See which of your friends are going on an event's invitation, when the host shows the guest list",
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
+    title: "See an email before you send it, like a message to guests or a co-host invite",
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
+    title: "Open a guest's details to see how they answered your other events",
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
+    title: "Open a friend's profile to see the events you've been to together, and the ones coming up",
+  },
+  {
+    date: "2026-12-13",
+    size: "small",
+    title: "Add a profile photo from the menu at the top right",
+    app: { title: "Tap your picture on the Account screen to add or change your photo" },
+  },
+  {
     date: "2026-12-12",
     size: "big",
     icon: "event",
@@ -66,7 +246,7 @@ export const UPDATES: Update[] = [
     size: "big",
     icon: "palette",
     title: "Profiles and lists get your look",
-    body: "Pick a color and pattern for your profile with the paintbrush on it. On a list, Header now has bolder colors, title fonts and your photo as the cover.",
+    body: "Pick a color and pattern for your profile with the paintbrush on it. Lists have bolder colors, title fonts and your photo as the cover.",
     app: {
       title: "Lists get your look",
       body: "In a list's … menu, Header now has bolder colors, title fonts and your photo as the cover.",
@@ -85,12 +265,27 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-12",
     size: "small",
+    title: "Get an email when someone you asked to make a list for your event has made it",
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
     title: "A new list for Christmas, a birthday or another occasion starts with a header to match",
   },
   {
     date: "2026-12-12",
     size: "small",
+    title: "Pick one list on Saved to see only what's on it",
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
     title: "Guests get an email when you take them off a sign-up sheet",
+  },
+  {
+    date: "2026-12-12",
+    size: "small",
+    title: "Profile photos show next to names in search, on Friends and in your followers",
   },
   {
     date: "2026-12-12",
@@ -106,8 +301,6 @@ export const UPDATES: Update[] = [
     date: "2026-12-12",
     size: "small",
     title: "A list kept in sync with Elfster shows when it last synced, and you can stop it there",
-    // The phone app's list screen doesn't show the sync.
-    app: false,
   },
   {
     date: "2026-12-11",

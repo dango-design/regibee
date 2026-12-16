@@ -226,16 +226,15 @@ export function SectionNav({
     };
   }, [sections.length]);
 
-  // In the row of links, bring the current one into view.
+  // In the row of links, center the current one. Always, even when it's in
+  // view: a tap focuses the link first, and the browser then scrolls the row
+  // its own way, so stopping there left the row a few pixels off.
   useEffect(() => {
     const list = listRef.current;
     const link = current ? list?.querySelector<HTMLElement>(`a[href="#${current}"]`) : null;
     if (!list || !link || list.scrollWidth <= list.clientWidth) return;
-    const left = link.offsetLeft;
-    const right = left + link.offsetWidth;
-    if (left >= list.scrollLeft && right <= list.scrollLeft + list.clientWidth) return;
     list.scrollTo({
-      left: left - (list.clientWidth - link.offsetWidth) / 2,
+      left: Math.round(link.offsetLeft - (list.clientWidth - link.offsetWidth) / 2),
       behavior: prefersReducedMotion() ? "auto" : "smooth",
     });
   }, [current]);
@@ -271,7 +270,14 @@ export function SectionNav({
                   isCurrent ? "bg-brand-primary font-medium text-brand-tertiary" : "text-tertiary hover:bg-secondary hover:text-primary",
                 )}
               >
-                {section.label}
+                {/* The hidden copy keeps room for the current link's heavier
+                    type, so the links beside it don't move as it changes. */}
+                <span
+                  data-label={section.label}
+                  className="inline-flex flex-col after:invisible after:h-0 after:overflow-hidden after:font-medium after:content-[attr(data-label)]"
+                >
+                  {section.label}
+                </span>
                 {section.waiting ? (
                   <Badge>
                     {section.waiting}

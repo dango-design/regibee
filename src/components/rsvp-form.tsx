@@ -1,12 +1,14 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarCheck, Check, CircleHelp, Clock, ListChecks, Loader2, Pencil, Plus, X } from "lucide-react";
 import { Button as AriaButton } from "react-aria-components";
 import { Tooltip } from "@/components/base/tooltip/tooltip";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { Button } from "@/components/ui/button";
+import { NO_CONFIRMATION_EMAIL } from "@/lib/account-levels";
+import { answerFrom } from "@/lib/action-answer";
 import { ACCENT_BUTTON } from "@/lib/invitation-style";
 import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
@@ -205,7 +207,7 @@ export interface RsvpFormProps {
   spotsLeft?: number | null;
   submitAction?: (
     input: RsvpInput,
-  ) => Promise<{ error: string | null; token?: string; waitlisted?: boolean; requested?: boolean }>;
+  ) => Promise<{ error: string | null; token?: string; waitlisted?: boolean; requested?: boolean; confirmationSkipped?: true }>;
   saveAnswersAction?: (input: RsvpAnswersInput) => Promise<{ error: string | null }>;
   /** For stories: sends a guest's new email to the host. */
   requestEmailChangeAction?: (input: EmailChangeInput) => Promise<{ error: string | null }>;
@@ -214,7 +216,16 @@ export interface RsvpFormProps {
    * offers a free account (src/components/account-prompt.tsx).
    */
   offerAccount?: boolean;
+  /**
+   * The invitation designer's preview: the form answers Going by itself, as a
+   * guest would, plays the host's reply effect and calls this once it's done.
+   * Nothing is sent.
+   */
+  onDemoReply?: () => void;
 }
+
+// When each step of onDemoReply starts, in milliseconds: long enough apart to follow.
+const DEMO_STEPS = { answer: 700, scroll: 1200, send: 1900, done: 2500 };
 
 function rowName(row: Pick<GuestSignupRow, "label" | "slotDate">) {
   return row.slotDate ? `${formatSlotDate(row.slotDate)}: ${row.label}` : row.label;
@@ -291,6 +302,7 @@ export function RsvpForm({
   saveAnswersAction = saveRsvpAnswers,
   requestEmailChangeAction,
   offerAccount = false,
+  onDemoReply,
 }: RsvpFormProps) {
   const playReplyEffect = useReplyEffect();
   const router = useRouter();
@@ -318,6 +330,8 @@ export function RsvpForm({
     family: { name: string; status: Shown }[];
     /** Only the answers to the questions changed, so there's no thanks line. */
     answersOnly?: boolean;
+    /** Their confirmation email was over a limit, so none is coming. */
+    emailSkipped?: boolean;
   } | null>(null);
   const current =
     saved ??
@@ -363,6 +377,36 @@ export function RsvpForm({
   const [sending, setSending] = useState(false);
   // The token a new guest gets back from their RSVP, before the page reloads with it.
   const [newToken, setNewToken] = useState<string | null>(null);
+  const answersRef = useRef<HTMLDivElement>(null);
+  const sendRef = useRef<HTMLDivElement>(null);
+  const answeredRef = useRef<HTMLElement>(null);
+  const endDemo = useEffectEvent(() => {
+    playReplyEffect("yes", sendRef.current);
+    setSaved({ status: "yes", note: null, inExchange: Boolean(exchange), picks: new Map(), answers: {}, family: [] });
+    setSending(false);
+    setEditing(false);
+    onDemoReply?.();
+  });
+  // The demo's end takes onDemoReply away, so this keeps what the form started with.
+  const [demoing] = useState(Boolean(onDemoReply));
+  useEffect(() => {
+    if (!demoing) return;
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    const show = (element: Element | null) => element?.scrollIntoView({ block: "center", behavior });
+    show(answersRef.current);
+    const steps = [
+      setTimeout(() => setAnswer("yes"), DEMO_STEPS.answer),
+      setTimeout(() => show(sendRef.current), DEMO_STEPS.scroll),
+      setTimeout(() => setSending(true), DEMO_STEPS.send),
+      setTimeout(endDemo, DEMO_STEPS.done),
+    ];
+    return () => steps.forEach(clearTimeout);
+  }, [demoing]);
+  // The answer takes the form's place, which is taller. It goes where the send
+  // button was, before anything is drawn, so the effect plays around it.
+  useLayoutEffect(() => {
+    if (demoing && saved) answeredRef.current?.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [demoing, saved]);
   const allAnswers = exchangeOnly ? EXCHANGE_ANSWERS : mealTrain ? MEAL_TRAIN_ANSWERS : PARTY_ANSWERS;
   const answers = asking ? allAnswers.filter((a) => a.value !== "no") : allAnswers;
   const question = exchangeOnly ? "are you in?" : mealTrain ? "can you help?" : "can you make it?";
@@ -440,7 +484,7 @@ export function RsvpForm({
     const canEditAnswers =
       Boolean(answersToken) && answerPeople.length > 0 && questions.some((q) => !isNamesQuestion(q));
     const answered = (
-      <section aria-labelledby="rsvp-heading" className={cx("rounded-2xl border border-secondary p-5", SECTION_CARD)}>
+      <section ref={answeredRef} aria-labelledby="rsvp-heading" className={cx("rounded-2xl border border-secondary p-5", SECTION_CARD)}>
         <div className="flex items-start gap-3">
           <StatusMark status={current.status} />
           <div className="min-w-0 flex-1 self-center">
@@ -448,6 +492,9 @@ export function RsvpForm({
               {answeredHeading}
             </h2>
             {subline && <p className="text-sm text-tertiary">{subline}</p>}
+            {saved?.emailSkipped && (
+              <p className="text-sm text-tertiary">{NO_CONFIRMATION_EMAIL} Come back to this page to change your RSVP.</p>
+            )}
           </div>
           {/* One edit control. Changing the RSVP emails the host again; editing
               the answers alone doesn't, so with answers to edit it offers both. */}
@@ -698,38 +745,45 @@ export function RsvpForm({
     setSending(true);
     setError("");
     const mine = { ...Object.fromEntries(perPerson.map((q) => [q.id, replies[q.id]]).filter(([, v]) => v !== undefined)) } as RsvpAnswers;
-    const result = await submitAction({
-      slug,
-      token,
-      name: guest ? undefined : name,
-      email: guest ? undefined : email,
-      status: answer,
-      family: [
-        { id: guest?.id ?? "", status: answer, answers: mine, exchange: undefined },
-        ...people.map((card) => ({
-          ...(card.id ? { id: card.id } : {}),
-          ...(card.editable || !card.id ? { name: card.name.trim(), kid: card.kid, email: card.email.trim().toLowerCase() } : {}),
-          status: answerOf(card)!,
-          answers: card.answers,
-          exchange: exchangeFor(card),
-        })),
-      ],
-      note: privateMessage ? message : "",
-      ...(publicMessage && !asking && !privateMessage && message.trim() ? { publicMessage: message } : {}),
-      // When everyone gives everyone, the wishlist comes after, in its own step.
-      exchange: exchange && !asking
-        ? everyone
-          ? { join: inExchange, ...(exchange.mailed && inExchange ? { shippingAddress: address } : {}) }
-          : { join: inExchange, wishlistUrl, giftIdeas, shippingAddress: address }
-        : undefined,
-      signups: signup && !asking
-        ? answer === "no"
-          ? []
-          : [...picks].map(([itemId, itemNote]) => ({ itemId, note: itemNote }))
-        : undefined,
-      // The questions asked once, for everyone coming.
-      answers: Object.fromEntries(onceQuestions.map((q) => [q.id, replies[q.id]]).filter(([, v]) => v !== undefined)) as RsvpAnswers,
-    });
+    const result = await answerFrom(
+      submitAction({
+        slug,
+        token,
+        name: guest ? undefined : name,
+        email: guest ? undefined : email,
+        status: answer,
+        family: [
+          { id: guest?.id ?? "", status: answer, answers: mine, exchange: undefined },
+          ...people.map((card) => ({
+            ...(card.id ? { id: card.id } : {}),
+            ...(card.editable || !card.id ? { name: card.name.trim(), kid: card.kid, email: card.email.trim().toLowerCase() } : {}),
+            status: answerOf(card)!,
+            answers: card.answers,
+            exchange: exchangeFor(card),
+          })),
+        ],
+        note: privateMessage ? message : "",
+        ...(publicMessage && !asking && !privateMessage && message.trim() ? { publicMessage: message } : {}),
+        // When everyone gives everyone, the wishlist comes after, in its own step.
+        exchange: exchange && !asking
+          ? everyone
+            ? { join: inExchange, ...(exchange.mailed && inExchange ? { shippingAddress: address } : {}) }
+            : { join: inExchange, wishlistUrl, giftIdeas, shippingAddress: address }
+          : undefined,
+        signups: signup && !asking
+          ? answer === "no"
+            ? []
+            : [...picks].map(([itemId, itemNote]) => ({ itemId, note: itemNote }))
+          : undefined,
+        // The questions asked once, for everyone coming.
+        answers: Object.fromEntries(onceQuestions.map((q) => [q.id, replies[q.id]]).filter(([, v]) => v !== undefined)) as RsvpAnswers,
+      }),
+      // A first answer from the event's plain link shows in the guest's email,
+      // not on this page after a reload.
+      token
+        ? "Your RSVP may have been sent. Reload the page to check before you try again."
+        : "Your RSVP may have been sent. Check your email before you try again.",
+    );
     if (result.error) {
       setError(result.error);
       setSending(false);
@@ -752,6 +806,7 @@ export function RsvpForm({
       inExchange,
       picks: answer === "no" ? new Map() : new Map(picks),
       answers: replies,
+      emailSkipped: Boolean(result.confirmationSkipped),
     });
     if (answer === "no") setPicks(new Map());
     // A public message is in the comments now. Another RSVP starts a new one.
@@ -797,6 +852,7 @@ export function RsvpForm({
       </div>
       <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4">
         <div
+          ref={answersRef}
           role="group"
           aria-label="Your answer"
           className={cx("grid gap-2", answers.length === 3 ? "grid-cols-3" : "grid-cols-2")}
@@ -1150,7 +1206,7 @@ export function RsvpForm({
           </p>
         )}
 
-        <div className="flex flex-wrap gap-2">
+        <div ref={sendRef} className="flex flex-wrap gap-2">
           {ready && (
             <style href="rsvp-send" precedence="default">
               {SEND_CSS}
@@ -1264,12 +1320,12 @@ function YourAnswers({
       const me = people.findIndex((p) => p.me);
       setSending(true);
       setError("");
-      const result = await saveAction({
+      const result = await answerFrom(saveAction({
         slug,
         token: token ?? "",
         answers: { ...once, ...(me >= 0 ? ownOf(me) : {}) } as RsvpAnswers,
         people: people.flatMap((p, i) => (p.me ? [] : [{ id: p.id, answers: ownOf(i) }])),
-      });
+      }));
       setSending(false);
       if (result.error) {
         setError(result.error);

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, screen } from "storybook/test";
+import { expect, screen, userEvent, within } from "storybook/test";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { SavedItem, SavedList } from "@/lib/saved-items";
@@ -123,6 +123,21 @@ export const All: Story = {
 };
 
 /** An item's Lists picker: tick the lists it should be on. */
+/** Only what's on one list. The counts follow it, and an item on two lists shows under both. */
+export const OneList: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: /Which list to show/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Sam & Alex's Baby Registry" }));
+    const shown = within(canvas.getByRole("list", { name: "Saved items" }));
+    await expect(shown.getByText("Sound machine")).toBeVisible();
+    await expect(shown.getByText("Gingham picnic blanket")).toBeVisible();
+    await expect(shown.queryByText("Rain boots, size 8")).not.toBeInTheDocument();
+    await expect(canvas.getByRole("radio", { name: /^All/ })).toHaveTextContent("3");
+  },
+};
+
 export const ListsPicker: Story = {
   name: "Lists picker",
   play: async ({ canvas, userEvent }) => {

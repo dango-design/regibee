@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { answerFrom } from "@/lib/action-answer";
 import { setListSetup } from "@/lib/actions/registry";
 import { trackClick } from "@/lib/analytics-client";
 import { setupCount, type SetupStep } from "@/lib/list-setup";
@@ -55,7 +56,7 @@ export function ListSetupCard({
 
   const dismiss = async () => {
     setHidden(true);
-    const result = await saveAction(registryId, { dismissed: true });
+    const result = await answerFrom(saveAction(registryId, { dismissed: true }));
     // Bring it back if saving failed, so it doesn't vanish now and reappear
     // on the next visit.
     if (result.error) setHidden(false);

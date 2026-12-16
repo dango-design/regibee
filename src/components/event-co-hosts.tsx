@@ -8,8 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/base/input/input";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
+import { PreviewEmailButton, type EventEmailAbout } from "@/components/email-pane";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
 import { SegmentedControl } from "@/components/segmented-control";
+import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import {
   createCoHostLink,
   handOffEvent,
@@ -18,7 +21,9 @@ import {
   revokeCoHostInvite,
   setCoHostRole,
 } from "@/lib/actions/events";
+import { coHostInviteHtml, coHostInviteSubject } from "@/lib/event-email-templates";
 import { isEmail } from "@/lib/events";
+import { offerPhotoAsk, type PhotoAsk } from "@/lib/photo-ask";
 import {
   CO_HOST_ROLES,
   canEditEvent,
@@ -31,7 +36,7 @@ import {
   type EventHostRole,
 } from "@/lib/event-host-roles";
 
-type ActionResult = { error: string | null };
+type ActionResult = { error: string | null; photoAsk?: PhotoAsk };
 
 export interface CoHostActions {
   invite: (eventId: string, email: string, role: CoHostRole) => Promise<ActionResult>;
@@ -56,6 +61,8 @@ export interface EventCoHostsProps {
   hosts: { userId: string; name: string; isOwner: boolean; role?: EventHostRole }[];
   invites: { id: string; email: string | null; expires_at: string; role?: CoHostRole }[];
   viewerId: string;
+  /** What the invitation email says, for its preview. Without it, there's no preview. */
+  emailAbout?: EventEmailAbout;
   actions?: Partial<CoHostActions>;
 }
 
@@ -71,7 +78,7 @@ function roleOf(host: { isOwner: boolean; role?: EventHostRole }): EventHostRole
  * "…" menu, so they can't be clicked by accident. Handing off, removing and
  * leaving ask first. A co-host who can only view sees the hosts and can leave.
  */
-export function EventCoHosts({ eventId, hosts, invites, viewerId, actions: overrides }: EventCoHostsProps) {
+export function EventCoHosts({ eventId, hosts, invites, viewerId, emailAbout, actions: overrides }: EventCoHostsProps) {
   const router = useRouter();
   const actions = { ...DEFAULT_ACTIONS, ...overrides };
   const [email, setEmail] = useState("");
@@ -97,7 +104,7 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, actions: overr
     if (!handingTo) return;
     setBusy(true);
     setHandOffError("");
-    const result = await actions.handOff(eventId, handingTo.userId);
+    const result = await answerFrom(actions.handOff(eventId, handingTo.userId), MAY_HAVE_SAVED);
     setBusy(false);
     if (result.error) {
       setHandOffError(result.error);
@@ -112,7 +119,7 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, actions: overr
     if (!removing) return;
     setBusy(true);
     setRemoveError("");
-    const result = await actions.remove(eventId, removing.userId);
+    const result = await answerFrom(actions.remove(eventId, removing.userId));
     setBusy(false);
     if (result.error) {
       setRemoveError(result.error);
@@ -125,13 +132,14 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, actions: overr
   const run = async (work: () => Promise<ActionResult>, success?: string) => {
     setBusy(true);
     setError("");
-    const result = await work();
+    const result = await answerFrom(work());
     setBusy(false);
     if (result.error) {
       setError(result.error);
       return false;
     }
     if (success) toast.success(success);
+    offerPhotoAsk("co-hosts", result);
     router.refresh();
     return true;
   };
@@ -143,18 +151,23 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, actions: overr
       setError("That email address doesn't look right.");
       return;
     }
-    if (await run(() => actions.invite(eventId, address, role), `Invited ${address} to co-host`)) setEmail("");
+    const invited = await run(
+      () => answerFrom(actions.invite(eventId, address, role), MAY_HAVE_SAVED),
+      `Invited ${address} to co-host`,
+    );
+    if (invited) setEmail("");
   };
 
   const copyLink = async () => {
     setBusy(true);
     setError("");
-    const result = await actions.createLink(eventId, role);
+    const result = await answerFrom(actions.createLink(eventId, role));
     setBusy(false);
     if (result.error || !result.token) {
       setError(result.error ?? "The link wasn't made. Try again.");
       return;
     }
+    offerPhotoAsk("co-hosts", result);
     const url = `${window.location.origin}/host-invite/${result.token}`;
     try {
       await navigator.clipboard.writeText(url);
@@ -273,9 +286,26 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, actions: overr
                 {copied ? <Check aria-hidden="true" className="size-4" /> : <Link2 aria-hidden="true" className="size-4" />}
                 {copied ? "Copied" : "Copy co-host link"}
               </button>
+              {emailAbout && (
+                <PreviewEmailButton
+                  className="self-auto"
+                  email={{
+                    subject: coHostInviteSubject(emailAbout.hostName, emailAbout.eventTitle),
+                    html: coHostInviteHtml({
+                      inviterName: emailAbout.hostName,
+                      eventTitle: emailAbout.eventTitle,
+                      inviteUrl: "https://www.regibee.com/host-invite/…",
+                      role,
+                    }),
+                    from: "Regibee",
+                    to: email.trim(),
+                  }}
+                />
+              )}
             </div>
           </form>
         )}
+        <PhotoAskLine spot="co-hosts" />
         {error && (
           <p role="alert" className="text-sm text-error-primary">
             {error}

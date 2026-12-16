@@ -4,7 +4,7 @@
 //
 // Only type imports of shareable files, so the phone app can use it too.
 
-import type { DashboardEvent } from "./dashboard-page-types";
+import type { DashboardEvent, DashboardRsvpRequest } from "./dashboard-page-types";
 
 /** How many events "Coming up" shows. One row of cards on a wide screen. */
 export const UPCOMING_EVENTS_LIMIT = 3;
@@ -33,4 +33,26 @@ export function pickUpcomingEvents(
   return upcoming
     .sort((a, b) => a.eventDate.localeCompare(b.eventDate) || a.title.localeCompare(b.title))
     .slice(0, limit);
+}
+
+/** An invitation someone else sent the user, with what decides whether it waits for a reply. */
+export type InvitationCandidate = DashboardRsvpRequest & {
+  rsvp: DashboardEvent["rsvp"];
+  /** RSVPs are closed: the event is cancelled, or its reply-by date has passed and the host closes them then. */
+  closed: boolean;
+};
+
+/**
+ * The invitations waiting for the user's reply, for "Needs you" on Home:
+ * events from `today` on, or with no date yet, that still take RSVPs.
+ * Soonest first, with no-date events last, as on the Events tab.
+ */
+export function waitingForReply(invitations: InvitationCandidate[], today: string): DashboardRsvpRequest[] {
+  return invitations
+    .filter((event) => event.rsvp === "pending" && !event.closed && (event.eventDate === null || event.eventDate >= today))
+    .sort((a, b) => (a.eventDate ?? "9999").localeCompare(b.eventDate ?? "9999") || a.title.localeCompare(b.title))
+    .map(({ rsvp: _rsvp, closed: _closed, replyBy, ...event }) => ({
+      ...event,
+      replyBy: replyBy && replyBy >= today ? replyBy : null,
+    }));
 }

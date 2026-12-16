@@ -14,10 +14,11 @@ import {
 } from "@/lib/email";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { requireAccount } from "@/lib/require-account";
-import { noEmailsMessage, reserveEmails, settleEmails, visitorEmailAllowance } from "@/lib/email-budget";
+import { noEmailsMessage, reserveEmails, settleEmails, takenAllowance, visitorEmailAllowance } from "@/lib/email-budget";
 import { generateRegistrySlug, insertRegistry } from "@/lib/registry-create";
 import { canKeepOldLinks, renameListLink, updateWishlistLinks } from "@/lib/list-links";
 import { HEADER_SETTING, headerChoice, mergeHeaderChoice, parseHeaderChoice } from "@/lib/list-headers";
+import { DESIGN_SETTING, designWithHeader, headerFromDesign, listDesign, readListDesign, storeListDesign } from "@/lib/list-design";
 import {
   DEFAULT_LIST_VISIBILITY,
   parseListVisibility,
@@ -27,6 +28,7 @@ import {
   type ListVisibility,
   type ProfileAudience,
 } from "@/lib/list-access";
+import { photoAskFor } from "@/lib/photo-ask-server";
 import { registryPhotoUrlPrefix } from "@/lib/registry-photos";
 import { buildBuyerRegistryUrl } from "@/lib/buyer-link";
 import {
@@ -93,6 +95,7 @@ import {
   sendReservationEndedEmails,
   reservationToCancel,
   sendReservationCancelledEmail,
+  takeGiftConfirmation,
 } from "@/lib/gift-reservations-server";
 import crypto from "crypto";
 import { storeDomain, track } from "@/lib/analytics-server";
@@ -911,6 +914,8 @@ export type ReserveItemResult =
       status: "reserved" | "purchased";
       reservedUntil: string | null;
       shippingAddress?: string;
+      /** The guest's confirmation email was over a limit, so none is coming. */
+      confirmationSkipped?: true;
     };
 
 /**
@@ -992,9 +997,10 @@ export async function reserveItem(formData: FormData): Promise<ReserveItemResult
 
   // The address isn't in the public page data, so hand it back to the dialog
   // now that this visitor has reserved a gift.
-  const [registryInfo, { data: saved }] = await Promise.all([
+  const [registryInfo, { data: saved }, confirmation] = await Promise.all([
     givenOn ? getRegistryInfoForBuyer({ listId: givenOn }).catch(() => null) : null,
     supabaseAdmin.from("purchases").select("status, reserved_until").eq("id", purchaseId).single(),
+    takeGiftConfirmation(purchaseId),
   ]);
 
   // Send emails after the response (keeps the function alive). The owners
@@ -1002,8 +1008,8 @@ export async function reserveItem(formData: FormData): Promise<ReserveItemResult
   // that gets released never reaches them.
   after(async () => {
     try {
-      if (alreadyBought) await sendGiftConfirmedEmails(purchaseId, "visitor");
-      else await sendReservationEmail(purchaseId);
+      if (alreadyBought) await sendGiftConfirmedEmails(purchaseId, "visitor", confirmation.allow);
+      else await sendReservationEmail(purchaseId, confirmation.allow);
       await sendReservationEndedEmails(released);
     } catch (err) {
       console.error("[email] Failed to send reserve emails:", err);
@@ -1021,6 +1027,7 @@ export async function reserveItem(formData: FormData): Promise<ReserveItemResult
     status: open ? "reserved" : "purchased",
     reservedUntil: open ? saved?.reserved_until ?? null : null,
     shippingAddress: registryInfo?.shippingAddress,
+    ...(confirmation.skipped ? { confirmationSkipped: true } : {}),
   };
 }
 
@@ -1059,8 +1066,10 @@ async function loadGuestGift(purchaseId: string) {
   };
 }
 
-/** The guest bought the item they reserved. */
-export async function confirmGift(purchaseId: string): Promise<{ error?: string; success?: true }> {
+/** The guest bought the item they reserved. `confirmationSkipped` as in reserveItem. */
+export async function confirmGift(
+  purchaseId: string,
+): Promise<{ error?: string; success?: true; confirmationSkipped?: true }> {
   const gift = await loadGuestGift(purchaseId);
   if (!gift || gift.isCover) return { error: "We couldn't find this gift." };
   if (gift.purchase.status === "cancelled") {
@@ -1072,10 +1081,11 @@ export async function confirmGift(purchaseId: string): Promise<{ error?: string;
   });
   if (error) return { error: error.message };
 
-  if (changed) {
+  const confirmation = changed ? await takeGiftConfirmation(purchaseId) : null;
+  if (confirmation) {
     after(async () => {
       try {
-        await sendGiftConfirmedEmails(purchaseId, "visitor");
+        await sendGiftConfirmedEmails(purchaseId, "visitor", confirmation.allow);
       } catch (err) {
         console.error("[email] Failed to send gift confirmed emails:", err);
       }
@@ -1083,7 +1093,7 @@ export async function confirmGift(purchaseId: string): Promise<{ error?: string;
   }
 
   if (gift.slug) revalidatePath(`/r/${gift.slug}`);
-  return { success: true };
+  return { success: true, ...(confirmation?.skipped ? { confirmationSkipped: true } : {}) };
 }
 
 /**
@@ -1635,8 +1645,9 @@ export async function dismissEventPrompt(registryId: string): Promise<{ error: s
 /**
  * Saves a list's header: its band's color and pattern, its title's font and
  * where its photo goes (src/lib/list-headers.ts).
- * Any manager can change it, like the list's other settings. The phone app
- * calls it too, as registry.setListHeader.
+ * Any manager can change it, like the list's other settings. Only older
+ * builds of the phone app call it, as registry.setListHeader: the website and
+ * the app now save a whole design (setListDesign). On a list with a design, only what changed moves in it.
  */
 export async function setListHeader(registryId: string, choice: unknown): Promise<{ error: string | null }> {
   const header = parseHeaderChoice(choice);
@@ -1649,9 +1660,42 @@ export async function setListHeader(registryId: string, choice: unknown): Promis
   const { data: registry } = await supabase.from("registries").select("settings, slug").eq("id", registryId).single();
   if (!registry) return { error: "Registry not found" };
 
+  const before = headerChoice(registry.settings);
+  const after = mergeHeaderChoice(before, header);
+  const design = listDesign(registry.settings);
   const settings = {
     ...((registry.settings as Record<string, unknown>) || {}),
-    [HEADER_SETTING]: mergeHeaderChoice(headerChoice(registry.settings), header),
+    [HEADER_SETTING]: after,
+    ...(design && { [DESIGN_SETTING]: storeListDesign(designWithHeader(design, before, after)) }),
+  };
+  const { error } = await supabase.from("registries").update({ settings }).eq("id", registryId);
+  if (error) return { error: error.message };
+
+  revalidatePath(`/dashboard/registry/${registryId}`);
+  revalidatePath(`/r/${registry.slug}`);
+  return { error: null };
+}
+
+/**
+ * Saves a list's design (src/lib/list-design.ts), and the closest header for
+ * the list's cards and older app builds. Any manager can change it. The phone
+ * app calls it too, as registry.setListDesign.
+ */
+export async function setListDesign(registryId: string, value: unknown): Promise<{ error: string | null }> {
+  const design = readListDesign(value);
+  if (!design) return { error: "Choose a design." };
+
+  const { user, error: authError } = await requireManager(registryId);
+  if (authError || !user) return { error: authError || "Not authenticated" };
+
+  const supabase = await createClient();
+  const { data: registry } = await supabase.from("registries").select("settings, slug").eq("id", registryId).single();
+  if (!registry) return { error: "Registry not found" };
+
+  const settings = {
+    ...((registry.settings as Record<string, unknown>) || {}),
+    [HEADER_SETTING]: headerFromDesign(design),
+    [DESIGN_SETTING]: storeListDesign(design),
   };
   const { error } = await supabase.from("registries").update({ settings }).eq("id", registryId);
   if (error) return { error: error.message };
@@ -2108,26 +2152,23 @@ export async function contributeToCashFund(formData: FormData) {
   const cookieStore = await cookies();
   cookieStore.set(MY_GIFTS_COOKIE, withFundGift(cookieStore.get(MY_GIFTS_COOKIE)?.value, fundId, amount), MY_GIFTS_COOKIE_OPTIONS);
 
+  // The emails count against the list's visitor email limit. The guest's own
+  // is taken now, so the page can say when none is coming.
+  const { data: fund } = await supabaseAdmin.from("cash_funds").select("title, registry_id").eq("id", fundId).single();
+  const { data: list } = fund
+    ? await supabaseAdmin.from("registries").select("owner_id").eq("id", fund.registry_id).single()
+    : { data: null };
+  const allow = fund
+    ? visitorEmailAllowance({ pageId: fund.registry_id, ownerId: list?.owner_id ?? null }, "gift")
+    : takenAllowance(false);
+  const confirmed = buyerEmail ? (await allow(1, buyerEmail)) > 0 : false;
+
   // Send email notifications after the response
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
   after(async () => {
     try {
-      const [{ data: fund }, registryInfo] = await Promise.all([
-        supabaseAdmin
-          .from("cash_funds")
-          .select("title, registry_id")
-          .eq("id", fundId)
-          .single(),
-        getRegistryInfoForBuyer({ fundId }),
-      ]);
+      const registryInfo = await getRegistryInfoForBuyer({ fundId });
       if (fund) {
-        // These count against the list's visitor email limit.
-        const { data: list } = await supabaseAdmin
-          .from("registries")
-          .select("owner_id")
-          .eq("id", fund.registry_id)
-          .single();
-        const allow = visitorEmailAllowance({ pageId: fund.registry_id, ownerId: list?.owner_id ?? null }, "gift");
         await notifyCashFundContribution({
           allow,
           fundId,
@@ -2141,7 +2182,7 @@ export async function contributeToCashFund(formData: FormData) {
         if (buyerEmail && registryInfo) {
           const registryUrl = buildBuyerRegistryUrl({ siteUrl, slug: registryInfo.slug, buyerEmail });
           await confirmCashFundContribution({
-            allow,
+            allow: takenAllowance(confirmed),
             buyerEmail,
             buyerName,
             fundTitle: fund.title,
@@ -2159,7 +2200,7 @@ export async function contributeToCashFund(formData: FormData) {
   });
 
   track("fund_contribution", { guest: true }, {});
-  return { success: true, purchaseId: data };
+  return { success: true, purchaseId: data, ...(buyerEmail && !confirmed ? { confirmationSkipped: true as const } : {}) };
 }
 
 export async function suggestItem(formData: FormData) {
@@ -2228,7 +2269,7 @@ export async function suggestItem(formData: FormData) {
   return { success: true };
 }
 
-export type CoverItemResult = { error: string } | { success: true; purchaseId: string };
+export type CoverItemResult = { error: string } | { success: true; purchaseId: string; confirmationSkipped?: true };
 
 /**
  * A guest gives an item the owners already bought by sending them its price in
@@ -2312,9 +2353,10 @@ export async function coverParentPurchasedItem(formData: FormData): Promise<Cove
   // The purchase id is what lets this guest see and undo their gift later.
   await addToMyGiftsCookie("items", itemId, purchaseId);
 
+  const confirmation = await takeGiftConfirmation(purchaseId);
   after(async () => {
     try {
-      await sendCoverGiftEmails(purchaseId);
+      await sendCoverGiftEmails(purchaseId, confirmation.allow);
     } catch (err) {
       console.error("[email] Failed to send cover gift emails:", err);
     }
@@ -2323,7 +2365,7 @@ export async function coverParentPurchasedItem(formData: FormData): Promise<Cove
   const registryInfo = givenOn ? await getRegistryInfoForBuyer({ listId: givenOn }).catch(() => null) : null;
   if (registryInfo) revalidatePath(`/r/${registryInfo.slug}`);
 
-  return { success: true, purchaseId };
+  return { success: true, purchaseId, ...(confirmation.skipped ? { confirmationSkipped: true } : {}) };
 }
 
 export async function acceptSuggestion(formData: FormData) {
@@ -2500,7 +2542,7 @@ export async function inviteManagerByEmail(registryId: string, email: string) {
   });
 
   revalidatePath(`/dashboard/registry/${registryId}/settings`);
-  return { success: true };
+  return { success: true, ...(await photoAskFor(user.id)) };
 }
 
 export async function generateInviteLink(registryId: string, maxUses: number | null) {
@@ -2521,7 +2563,7 @@ export async function generateInviteLink(registryId: string, maxUses: number | n
   }
 
   revalidatePath(`/dashboard/registry/${registryId}/settings`);
-  return { success: true, token };
+  return { success: true, token, ...(await photoAskFor(user.id)) };
 }
 
 export async function acceptInvite(token: string) {

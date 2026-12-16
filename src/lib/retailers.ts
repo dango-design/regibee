@@ -58,6 +58,8 @@ export interface StoreInfo {
   openRegistryStep?: string;
   /** The copy-link step that says how to copy the item's link, when the store's registry page has no item links to copy. */
   copyItemLinkStep?: string;
+  /** The same step in the phone app. */
+  copyItemLinkStepOnPhone?: string;
   /** Missing when the extension can't read this store's registry yet. Needs `links` too. */
   registryPage?: RegistryPage;
 }
@@ -119,6 +121,7 @@ export const STORES: StoreInfo[] = [
     // registry link.
     copyItemLinkStep:
       "Click the item to open it, then copy the address from the top of the browser. On a phone, use Share, then Copy.",
+    copyItemLinkStepOnPhone: "Tap the item to open it, then use Share and Copy to copy its link.",
     // Checked on a real owner view on 2026-11-29: each item is a card with
     // the product's path and Target's id for the item, and the extension
     // builds the registry link from those (see targetRegistryItemLink). Still
@@ -280,9 +283,40 @@ export function storeListPageFor(raw: string | null | undefined): StoreInfo | nu
 }
 
 /**
+ * True for a store's short link, such as a.co/d/... It hides the product's
+ * real address, so nothing in it says which product it opens or whether it's
+ * a registry link.
+ */
+export function isShortStoreLink(raw: string | null | undefined): boolean {
+  const url = parseUrl(raw);
+  if (!url) return false;
+  const rules = detectStore(url.toString())?.links;
+  if (!rules) return false;
+  const hostname = url.hostname.toLowerCase();
+  return !rules.hosts.some((h) => hostMatches(hostname, h));
+}
+
+/**
+ * The address to save in place of a short link: the page it opened, when
+ * that's a product page at the same store. Null when `raw` isn't a short link,
+ * or it led anywhere else. The page's address is kept exactly, so a registry
+ * link stays one.
+ */
+export function fullLinkForShortLink(
+  raw: string | null | undefined,
+  pageUrl: string | null | undefined
+): string | null {
+  if (!pageUrl || !isShortStoreLink(raw)) return null;
+  const page = classifyStoreLink(pageUrl);
+  if (!page || page.kind === "unknown" || page.store.id !== detectStore(raw)?.id) return null;
+  return pageUrl;
+}
+
+/**
  * The store whose registry a gift bought through this link counts toward, or
- * null. A registry item link counts on its own. A link we can't classify, such
- * as a short link, counts only if the owner linked that store.
+ * null. A registry item link counts on its own. A short link never does, since
+ * it may open a plain product page. Any other link we can't classify counts
+ * only if the owner linked that store.
  */
 export function registryStoreFor(
   raw: string | null | undefined,
@@ -291,6 +325,7 @@ export function registryStoreFor(
   const result = classifyStoreLink(raw);
   if (!result) return null;
   if (result.kind === "registry") return result.store;
+  if (isShortStoreLink(raw)) return null;
   if (result.kind === "unknown" && linkedStores.includes(result.store.id)) return result.store;
   return null;
 }
@@ -481,13 +516,18 @@ export function parseHiddenPlainLinkItems(settings: unknown): string[] {
   return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string") : [];
 }
 
-/** Steps for copying an item's registry link from the store's registry page. */
-export function copyLinkSteps(store: StoreInfo): string[] {
+/**
+ * Steps for copying an item's registry link from the store's registry page.
+ * The phone app passes `onPhone`, which leaves out the steps for a mouse.
+ */
+export function copyLinkSteps(store: StoreInfo, { onPhone = false }: { onPhone?: boolean } = {}): string[] {
   return [
     `Add the item to your ${store.name} registry.`,
     store.openRegistryStep ?? `Open your registry on ${store.domain}.`,
-    store.copyItemLinkStep ??
-      "Right-click the item's name and choose Copy Link Address. On a phone, press and hold the name instead.",
+    onPhone
+      ? (store.copyItemLinkStepOnPhone ?? "Press and hold the item's name, then copy the link.")
+      : (store.copyItemLinkStep ??
+        "Right-click the item's name and choose Copy Link Address. On a phone, press and hold the name instead."),
     "Paste the link here.",
   ];
 }

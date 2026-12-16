@@ -6,7 +6,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
 import { chooseOption, createAccount, CRON_SECRET, db, RESEND_WEBHOOK_SECRET, saveEventEdits, signIn, uniqueEmail, uniqueId, waitForReact, openComposer, sendFromComposer } from "./fixtures";
-import { emailsTo, waitForEmail } from "./mailbox";
+import { emailsTo, linkCalled, waitForEmail } from "./mailbox";
 import { dateIn, MESSAGE_AUDIENCES, nextDate } from "../src/lib/event-updates";
 
 const WEDDING_QUESTIONS = [
@@ -97,10 +97,12 @@ test("a wedding RSVP asks each person's meal, someone added becomes a guest, and
   // Each of them hears what was saved for them.
   const confirmation = await waitForEmail(annEmail, `You're going to ${event.title}`);
   expect(confirmation.html).toContain("Your answers:");
+  expect(linkCalled(confirmation, "See the invitation")).toContain(`/e/${event.slug}?g=${guests[0].token}`);
   expect(confirmation.html).toContain("Fish");
   const toSam = await waitForEmail(samEmail, `You're going to ${event.title}`);
   expect(toSam.html).toContain("Chicken");
   const notice = await waitForEmail(host.email, `Ann is going to ${event.title}`);
+  expect(linkCalled(notice, "See your guest list")).toContain(`/dashboard/events/${event.id}`);
   expect(notice.html).toContain("Fish");
   expect(notice.html).toContain("Chicken");
 
@@ -112,7 +114,7 @@ test("a wedding RSVP asks each person's meal, someone added becomes a guest, and
   await expect(responses.getByRole("heading", { name: "Meal choice" })).toBeVisible();
   await expect(responses.getByRole("button", { name: /^Chicken/ })).toContainText("1");
   await expect(responses.getByRole("button", { name: /^Vegetarian/ })).toContainText("0");
-  await expect(hostPage.getByRole("button", { name: "Edit Sam" })).toBeVisible();
+  await expect(hostPage.getByRole("button", { name: "See Sam" })).toBeVisible();
   await expect(hostPage.getByRole("table").getByText(samEmail)).toBeVisible();
   await hostPage.context().close();
 
@@ -257,6 +259,9 @@ test("after a new time or place, the host chooses whether to email guests, and w
   await expect(dialog.getByRole("radio", { name: /Going, maybe and no answer yet/ })).toBeChecked();
   await page.waitForTimeout(1000);
   expect((await emailsTo(emails.yes)).map((e) => e.subject)).not.toContain(`New time: ${event.title}`);
+  // The email shows beside the choices, with the new time and the old one.
+  const changeEmail = dialog.frameLocator('iframe[title="Email preview"]');
+  await expect(changeEmail.getByText("(was 2 PM", { exact: false })).toBeVisible();
   await dialog.getByRole("button", { name: "Send to 3 guests" }).click();
   await page.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);
 
@@ -272,7 +277,7 @@ test("after a new time or place, the host chooses whether to email guests, and w
   }
   // The Messages tab lists it with the messages sent.
   await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: "Messages" }).click();
-  await expect(page.getByText("New details ·")).toBeVisible();
+  await expect(page.getByText(/^Automatic update ·/)).toBeVisible();
   // And the invitation says what changed to a guest who answered before it,
   // for guests without email (#129). The plain link just shows the new time.
   await page.goto(guests[0].rsvpPath);
@@ -331,8 +336,9 @@ test("the host messages everyone going, and replies go to the host", async ({ pa
 
   const email = await waitForEmail(yes, `About ${event.title}`);
   expect(email.html).toContain("Parking is behind the building.");
+  expect(linkCalled(email, "See the invitation or change your RSVP")).toContain(`/e/${event.slug}?g=`);
   expect(email.replyTo).toEqual([host.email]);
-  expect(email.from).toContain("Hal Host via Regibee");
+  expect(email.from).toBe("Hal Host via Regibee <regibee@invites.regibee.com>");
   expect((await emailsTo(maybe)).map((e) => e.subject)).not.toContain(`About ${event.title}`);
   await expect(page.getByText(`About ${event.title}`)).toBeVisible();
 
@@ -360,7 +366,7 @@ test("with nobody to email, the host's message is posted on the invitation", asy
   await dialog.getByRole("textbox", { name: "Message" }).fill("Come in through the side gate.");
   await dialog.getByRole("button", { name: "Post on the invitation" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText(/Invitation only/)).toBeVisible();
+  await expect(page.getByText(/nobody by email/)).toBeVisible();
 
   // The guest opens the link they were texted.
   await page.goto(guests[0].rsvpPath);
@@ -387,7 +393,7 @@ test("the host edits an update's words, then deletes it", async ({ page }) => {
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
   // The "…" menu is a dialog too while it closes, so name the one wanted.
-  const dialog = page.getByRole("dialog", { name: "Edit update" });
+  const dialog = page.getByRole("dialog", { name: "Edit message" });
   await expect(async () => {
     await page.getByRole("button", { name: 'More actions for "Parking"' }).click();
     await page.getByRole("menuitem", { name: "Edit" }).click({ timeout: 1000 });
@@ -408,13 +414,13 @@ test("the host edits an update's words, then deletes it", async ({ page }) => {
 
   // Deleting takes it off the invitation and the host's page.
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
-  const confirm = page.getByRole("dialog", { name: "Delete this update?" });
+  const confirm = page.getByRole("dialog", { name: "Delete this message?" });
   await expect(async () => {
     await page.getByRole("button", { name: 'More actions for "Where to park"' }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click({ timeout: 1000 });
     await expect(confirm).toBeVisible({ timeout: 1000 });
   }).toPass();
-  await confirm.getByRole("button", { name: "Delete update" }).click();
+  await confirm.getByRole("button", { name: "Delete message" }).click();
   await expect(confirm).toBeHidden();
   await expect(page.getByText("Where to park")).toBeHidden();
   await page.goto(guests[0].rsvpPath);
@@ -618,6 +624,48 @@ test("guests who haven't replied get one reminder 3 days before the reply-by dat
   expect(await emailsTo(pending)).toHaveLength(1);
 });
 
+test("the hourly job sends a refused reminder again, only to the guests who missed it", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const tomorrow = nextDate(dateIn("America/Los_Angeles"));
+  const missed = uniqueEmail("missed");
+  const reached = uniqueEmail("reached");
+  const { event, guests } = await createEvent(
+    host.id,
+    // The daily job already ran for this date.
+    { event_type: "birthday", event_date: tomorrow, time_zone: "America/Los_Angeles", reminded_for: tomorrow },
+    [
+      { name: "Missed", email: missed, rsvp_status: "yes" },
+      { name: "Reached", email: reached, rsvp_status: "yes" },
+    ],
+  );
+  // An RSVP reminder for a reply-by date the host has moved since.
+  const pending = uniqueEmail("pending");
+  const replyBy = nextDate(nextDate(dateIn(null)));
+  const { event: moved, guests: movedGuests } = await createEvent(
+    host.id,
+    { event_date: nextDate(nextDate(nextDate(replyBy))), rsvp_by: nextDate(nextDate(replyBy)), remind_day_before: false },
+    [{ name: "Pending", email: pending, invited_at: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString() }],
+  );
+  const { error } = await db.from("event_reminder_retries").insert([
+    { event_id: event.id, kind: "day_before", for_date: tomorrow, guest_ids: [guests[0].id] },
+    { event_id: moved.id, kind: "rsvp", for_date: replyBy, guest_ids: [movedGuests[0].id] },
+  ]);
+  if (error) throw error;
+
+  const run = () => page.request.get("/api/cron/gift-holds", { headers: { authorization: `Bearer ${CRON_SECRET}` } });
+  expect((await run()).status()).toBe(200);
+  await waitForEmail(missed, `Tomorrow: ${event.title}`);
+
+  // Both rows are gone, so running again sends nothing new.
+  const { data: left } = await db.from("event_reminder_retries").select("kind").in("event_id", [event.id, moved.id]);
+  expect(left).toEqual([]);
+  await run();
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  expect(await emailsTo(missed)).toHaveLength(1);
+  expect(await emailsTo(reached)).toHaveLength(0);
+  expect(await emailsTo(pending)).toHaveLength(0);
+});
+
 // ── Nudging guests who haven't replied ───────────────────────
 
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
@@ -692,6 +740,9 @@ test("the host messages one guest from their row", async ({ page }) => {
     await expect(dialog).toBeVisible({ timeout: 1000 });
   }).toPass();
   await dialog.getByRole("textbox", { name: "Message" }).fill("Are you coming Saturday?");
+  // The email shows as it's typed.
+  const messageEmail = dialog.frameLocator('iframe[title="Email preview"]');
+  await expect(messageEmail.getByText("Are you coming Saturday?").last()).toBeVisible();
   await dialog.getByRole("button", { name: "Send" }).click();
   await expect(dialog).toBeHidden();
   await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: "Messages" }).click();
@@ -763,7 +814,7 @@ test("a guest opening their own link shows as opened, and the host's own visit d
   await expect(page.getByRole("table").getByText("Opener", { exact: true })).toBeVisible();
 });
 
-test("the image in an invitation email marks it opened, and a new address starts over", async ({ page }) => {
+test("the image in an invitation email marks it opened once a person loads it, and a new address starts over", async ({ page }) => {
   const host = await createAccount("Hal Host");
   const readerEmail = uniqueEmail("reader");
   const { event, guests } = await createEvent(host.id, { event_type: "birthday" }, [
@@ -785,9 +836,26 @@ test("the image in an invitation email marks it opened, and a new address starts
   expect(pixel).toContain(`/api/email/open/${reader.id}.gif`);
   expect(await emailOpenedAt()).toBeNull();
 
-  // The guest's email app loads it.
-  const image = await page.request.get(new URL(pixel!).pathname + new URL(pixel!).search);
-  expect(image.headers()["content-type"]).toBe("image/gif");
+  // An email app that loads it as the email arrives gets the image, but that isn't an open.
+  const load = (userAgent?: string) =>
+    page.request.get(new URL(pixel!).pathname + new URL(pixel!).search, userAgent ? { headers: { "user-agent": userAgent } } : {});
+  expect((await load()).headers()["content-type"]).toBe("image/gif");
+  // Opens are saved after the image is sent, so give a wrong one time to land.
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  expect(await emailOpenedAt()).toBeNull();
+  // Nor is Gmail's own early load, however late it comes.
+  await expect
+    .poll(async () => (await db.from("event_send_guests").select("send_id").eq("guest_id", reader.id)).data)
+    .toHaveLength(1);
+  await db.from("event_send_guests").update({ sent_at: daysAgo(1) }).eq("guest_id", reader.id);
+  await load(
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/42.0.2311.135 Safari/537.36 Edge/12.246 Mozilla/5.0",
+  );
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  expect(await emailOpenedAt()).toBeNull();
+
+  // Later, the guest opens the email.
+  await load("Mozilla/5.0 (Windows NT 5.1; rv:11.0) Gecko Firefox/11.0 (via ggpht.com GoogleImageProxy)");
   await expect.poll(emailOpenedAt).toBeTruthy();
   // The send's history counts the open too.
   await expect
@@ -798,7 +866,7 @@ test("the image in an invitation email marks it opened, and a new address starts
   const noReply = page.getByRole("button", { name: "No reply (1)" });
   await waitForReact(noReply);
   await noReply.click();
-  await expect(page.getByRole("button", { name: "Opened email (1)" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "May have opened email (1)" })).toBeVisible();
 
   // An unknown id gets the same image and changes nothing.
   const unknown = await page.request.get(`/api/email/open/${randomUUID()}.gif`);
@@ -811,12 +879,14 @@ test("the image in an invitation email marks it opened, and a new address starts
     .eq("id", reader.id)
     .select("id");
   expect(saved).toHaveLength(1);
-  await page.getByRole("button", { name: "Edit Reader" }).click();
-  const dialog = page.getByRole("dialog", { name: "Reader" });
-  await expect(dialog.getByText(/Opened email/)).toBeVisible();
+  await page.getByRole("button", { name: "See Reader" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("region", { name: "Timeline" }).getByText("May have opened email")).toBeVisible();
+  await dialog.getByRole("button", { name: "Edit", exact: true }).click();
   await dialog.getByRole("textbox", { name: "Email" }).fill(uniqueEmail("reader-new"));
   await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
+  // Back to the details.
+  await expect(dialog.getByRole("button", { name: "Copy link" })).toBeVisible();
   await expect
     .poll(async () => (await db.from("event_guests").select("email_opened_at, email_delivered_at").eq("id", reader.id).single()).data)
     .toEqual({ email_opened_at: null, email_delivered_at: null });

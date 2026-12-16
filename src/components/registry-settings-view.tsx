@@ -28,6 +28,7 @@ import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
+import { MAY_HAVE_SAVED, answerFrom, noAnswer } from "@/lib/action-answer";
 import {
   updateListDetails,
   updateListSharing,
@@ -62,8 +63,12 @@ import { ShareLinkField } from "@/components/share-link-field";
 import { StoreRegistriesCard } from "@/components/store-registries-card";
 import { parseRetailerRegistries } from "@/lib/retailers";
 import { copyFor } from "@/lib/registry-copy";
+import { managerInviteHtml, managerInviteSubject } from "@/lib/email-templates";
 import { listNounFor } from "@/lib/occasions";
+import { PreviewEmailButton } from "@/components/email-pane";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { PhotoUploadButton } from "@/components/photo-upload-button";
+import { offerPhotoAsk } from "@/lib/photo-ask";
 import { RegistryAvatar, monogramFor } from "@/components/registry-avatar";
 import { uploadRegistryPhoto } from "@/lib/upload-registry-photo";
 import { ReservationPrivacyCard } from "@/components/reservation-privacy-card";
@@ -129,6 +134,8 @@ export function RegistrySettingsView({
   // again. Guests (anonymous sessions) have no profile page to list a registry on.
   const { categories, managers, invites, eventTitles, hasProfile } = data;
   const isOwner = registry.owner_id === data.currentUserId;
+  // Who the email inviting a manager says it's from (inviteManagerByEmail).
+  const inviterName = registry.honoree_names || registry.parent_names || "Someone";
 
   // Details: the text fields as typed, and as last saved.
   const [details, setDetails] = useState<DetailsText>(() => detailsText(data.registry));
@@ -209,11 +216,11 @@ export function RegistrySettingsView({
       return;
     }
     setSavingDetails(true);
-    const result = await updateListDetails(registryId, {
+    const result = await answerFrom(updateListDetails(registryId, {
       title: details.title,
       honoreeNames: details.honorees,
       description: details.description,
-    });
+    }));
     setSavingDetails(false);
     if (result.error !== null) {
       setDetailsError(result.error);
@@ -287,8 +294,8 @@ export function RegistrySettingsView({
     let error: string | null;
     try {
       error = (await updateListSharing(registryId, { visibility, profileAudience: audience })).error;
-    } catch {
-      error = "We couldn't save that. Try again.";
+    } catch (thrown) {
+      error = noAnswer(thrown, "We couldn't save that. Try again.");
     }
     if (error) setRegistry((current) => ({ ...current, ...profileAudienceColumns(before, visibility) }));
     return { error };
@@ -296,7 +303,7 @@ export function RegistrySettingsView({
 
   // The photo saves as soon as it's uploaded or removed.
   const savePhoto = async (photoUrl: string | null) => {
-    const result = await updateRegistryPhoto(registryId, photoUrl);
+    const result = await answerFrom(updateRegistryPhoto(registryId, photoUrl));
     if (result.error) {
       setPhotoError(result.error);
       return;
@@ -313,7 +320,7 @@ export function RegistrySettingsView({
     formData.set("venmo", payments.venmo);
     formData.set("paypal", payments.paypal);
     formData.set("zelle", payments.zelle);
-    const result = await updatePaymentMethods(registryId, formData);
+    const result = await answerFrom(updatePaymentMethods(registryId, formData));
     if (result?.error) {
       setPaymentError(result.error);
     } else {
@@ -340,7 +347,7 @@ export function RegistrySettingsView({
     const formData = new FormData();
     formData.set("zipCode", zipCode);
     if (taxEnabled) formData.set("taxEnabled", "true");
-    const result = await updateZipCode(registryId, formData);
+    const result = await answerFrom(updateZipCode(registryId, formData));
     if (!result?.error) {
       setRegistry((current) => ({
         ...current,
@@ -354,7 +361,7 @@ export function RegistrySettingsView({
     setSavingAddress(true);
     setAddressError("");
     setAddressSuccess(false);
-    const result = await updateShippingAddress(registryId, address);
+    const result = await answerFrom(updateShippingAddress(registryId, address));
     if (result?.error) {
       setAddressError(result.error);
     } else {
@@ -378,11 +385,12 @@ export function RegistrySettingsView({
     setInvitingEmail(true);
     setInviteEmailError("");
     setInviteEmailSuccess(false);
-    const result = await inviteManagerByEmail(registryId, inviteEmail.trim());
+    const result = await answerFrom(inviteManagerByEmail(registryId, inviteEmail.trim()), MAY_HAVE_SAVED);
     if (result.error) {
       setInviteEmailError(result.error);
     } else {
       setInviteEmailSuccess(true);
+      offerPhotoAsk("manager-email", result);
       setInviteEmail("");
       setTimeout(() => setInviteEmailSuccess(false), 3000);
     }
@@ -393,12 +401,13 @@ export function RegistrySettingsView({
     setGeneratingLink(true);
     setGeneratedLink("");
     const uses = maxUses === "unlimited" ? null : parseInt(maxUses);
-    const result = await generateInviteLink(registryId, uses);
+    const result = await answerFrom(generateInviteLink(registryId, uses));
     if (result.error) {
       setInviteEmailError(result.error);
-    } else if (result.token) {
+    } else if ("token" in result && result.token) {
       const url = `${window.location.origin}/invite/${result.token}`;
       setGeneratedLink(url);
+      offerPhotoAsk("manager-link", result);
     }
     setGeneratingLink(false);
   };
@@ -423,8 +432,8 @@ export function RegistrySettingsView({
     setAskError("");
     const result =
       asking.kind === "manager"
-        ? await removeManager(registryId, asking.id)
-        : await revokeInvite(asking.id, registryId);
+        ? await answerFrom(removeManager(registryId, asking.id))
+        : await answerFrom(revokeInvite(asking.id, registryId));
     setAskWorking(false);
     if (result.error) {
       setAskError(result.error);
@@ -694,7 +703,7 @@ export function RegistrySettingsView({
                 <ShareLinkField
                   path={`/r/${registry.slug}`}
                   onReplace={async () => {
-                    const result = await replaceRegistryLink(registryId);
+                    const result = await answerFrom(replaceRegistryLink(registryId));
                     if ("error" in result) return result;
                     setRegistry((current) => ({ ...current, slug: result.slug }));
                     return { path: `/r/${result.slug}` };
@@ -960,6 +969,19 @@ export function RegistrySettingsView({
                 {inviteEmailError && (
                   <p className="text-sm text-error-primary">{inviteEmailError}</p>
                 )}
+                <PreviewEmailButton
+                  email={{
+                    subject: managerInviteSubject(inviterName, registry.title),
+                    html: managerInviteHtml({
+                      inviterName,
+                      registryTitle: registry.title,
+                      inviteUrl: "https://www.regibee.com/invite/…",
+                    }),
+                    from: "Regibee",
+                    to: inviteEmail.trim(),
+                  }}
+                />
+                <PhotoAskLine spot="manager-email" />
               </div>
 
               <Separator />
@@ -1013,6 +1035,7 @@ export function RegistrySettingsView({
                     </button>
                   </div>
                 )}
+                <PhotoAskLine spot="manager-link" />
               </div>
 
               {/* Active invites */}

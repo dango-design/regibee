@@ -2,7 +2,7 @@
 // sent to guests they picked, with drafts and scheduled sends first. The
 // website's EventOutbox (src/components/event-outbox.tsx), in its words. A
 // draft opens in the composer, a scheduled send can go back to being a draft,
-// and a sent one shows its email. A co-host who can only view sees the list
+// and a tap on a scheduled or sent one shows its email and who it's for. A co-host who can only view sees the list
 // and the sent emails, with nothing to change.
 
 import { router } from "expo-router";
@@ -11,15 +11,17 @@ import { Alert, View } from "react-native";
 
 import type { EventPageData } from "@shared/events-page-types";
 import { defaultSendSubject, sendKindLabel, type EventSendSummary } from "@shared/event-sends";
+import { sendOutcome } from "@shared/recipients";
 
+import { EmailCard } from "@/components/event/email-card";
 import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
 import { Icon } from "@/components/icon";
 import { showToast } from "@/components/toast";
-import { Card, Divider, haptic, Text } from "@/components/ui";
+import { Button, Card, Divider, haptic, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
-import { openComposer, sendLine } from "@/lib/event-sends-data";
+import { openComposer, sendTo, sendWhen } from "@/lib/event-sends-data";
 import { useRunEventAction } from "@/lib/events-data";
-import { radius, spacing, useTheme } from "@/lib/theme";
+import { spacing, useTheme } from "@/lib/theme";
 
 export function SendsPanel({ data, viewOnly }: { data: EventPageData; viewOnly: boolean }) {
   const theme = useTheme();
@@ -74,11 +76,9 @@ export function SendsPanel({ data, viewOnly }: { data: EventPageData; viewOnly: 
     router.push({ pathname: "/event-email", params: { eventId, sendId: send.id } });
 
   function menuFor(send: EventSendSummary): HeaderMenuChoice[] {
-    if (send.status === "sent") return [{ label: "See the email", icon: "eye", onPress: () => seeEmail(send) }];
     if (viewOnly) return [];
     if (send.status === "draft") {
       return [
-        { label: "Open", icon: "edit", onPress: () => openComposer(eventId, send.kind, send.guestIds, send.id) },
         {
           label: "Delete draft",
           icon: "trash",
@@ -113,6 +113,16 @@ export function SendsPanel({ data, viewOnly }: { data: EventPageData; viewOnly: 
           <Text variant="footnote" tone="secondary">
             {sends.length === 0 ? "To send one, pick guests on the Guests tab." : "Pick guests on the Guests tab to send another."}
           </Text>
+          {/* Before the host has picked or added anyone: to write it, see it and send themself a test. */}
+          {!viewOnly ? (
+            <Button
+              title="Write an invitation"
+              size="small"
+              variant="secondary"
+              onPress={() => openComposer(eventId, "invitation", [])}
+              style={{ alignSelf: "flex-start", marginTop: spacing.xs }}
+            />
+          ) : null}
         </View>
       </View>
       {error ? (
@@ -127,33 +137,31 @@ export function SendsPanel({ data, viewOnly }: { data: EventPageData; viewOnly: 
             const subject = send.content.subject || defaultSendSubject(send.kind, data.event.title);
             const menu = menuFor(send);
             const icon = send.status === "draft" ? "edit" : send.status === "scheduled" ? "clock" : null;
+            const draft = send.status === "draft";
             return (
-              <View
+              <EmailCard
                 key={send.id}
-                style={{ backgroundColor: theme.surfaceAlt, borderRadius: radius.md, padding: spacing.md, gap: spacing.xs }}
-              >
-                <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.sm }}>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                      {icon ? <Icon name={icon} size={14} color={theme.textTertiary} /> : null}
-                      <Text variant="subhead" style={{ fontWeight: "600", flexShrink: 1 }}>
-                        {subject}
-                      </Text>
-                    </View>
-                    <Text variant="caption" tone="tertiary">
-                      {sendKindLabel(send.kind)} · {sendLine(send)}
-                    </Text>
-                    {send.error && send.status === "sent" ? (
-                      <Text variant="caption" tone="danger">
-                        {send.error}
-                      </Text>
-                    ) : null}
-                  </View>
-                  {menu.length > 0 && !working ? (
+                title={subject}
+                icon={icon}
+                to={sendTo(send, data.guests)}
+                detail={`${sendKindLabel(send.kind)} · ${sendWhen(send)}`}
+                outcome={send.status === "sent" ? sendOutcome(send) : null}
+                bad={send.bounced > 0}
+                error={send.status === "sent" ? send.error : null}
+                opens={draft ? "Opens the draft" : "Opens the email"}
+                onOpen={
+                  draft
+                    ? viewOnly
+                      ? undefined
+                      : () => openComposer(eventId, send.kind, send.guestIds, send.id)
+                    : () => seeEmail(send)
+                }
+                menu={
+                  menu.length > 0 && !working ? (
                     <HeaderMenu size="small" accessibilityLabel={`More actions for "${subject}"`} title={subject} choices={menu} />
-                  ) : null}
-                </View>
-              </View>
+                  ) : null
+                }
+              />
             );
           })}
         </View>

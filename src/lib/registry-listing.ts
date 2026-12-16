@@ -4,9 +4,10 @@ import type { Registry } from "./types.ts";
 
 // The only registry columns that public profiles read. Don't add `settings`
 // here: it holds the owner's shipping address and payment handles. `header`
-// takes out only the band's color and pattern (src/lib/list-headers.ts).
+// and `design` take out only how the list looks (src/lib/list-headers.ts and
+// src/lib/list-design.ts).
 export const LISTED_REGISTRY_COLUMNS =
-  "slug, title, event_date, registry_type, event_type, is_public, photo_url, header:settings->header";
+  "slug, title, event_date, registry_type, event_type, is_public, photo_url, header:settings->header, design:settings->design";
 
 /**
  * Who a list that isn't for everyone shows to, for the badge on its card:
@@ -22,6 +23,8 @@ export type ListedRegistry = Pick<
   photo_url?: string | null;
   /** The saved band, unchecked: listHeader skips what it doesn't know. */
   header?: unknown;
+  /** The saved design, unchecked: listDesign skips what it doesn't know. */
+  design?: unknown;
   /** Null or missing for a list anyone who opens the profile sees. */
   listed_for?: ListedFor | null;
 };
@@ -45,7 +48,7 @@ export function listedFor(audience: ProfileAudience, viaGroup = false): ListedFo
 
 /** How a listed list looks on its card (ListSwatch, ListBand). */
 export function listedLook(registry: ListedRegistry): ListLook {
-  return listLook({ ...registry, settings: { header: registry.header } });
+  return listLook({ ...registry, settings: { header: registry.header, design: registry.design } });
 }
 
 /**

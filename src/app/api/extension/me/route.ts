@@ -5,6 +5,7 @@ import type { MeResponse } from "@/lib/extension";
 import { LINK_COLUMNS, loadItemsForLists, type LinkRow } from "@/lib/list-items";
 import { recentRecipients } from "@/lib/gift-ideas";
 import { copyForRegistry } from "@/lib/registry-copy";
+import { itemsWithLinkPutBack } from "@/lib/link-swaps-server";
 
 // GET → who the extension is signed in as, the registries they manage, and
 // the people they've saved gift ideas for.
@@ -15,7 +16,7 @@ export async function GET(request: Request) {
 
   const ids = await managedRegistryIds(user.id);
   type CategoryRow = { id: string; registry_id: string; name: string };
-  type ItemRow = { registry_id: string; external_url: string | null };
+  type ItemRow = { id: string; registry_id: string; external_url: string | null };
   type IdeaRow = { recipient: string; created_at: string };
   const [{ data: profile }, { data: registries }, { data: categories }, { data: items }, { data: ideas }] = await Promise.all([
     supabase.from("profiles").select("full_name").eq("id", user.id).single(),
@@ -62,10 +63,14 @@ export async function GET(request: Request) {
   for (const item of (items ?? []) as ItemRow[]) {
     itemsByRegistry.set(item.registry_id, [...(itemsByRegistry.get(item.registry_id) ?? []), item]);
   }
+  // A plain link a manager put back isn't counted: opening the store's
+  // registry leaves it alone (src/lib/link-swaps.ts).
+  const putBack = await itemsWithLinkPutBack((items ?? []) as ItemRow[]).catch(() => new Set<string>());
   const plainLinks = (registryId: string, linkedStores: StoreId[]) => {
     const counts: Partial<Record<StoreId, number>> = {};
     for (const [store, list] of plainLinksByStore(itemsByRegistry.get(registryId) ?? [], linkedStores)) {
-      counts[store] = list.length;
+      const count = list.filter((item) => !putBack.has(item.id)).length;
+      if (count > 0) counts[store] = count;
     }
     return counts;
   };

@@ -30,6 +30,8 @@ import { renamedList } from "@/lib/list-links";
 import type { PaymentMethods, RegistrySettings, RegistryType } from "@/lib/types";
 import { copyForRegistry, giftProfileNameFor, honoreeDisplayName, LIST_OWNER } from "@/lib/registry-copy";
 import { headerChoice } from "@/lib/list-headers";
+import { listDesign, storeListDesign } from "@/lib/list-design";
+import { listIcon } from "@/lib/list-look";
 import { listKindLabel } from "@/lib/occasions";
 import { displayName, profilePath } from "@/lib/profile-link";
 import { getViewer, getViewerRelation } from "@/lib/viewer";
@@ -672,6 +674,7 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     if (hidesItem(id)) delete coverCounts[id];
   }
 
+  const savedDesign = listDesign(registry.settings);
   const savedShippingAddress = (registry.settings as RegistrySettings | null)?.shipping_address ?? null;
   const hasShippingAddress = Boolean(savedShippingAddress?.trim());
   const shippingAddress = hasReservation ? savedShippingAddress : null;
@@ -690,6 +693,8 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     },
     kindLabel: listKindLabel(registryType, registry.event_type),
     header: headerChoice(registry.settings),
+    design: savedDesign ? storeListDesign(savedDesign) : null,
+    icon: listIcon(registryType, registry.event_type, headerChoice(registry.settings)?.pattern),
     owner,
     ownerRelation: owner && ownerRelation
       ? { state: ownerRelation.state, isOwner: ownerRelation.isOwner, followsYou: ownerRelation.followsYou }

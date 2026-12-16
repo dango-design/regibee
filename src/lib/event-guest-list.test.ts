@@ -12,15 +12,21 @@ import {
   commentAnswer,
   commentsSummary,
   feedRsvpSentences,
+  foldPlusOnes,
+  friendsAmong,
+  friendsGoingLine,
   guestListCounts,
   cleanGuestListGroups,
   guestListGroups,
   guestListName,
   guestListSummary,
+  guestsWhoMayBeFriends,
   invitationGuestList,
   isInvitedGuest,
   legacyGuestListShows,
   MAX_COMMENT_LENGTH,
+  seeAfterRsvpLine,
+  seesFriendsGoing,
   seesGuestNames,
 } from "./event-guest-list.ts";
 import { cleanPhone, formatPhone, smsLink, smsPlatform, textInviteMessage, textQueue } from "./text-invites.ts";
@@ -50,6 +56,40 @@ test("guests on their own link see names, with themselves first", () => {
   );
 });
 
+test("someone added without a name is a +1 on whoever brought them", () => {
+  const family = [
+    { id: "t", name: "Theresa Ray", rsvp_status: "yes", party_size: 1, household_id: "f1" },
+    { id: "m", name: "Max Ray", rsvp_status: "yes", party_size: 1, household_id: "f1" },
+    { id: "mg", name: "Max's guest", rsvp_status: "yes", party_size: 1, household_id: "f1", unnamed: true },
+    { id: "s", name: "Sandra", rsvp_status: "yes", party_size: 1 },
+  ];
+  const going = (rows: typeof family, you: string | null = null) => {
+    const list = invitationGuestList(rows, { you, showNames: true });
+    return { count: list.goingCount, names: list.going?.map((g) => guestListName(g)) };
+  };
+  assert.deepEqual(going(family), { count: 4, names: ["Theresa Ray", "Max Ray +1", "Sandra"] });
+  assert.deepEqual(going(family, "m").names, ["Max Ray (you) +1", "Theresa Ray", "Sandra"]);
+  // Max was renamed since: the first named person in the family has the +1.
+  const renamed = family.map((g) => (g.id === "m" ? { ...g, name: "Maxine Ray" } : g));
+  assert.deepEqual(going(renamed).names, ["Theresa Ray +1", "Maxine Ray", "Sandra"]);
+  // The guest on their own link still sees their own entry.
+  assert.deepEqual(going(family, "mg").names, ["Max's guest (you)", "Theresa Ray", "Max Ray", "Sandra"]);
+  // Nobody they came with gave the same answer, so they keep their own entry.
+  const alone = family.map((g) => (g.household_id && !g.unnamed ? { ...g, rsvp_status: "no" } : g));
+  assert.deepEqual(going(alone), { count: 2, names: ["Max's guest", "Sandra"] });
+  assert.deepEqual(foldPlusOnes(family, null).map((f) => [f.guest.id, f.plusOnes]), [["t", 0], ["m", 1], ["s", 0]]);
+});
+
+test("a name links to a profile only for the guests the viewer may open, never their own", () => {
+  const profiles = new Map([["a", "/u/a"], ["c", "/u/c"]]);
+  const names = (showNames: boolean) => {
+    const list = invitationGuestList(guests, { you: "c", showNames, profiles });
+    return [...(list.going ?? []), ...(list.maybe ?? [])].filter((g) => g.profile);
+  };
+  assert.deepEqual(names(true).map((g) => g.profile), ["/u/a"]);
+  assert.deepEqual(names(false), []);
+});
+
 test("someone on the plain link sees only how many are going", () => {
   const list = invitationGuestList(guests, { you: null, showNames: false });
   assert.equal(list.going, null);
@@ -71,6 +111,27 @@ test("the host picks which groups the guest list shows", () => {
   const cantGoOnly = invitationGuestList(guests, { you: null, showNames: true, groups: ["no"] });
   assert.equal(cantGoOnly.maybe, null);
   assert.deepEqual(cantGoOnly.cantGo?.map((g) => g.name), ["Kai"]);
+});
+
+test("leaving Going off the guest list hides who and how many are going", () => {
+  const list = invitationGuestList(guests, { you: "a", showNames: true, groups: ["maybe", "invited"] });
+  assert.equal(list.going, null);
+  assert.equal(list.goingHidden, true);
+  assert.equal(list.goingCount, 0);
+  assert.equal(guestListCounts(list), "1 maybe · 2 invited · 2 on the waitlist");
+  assert.ok(!JSON.stringify(list).includes("Maya"));
+  // Someone who sees only the counts gets none for going either.
+  const plain = invitationGuestList(guests, { you: null, showNames: false, groups: ["maybe"] });
+  assert.equal(guestListCounts(plain), "1 maybe · 2 on the waitlist");
+  // With nobody in the other groups, there's nothing to show.
+  const empty = invitationGuestList(guests.slice(0, 1), { you: null, showNames: true, groups: ["maybe"] });
+  assert.equal(guestListCounts(empty), "");
+  // With Going on the list, "0 going" still shows.
+  const nobodyYet = invitationGuestList([], { you: null, showNames: true, groups: ["yes"] });
+  assert.equal(nobodyYet.goingHidden, undefined);
+  assert.equal(guestListCounts(nobodyYet), "0 going");
+  assert.equal(seeAfterRsvpLine(list), "RSVP to see the guest list.");
+  assert.equal(seeAfterRsvpLine(nobodyYet), "RSVP to see who's coming.");
 });
 
 test("invited lists guests who have the invitation and haven't replied", () => {
@@ -126,6 +187,70 @@ test("names wait for an answer only when the host asks", () => {
   const waiting = invitationGuestList(guests, { you: "e", showNames: false, afterRsvp: true });
   assert.equal(waiting.afterRsvp, true);
   assert.equal(waiting.going, null);
+});
+
+const signedInGuest = {
+  signedIn: true,
+  guestStatus: "pending",
+  isHost: false,
+  showGuestList: true,
+  groups: ["yes", "maybe", "invited"] as ("yes" | "maybe" | "no" | "invited")[],
+  afterRsvp: false,
+  cancelled: false,
+};
+
+test("friends going show only to a signed-in guest who sees the names of guests going", () => {
+  assert.equal(seesFriendsGoing(signedInGuest), true);
+  assert.equal(seesFriendsGoing({ ...signedInGuest, signedIn: false }), false);
+  // The plain link, or someone still asking to join.
+  assert.equal(seesFriendsGoing({ ...signedInGuest, guestStatus: null }), false);
+  assert.equal(seesFriendsGoing({ ...signedInGuest, guestStatus: "requested" }), false);
+  assert.equal(seesFriendsGoing({ ...signedInGuest, guestStatus: "declined" }), false);
+  // The host hides the list, or leaves Going off it.
+  assert.equal(seesFriendsGoing({ ...signedInGuest, showGuestList: false }), false);
+  assert.equal(seesFriendsGoing({ ...signedInGuest, groups: ["maybe", "no", "invited"] }), false);
+  // The host shows names only after an answer.
+  assert.equal(seesFriendsGoing({ ...signedInGuest, afterRsvp: true }), false);
+  assert.equal(seesFriendsGoing({ ...signedInGuest, afterRsvp: true, guestStatus: "no" }), true);
+  assert.equal(seesFriendsGoing({ ...signedInGuest, cancelled: true }), false);
+  // A host is held to the same settings.
+  assert.equal(seesFriendsGoing({ ...signedInGuest, isHost: true, showGuestList: false }), false);
+  assert.equal(seesFriendsGoing({ ...signedInGuest, isHost: true, guestStatus: null }), false);
+});
+
+test("only named guests who said yes can be friends going", () => {
+  const rows = [
+    ...["yes", "maybe", "no", "pending", "waitlist", "requested", "declined"].map((rsvp_status) => ({ id: rsvp_status, rsvp_status })),
+    { id: "you", rsvp_status: "yes" },
+    { id: "plus-one", rsvp_status: "yes", unnamed: true },
+  ];
+  assert.deepEqual(guestsWhoMayBeFriends(rows, "you").map((g) => g.id), ["yes"]);
+});
+
+test("friends going leaves out strangers, blocks and the viewer, and names each account once", () => {
+  const rows = ["me", "glinda", "stranger", "blocked", "oz", "oz-again", "no-account"].map((id) => ({ id }));
+  const friends = friendsAmong(rows, {
+    viewerId: "acct-me",
+    accountOf: new Map([
+      ["me", "acct-me"],
+      ["glinda", "acct-glinda"],
+      ["stranger", "acct-stranger"],
+      ["blocked", "acct-blocked"],
+      ["oz", "acct-oz"],
+      ["oz-again", "acct-oz"],
+    ]),
+    friendIds: new Set(["acct-me", "acct-glinda", "acct-blocked", "acct-oz"]),
+    blockedIds: new Set(["acct-blocked"]),
+  });
+  assert.deepEqual(friends.map((f) => f.guest.id), ["glinda", "oz"]);
+});
+
+test("the friends line names up to three, then counts the rest", () => {
+  const line = (...names: string[]) => friendsGoingLine(names.map((name) => ({ name })));
+  assert.equal(line("Glinda"), "Glinda is going");
+  assert.equal(line("Glinda", "Oz"), "Glinda and Oz are going");
+  assert.equal(line("Glinda", "Oz", "Boq"), "Glinda, Oz and Boq are going");
+  assert.equal(line("Glinda", "Oz", "Boq", "Nessa"), "Glinda, Oz and 2 other friends are going");
 });
 
 test("the host's settings say what each choice is", () => {

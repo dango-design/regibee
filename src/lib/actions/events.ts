@@ -10,9 +10,10 @@ import { copyGuestTags, getEventTags, withTagIds } from "@/lib/guest-tags-server
 import { guestsWithTag } from "@/lib/guest-tags";
 import { eventImageUrlPrefix } from "@/lib/event-images";
 import { normalizeThemeColor } from "@/lib/event-colors";
-import { noEmailsMessage, reserveEmails, settleEmails, visitorEmailAllowance } from "@/lib/email-budget";
+import { noEmailsMessage, reserveEmails, settleEmails, takenAllowance, visitorEmailAllowance } from "@/lib/email-budget";
 import { notEnoughLeftMessage } from "@/lib/account-levels";
 import {
+  eventHostIds,
   canManageRegistry,
   getEventForEditor,
   getEventForManager,
@@ -28,7 +29,7 @@ import {
 } from "@/lib/events-server";
 import { copySignupSheet, insertSignupSheet } from "@/lib/signups-server";
 import { track } from "@/lib/analytics-server";
-import { sendAudience } from "@/lib/event-sends";
+import { reminderFromInvitation, sendAudience } from "@/lib/event-sends";
 import { latestSendContent, sendRightAway } from "@/lib/event-sends-server";
 import {
   MAX_CLAIM_NOTE_LENGTH,
@@ -81,7 +82,8 @@ import { readEventDesign, readEventPattern, readTitleFont } from "@/lib/event-de
 import { parseDropTarget } from "@/lib/manual-order";
 import { MAX_GUEST_ORDER, moveFamilyInOrder, orderGuests } from "@/lib/guest-order";
 import { cleanPhone } from "@/lib/text-invites";
-import { dateIn } from "@/lib/event-updates";
+import { dateIn, emailedGuestIds } from "@/lib/event-updates";
+import { PLAN_PARTS, dateMover, readPlanOptions, yearLater, type PlanAgainOptions, type PlanPart } from "@/lib/plan-again";
 import {
   cleanComment,
   cleanGuestListGroups,
@@ -127,7 +129,9 @@ import {
   rsvpHeadline,
   sendEventCancelledEmails,
   sendEventChangeEmails,
+  stillEmailed,
 } from "@/lib/email";
+import { rsvpPushBody } from "@/lib/push";
 import { sendPush } from "@/lib/push-server";
 import {
   DEFAULT_CHANGE_AUDIENCE,
@@ -163,6 +167,7 @@ import {
   sendCoHostInvite,
   sendEventHandedOff,
   sendExchangeAssignments,
+  sendListMade,
   sendListRequest,
 } from "@/lib/event-email";
 import {
@@ -177,6 +182,8 @@ import {
 import { findEventBySlug, slugForTitle } from "@/lib/event-links";
 import { EVENT_LINK, linkSlug } from "@/lib/link-names";
 import { findListBySlug } from "@/lib/list-links";
+import type { PhotoAsk } from "@/lib/photo-ask";
+import { photoAskFor } from "@/lib/photo-ask-server";
 import { insertRegistry } from "@/lib/registry-create";
 import { keepOnlyHosts, readShownHosts, shownHostsColumns, shownHostsProblem, type ShownHost } from "@/lib/shown-hosts";
 import { VIEW_ONLY_ERROR, canHandOffTo, isCoHostRole, readCoHostRole, type CoHostRole } from "@/lib/event-host-roles";
@@ -1097,6 +1104,10 @@ async function sendChangeNotice(
   const when = nextEvent.event_date
     ? [formatEventDate(nextEvent.event_date), formatEventTime(nextEvent)].filter(Boolean).join(", ")
     : formatEventTime(nextEvent);
+  // A meal train's new place is emailed only to guests who signed up
+  // (eventChangeEmail), so the others aren't named as reached.
+  const helpersOnly = hidesAddressUntilSignup(nextEvent.event_type) && parts.every((part) => part === "place");
+  const reached = helpersOnly ? recipients.filter((g) => g.covers.some((c) => signedUp.has(c.id))) : recipients;
   const { error: saveError } = await supabaseAdmin.from("event_messages").insert({
     event_id: nextEvent.id,
     sent_by: sender.id,
@@ -1105,6 +1116,7 @@ async function sendChangeNotice(
     subject: `${changeSummary(parts)}: ${nextEvent.title}`.slice(0, 150),
     body: changeNotice(parts, when),
     recipients: sent,
+    guest_ids: emailedGuestIds(reached, sent),
   });
   if (saveError) {
     console.error("[events] Failed to save a change notice:", saveError);
@@ -1978,7 +1990,7 @@ async function submitJoinRequest(
       await Promise.all([
         sendPush(hostIds, {
           title: joinRequestHeadline(event, guest.name),
-          body: coming > 1 && !hidesAddressUntilSignup(event.event_type) ? `${coming} people` : undefined,
+          body: rsvpPushBody({ people: hidesAddressUntilSignup(event.event_type) ? 1 : coming, message: request.note }),
           path: `/events/${event.id}`,
         }, "join_request"),
         notifyHostsOfJoinRequest({
@@ -2158,10 +2170,9 @@ export async function sendEventReminders(
     return { error: "Everyone invited has replied or got a reminder in the last day." };
   }
 
-  const look = await latestSendContent(eventId, "invitation");
   const result = await sendRightAway(access.event, {
     kind: "reminder",
-    content: { ...(look && typeof look === "object" ? look : {}), subject: "", message: note ?? "" },
+    content: reminderFromInvitation(await latestSendContent(eventId, "invitation"), note ?? undefined),
     guestIds: recipients.map((g) => g.id),
     userId: access.user.id,
     replyTo: access.user.email ?? null,
@@ -2481,10 +2492,13 @@ async function insertFamilyPeople(
  * their wishlist, gift ideas and (when gifts are mailed) shipping address.
  * Once names are drawn, nobody joins or leaves from here; the host handles
  * that. Guests can still update their wishlist and address.
+ *
+ * `confirmationSkipped` says the guest's own confirmation email was over a
+ * limit, so none is coming.
  */
 export async function submitRsvp(
   input: RsvpInput,
-): Promise<Result<{ token: string; waitlisted?: boolean; requested?: boolean }>> {
+): Promise<Result<{ token: string; waitlisted?: boolean; requested?: boolean; confirmationSkipped?: true }>> {
   const event = await findEventBySlug(input.slug);
   if (!event) return { error: "This event wasn't found." };
   // A cancelled event, or one whose host closed RSVPs on the reply-by date,
@@ -2786,10 +2800,13 @@ export async function submitRsvp(
   if (event.capacity && wasGoing) await admitFromWaitlist(event);
 
   const coming = plan.people.filter((p) => savedStatusOf(p) !== "no").length;
+  // Every email counts against the event's visitor email limit. The guest's
+  // own is taken now, so the page can say when none is coming.
+  const allow = visitorEmailAllowance({ pageId: event.id, ownerId: event.owner_id }, "rsvp");
+  const ownEmail = guest.email && (await stillEmailed(event, guest.email)) ? guest.email : null;
+  const confirmed = ownEmail ? (await allow(1, ownEmail)) > 0 : false;
   after(async () => {
     const savedSheet = await getSignupSheet(event.id);
-    // Every email counts against the event's visitor email limit.
-    const allow = visitorEmailAllowance({ pageId: event.id, ownerId: event.owner_id }, "rsvp");
     // What the guest signed up for, as it stands after this RSVP.
     const claims: GuestClaim[] = savedSheet ? (claimsByGuest(savedSheet).get(guest.id) ?? []) : [];
     const tasks: Promise<void>[] = [];
@@ -2807,7 +2824,7 @@ export async function submitRsvp(
       const fields = exchangeByPerson.get(person) ?? {};
       tasks.push(
         confirmRsvpToGuest({
-          allow,
+          allow: person === mine ? takenAllowance(confirmed) : allow,
           event,
           exchange,
           inExchange: fields.in_exchange === true || (person === mine && guest.in_exchange),
@@ -2826,8 +2843,9 @@ export async function submitRsvp(
     tasks.push(
       sendPush(hostIds, {
         title: rsvpHeadline(event, guest.name, savedStatus),
-        // A meal train's helpers don't bring anyone.
-        body: coming > 1 && !mealTrain ? `${coming} people` : undefined,
+        // A meal train's helpers don't bring anyone. The message shows here,
+        // so one posted to the comments gets no push of its own.
+        body: rsvpPushBody({ people: mealTrain ? 1 : coming, message: publicMessage ?? note }),
         path: `/events/${event.id}`,
       }, "rsvp"),
     );
@@ -2860,7 +2878,7 @@ export async function submitRsvp(
 
   track("rsvp_submitted", { guest: true }, { answer: savedStatus });
   revalidateEvent(event);
-  return { error: null, token: guest.token, waitlisted };
+  return { error: null, token: guest.token, waitlisted, ...(ownEmail && !confirmed ? { confirmationSkipped: true } : {}) };
 }
 
 export interface RsvpAnswersInput {
@@ -2956,13 +2974,6 @@ export async function saveRsvpAnswers(input: RsvpAnswersInput): Promise<Result> 
   }
   revalidateEvent(event);
   return { error: null };
-}
-
-/** The event's owner first, then its co-hosts: everyone who hears about RSVPs. */
-async function eventHostIds(event: Pick<EventDetails, "id" | "owner_id">): Promise<string[]> {
-  const { data } = await supabaseAdmin.from("event_hosts").select("user_id").eq("event_id", event.id);
-  const coHosts = (data || []).map((row) => row.user_id as string).filter((id) => id !== event.owner_id);
-  return [event.owner_id, ...coHosts];
 }
 
 export interface EventWishlistInput {
@@ -3159,7 +3170,7 @@ function roleArg(role: unknown): CoHostRole | { error: string } {
 }
 
 /** Emails someone an invitation to co-host, with the role they'll get. */
-export async function inviteCoHost(eventId: string, email: string, role?: CoHostRole): Promise<Result> {
+export async function inviteCoHost(eventId: string, email: string, role?: CoHostRole): Promise<Result<{ photoAsk?: PhotoAsk }>> {
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
   const address = email.trim().toLowerCase();
@@ -3184,11 +3195,11 @@ export async function inviteCoHost(eventId: string, email: string, role?: CoHost
     sendCoHostInvite({ toEmail: address, inviterName: hostName, eventTitle: access.event.title, token, role: chosen }),
   );
   revalidateEvent(access.event);
-  return { error: null };
+  return { error: null, ...(await photoAskFor(access.user.id)) };
 }
 
 /** A co-host link the host sends themselves. Anyone who opens it before it expires co-hosts with its role. */
-export async function createCoHostLink(eventId: string, role?: CoHostRole): Promise<Result<{ token: string }>> {
+export async function createCoHostLink(eventId: string, role?: CoHostRole): Promise<Result<{ token: string; photoAsk?: PhotoAsk }>> {
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
   const chosen = roleArg(role);
@@ -3199,7 +3210,7 @@ export async function createCoHostLink(eventId: string, role?: CoHostRole): Prom
     .insert({ event_id: eventId, invited_by: access.user.id, email: null, token, role: chosen });
   if (error) return { error: "The link wasn't made. Try again." };
   revalidateEvent(access.event);
-  return { error: null, token };
+  return { error: null, token, ...(await photoAskFor(access.user.id)) };
 }
 
 export async function revokeCoHostInvite(eventId: string, inviteId: string): Promise<Result> {
@@ -3373,32 +3384,76 @@ export async function copyGuestsFromEvent(
   return { error: null, added: toAdd.length, alreadyListed: source.length - toAdd.length };
 }
 
-function nextYear(date: string | null): string | null {
-  if (!date) return null;
-  const next = new Date(`${date}T00:00:00Z`);
-  next.setUTCFullYear(next.getUTCFullYear() + 1);
-  return next.toISOString().slice(0, 10);
+/** The "Hosted by" line without the co-hosts who aren't coming along. Names with no account stay. */
+function hostsLineFor(old: EventDetails, ownerId: string) {
+  const shown = readShownHosts(old.hosts_shown);
+  if (!shown) return { hosted_by: old.hosted_by, hosts_shown: null };
+  return shownHostsColumns(shown.filter((h) => !h.user_id || h.user_id === ownerId), null, null);
 }
 
 /**
- * A copy of an event a year later, owned by `ownerId`, with the same co-hosts,
- * registries and gift exchange settings. Its guests are `guests` (their
- * answers cleared), the old event's guests unless given. A gift exchange
- * keeps its exclusions between people who are still invited, and avoids this
- * time's pairs when it draws next time (repeated_from).
+ * A copy of an event, owned by `ownerId`. `plan` is the new date and what
+ * comes along (src/lib/plan-again.ts). Without one, it's a year later with
+ * everything. The guests are `guests` (their answers cleared), or the old
+ * event's unless given. Its other dates move as far as the event does. A gift
+ * exchange keeps its exclusions between people who are still invited, and
+ * avoids this time's pairs when it draws next time (repeated_from).
  */
-async function copyEventForNextYear(
+async function copyEvent(
   old: EventDetails,
   ownerId: string,
-  opts: { guests?: GroupMember[]; groupId?: string | null } = {},
+  opts: { guests?: GroupMember[]; groupId?: string | null; plan?: PlanAgainOptions | null } = {},
 ): Promise<Result<{ id: string }>> {
-  // The copy keeps its group only when its new owner owns that group.
+  const bring = new Set<PlanPart>(opts.plan?.bring ?? PLAN_PARTS);
+  // The copy keeps its group only when its new owner owns that group, and
+  // only with its guests.
   const groupId =
     opts.groupId !== undefined
       ? opts.groupId
-      : old.group_id && (await getGroupForOwner(old.group_id, ownerId))
+      : old.group_id && bring.has("guests") && (await getGroupForOwner(old.group_id, ownerId))
         ? old.group_id
         : null;
+
+  // A meal train can have no day of its own, only its sign-up sheet's. Then
+  // the date picked is the first of those.
+  const firstSlot = old.event_date
+    ? null
+    : ((await getSignupSheet(old.id))?.items.map((i) => i.slot_date).filter((d): d is string => Boolean(d)).sort()[0] ?? null);
+  const oldDate = old.event_date ?? firstSlot;
+  const newDate = opts.plan ? opts.plan.date : yearLater(oldDate);
+  // A mailed gift exchange can have only a day for the draw, which moves a year with the rest.
+  const move = oldDate || opts.plan ? dateMover(oldDate, newDate) : (date: string | null) => yearLater(date);
+
+  const rsvpSettings = {
+    rsvp_by: move(old.rsvp_by),
+    max_party_size: old.max_party_size,
+    open_rsvp: old.open_rsvp,
+    capacity: old.capacity ?? null,
+    close_at_rsvp_by: old.close_at_rsvp_by ?? false,
+    ...(old.ask_to_join && { ask_to_join: true }),
+    email_host_on_rsvp: old.email_host_on_rsvp,
+    ...(old.retry_bounced_emails && { retry_bounced_emails: true }),
+    ask_kids: old.ask_kids,
+    rsvp_questions: storedQuestions(old.rsvp_questions),
+    remind_day_before: old.remind_day_before ?? true,
+    auto_rsvp_reminder: old.auto_rsvp_reminder ?? true,
+    show_guest_list: old.show_guest_list ?? false,
+    allow_comments: old.allow_comments ?? false,
+    ...(old.guest_list_shows && old.guest_list_shows !== "going_maybe" && { guest_list_shows: old.guest_list_shows }),
+    // Null keeps the single choice above.
+    guest_list_groups: old.guest_list_groups ?? null,
+    ...(old.guest_list_after_rsvp && { guest_list_after_rsvp: true }),
+    ...(old.feed_rsvps === false && { feed_rsvps: false }),
+    ...(old.feed_times === false && { feed_times: false }),
+  };
+  // What a new event starts with (createEvent and the event form).
+  const newRsvpSettings = {
+    rsvp_questions: defaultQuestions(occasionDefaults(old.event_type)?.questions),
+    ask_kids: occasionDefaults(old.event_type)?.askKids ?? false,
+    show_guest_list: true,
+    allow_comments: true,
+  };
+
   const { data: copy, error } = await supabaseAdmin
     .from("events")
     .insert({
@@ -3406,45 +3461,32 @@ async function copyEventForNextYear(
       slug: generateEventSlug(old.title),
       event_type: old.event_type,
       title: old.title,
-      hosted_by: old.hosted_by,
       // Someone on it who doesn't host the copy shows by name, with no link (src/lib/shown-hosts.ts).
-      hosts_shown: old.hosts_shown ?? null,
-      event_date: nextYear(old.event_date),
+      ...(bring.has("co_hosts") ? { hosted_by: old.hosted_by, hosts_shown: old.hosts_shown ?? null } : hostsLineFor(old, ownerId)),
+      event_date: firstSlot ? null : newDate,
       start_time: old.start_time,
       end_time: old.end_time,
       time_zone: old.time_zone,
-      location_name: old.location_name,
-      location_address: old.location_address,
-      location_place_id: old.location_place_id ?? null,
-      message: old.message,
-      image_url: old.image_url,
-      rsvp_by: nextYear(old.rsvp_by),
-      max_party_size: old.max_party_size,
-      open_rsvp: old.open_rsvp,
-      // Sent only when on, so a copy still works before the migration runs.
-      ...(old.ask_to_join && { ask_to_join: true }),
-      ...(old.hide_address && { hide_address: true }),
-      email_host_on_rsvp: old.email_host_on_rsvp,
-      // Sent only when on, so a copy still works before the migration runs.
-      ...(old.retry_bounced_emails && { retry_bounced_emails: true }),
-      gift_note: old.gift_note,
-      ask_kids: old.ask_kids,
-      rsvp_questions: storedQuestions(old.rsvp_questions),
-      remind_day_before: old.remind_day_before ?? true,
-      auto_rsvp_reminder: old.auto_rsvp_reminder ?? true,
-      theme_color: old.theme_color ?? null,
-      header_pattern: old.header_pattern ?? null,
-      title_font: old.title_font ?? null,
-      // Sent only when there's one, so a copy still works before the migration runs.
-      ...(old.design && { design: old.design }),
-      // Sent only when not the default, so a copy still works before the migration runs.
-      ...(old.guest_list_shows && old.guest_list_shows !== "going_maybe" && { guest_list_shows: old.guest_list_shows }),
-      // Null keeps the single choice above.
-      guest_list_groups: old.guest_list_groups ?? null,
-      ...(old.guest_list_after_rsvp && { guest_list_after_rsvp: true }),
-      ...(old.feed_rsvps === false && { feed_rsvps: false }),
-      ...(old.feed_times === false && { feed_times: false }),
-      ...(old.hide_gifts === false && { hide_gifts: false }),
+      ...(bring.has("place") && {
+        location_name: old.location_name,
+        location_address: old.location_address,
+        location_place_id: old.location_place_id ?? null,
+        video_url: old.video_url ?? null,
+        ...(old.hide_address && { hide_address: true }),
+      }),
+      ...(bring.has("message") && { message: old.message }),
+      ...(bring.has("design") && {
+        image_url: old.image_url,
+        theme_color: old.theme_color ?? null,
+        header_pattern: old.header_pattern ?? null,
+        title_font: old.title_font ?? null,
+        ...(old.design && { design: old.design }),
+      }),
+      ...(bring.has("rsvps") ? rsvpSettings : newRsvpSettings),
+      ...(bring.has("gifts") && {
+        gift_note: old.gift_note,
+        ...(old.hide_gifts === false && { hide_gifts: false }),
+      }),
       repeated_from: old.id,
       group_id: groupId,
     })
@@ -3460,13 +3502,13 @@ async function copyEventForNextYear(
     getEventRegistries(old.id),
     getGiftExchange(old.id),
     getExchangeExclusions(old.id),
-    supabaseAdmin.from("event_hosts").select("user_id").eq("event_id", old.id),
+    supabaseAdmin.from("event_hosts").select("user_id, role").eq("event_id", old.id),
   ]);
 
   // The new guest ids for the old guests, to carry exclusions over. Copied
   // guests match by position. A new list matches by email, or by name.
   // Someone a guest added without a name was their answer, not a guest to invite again.
-  const carried = oldGuests.filter((g) => !g.unnamed);
+  const carried = bring.has("guests") ? oldGuests.filter((g) => !g.unnamed) : [];
   const people: Person[] = opts.guests ? newPeople([], opts.guests.map(groupPerson)) : carried.map(asPerson);
   const newIds = new Map<string, string>();
   if (people.length > 0) {
@@ -3492,28 +3534,33 @@ async function copyEventForNextYear(
   // The guests who carry over keep their tags (src/lib/guest-tags.ts).
   await copyGuestTags(old.id, copy.id, newIds);
 
-  // Co-hosts carry over. Whoever made the copy owns it; if that was a
-  // co-host, the old owner becomes a co-host of the new one.
-  const hostIds = new Set((hostRows.data || []).map((h) => h.user_id as string));
-  hostIds.add(old.owner_id);
-  hostIds.delete(ownerId);
-  if (hostIds.size > 0) {
-    await supabaseAdmin.from("event_hosts").insert([...hostIds].map((id) => ({ event_id: copy.id, user_id: id })));
+  // Co-hosts carry over, each with their role. Whoever made the copy owns it;
+  // if that was a co-host, the old owner becomes a co-host of the new one.
+  if (bring.has("co_hosts")) {
+    const roles = new Map((hostRows.data || []).map((h) => [h.user_id as string, h.role as string]));
+    roles.set(old.owner_id, "edit");
+    roles.delete(ownerId);
+    if (roles.size > 0) {
+      await supabaseAdmin
+        .from("event_hosts")
+        .insert([...roles].map(([id, role]) => ({ event_id: copy.id, user_id: id, role })));
+    }
   }
 
-  if (registries.length > 0) {
+  if (bring.has("gifts") && registries.length > 0) {
     await supabaseAdmin.from("event_registries").insert(
       registries.map((r, index) => ({ event_id: copy.id, registry_id: r.id, linked_by: ownerId, sort_order: index })),
     );
   }
 
-  await copySignupSheet(old.id, copy.id, 1);
+  // With no date picked, the sheet's own days move a year, so they aren't in the past.
+  if (bring.has("signups")) await copySignupSheet(old.id, copy.id, newDate ? move : (date) => yearLater(date));
 
-  if (exchange) {
+  if (bring.has("exchange") && exchange) {
     await supabaseAdmin.from("gift_exchanges").insert({
       event_id: copy.id,
       budget: exchange.budget,
-      draw_by: nextYear(exchange.draw_by),
+      draw_by: move(exchange.draw_by),
       mailed: exchange.mailed,
       ...(exchange.family_can_draw ? { family_can_draw: true } : {}),
       ...(exchange.kind ? { kind: exchange.kind } : {}),
@@ -3537,14 +3584,17 @@ async function copyEventForNextYear(
 }
 
 /**
- * "Plan it again": a copy of the event a year later, with the same guests
- * (their answers cleared), co-hosts, registries and gift exchange settings.
- * A gift exchange avoids this time's pairs when it draws next time.
+ * "Plan it again": a copy of the event on the date the host picked, with the
+ * parts they ticked (src/lib/plan-again.ts). Guests' answers are cleared, and
+ * a gift exchange avoids this time's pairs when it draws next time. Older app
+ * builds send no options: a year later, with everything.
  */
-export async function planEventAgain(eventId: string): Promise<Result<{ id: string }>> {
+export async function planEventAgain(eventId: string, options?: PlanAgainOptions): Promise<Result<{ id: string }>> {
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
-  return copyEventForNextYear(access.event, access.user.id);
+  const plan = readPlanOptions(options);
+  if (plan && "error" in plan) return { error: plan.error };
+  return copyEvent(access.event, access.user.id, { plan });
 }
 
 // ── Groups ───────────────────────────────────────────────────
@@ -3689,7 +3739,7 @@ export async function startGroupExchange(groupId: string, kind?: unknown): Promi
     break;
   }
   if (last) {
-    const copied = await copyEventForNextYear(last, user.id, { guests: members, groupId });
+    const copied = await copyEvent(last, user.id, { guests: members, groupId });
     if (copied.error === null) revalidatePath(`/dashboard/groups/${groupId}`);
     return copied;
   }
@@ -4123,9 +4173,64 @@ export async function startPlan(input: PlanInput): Promise<Result<{ href: string
 }
 
 /**
+ * Emails the person an event is for again, with the same link to make their
+ * list. It counts against the host's daily emails, like the first one.
+ */
+export async function resendListRequest(eventId: string, requestId: string): Promise<Result> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  if (access.event.cancelled_at) return { error: CANCELLED };
+  const { data: request } = await supabaseAdmin
+    .from("event_list_requests")
+    .select("name, email, token, fulfilled_at")
+    .eq("id", requestId)
+    .eq("event_id", eventId)
+    .maybeSingle();
+  if (!request) return { error: "That request was cancelled." };
+  if (request.fulfilled_at) return { error: `${request.name} already made their list.` };
+
+  const reservation = await reserveEmails(access.user.id, "list_request", 1);
+  if (reservation.granted === 0) return { error: noEmailsMessage(reservation) };
+  const hostName = await hostNameFor(access.event, access.user.id);
+  after(() =>
+    sendListRequest({
+      toEmail: request.email,
+      // With no name given, the request is saved under their address.
+      honoreeName: request.name === request.email ? "there" : request.name,
+      hostName,
+      eventTitle: access.event.title,
+      eventDate: access.event.event_date,
+      listNoun: occasionFor(access.event.event_type).list.noun,
+      token: request.token,
+      replyTo: access.user.email ?? null,
+    }),
+  );
+  return { error: null };
+}
+
+/** Takes back a request that's still waiting. The emailed link stops working. */
+export async function cancelListRequest(eventId: string, requestId: string): Promise<Result> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  // Only while it's waiting: once they've made a list, it stays on the event.
+  const { data: deleted, error } = await supabaseAdmin
+    .from("event_list_requests")
+    .delete()
+    .eq("id", requestId)
+    .eq("event_id", eventId)
+    .is("fulfilled_at", null)
+    .select("id");
+  if (error) return { error: "That didn't work. Try again." };
+  revalidateEvent(access.event);
+  if (!deleted || deleted.length === 0) return { error: "That request isn't waiting anymore. Reload the page." };
+  return { error: null };
+}
+
+/**
  * Someone an event is for makes the gift list its host asked for. The list is
  * theirs, of the kind the occasion calls for, and it's linked to the event at
- * once. Each request makes one list. Returns the new list's id.
+ * once, and the host gets an email. Each request makes one list. Returns the
+ * new list's id.
  */
 export async function acceptListRequest(token: string): Promise<Result<{ registryId: string }>> {
   const { user, supabase, error: authError } = await requireAccount();
@@ -4172,14 +4277,33 @@ export async function acceptListRequest(token: string): Promise<Result<{ registr
     .from("event_registries")
     .select("registry_id", { count: "exact", head: true })
     .eq("event_id", event.id);
-  await supabaseAdmin.from("event_registries").insert({
+  const { error: linkError } = await supabaseAdmin.from("event_registries").insert({
     event_id: event.id,
     registry_id: made.id,
     linked_by: request.requested_by,
     sort_order: count ?? 0,
   });
+  if (linkError) console.error("[plan] Failed to link a requested list:", linkError);
   await supabaseAdmin.from("event_list_requests").update({ registry_id: made.id }).eq("id", request.id);
   await hideReservationsOnLinkedLists(event.id, user.id);
+
+  // Tell whoever asked, or the owner when they don't host it anymore. The
+  // email says the list is on the invitation, so it only goes when it is.
+  if (!linkError && !event.cancelled_at) {
+    const asker = request.requested_by as string | null;
+    const hostId = asker && (await getEventForManager(event.id, asker)) ? asker : event.owner_id;
+    if (hostId !== user.id) {
+      after(() =>
+        sendListMade({
+          hostId,
+          honoreeName: request.name,
+          listNoun: occasion.list.noun,
+          eventId: event.id,
+          eventTitle: event.title,
+        }),
+      );
+    }
+  }
 
   revalidateEvent(event);
   revalidatePath("/dashboard");

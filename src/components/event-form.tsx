@@ -10,6 +10,7 @@ import { TextArea } from "@/components/base/textarea/textarea";
 import { PlaceFields, type PlaceValue } from "@/components/place-fields";
 import { SelectField } from "@/components/base/select/select-field";
 import { ListSwatch } from "@/components/list-swatch";
+import { answerFrom } from "@/lib/action-answer";
 import type { PickableList } from "@/lib/list-look";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { createEvent, lookupRegistryLink, setEventImage, updateEvent } from "@/lib/actions/events";
@@ -59,12 +60,14 @@ import {
   startingReplyEffect,
   type EventDesign,
 } from "@/lib/event-design";
-import { InvitationStudio } from "@/components/invitation-studio";
+import { InvitationStudio, Segmented } from "@/components/invitation-studio";
 import { InvitationPreview, type PreviewPlay } from "@/components/invitation-preview";
 import { InvitationSectionsField } from "@/components/invitation-sections-field";
 import { HostedByField } from "@/components/hosted-by-field";
 import { hostedByPeople, hostedByText, readShownHosts, startingShownHosts, type ShownHost } from "@/lib/shown-hosts";
 import type { EventFormHost } from "@/lib/events-page-types";
+import type { InvitationSignup } from "@/lib/invitation-page-types";
+import { PREVIEW_GUESTS, previewGuestChoice, type PreviewGuest } from "@/lib/invitation-samples";
 import { StepFooter, StepSection, useStepSections } from "@/components/step-sections";
 import {
   eventStepInfo,
@@ -161,8 +164,8 @@ export interface EventFormProps {
   startRegistryId?: string | null;
   /** The event's gift exchange, when it has one. */
   exchange?: Pick<GiftExchange, "kind" | "budget" | "draw_by" | "mailed" | "drawn_at" | "address_audience" | "family_can_draw"> | null;
-  /** The event has a sign-up sheet, so the invitation's sections include it. */
-  hasSignup?: boolean;
+  /** The event's sign-up sheet as guests see it, when it has one. */
+  signup?: InvitationSignup | null;
   /**
    * The event's owner and co-hosts (for a new event, the person making it),
    * whom "Hosted by" can name with a link to their profile. Without it, as in
@@ -185,8 +188,10 @@ export interface EventFormProps {
   readOnly?: boolean;
   /** Today's date (YYYY-MM-DD), for the countdown in the invitation designer's preview. Stories pass a fixed date. */
   today?: string;
-  /** Open the invitation designer straight away: the event page's "Change design" (designerHref). */
+  /** Open the invitation designer straight away: the event page's "Edit invitation" (designerHref). */
   openDesigner?: boolean;
+  /** Where saving and Cancel go when editing: the tab the edit started on. The Settings tab unless given. */
+  backHref?: string;
 }
 
 /** One section of the edit page. Its id is its #fragment, which the page's navigation and other pages link to. */
@@ -226,7 +231,7 @@ export function EventForm({
   linkedRegistries,
   startRegistryId = null,
   exchange = null,
-  hasSignup = false,
+  signup = null,
   hosts,
   answerCounts,
   createAction = createEvent,
@@ -238,6 +243,7 @@ export function EventForm({
   readOnly,
   today,
   openDesigner = false,
+  backHref,
 }: EventFormProps) {
   const editing = Boolean(eventId);
   const [eventType, setEventType] = useState<EventType>(initial.event_type ?? "baby_shower");
@@ -323,11 +329,14 @@ export function EventForm({
     return editing || initial.design ? saved : { ...saved, replyEffect: startingReplyEffect(eventType) };
   });
   // The invitation designer, which fills the screen (InvitationStudio).
+  const backTo = backHref ?? `/dashboard/events/${eventId}?tab=settings`;
   const [studioOpen, setStudioOpen] = useState(openDesigner);
   // The part of the invitation open in the designer, which its preview outlines.
   const [designPart, setDesignPart] = useState<InvitationPart | null>(null);
   // Each goes up to play the opening or the reply effect in the preview.
   const [previewPlay, setPreviewPlay] = useState<PreviewPlay>({ opening: 0, reply: 0 });
+  // Which guest the preview shows. Picking a reply effect plays a guest answering Going.
+  const [previewGuest, setPreviewGuest] = useState<PreviewGuest>("new");
 
   // Linked registries. "Plan an event" on a registry's page starts with that one.
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
@@ -420,7 +429,7 @@ export function EventForm({
     if (!link) return;
     setLookingUp(true);
     setLinkError("");
-    const result = await lookupAction(link);
+    const result = await answerFrom(lookupAction(link));
     setLookingUp(false);
     if (result.error !== null) {
       setLinkError(result.error);
@@ -631,7 +640,7 @@ export function EventForm({
     if (eventId) {
       const data = formData();
       if (imageFile) {
-        const upload = await uploadImage(eventId, imageFile);
+        const upload = await answerFrom(uploadImage(eventId, imageFile), "The picture didn't upload. Try again.");
         if ("error" in upload) {
           setError(upload.error);
           setSaving(false);
@@ -641,7 +650,7 @@ export function EventForm({
       } else if (!imageUrl && initial.image_url) {
         data.set("imageUrl", "");
       }
-      const result = await updateAction(eventId, data);
+      const result = await answerFrom(updateAction(eventId, data));
       if (result.error) {
         setError(result.error);
         setSaving(false);
@@ -653,12 +662,15 @@ export function EventForm({
         setPendingChange(result.change);
         return;
       }
-      // Back to the Settings tab, where the edit started.
-      leave(`/dashboard/events/${eventId}?tab=settings`);
+      // Back to the tab where the edit started.
+      leave(backTo);
       return;
     }
 
-    const created = await createAction(formData());
+    const created = await answerFrom(
+      createAction(formData()),
+      "Your event may have been made. Check your events before you try again.",
+    );
     if (created.error || !created.id) {
       setError(created.error ?? "The event wasn't saved. Try again.");
       setSaving(false);
@@ -668,8 +680,8 @@ export function EventForm({
     // the event is still saved: the event page asks for the picture again.
     let imageFailed = false;
     if (imageFile) {
-      const upload = await uploadImage(created.id, imageFile);
-      imageFailed = "error" in upload || Boolean((await setImageAction(created.id, upload.url)).error);
+      const upload = await answerFrom(uploadImage(created.id, imageFile), "The picture didn't upload. Try again.");
+      imageFailed = "error" in upload || Boolean((await answerFrom(setImageAction(created.id, upload.url))).error);
     }
     leave(`/dashboard/events/${created.id}${imageFailed ? "?image=failed" : ""}`);
   };
@@ -813,7 +825,7 @@ export function EventForm({
         hasMessage: Boolean(message.trim()),
         editing,
         exchange: exchangeOn ? kind : null,
-        hasSignup,
+        hasSignup: signup !== null,
       }}
       showGuestList={showGuestList}
       onShowGuestListChange={setShowGuestList}
@@ -825,7 +837,6 @@ export function EventForm({
 
   // The invitation designer's controls: everything that changes how the
   // invitation looks. The preview beside them shows each change as it's made.
-  const trimmedHost = hostedBy.trim();
   const hostedByField = (hint?: string) =>
     hosts ? (
       <HostedByField value={shownHosts} onChange={setShownHosts} hosts={hosts} hint={hint} />
@@ -885,10 +896,12 @@ export function EventForm({
             />
           </>
         }
-        wordsSummary={trimmedHost ? `Hosted by ${trimmedHost}` : message.trim() ? "A message to guests" : "Who's hosting, and a message"}
         sectionsField={sectionsField}
         onPartChange={setDesignPart}
-        onPlay={(what) => setPreviewPlay((was) => ({ ...was, [what]: was[what] + 1 }))}
+        onPlay={(what) => {
+          setPreviewPlay((was) => ({ ...was, [what]: was[what] + 1 }));
+          if (what === "reply") setPreviewGuest("replying");
+        }}
         readOnly={readOnly}
       />
     </>
@@ -940,6 +953,7 @@ export function EventForm({
 
   const openStudio = () => {
     setDesignerStart(designerFields());
+    setPreviewGuest("new");
     setStudioOpen(true);
   };
 
@@ -968,6 +982,9 @@ export function EventForm({
       hasChanges={designerChanged}
       readOnly={readOnly}
       controls={invitationControls}
+      previewTools={
+        <Segmented label="Preview as a guest who" value={previewGuestChoice(previewGuest)} onChange={setPreviewGuest} options={PREVIEW_GUESTS} />
+      }
       preview={(device) => (
         <InvitationPreview
           device={device}
@@ -996,10 +1013,15 @@ export function EventForm({
           showGuestList={showGuestList}
           allowComments={allowComments}
           guestListGroups={groups}
+          guestListAfterRsvp={afterRsvp}
+          signup={signup}
+          showUpdates={editing}
           feedRsvps={feedRsvps}
           feedTimes={feedTimes}
           today={today}
           highlight={designPart}
+          guest={previewGuest}
+          onReplied={() => setPreviewGuest((was) => (was === "replying" ? "replied" : was))}
           play={previewPlay}
         />
       )}
@@ -1663,7 +1685,7 @@ export function EventForm({
             </span>
           </Button>
           <Button variant="outline" asChild>
-            <Link href={eventId ? `/dashboard/events/${eventId}?tab=settings` : "/dashboard/events"}>Cancel</Link>
+            <Link href={eventId ? backTo : "/dashboard/events"}>Cancel</Link>
           </Button>
         </div>
       </form>
@@ -1677,7 +1699,7 @@ export function EventForm({
           sendAction={sendChangeAction}
           onDone={(sent) => {
             if (sent) toast.success(sent === 1 ? "Emailed 1 guest" : `Emailed ${sent} guests`);
-            leave(`/dashboard/events/${eventId}?tab=settings`);
+            leave(backTo);
           }}
         />
       )}

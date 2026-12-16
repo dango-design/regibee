@@ -321,6 +321,15 @@ export function usuallyHasGifts(id: string): boolean {
   return isOccasionId(id) && occasionFor(id).gifts;
 }
 
+// Get-togethers people share as a plain event page. Everything else goes out
+// as an invitation.
+const CASUAL: readonly OccasionId[] = ["gathering", "potluck", "meal_train"];
+
+/** What guests open: an "invitation", or for a casual get-together, an "event page". */
+export function guestPageNoun(id: string): "invitation" | "event page" {
+  return (CASUAL as readonly string[]).includes(id) ? "event page" : "invitation";
+}
+
 /**
  * The picker's groups of occasions, so a host can find theirs quickly. Every
  * occasion is in exactly one group (src/lib/occasions.test.ts checks this).

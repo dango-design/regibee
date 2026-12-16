@@ -4,18 +4,19 @@ import { useState } from "react";
 import { notFound } from "next/navigation";
 import { FollowButton } from "@/components/follow-button";
 import { PublicRegistryGrid, type GiftActions } from "@/components/public-registry-grid";
-import { PublicRegistryHero } from "@/components/public-registry-hero";
-import { WishListHero } from "@/components/wish-list-hero";
-import { headerChoice, listHeader } from "@/lib/list-headers";
+import { GuestListLayout } from "@/components/guest-list-layout";
+import { listDesign } from "@/lib/list-design";
+import { headerChoice } from "@/lib/list-headers";
+import { listLook } from "@/lib/list-look";
 import { OwnerChip } from "@/components/owner-chip";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { SuggestItemDialog } from "@/components/suggest-item-dialog";
-import { DEMO_ME, demoFollowState, demoOk, demoProfilePath } from "@/lib/demo-people";
+import { DEMO_ME, demoFollowState, demoOk, demoProfileAbout, demoProfilePath } from "@/lib/demo-people";
 import { findDemoRegistry } from "@/lib/demo-registries";
 import { DEFAULT_GIFT_HOLD_HOURS, isExpiredReservation, isOpenReservation, listProgress, type MyItemGift } from "@/lib/gifts";
 import { PAYBACK_NOTE_MAX, parseGroupGiftAmount } from "@/lib/group-gifts";
 import { listKindLabel } from "@/lib/occasions";
-import { copyForRegistry } from "@/lib/registry-copy";
+import { copyForRegistry, giftProfileNameFor } from "@/lib/registry-copy";
 import { parseRetailerRegistries } from "@/lib/retailers";
 import { useDemoToday } from "../demo-today";
 import { DemoGuestShell } from "./demo-shell";
@@ -140,6 +141,10 @@ export function DemoPublicRegistry({ slug }: { slug: string }) {
   // them. On friends' registries, you're Remi & Max, who may already follow.
   const ownedByDemoAccount = registry.owner.public_id === DEMO_ME.public_id;
   const followState = ownedByDemoAccount ? "none" : demoFollowState(registry.owner.public_id);
+  // Like visibleListGiftProfile: the owner's friends see their sizes, likes
+  // and birthday beside the list. A guest who doesn't follow them doesn't, and
+  // a baby registry shows none.
+  const giftProfile = !isBaby && followState === "approved" ? demoProfileAbout(registry.owner.public_id, today).giftProfile : null;
 
   // How many of each item guests have only reserved, not bought, so the grid
   // tags them "Reserved by a guest" rather than "Gifted". Like reservedCounts
@@ -158,58 +163,51 @@ export function DemoPublicRegistry({ slug }: { slug: string }) {
   return (
     <DemoGuestShell>
       <DemoGuestHeader />
-      {isBaby ? (
-        <PublicRegistryHero
-          isBabyRegistry
-          title={registry.title}
-          names={registry.honoree_names}
-          eventDate={registry.event_date}
-          description={registry.description}
-          fulfilledItems={fulfilledCount}
-          totalItems={items.length}
-          owner={owner}
-          header={headerChoice(registry.settings) ? listHeader(headerChoice(registry.settings)) : null}
-          followButton={
-            followState !== "self" && (
-              <FollowButton
-                publicId={registry.owner.public_id}
-                name={registry.owner.full_name}
-                state={followState}
-                returnTo={`/demo/r/${registry.slug}`}
-                requestAction={demoOk}
-                cancelAction={demoOk}
-                basePath="/demo"
-              />
-            )
-          }
-        />
-      ) : (
-        <WishListHero
-          kind={listKindLabel(registry.registry_type, registry.event_type)}
-          header={listHeader(headerChoice(registry.settings))}
-          title={registry.title}
-          description={registry.description}
-          fulfilledItems={fulfilledCount}
-          totalItems={items.length}
-          ownerName={owner?.name}
-          ownerChip={
-            owner && (
-              <OwnerChip
-                name={owner.name}
-                path={owner.path}
-                publicId={registry.owner.public_id}
-                state={followState === "self" ? null : followState}
-                returnTo={`/demo/r/${registry.slug}`}
-                requestAction={demoOk}
-                cancelAction={demoOk}
-                basePath="/demo"
-              />
-            )
-          }
-        />
-      )}
-
-      <main className="container mx-auto px-4 py-8">
+      <GuestListLayout
+        look={listDesign(registry.settings)}
+        header={headerChoice(registry.settings)}
+        isBaby={isBaby}
+        icon={listLook(registry).icon}
+        kind={listKindLabel(registry.registry_type, registry.event_type)}
+        eventDate={isBaby ? registry.event_date : null}
+        title={registry.title}
+        description={registry.description}
+        fulfilledItems={fulfilledCount}
+        totalItems={items.length}
+        ownerName={owner?.name}
+        giftProfile={giftProfile}
+        giftProfileName={giftProfileNameFor({ ...registry, parent_names: null }, owner?.name)}
+        showBirthday={Boolean(giftProfile?.birthday)}
+        ownerChip={
+          owner && (
+            <OwnerChip
+              name={owner.name}
+              path={owner.path}
+              publicId={registry.owner.public_id}
+              state={followState === "self" ? null : followState}
+              returnTo={`/demo/r/${registry.slug}`}
+              requestAction={demoOk}
+              cancelAction={demoOk}
+              basePath="/demo"
+            />
+          )
+        }
+        names={registry.honoree_names}
+        owner={owner}
+        followButton={
+          followState !== "self" && (
+            <FollowButton
+              publicId={registry.owner.public_id}
+              name={registry.owner.full_name}
+              state={followState}
+              returnTo={`/demo/r/${registry.slug}`}
+              requestAction={demoOk}
+              cancelAction={demoOk}
+              basePath="/demo"
+            />
+          )
+        }
+      >
         <PublicRegistryGrid
           items={items}
           categories={registry.categories}
@@ -247,7 +245,7 @@ export function DemoPublicRegistry({ slug }: { slug: string }) {
             />
           }
         />
-      </main>
+      </GuestListLayout>
 
       <ScrollToTop />
     </DemoGuestShell>

@@ -56,7 +56,21 @@ test("guestTimeline lists every step with its time, oldest first", () => {
   });
   assert.deepEqual(
     steps.map((s) => s.label),
-    ["Invited", "Delivered", "Opened email", "Viewed invite", "Replied"],
+    ["Invited", "Delivered", "May have opened email", "Viewed invite", "Replied"],
+  );
+});
+
+test("guestTimeline starts with a save the date, and marks the reply and a bounce", () => {
+  const steps = guestTimeline({
+    rsvp_status: "no",
+    save_the_date_at: "2027-02-01T10:00:00Z",
+    invited_at: "2027-03-01T10:00:00Z",
+    email_bounced_at: "2027-03-01T10:01:00Z",
+    responded_at: "2027-03-03T10:00:00Z",
+  });
+  assert.deepEqual(
+    steps.map((s) => [s.label, s.kind ?? null]),
+    [["Save the date", null], ["Invited", null], ["Email bounced", "bounce"], ["Replied", "reply"]],
   );
 });
 

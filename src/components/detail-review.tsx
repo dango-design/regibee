@@ -5,6 +5,7 @@ import { CheckCircle2, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ItemImage } from "@/components/item-image";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
+import { answerFrom } from "@/lib/action-answer";
 import { chooseDetailValue, finishDetailReview, setPriceChecks } from "@/lib/actions/item-details";
 import { DETAIL_FIELD_NAMES, detailReviewHeading, type DetailField, type ShownSide } from "@/lib/item-details";
 import type { ListPageDetailChange, ListPageDetailReview } from "@/lib/list-page-types";
@@ -80,9 +81,10 @@ export function DetailReview({
     const key = `${review.itemId}:${change.field}`;
     setError("");
     setPicked((current) => ({ ...current, [key]: side }));
-    const result = await enqueue(() => chooseAction(registryId, review.itemId, change.field, side)).catch(() => ({
-      error: "Couldn't save that. Try again.",
-    }));
+    const result = await answerFrom(
+      enqueue(() => chooseAction(registryId, review.itemId, change.field, side)),
+      "Couldn't save that. Try again.",
+    );
     if (result?.error) {
       setError(result.error);
       // Put back what the page shows, unless a later click already changed it.
@@ -97,9 +99,10 @@ export function DetailReview({
   const togglePriceChecks = async (review: ListPageDetailReview, off: boolean) => {
     setError("");
     setChecksOff((current) => ({ ...current, [review.itemId]: off }));
-    const result = await enqueue(() => priceChecksAction(registryId, review.itemId, !off)).catch(() => ({
-      error: "Couldn't save that. Try again.",
-    }));
+    const result = await answerFrom(
+      enqueue(() => priceChecksAction(registryId, review.itemId, !off)),
+      "Couldn't save that. Try again.",
+    );
     if (result?.error) {
       setError(result.error);
       setChecksOff((current) => (current[review.itemId] === off ? { ...current, [review.itemId]: !off } : current));
@@ -110,12 +113,15 @@ export function DetailReview({
     setFinishing(true);
     setError("");
     // Waits for any pick still saving, since a finished review can't be changed.
-    const result = await enqueue(() =>
-      finishAction(
-        registryId,
-        reviews.map((r) => r.itemId),
+    const result = await answerFrom(
+      enqueue(() =>
+        finishAction(
+          registryId,
+          reviews.map((r) => r.itemId),
+        ),
       ),
-    ).catch(() => ({ error: "Couldn't save that. Try again." }));
+      "Couldn't save that. Try again.",
+    );
     setFinishing(false);
     if (result?.error) setError(result.error);
     else setFinishedFor(itemsKey);

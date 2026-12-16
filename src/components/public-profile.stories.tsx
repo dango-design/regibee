@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
+import { expect, userEvent, within } from "storybook/test";
 import { FollowButton } from "./follow-button";
 import { PublicProfile } from "./public-profile";
 import { listHeader } from "@/lib/list-headers";
@@ -72,8 +73,48 @@ export const WithRegistries: Story = {
   },
 };
 
+// A friend sees who else is friends with both of them, under the name.
+export const WithFriendsInCommon: Story = {
+  args: {
+    publicNote: "We love books, plants and anything handmade.",
+    friendsInCommon: [
+      { public_id: "g4n8r2wd6h", full_name: "Glinda Upland" },
+      { public_id: "z5t7q3mc9k", full_name: "Oz Diggs" },
+    ],
+    followAction: (
+      <FollowButton
+        publicId="k7m2p9qx4t"
+        name="Remi & Max"
+        state="approved"
+        followsYou
+        returnTo="/u/remi-max-k7m2p9qx4t"
+        cancelAction={mockFollow}
+      />
+    ),
+  },
+};
+
+// Many of them on a phone: two names, and "3 others" opens the rest.
+export const ManyFriendsInCommonOnAPhone: Story = {
+  globals: { viewport: { value: "mobile1" } },
+  parameters: { chromatic: { modes: PHONE_MODES } },
+  args: {
+    ...WithFriendsInCommon.args,
+    friendsInCommon: ["Dorothy Gale", "Elphaba Thropp", "Glinda Upland", "Henry Gale", "Oz Diggs"].map(
+      (full_name, index) => ({ public_id: `friend${index}`, full_name }),
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("link", { name: "Oz Diggs" })).toBeNull();
+    await userEvent.click(await canvas.findByRole("button", { name: "3 others" }));
+    await expect(canvas.getByRole("link", { name: "Oz Diggs" })).toBeVisible();
+  },
+};
+
 // A signed-in visitor who goes to some of the same events: they show under
-// the registries, upcoming first, then past.
+// the registries, the ones coming up apart from the past ones, and a line
+// under the name jumps to them.
 export const WithSharedEvents: Story = {
   args: {
     sharedEvents: [
@@ -100,6 +141,14 @@ export const WithSharedEvents: Story = {
         eventDate: "2026-08-15",
         time: "7 PM PDT",
         href: "/e/jo-30?g=token",
+      },
+      {
+        id: "4",
+        title: "Come See Our New Place",
+        eventType: "housewarming",
+        eventDate: "2026-03-14",
+        time: "6 – 9 PM PDT",
+        href: "/e/new-place?g=token",
       },
     ],
     followAction: (

@@ -9,8 +9,8 @@
 // tilts stay still, and Foil title is gold with no shine moving over it.
 
 import { Image } from "expo-image";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Animated, Easing, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Animated, Easing, StyleSheet, View, type StyleProp, type ViewInstance, type ViewStyle } from "react-native";
 
 import { cardSnowPath } from "@shared/card-snow";
 import { normalizeThemeColor, themeColors } from "@shared/event-colors";
@@ -18,6 +18,7 @@ import { FALLING_COLORS } from "@shared/event-scenes";
 import type { replyBurst } from "@shared/event-design";
 
 import { Icon } from "@/components/icon";
+import { boxOf, usePreviewPane } from "@/components/invitation/preview-pane";
 import { pieceStyle, useLessMotion, useMotionSetting } from "@/components/invitation/scene";
 import { kvStorage } from "@/lib/kv-storage";
 import { radius } from "@/lib/theme";
@@ -218,12 +219,21 @@ function scatter(): (from: number, to: number) => number {
   };
 }
 
+interface BurstProps {
+  kind: BurstKind;
+  amount: number;
+  colors: string[];
+  /** Where confetti bursts out from, in the box. The middle when left out. */
+  from?: { x: number; y: number };
+  onDone: () => void;
+}
+
 /**
- * One burst over the box it's in. Confetti bursts out from the middle; snow,
+ * One burst over the box it's in. Confetti bursts out from one spot; snow,
  * petals and leaves come down over all of it, as if the scene joined in. One
  * animated value moves every piece, each along its own path.
  */
-function Burst({ kind, amount, colors, onDone }: { kind: BurstKind; amount: number; colors: string[]; onDone: () => void }) {
+function Burst({ kind, amount, colors, from, onDone }: BurstProps) {
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [time] = useState(() => new Animated.Value(0));
   useEffect(() => {
@@ -248,8 +258,8 @@ function Burst({ kind, amount, colors, onDone }: { kind: BurstKind; amount: numb
         return {
           look,
           spin,
-          left: size.width / 2,
-          top: size.height / 2,
+          left: from?.x ?? size.width / 2,
+          top: from?.y ?? size.height / 2,
           x: STEPS.map((t) => Math.cos(angle) * speed * out(t)),
           y: STEPS.map((t) => Math.sin(angle) * speed * out(t) - 60 * out(t) + 420 * t * t),
         };
@@ -267,7 +277,7 @@ function Burst({ kind, amount, colors, onDone }: { kind: BurstKind; amount: numb
         y: STEPS.map((t) => travel * t),
       };
     });
-  }, [kind, amount, colors, size]);
+  }, [kind, amount, colors, from, size]);
   return (
     <View
       pointerEvents="none"
@@ -302,9 +312,11 @@ function Burst({ kind, amount, colors, onDone }: { kind: BurstKind; amount: numb
   );
 }
 
-const ReplyEffectContext = createContext<(reply: "yes" | "maybe") => void>(() => {});
+type PlayReply = (reply: "yes" | "maybe", from?: ViewInstance | null) => void;
 
-/** Plays the host's reply effect. The RSVP form calls it once a Going or Maybe is saved. */
+const ReplyEffectContext = createContext<PlayReply>(() => {});
+
+/** Plays the host's reply effect. The RSVP form calls it once a Going or Maybe is saved, with its send button. */
 export function useReplyEffect() {
   return useContext(ReplyEffectContext);
 }
@@ -312,37 +324,53 @@ export function useReplyEffect() {
 /**
  * Around the invitation's screen, so the burst covers what shows on it and
  * not the whole length of the page. `burst` is what falls (replyBurst), or
- * null for nothing. In the designer's preview, `demo` going up plays it.
+ * null for nothing. In the designer's preview it covers the part of the
+ * invitation that shows in the pane, and confetti comes from the send button.
  */
 export function ReplyEffectProvider({
   burst,
   colors,
-  demo = 0,
   children,
 }: {
   burst: ReturnType<typeof replyBurst>;
   colors: string[];
-  demo?: number;
   children: ReactNode;
 }) {
   const still = useLessMotion();
+  const pane = usePreviewPane();
+  const around = useRef<ViewInstance>(null);
   const [playing, setPlaying] = useState<{ id: number; amount: number } | null>(null);
-  const play = useCallback(
-    (reply: "yes" | "maybe") => {
+  const play = useCallback<PlayReply>(
+    (reply, from) => {
       if (!burst || still) return;
       // Maybe gets a smaller one.
-      setPlaying((was) => ({ id: (was?.id ?? 0) + 1, amount: reply === "yes" ? 1 : 0.5 }));
+      const amount = reply === "yes" ? 1 : 0.5;
+      if (!pane) {
+        setPlaying((was) => ({ id: (was?.id ?? 0) + 1, amount }));
+        return;
+      }
+      void Promise.all([boxOf(around.current), boxOf(from ?? null), pane.measure()]).then(([invitation, button, shown]) => {
+        if (!invitation || !shown) return;
+        const spot = button && { x: button.x + button.width / 2 - invitation.x, y: button.y + button.height / 2 - shown.y };
+        pane.cover(
+          <View
+            key={Date.now()}
+            pointerEvents="none"
+            style={{ position: "absolute", top: 0, bottom: 0, left: invitation.x - shown.x, width: invitation.width, overflow: "hidden" }}
+          >
+            <Burst kind={burst} amount={amount} colors={colors} from={spot ?? undefined} onDone={() => pane.cover(null)} />
+          </View>,
+        );
+      });
     },
-    [burst, still],
+    [burst, still, pane, colors],
   );
-  const [lastDemo, setLastDemo] = useState(demo);
-  if (demo !== lastDemo) {
-    setLastDemo(demo);
-    play("yes");
-  }
+  // Nothing stays over the pane once the preview closes.
+  useEffect(() => () => pane?.cover(null), [pane]);
   return (
     <ReplyEffectContext.Provider value={play}>
       {children}
+      {pane ? <View ref={around} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} /> : null}
       {playing && burst ? <Burst key={playing.id} kind={burst} amount={playing.amount} colors={colors} onDone={() => setPlaying(null)} /> : null}
     </ReplyEffectContext.Provider>
   );

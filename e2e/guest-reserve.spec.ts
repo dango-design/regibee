@@ -4,6 +4,7 @@
 
 import { expect, test } from "./test";
 import {
+  createAccount,
   createRegistryWithItem,
   createWishlist,
   db,
@@ -13,7 +14,7 @@ import {
   uniqueEmail,
   waitForReact,
 } from "./fixtures";
-import { emailsTo, linkIn, waitForEmail } from "./mailbox";
+import { emailsTo, linkCalled, linkIn, waitForEmail } from "./mailbox";
 
 test("a guest reserves a gift, confirms it from the email, and the owners hear", async ({ page, browser }) => {
   const { owner, registry, item } = await createRegistryWithItem();
@@ -24,9 +25,10 @@ test("a guest reserves a gift, confirms it from the email, and the owners hear",
   const reserved = await waitForEmail(guestEmail, `You reserved "${item.title}". It's held for 24 hours`);
   expect(reserved.from).toBe("Regibee <notifications@regibee.com>");
   expect(reserved.html).toContain("123 Main St");
-  const confirmUrl = linkIn(reserved, /\/gift\/[0-9a-f-]+\?step=confirm$/);
+  const confirmUrl = linkCalled(reserved, "I bought it");
   expect(confirmUrl.startsWith(`${SITE_URL}/r/${registry.slug}/gift/`)).toBe(true);
-  linkIn(reserved, /\/gift\/[0-9a-f-]+\?step=release$/);
+  expect(confirmUrl).toMatch(/\/gift\/[0-9a-f-]+\?step=confirm$/);
+  expect(linkCalled(reserved, "Cancel reservation")).toMatch(/\/gift\/[0-9a-f-]+\?step=release$/);
 
   // The owners hear about a gift only once the guest says they bought it.
   expect(await emailsTo(owner.email)).toHaveLength(0);
@@ -44,9 +46,9 @@ test("a guest reserves a gift, confirms it from the email, and the owners hear",
   await expect(dialog.getByRole("heading", { name: "Thank you!" })).toBeVisible();
 
   const toOwner = await waitForEmail(owner.email, `🎁 Glinda Guest bought "${item.title}"`);
-  expect(toOwner.links).toContain(`${SITE_URL}/dashboard/registry/${registry.id}?highlight=${item.id}`);
+  expect(linkCalled(toOwner, "See your gifts")).toBe(`${SITE_URL}/dashboard/registry/${registry.id}?highlight=${item.id}`);
   const toGuest = await waitForEmail(guestEmail, `Your gift is confirmed — "${item.title}"`);
-  linkIn(toGuest, /\/gift\/[0-9a-f-]+\?step=release$/);
+  expect(linkCalled(toGuest, "Undo this gift")).toMatch(/\/gift\/[0-9a-f-]+\?step=release$/);
 
   const { data: purchase } = await db
     .from("purchases")
@@ -149,6 +151,63 @@ test("a guest on one of an item's lists gets that list's address, name and links
   const ended = await waitForEmail(guestEmail, `Your reservation of "${item.title}" ended`);
   expect(ended.links).toContain(`${SITE_URL}/r/${registry.slug}`);
   expect(ended.html).not.toContain(second.title);
+});
+
+test("managers of every list an item is on hear about its gift, each from their own list", async ({ page }) => {
+  // The item's home is a wishlist Dana helps with. It's on the baby registry
+  // too, which Casey helps with. Its link is from a store whose welcome box
+  // opens with the first gift.
+  const { owner, registry: baby } = await createRegistryWithItem();
+  const { registry: wishlist, item } = await createWishlist(owner.id);
+  const casey = await createAccount("Casey Comanager");
+  const dana = await createAccount("Dana Comanager");
+  await db.from("registry_items").update({ external_url: "https://www.amazon.com/dp/B0EXAMPLE1?colid=EXAMPLE&coliid=EXAMPLE1" }).eq("id", item.id);
+  const { error: placeError } = await db
+    .from("registry_item_placements")
+    .insert({ item_id: item.id, registry_id: baby.id, added_by: owner.id });
+  if (placeError) throw placeError;
+  const { error: managerError } = await db.from("registry_managers").insert([
+    { registry_id: baby.id, user_id: casey.id, role: "manager" },
+    { registry_id: wishlist.id, user_id: dana.id, role: "manager" },
+  ]);
+  if (managerError) throw managerError;
+
+  const guestEmail = uniqueEmail("guest");
+  await reserveGift(page, { slug: wishlist.slug, name: "Glinda Guest", email: guestEmail });
+  const reserved = await waitForEmail(guestEmail, /^You reserved/);
+  await page.goto(linkIn(reserved, /\/gift\/[0-9a-f-]+\?step=confirm$/));
+  const bought = page.getByRole("dialog").getByRole("button", { name: "Yes, I bought it" });
+  await waitForReact(bought);
+  await bought.click();
+
+  const subject = `🎁 Glinda Guest bought "${item.title}"`;
+  const perksLink = `${SITE_URL}/dashboard/registry/${baby.id}?tab=perks`;
+  const toOwner = await waitForEmail(owner.email, subject);
+  expect(toOwner.links).toContain(`${SITE_URL}/dashboard/registry/${wishlist.id}?highlight=${item.id}`);
+  expect(toOwner.links).toContain(perksLink);
+  const toCasey = await waitForEmail(casey.email, subject);
+  expect(toCasey.links).toContain(`${SITE_URL}/dashboard/registry/${baby.id}?highlight=${item.id}`);
+  expect(toCasey.links).toContain(perksLink);
+  expect(toCasey.html).not.toContain(wishlist.title);
+  const toDana = await waitForEmail(dana.email, subject);
+  expect(toDana.links).toContain(`${SITE_URL}/dashboard/registry/${wishlist.id}?highlight=${item.id}`);
+  expect(toDana.links).not.toContain(perksLink);
+  // One each, though the owner has both lists.
+  expect(await emailsTo(owner.email)).toHaveLength(1);
+
+  // Days after the baby registry's date, its thank-you reminder has the gift.
+  // The wishlist hides gifts from the owner, so only Casey gets it.
+  const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  await db
+    .from("registries")
+    .update({ settings: { ...wishlist.settings, hide_reservations: true } })
+    .eq("id", wishlist.id);
+  await db.from("registries").update({ event_date: daysAgo(4) }).eq("id", baby.id);
+  await runReservationJob(page);
+  const thanks = await waitForEmail(casey.email, `Say thanks for your gifts from ${baby.title}`);
+  expect(thanks.html).toContain(item.title);
+  expect(thanks.html).toContain("Glinda Guest");
+  expect(await emailsTo(owner.email)).toHaveLength(1);
 });
 
 test("covering an item the owners bought names the list the guest was on", async ({ page }) => {

@@ -65,8 +65,10 @@ import { ScrollToTop } from "@/components/scroll-to-top";
 import { formatPrice } from "@/lib/money";
 import { RegistryTabs } from "@/components/registry-tabs";
 import { OwnerListTop } from "@/components/owner-list-top";
-import { ListHeaderPicker } from "@/components/list-header-picker";
-import { headerChoice, headerOccasion, listHeader, type HeaderChoice } from "@/lib/list-headers";
+import { ListDesigner } from "@/components/list-designer";
+import { headerChoice, headerOccasion, listHeader } from "@/lib/list-headers";
+import { listDesign, readListDesign } from "@/lib/list-design";
+import { listPreview } from "@/lib/list-preview";
 import { clampProfileAudience, listVisibility, profileAudience, type ListVisibility, type ProfileAudience } from "@/lib/list-access";
 import { CashFundCard } from "@/components/cash-fund-card";
 import { PlainLinksNotice } from "@/components/plain-links-notice";
@@ -77,7 +79,9 @@ import { getChecklistProgress } from "@/lib/checklist-matching";
 import { listKindLabel } from "@/lib/occasions";
 import { copyForRegistry } from "@/lib/registry-copy";
 import { coveredQuantity, giftActivityFor, giftActivityTag, listProgress, MAX_ITEM_QUANTITY, ownerItemStatus } from "@/lib/gifts";
-import { parseRetailerRegistries, plainLinksByStore, type StoreId } from "@/lib/retailers";
+import { openableLink } from "@/lib/openable-link";
+import { parseRetailerRegistries, plainLinksByStore, storesWithRegistryLinks, type RetailerRegistry, type StoreId } from "@/lib/retailers";
+import { StoreLinkNotice } from "@/components/store-link-notice";
 import { StoreRegistryLine } from "@/components/store-registry-line";
 import { buildStorePerks, parseStorePerksState, readyPerkCount } from "@/lib/store-perks";
 import { demoEventsForRegistry } from "@/lib/demo-events";
@@ -361,6 +365,9 @@ function DemoAddItemDialog({
 function DemoEditItemDialog({
   item,
   categories,
+  registryId,
+  linkedRegistries,
+  storesWithRegistryLinks,
   open,
   onOpenChange,
   onSave,
@@ -368,6 +375,10 @@ function DemoEditItemDialog({
 }: {
   item: DemoItem;
   categories: { id: string; name: string }[];
+  registryId: string;
+  /** The list's store registries. Left out on lists without them, which show no notice. */
+  linkedRegistries?: RetailerRegistry[];
+  storesWithRegistryLinks: StoreId[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSave: (item: DemoItem) => void;
@@ -377,6 +388,8 @@ function DemoEditItemDialog({
   const [scrapeStatus, setScrapeStatus] = useState("");
   const [openToUsed, setOpenToUsed] = useState(false);
   const [imageUrl, setImageUrl] = useState(item.image_url || "");
+  const [externalUrl, setExternalUrl] = useState(item.external_url || "");
+  const openUrl = openableLink(externalUrl);
   const urlRef = React.useRef<HTMLInputElement>(null);
   const titleRef = React.useRef<HTMLInputElement>(null);
   const priceRef = React.useRef<HTMLInputElement>(null);
@@ -461,13 +474,14 @@ function DemoEditItemDialog({
               <InputGroup
                 leadingAddon={<InputPrefix>http://</InputPrefix>}
                 className="flex-1"
+                value={externalUrl}
+                onChange={setExternalUrl}
               >
                 <InputBase
                   ref={urlRef}
                   name="externalUrl"
                   type="url"
                   placeholder="www.target.com/..."
-                  defaultValue={item.external_url || ""}
                   onBlur={(e) => handleDemoScrape((e.target as HTMLInputElement).value)}
                 />
               </InputGroup>
@@ -487,7 +501,23 @@ function DemoEditItemDialog({
                   <Link01 className="h-6 w-6" />
                 )}
               </Button>
+              {openUrl && (
+                <Button variant="ghost" size="icon-lg" asChild>
+                  <a href={openUrl} target="_blank" rel="noopener noreferrer" aria-label="Open link in a new tab">
+                    <ExternalLink aria-hidden="true" className="h-6 w-6" />
+                  </a>
+                </Button>
+              )}
             </div>
+            {linkedRegistries && (
+              <StoreLinkNotice
+                url={externalUrl}
+                registryId={registryId}
+                linkedRegistries={linkedRegistries}
+                storesWithRegistryLinks={storesWithRegistryLinks}
+                basePath="/demo"
+              />
+            )}
             {scrapeStatus && (
               <p className="text-xs text-tertiary">{scrapeStatus}</p>
             )}
@@ -1003,10 +1033,16 @@ export function DemoManageRegistry({ registryId }: { registryId: string }) {
     return { error: null };
   };
 
-  // A new header lasts until you leave too.
-  const [header, setHeader] = useState(() => listHeader(headerChoice(registry.settings)));
-  const saveHeader = async (_registryId: string, choice: HeaderChoice) => {
-    setHeader(listHeader(choice));
+  // A new design lasts until you leave too, and so does a photo, which never
+  // leaves this browser.
+  const [design, setDesign] = useState(() => listDesign(registry.settings));
+  const saveDesign = async (_registryId: string, choice: Record<string, unknown>) => {
+    setDesign(readListDesign(choice));
+    return { error: null };
+  };
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const savePhoto = async (_registryId: string, file: File | null) => {
+    setPhotoUrl(file ? URL.createObjectURL(file) : null);
     return { error: null };
   };
 
@@ -1174,15 +1210,30 @@ export function DemoManageRegistry({ registryId }: { registryId: string }) {
         title={registry.title}
         occasion={listKindLabel(registry.registry_type, registry.event_type)}
         itemCount={totalItems}
-        header={header}
+        photoUrl={photoUrl}
+        header={listHeader(headerChoice(registry.settings))}
+        design={design}
         customize={
-          <ListHeaderPicker
+          <ListDesigner
             registryId={registry.id}
-            title={registry.title}
-            header={header}
+            design={design}
+            header={headerChoice(registry.settings)}
+            photoUrl={photoUrl}
             occasion={headerOccasion(registry.registry_type, registry.event_type)}
-            basePath="/demo"
-            saveAction={saveHeader}
+            list={listPreview({
+              title: registry.title,
+              kind: listKindLabel(registry.registry_type, registry.event_type),
+              isBaby: registry.registry_type === "baby",
+              eventDate: registry.event_date,
+              description: registry.description,
+              ownerName: registry.listed_on_profile ? registry.owner.full_name : null,
+              names: registry.honoree_names,
+              items,
+              categories: registry.categories,
+              fulfilledItems: progress?.gifted ?? 0,
+            })}
+            saveAction={saveDesign}
+            savePhoto={savePhoto}
           />
         }
         dateLabel={
@@ -1337,8 +1388,13 @@ export function DemoManageRegistry({ registryId }: { registryId: string }) {
 
               {editingItem && (
                 <DemoEditItemDialog
+                  // Another item starts over with its own link and photo.
+                  key={editingItem.id}
                   item={editingItem}
                   categories={categories}
+                  registryId={registry.id}
+                  linkedRegistries={registry.registry_type === "baby" ? linkedRegistries : undefined}
+                  storesWithRegistryLinks={storesWithRegistryLinks(items.map((i) => i.external_url))}
                   open={!!editingItem}
                   onOpenChange={(open) => {
                     if (!open) setEditingItem(null);

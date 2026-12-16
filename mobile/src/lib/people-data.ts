@@ -77,12 +77,14 @@ export function useMyProfile() {
   return useQuery({
     queryKey: ["profile", userId],
     enabled: Boolean(userId) && !demo,
-    queryFn: async (): Promise<{ fullName: string | null; photoUrl: string | null }> => {
-      const { data } = await supabase.from("profiles").select("full_name, avatar_url").eq("id", userId).single();
+    queryFn: async (): Promise<{ fullName: string | null; photoUrl: string | null; publicId: string | null }> => {
+      const { data } = await supabase.from("profiles").select("full_name, avatar_url, public_id").eq("id", userId).single();
       return {
         fullName: (data?.full_name as string | null)?.trim() || null,
         // New profiles start with an empty string, not null.
         photoUrl: (data?.avatar_url as string | null) || null,
+        // Names the account's photo folder, for adding a photo.
+        publicId: (data?.public_id as string | null) || null,
       };
     },
   });
@@ -91,6 +93,8 @@ export function useMyProfile() {
 export interface SearchResult {
   public_id: string;
   full_name: string | null;
+  /** Their profile photo's URL, or null. Missing from older servers. */
+  photoUrl?: string | null;
   state: "self" | "none" | "pending" | "approved";
 }
 
@@ -119,6 +123,7 @@ export function usePeopleAction() {
         queryClient.invalidateQueries({ queryKey: ["account"] }),
         queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
         queryClient.invalidateQueries({ queryKey: ["profile"] }),
+        queryClient.invalidateQueries({ queryKey: ["profile-page"] }),
       ]),
   });
 }
@@ -131,7 +136,7 @@ export function useRunPeopleAction() {
   };
 }
 
-/** "Your profile": the name, the public note and the three switches. */
+/** "Your profile": the name, the public note and the switches. */
 /**
  * The form saveProfile reads. Only what's given is sent, and the server
  * leaves the rest as it is: the switches save on their own, without the name.
@@ -141,6 +146,7 @@ export function profileForm(input: {
   publicNote?: string;
   discoverable?: boolean;
   findableByEmail?: boolean;
+  showFriendsInCommon?: boolean;
   emailFollowRequests?: boolean;
 }) {
   const fields: Record<string, string> = {};

@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { ProfileAvatar } from "@/components/profile-avatar";
+import { answerFrom } from "@/lib/action-answer";
 import { approveFollower, removeFollower } from "@/lib/actions/follows";
+import { offerPhotoAsk } from "@/lib/photo-ask";
 import type { DashboardFollowRequest } from "@/lib/dashboard-page-types";
 
 /**
@@ -17,11 +19,14 @@ export function HomeFollowRequests({
   requests,
   total,
   basePath = "",
+  photoAskSpot = "home",
 }: {
   requests: DashboardFollowRequest[];
   /** Every request waiting, shown or not. */
   total: number;
   basePath?: string;
+  /** Where the page shows PhotoAskLine after an approval: outside this card, which may go away. */
+  photoAskSpot?: string;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -32,8 +37,10 @@ export function HomeFollowRequests({
     setBusy(person.publicId);
     setError(null);
     startTransition(async () => {
-      const result = approve ? await approveFollower(person.publicId) : await removeFollower(person.publicId);
+      const result = approve ? await answerFrom(approveFollower(person.publicId)) : await answerFrom(removeFollower(person.publicId));
       if (result && "error" in result && result.error) setError(result.error);
+      // The request goes away, and maybe this card with it, so the page shows it.
+      else if (approve) offerPhotoAsk(photoAskSpot, result, person.name);
       router.refresh();
       setBusy(null);
     });

@@ -44,6 +44,13 @@ function listSlugFrom(to: string): string | null {
  *   invitation: the list, with the event and token, so a gift is matched to
  *   the guest's RSVP.
  *
+ * - /u/<profile>: a profile (src/app/u/[profile].tsx).
+ * - /group-gift/<token>: a group gift (src/app/group-gift/[token].tsx), with
+ *   a pledger's own ?p=<pledge> from their email. From an invitation, the app
+ *   adds the event and the guest's token (groupGiftFromInvitation).
+ * - /invite, /host-invite, /follow-invite, /list-request and
+ *   /address-request: an emailed or shared link, each with a screen of its own.
+ *
  * Signed in or out: the screens work without an account, as the website's
  * pages do (the guest calls in src/lib/api.ts).
  */
@@ -71,7 +78,49 @@ export function nativeRoute(path: string): Href | null {
     const item = sharedItemParam(queryValue(query, ITEM_SHARE_PARAM));
     return item ? { pathname: "/r/[slug]", params: { slug, item } } : { pathname: "/r/[slug]", params: { slug } };
   }
+  const profile = pathname.match(/^\/u\/([^/]+)\/?$/);
+  if (profile) return { pathname: "/u/[profile]", params: { profile: decodeURIComponent(profile[1]) } };
+  const groupGift = pathname.match(/^\/group-gift\/([^/]+)\/?$/);
+  if (groupGift) {
+    const params: Record<string, string> = {};
+    for (const name of ["p", "event", "g"]) {
+      const value = queryValue(query, name);
+      if (value) params[name] = value;
+    }
+    return { pathname: "/group-gift/[token]", params: { token: decodeURIComponent(groupGift[1]), ...params } };
+  }
+  const invite = pathname.match(/^\/(invite|host-invite|follow-invite|list-request)\/([^/]+)\/?$/);
+  if (invite) return { pathname: LINK_SCREENS[invite[1] as keyof typeof LINK_SCREENS], params: { token: decodeURIComponent(invite[2]) } };
+  const addressRequest = pathname.match(/^\/address-request\/([^/]+)\/?$/);
+  if (addressRequest) return { pathname: "/address-request/[id]", params: { id: decodeURIComponent(addressRequest[1]) } };
   return null;
+}
+
+/** The screens for an emailed or shared link, each at the website's own path with the link's token or id. */
+const LINK_SCREENS = {
+  invite: "/invite/[token]",
+  "host-invite": "/host-invite/[token]",
+  "follow-invite": "/follow-invite/[token]",
+  "list-request": "/list-request/[token]",
+} as const;
+
+/** A group gift's link from a guest's invitation, so its page can fill in their name and email. */
+export function groupGiftFromInvitation(giftToken: string, event: string, guestToken: string | null): string {
+  const path = `/group-gift/${encodeURIComponent(giftToken)}`;
+  return guestToken ? `${path}?event=${encodeURIComponent(event)}&g=${encodeURIComponent(guestToken)}` : path;
+}
+
+/** A native route's path with its first part filled in, such as "/r/<slug>", and the rest of its params. */
+function filledRoute(path: string): { path: string; rest: Record<string, string> } | null {
+  const route = nativeRoute(path);
+  if (!route || typeof route === "string" || !("pathname" in route)) return null;
+  const rest = { ...(route.params as Record<string, string> | undefined) };
+  const filled = route.pathname.replace(/\[(\w+)\]/, (_, name: string) => {
+    const value = rest[name] ?? "";
+    delete rest[name];
+    return value;
+  });
+  return { path: filled, rest };
 }
 
 /**
@@ -80,10 +129,7 @@ export function nativeRoute(path: string): Href | null {
  * same screen: /e/<event>/gifts?to=<list> and the /r/<list> it leads to.
  */
 export function nativeScreenKey(path: string): string | null {
-  const route = nativeRoute(path);
-  if (!route || typeof route === "string" || !("pathname" in route)) return null;
-  const slug = (route.params as { slug?: string } | undefined)?.slug ?? "";
-  return route.pathname.replace("[slug]", slug);
+  return filledRoute(path)?.path ?? null;
 }
 
 /**
@@ -91,13 +137,12 @@ export function nativeScreenKey(path: string): string | null {
  * from outside the app (+native-intent.ts), or null.
  */
 export function nativePath(path: string): string | null {
-  const route = nativeRoute(path);
-  if (!route || typeof route === "string" || !("pathname" in route)) return null;
-  const { slug, ...rest } = (route.params ?? {}) as Record<string, string>;
-  const query = Object.entries(rest)
+  const route = filledRoute(path);
+  if (!route) return null;
+  const query = Object.entries(route.rest)
     .map(([name, value]) => `${name}=${encodeURIComponent(value)}`)
     .join("&");
-  return `${route.pathname.replace("[slug]", encodeURIComponent(slug ?? ""))}${query ? `?${query}` : ""}`;
+  return `${encodeURI(route.path)}${query ? `?${query}` : ""}`;
 }
 
 /** Opens a page of the website, such as "/r/<slug>", inside the app: its own screen, or the web view. */

@@ -1,12 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import { Check, Plus } from "lucide-react";
 import { SwitchHorizontal01 } from "@untitledui/icons";
 import { Button } from "@/components/ui/button";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
+import { PhotoAskLine } from "@/components/photo-ask-line";
+import { answerFrom } from "@/lib/action-answer";
 import { cancelFollow, requestFollow } from "@/lib/actions/follows";
+import { offerPhotoAsk } from "@/lib/photo-ask";
 
 export type FollowButtonState = "signed-out" | "none" | "pending" | "approved" | "blocked";
 
@@ -26,6 +29,10 @@ export interface FollowActions {
  * Following happens on the click. Withdrawing a request or unfollowing asks
  * first, in `dialog`, which the caller must render. The dialog stays open
  * while the action runs and shows its error if it fails.
+ *
+ * Someone without a profile photo may be asked for one after following. That
+ * line is `photoAsk`, for the caller to render, unless `photoAskSpot` names
+ * another place on the page that shows it (src/lib/photo-ask.ts).
  */
 export function useFollow<State extends FollowButtonState>({
   publicId,
@@ -33,13 +40,16 @@ export function useFollow<State extends FollowButtonState>({
   state: initialState,
   requestAction = requestFollow,
   cancelAction = cancelFollow,
+  photoAskSpot,
 }: {
   publicId: string;
   name: string;
   state: State;
   requestAction?: typeof requestFollow;
   cancelAction?: typeof cancelFollow;
+  photoAskSpot?: string;
 }) {
+  const ownSpot = useId();
   const [state, setState] = useState<State | FollowToggleState>(initialState);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -52,11 +62,12 @@ export function useFollow<State extends FollowButtonState>({
   const follow = async () => {
     setBusy(true);
     setError("");
-    const result = await requestAction(publicId);
+    const result = await answerFrom(requestAction(publicId));
     if (result?.error) {
       setError(result.error);
     } else {
       setState("pending");
+      offerPhotoAsk(photoAskSpot ?? ownSpot, result, name);
     }
     setBusy(false);
   };
@@ -64,7 +75,7 @@ export function useFollow<State extends FollowButtonState>({
   const cancel = async () => {
     setBusy(true);
     setAskError("");
-    const result = await cancelAction(publicId);
+    const result = await answerFrom(cancelAction(publicId));
     setBusy(false);
     if (result?.error) {
       setAskError(result.error);
@@ -103,7 +114,7 @@ export function useFollow<State extends FollowButtonState>({
     />
   );
 
-  return { state, busy, error, toggle, dialog };
+  return { state, busy, error, toggle, dialog, photoAsk: <PhotoAskLine spot={ownSpot} className="w-full" /> };
 }
 
 /**
@@ -157,6 +168,7 @@ export function FollowBackButton({
   status: initialStatus,
   requestAction = requestFollow,
   onFollowed,
+  photoAskSpot,
 }: {
   publicId: string;
   name: string;
@@ -165,6 +177,8 @@ export function FollowBackButton({
   requestAction?: typeof requestFollow;
   /** Called once the request is sent, so a list can show it too. */
   onFollowed?: () => void;
+  /** Where the page asks for a photo after this (PhotoAskLine). The button goes away, so it can't. */
+  photoAskSpot: string;
 }) {
   const [status, setStatus] = useState(initialStatus);
   const [busy, setBusy] = useState(false);
@@ -180,11 +194,12 @@ export function FollowBackButton({
   const followBack = async () => {
     setBusy(true);
     setError("");
-    const result = await requestAction(publicId);
+    const result = await answerFrom(requestAction(publicId));
     if (result?.error) {
       setError(result.error);
     } else {
       setStatus("pending");
+      offerPhotoAsk(photoAskSpot, result, name);
       onFollowed?.();
     }
     setBusy(false);
@@ -251,7 +266,7 @@ export function FollowButton({
   /** Put in front of every link. The demo passes "/demo". */
   basePath?: string;
 }) {
-  const { state, busy, error, toggle, dialog } = useFollow({
+  const { state, busy, error, toggle, dialog, photoAsk } = useFollow({
     publicId,
     name,
     state: initialState,
@@ -306,6 +321,7 @@ export function FollowButton({
         </p>
       )}
       {error && <p className="text-xs text-error-primary">{error}</p>}
+      {photoAsk}
       {dialog}
     </div>
   );
@@ -327,6 +343,8 @@ export function GuestFollowButton({
   followsYou = false,
   requestAction,
   cancelAction,
+  photoAskSpot,
+  size = "sm",
   className,
 }: {
   /** The id from the guest's profile link. */
@@ -337,6 +355,10 @@ export function GuestFollowButton({
   followsYou?: boolean;
   requestAction?: typeof requestFollow;
   cancelAction?: typeof cancelFollow;
+  /** Where the page asks for a photo after following (PhotoAskLine). A row has no room. */
+  photoAskSpot: string;
+  /** "xs" for a compact row. */
+  size?: "sm" | "xs";
   className?: string;
 }) {
   const { state, busy, error, toggle, dialog } = useFollow({
@@ -345,6 +367,7 @@ export function GuestFollowButton({
     state: initialState,
     requestAction,
     cancelAction,
+    photoAskSpot,
   });
 
   return (
@@ -360,7 +383,7 @@ export function GuestFollowButton({
         )
       ) : (
         <Button
-          size="sm"
+          size={size}
           variant="outline"
           className="max-sm:min-h-11"
           onClick={toggle}

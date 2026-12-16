@@ -1,21 +1,22 @@
 // "Items to check": the notices about a list's items that used to sit above
-// them on the list's screen. Filled-in details to review, items missing a
-// photo or price, and plain store links. The list's summary card opens it
+// them on the list's screen. Filled-in details and swapped links to review,
+// items missing a photo or price, and plain store links. The list's summary card opens it
 // while any of them has something to say, and the items themselves carry a
 // tag.
 
 import { Stack, useLocalSearchParams } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import { Alert, RefreshControl, ScrollView, View } from "react-native";
 
 import { getStore } from "@shared/retailers";
 
+import { LinkReview } from "@/components/link-review";
 import { DetailReview, MissingDetailsNotice } from "@/components/list-details";
 import { Notice } from "@/components/notice";
 import { EmptyState, ErrorState, LoadingState, Text } from "@/components/ui";
 import { errorMessage, useHidePlainLinks, useRegistry } from "@/lib/data";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
+import { openStoreRegistry } from "@/lib/store-registry";
 import { spacing, useTheme } from "@/lib/theme";
 import type { RegistryDetail } from "@/lib/types";
 import { pageContent } from "@/lib/layout";
@@ -40,7 +41,7 @@ export default function ItemsToCheckScreen() {
     );
   }
 
-  const nothing = data.detailReview.length + data.missingDetails.length + data.plainLinkGroups.length === 0;
+  const nothing = data.detailReview.length + data.linkReview.length + data.missingDetails.length + data.plainLinkGroups.length === 0;
 
   return (
     <>
@@ -52,8 +53,9 @@ export default function ItemsToCheckScreen() {
         refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
       >
         {update === "failed" ? <UpdateFailedNotice onRetry={() => registry.refetch()} /> : null}
-        {/* The website's order: the review, what's missing, then plain links. */}
+        {/* The website's order: the reviews, what's missing, then plain links. */}
         <DetailReview registryId={data.registry.id} reviews={data.detailReview} />
+        <LinkReview registryId={data.registry.id} reviews={data.linkReview} />
         {/* Always here, so it keeps reading while the list reloads after each item. */}
         <MissingDetailsNotice registryId={data.registry.id} items={data.missingDetails} />
         <PlainLinksNotices detail={data} />
@@ -85,7 +87,7 @@ function PlainLinksNotices({ detail }: { detail: RegistryDetail }) {
                 ? `Gifts bought through it won't count toward your ${store.name} registry. Add it there, then paste its registry link into the item.`
                 : `Gifts bought through them won't count toward your ${store.name} registry. Add them there, then paste each registry link into its item.`
             }
-            action={{ title: `Open my ${store.name} registry`, icon: "external", onPress: () => WebBrowser.openBrowserAsync(openUrl) }}
+            action={{ title: `Open my ${store.name} registry`, icon: "external", onPress: () => void openStoreRegistry(openUrl) }}
             secondary={{
               title: "Don't remind me",
               onPress: () =>

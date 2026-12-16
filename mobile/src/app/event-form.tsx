@@ -54,15 +54,10 @@ import {
   type GuestListGroup,
 } from "@shared/event-guest-list";
 import {
-  CHANGE_AUDIENCES,
-  CHANGE_AUDIENCE_ORDER,
-  changePromptTitle,
-  changeSendLabel,
   dateIn,
-  type ChangeAudience,
   type PendingChange,
 } from "@shared/event-updates";
-import { stoppedNotice } from "@shared/email-bounces";
+import { PREVIEW_GUESTS, previewGuestChoice, type PreviewGuest } from "@shared/invitation-samples";
 import {
   EVENT_TYPE_OPTIONS,
   EXCHANGE_KINDS,
@@ -112,6 +107,7 @@ import {
 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { DateField } from "@/components/date-field";
+import { ChangeNoticeDialog } from "@/components/event/change-notice";
 import { InvitationTopPreview } from "@/components/event/invitation-design-field";
 import { InvitationDesigner } from "@/components/event/invitation-designer";
 import { InvitationStudio } from "@/components/event/invitation-studio";
@@ -415,6 +411,8 @@ function EventForm({
   const [designPart, setDesignPart] = useState<InvitationPart | null>(null);
   // Each goes up to play the opening or the reply effect in the preview.
   const [previewPlay, setPreviewPlay] = useState<PreviewPlay>({ opening: 0, reply: 0 });
+  // Which guest the preview shows. Picking a reply effect plays a guest answering Going.
+  const [previewGuest, setPreviewGuest] = useState<PreviewGuest>("new");
 
   // Linked registries. "Plan an event" on a list's page starts with that one.
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
@@ -436,6 +434,7 @@ function EventForm({
   const [budget, setBudget] = useState(exchange?.budget ?? "");
   const [drawBy, setDrawBy] = useState(exchange?.draw_by ?? "");
   const [mailed, setMailed] = useState(exchange?.mailed ?? false);
+  const [familyCanDraw, setFamilyCanDraw] = useState(exchange?.family_can_draw ?? false);
   const [addresses, setAddresses] = useState<AddressAudience>(addressAudience(exchange));
   const drawn = Boolean(exchange?.drawn_at);
   // Choosing an occasion on a new event sets its defaults, but never undoes
@@ -688,6 +687,7 @@ function EventForm({
     exchangeBudget: budget,
     exchangeDrawBy: drawBy,
     exchangeMailed: String(mailed),
+    exchangeFamilyCanDraw: String(familyCanDraw),
     exchangeAddresses: addresses,
   });
 
@@ -698,23 +698,6 @@ function EventForm({
   const current = JSON.stringify([formFields(), pasted.trim()]);
   const [opened] = useState(current);
   const leave = useUnsavedChangesWarning(editing && current !== opened);
-
-  /** Emails guests about the change the host just saved, then closes the form. */
-  const sendChange = async (audience: ChangeAudience) => {
-    if (!eventId || !pendingChange) return;
-    try {
-      await run<{ sent: number }>("events.sendEventChange", eventId, { before: pendingChange.before, audience });
-    } catch (e) {
-      haptic("warning");
-      Alert.alert("Not sent", errorMessage(e), [
-        { text: "Don't send", style: "cancel", onPress: () => router.back() },
-        { text: "Try again", onPress: () => setAskingAboutChange(true) },
-      ]);
-      return;
-    }
-    haptic("success");
-    router.back();
-  };
 
   const submit = async () => {
     if (!title.trim()) {
@@ -940,7 +923,6 @@ function EventForm({
 
   // The invitation designer's controls: everything that changes how the
   // invitation looks. The preview shows each change as it's made.
-  const trimmedHost = hostedBy.trim();
   const hostedByField = (hint?: string) =>
     hosts ? (
       <HostedByField value={shownHosts} onChange={setShownHosts} hosts={hosts} hint={hint} />
@@ -998,10 +980,12 @@ function EventForm({
           />
         </>
       }
-      wordsSummary={trimmedHost ? `Hosted by ${trimmedHost}` : message.trim() ? "A message to guests" : "Who's hosting, and a message"}
       sectionsField={sectionsField}
       onPartChange={setDesignPart}
-      onPlay={(what) => setPreviewPlay((was) => ({ ...was, [what]: was[what] + 1 }))}
+      onPlay={(what) => {
+        setPreviewPlay((was) => ({ ...was, [what]: was[what] + 1 }));
+        if (what === "reply") setPreviewGuest("replying");
+      }}
     />
   );
 
@@ -1027,6 +1011,7 @@ function EventForm({
 
   const openStudio = () => {
     setDesignerStart(designerFields());
+    setPreviewGuest("new");
     setStudioOpen(true);
   };
 
@@ -1068,6 +1053,15 @@ function EventForm({
       onDiscard={discardDesign}
       hasChanges={designerChanged}
       controls={invitationControls}
+      previewTools={
+        <SegmentedControl
+          accessibilityLabel="Preview as a guest who"
+          role="tab"
+          value={previewGuestChoice(previewGuest)}
+          onChange={setPreviewGuest}
+          options={PREVIEW_GUESTS}
+        />
+      }
       preview={() => (
         <InvitationPreview
           // The event as guests will see it, from what the form holds now.
@@ -1117,10 +1111,15 @@ function EventForm({
           showGuestList={showGuestList}
           allowComments={allowComments}
           guestListGroups={groups}
+          guestListAfterRsvp={afterRsvp}
+          signup={data.signup}
+          showUpdates={editing}
           feedRsvps={feedRsvps}
           feedTimes={feedTimes}
           today={dateIn(timeZone || null)}
           highlight={designPart}
+          guest={previewGuest}
+          onReplied={() => setPreviewGuest((was) => (was === "replying" ? "replied" : was))}
           play={previewPlay}
         />
       )}
@@ -1466,6 +1465,16 @@ function EventForm({
           </Text>
         ) : null}
         <Section>
+          {kind === "draw" ? (
+            <>
+              <ToggleRow
+                label="People in the same family can draw each other"
+                value={familyCanDraw}
+                onValueChange={setFamilyCanDraw}
+              />
+              <Divider inset={spacing.lg} />
+            </>
+          ) : null}
           <ToggleRow
             label="There's no get-together: gifts are mailed"
             hint={
@@ -1763,25 +1772,14 @@ function EventForm({
       </KeyboardFooter>
       {sheets}
       {pendingChange ? (
-        <ChoiceSheet
+        <ChangeNoticeDialog
           visible={askingAboutChange}
-          onClose={() => setAskingAboutChange(false)}
-          onCancel={() => router.back()}
-          cancelLabel="Don't send"
-          title={[
-            `${changePromptTitle(pendingChange.parts)} Your changes are saved.`,
-            // Guests whose address bounced too often aren't emailed, whichever
-            // choice is picked (@shared/email-bounces). "Everyone" holds them all.
-            stoppedNotice(pendingChange.stopped?.everyone ?? 0, 0),
-          ]
-            .filter(Boolean)
-            .join(" ")}
-          choices={CHANGE_AUDIENCE_ORDER.map((audience) => ({
-            key: audience,
-            label: CHANGE_AUDIENCES[audience].label,
-            detail: changeSendLabel(pendingChange.counts[audience]),
-            onPress: () => void sendChange(audience),
-          }))}
+          eventId={eventId!}
+          change={pendingChange}
+          onDone={() => {
+            setAskingAboutChange(false);
+            router.back();
+          }}
         />
       ) : null}
     </>

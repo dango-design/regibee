@@ -108,6 +108,14 @@ export function familyEmails<T extends EmailGuest & FamilyGuest>(picked: T[], al
 }
 
 /**
+ * The guests the first `sent` of these emails reached, for event_messages.guest_ids.
+ * Two parents' emails can both cover the same child, who counts once.
+ */
+export function emailedGuestIds(emails: { covers: { id: string }[] }[], sent: number): string[] {
+  return [...new Set(emails.slice(0, sent).flatMap((email) => email.covers.map((guest) => guest.id)))];
+}
+
+/**
  * Whether a guest gets an email: they have an address, and Regibee hasn't
  * stopped emailing it after it bounced (`email_stopped`, from withStopped in
  * src/lib/email-bounces.ts). A guest with no `email_stopped` counts as emailed.
@@ -255,6 +263,13 @@ export interface EventMessage {
   body: string | null;
   recipients: number;
   /**
+   * The guests it was emailed to, by id, for the host's page to name. Null
+   * for one sent before this was kept, and missing from older servers.
+   */
+  guest_ids?: string[] | null;
+  /** When a host last changed its words. The email guests got has the old ones. */
+  edited_at?: string | null;
+  /**
    * The guest tag the message went to (src/lib/guest-tags.ts), as it was
    * named then, or null for a message to everyone in the audience. Only the
    * host's page reads it.
@@ -340,6 +355,88 @@ export function updatesForGuest<U extends Pick<InvitationUpdate, "kind" | "creat
       return Number.isNaN(answeredAt) || Date.parse(u.created_at) > answeredAt;
     })
     .map((u) => (!Number.isNaN(lastVisit) && Date.parse(u.created_at) <= lastVisit ? { ...u, earlier: true } : u));
+}
+
+/**
+ * Who sees an update on the invitation now. `everyone` is anyone with the
+ * event's link. `guests` is how many guests see it on their own link, which
+ * can be none: a line about a new date shows only to guests who answered
+ * before the change, so it's gone once they've all answered again.
+ */
+export interface UpdateReach {
+  everyone: boolean;
+  guests: number;
+}
+
+/**
+ * Where an update shows now, by the rules the invitation's loader follows
+ * (updateShowsTo, updatesForGuest). Null for one the invitation never shows,
+ * like the day-before reminder or a message to a tag. `guestsOnly` is an
+ * event that asks people to join or hides its address, whose plain link shows
+ * no updates.
+ */
+export function updateReach(
+  update: Pick<EventMessage, "kind" | "body" | "created_at"> & {
+    audience?: string | null;
+    guest_id?: string | null;
+    tag_name?: string | null;
+  },
+  guests: {
+    id: string;
+    rsvp_status: string;
+    responded_at: string | null;
+    invited_at: string | null;
+    created_at: string;
+  }[],
+  opts: { guestsOnly?: boolean } = {},
+): UpdateReach | null {
+  if (!showsOnInvitation(update)) return null;
+  const shown = { kind: update.kind as "message" | "change", created_at: update.created_at };
+  const reached = guests.filter(
+    // A guest looking at their own link has the invitation, sent or not.
+    (g) => updateShowsTo(update, { ...g, first_opened_at: g.created_at }) && updatesForGuest([shown], g).length > 0,
+  ).length;
+  return { everyone: !opts.guestsOnly && shown.kind === "message" && postsForEveryone(update.audience), guests: reached };
+}
+
+/** Nobody sees it on the invitation now. */
+export function reachesNobody(reach: UpdateReach): boolean {
+  return !reach.everyone && reach.guests === 0;
+}
+
+/** Where an update shows, for the host's list of messages. */
+export function updateReachText(reach: UpdateReach): string {
+  if (reach.everyone) return "On the invitation";
+  if (reach.guests === 0) return "Not on the invitation now";
+  return reach.guests === 1 ? "On 1 guest's invitation" : `On ${reach.guests} guests' invitations`;
+}
+
+/** A host wrote a message. Regibee wrote an update, when the date, time or place changed. */
+export function updateNoun(kind: EventMessage["kind"]): "message" | "update" {
+  return kind === "message" ? "message" : "update";
+}
+
+/** What deleting does, for the dialog that asks first. */
+export function deleteUpdateText(update: Pick<EventMessage, "kind" | "recipients">, reach: UpdateReach): string {
+  const noun = updateNoun(update.kind);
+  const sent = update.recipients > 0 ? " Sent emails can't be deleted." : "";
+  if (reachesNobody(reach)) {
+    return `No guest sees this ${noun} on the invitation now, so this only removes it from your list.${sent}`;
+  }
+  const where = reach.everyone
+    ? "the invitation"
+    : reach.guests === 1
+      ? "1 guest's invitation"
+      : `${reach.guests} guests' invitations`;
+  return `This ${noun} will be removed from ${where}.${sent}`;
+}
+
+/** What saving new words does, for the edit dialog. */
+export function editUpdateText(update: Pick<EventMessage, "kind" | "recipients">, reach: UpdateReach): string {
+  const where = reachesNobody(reach)
+    ? `No guest sees this ${updateNoun(update.kind)} on the invitation now.`
+    : "This changes the invitation.";
+  return update.recipients > 0 ? `${where} Sent emails stay the same.` : where;
 }
 
 /**
@@ -609,6 +706,29 @@ export function addDays(date: string, days: number): string {
   const moved = new Date(`${date}T00:00:00Z`);
   moved.setUTCDate(moved.getUTCDate() + days);
   return moved.toISOString().slice(0, 10);
+}
+
+/** Days before the reply-by date that guests who haven't replied get a reminder. */
+export const RSVP_REMINDER_DAYS = 3;
+
+/**
+ * The day Regibee reminds guests who haven't replied (processRsvpReminders),
+ * as YYYY-MM-DD. Null when it won't: no reply-by date, the host turned it
+ * off, the event is cancelled, it went already, or its day has passed.
+ */
+export function autoReminderDate(
+  event: {
+    rsvp_by: string | null;
+    time_zone: string | null;
+    auto_rsvp_reminder?: boolean | null;
+    cancelled_at?: string | null;
+    rsvp_reminded_for?: string | null;
+  },
+  now: Date = new Date(),
+): string | null {
+  if (!event.rsvp_by || event.auto_rsvp_reminder === false || event.cancelled_at || event.rsvp_reminded_for === event.rsvp_by) return null;
+  const day = addDays(event.rsvp_by, -RSVP_REMINDER_DAYS);
+  return day >= dateIn(event.time_zone, now) ? day : null;
 }
 
 /** Whether today, in the event's time zone, is `days` before `date`. */

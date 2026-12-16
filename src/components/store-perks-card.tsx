@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, ExternalLink, Info, Package } from "lucide-react";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { answerFrom } from "@/lib/action-answer";
 import { updateStorePerks } from "@/lib/actions/registry";
 import { cn } from "@/lib/utils";
 import type { StoreId } from "@/lib/retailers";
@@ -15,7 +16,7 @@ import {
   type PerkTone,
   type StorePerksRow,
 } from "@/lib/store-perks";
-import { registrySettingsHref } from "@/lib/registry-settings-sections";
+import { registrySettingsHref, supportSettingsHref, type RegistrySettingsSection } from "@/lib/registry-settings-sections";
 
 type SaveAction = (
   registryId: string,
@@ -23,6 +24,8 @@ type SaveAction = (
 ) => Promise<{ error?: string } | undefined>;
 
 interface StorePerksCardProps {
+  /** The support team's copy: the links open, and nothing that saves can be clicked. */
+  readOnly?: boolean;
   registryId: string;
   rows: StorePerksRow[];
   /** Whether the owner gets perk emails. */
@@ -81,7 +84,10 @@ export function StorePerksCard({
   hasDueDate,
   basePath = "",
   saveAction = updateStorePerks,
+  readOnly = false,
 }: StorePerksCardProps) {
+  const settingsHref = (section: RegistrySettingsSection) =>
+    readOnly ? supportSettingsHref(registryId, section) : registrySettingsHref(registryId, section, basePath);
   const [done, setDone] = useState<Set<StoreId>>(
     () => new Set(rows.filter((r) => r.welcomeBox?.status === "done").map((r) => r.storeId))
   );
@@ -97,7 +103,7 @@ export function StorePerksCard({
     setDone(next);
     setSaving(true);
     setError("");
-    const result = await saveAction(registryId, { welcomeBoxDone: { store, done: isDone } });
+    const result = await answerFrom(saveAction(registryId, { welcomeBoxDone: { store, done: isDone } }));
     setSaving(false);
     if (result?.error) {
       setDone(previous);
@@ -109,7 +115,7 @@ export function StorePerksCard({
     setEmails(on);
     setSaving(true);
     setError("");
-    const result = await saveAction(registryId, { emails: on });
+    const result = await answerFrom(saveAction(registryId, { emails: on }));
     setSaving(false);
     if (result?.error) {
       setEmails(!on);
@@ -165,6 +171,7 @@ export function StorePerksCard({
                   type="button"
                   disabled={saving}
                   onClick={() => setWelcomeBoxDone(row.storeId, true)}
+                  inert={readOnly || undefined}
                   className="min-h-9 px-1 text-sm font-semibold text-success-800 dark:text-success-300 hover:underline disabled:opacity-60 max-sm:min-h-11"
                 >
                   Done, hide this
@@ -201,7 +208,7 @@ export function StorePerksCard({
                     </a>
                   ) : (
                     <Link
-                      href={registrySettingsHref(registryId, "store-registries", basePath)}
+                      href={settingsHref("store-registries")}
                       className="shrink-0 px-1 py-2 text-sm font-semibold text-brand-secondary hover:underline max-sm:py-3"
                     >
                       Link registry
@@ -227,6 +234,7 @@ export function StorePerksCard({
                       type="button"
                       disabled={saving}
                       onClick={() => setWelcomeBoxDone(row.storeId, true)}
+                      inert={readOnly || undefined}
                       className="min-h-8 text-xs font-semibold text-brand-secondary hover:underline disabled:opacity-60 max-sm:min-h-11 max-sm:px-2"
                     >
                       I requested it
@@ -237,6 +245,7 @@ export function StorePerksCard({
                       type="button"
                       disabled={saving}
                       onClick={() => setWelcomeBoxDone(row.storeId, false)}
+                      inert={readOnly || undefined}
                       className="min-h-8 text-xs font-semibold text-tertiary hover:underline disabled:opacity-60 max-sm:min-h-11 max-sm:px-2"
                     >
                       Undo
@@ -251,7 +260,7 @@ export function StorePerksCard({
         {!hasDueDate && (
           <p className="text-sm text-secondary">
             {/* The due date is in the settings' General section. */}
-            <Link href={registrySettingsHref(registryId, "general", basePath)} className="font-semibold text-brand-secondary hover:underline">
+            <Link href={settingsHref("general")} className="font-semibold text-brand-secondary hover:underline">
               Add your due date
             </Link>{" "}
             to see when completion discounts open.
@@ -260,7 +269,7 @@ export function StorePerksCard({
 
         {error && <p className="text-sm text-error-primary">{error}</p>}
 
-        <div className="space-y-2.5">
+        <div className="space-y-2.5" inert={readOnly || undefined}>
           <Checkbox
             isSelected={emails}
             isReadOnly={saving}

@@ -63,6 +63,8 @@ export interface ReservedGift {
   reservedUntil: string | null;
   /** The address to ship it to, now that this guest has a gift on the list. */
   shippingAddress?: string;
+  /** Their confirmation email was over a limit, so none is coming. Older servers leave it out. */
+  confirmationSkipped?: true;
 }
 
 export interface ReserveInput {
@@ -121,7 +123,7 @@ export function useReserveItem(link: EventLink | null) {
 export function useConfirmGift() {
   const refresh = useRefreshLists();
   return useMutation({
-    mutationFn: (purchaseId: string) => act("registry.confirmGift", purchaseId),
+    mutationFn: (purchaseId: string) => act<{ confirmationSkipped?: true } | null>("registry.confirmGift", purchaseId),
     onSettled: refresh,
   });
 }
@@ -167,7 +169,7 @@ export function useContributeToFund(link: EventLink | null) {
   const refresh = useRefreshLists();
   return useMutation({
     mutationFn: async (input: ContributeInput) => {
-      await act(
+      const result = await act<{ confirmationSkipped?: true } | null>(
         "registry.contributeToCashFund",
         form({
           fundId: input.fundId,
@@ -179,6 +181,7 @@ export function useContributeToFund(link: EventLink | null) {
         }),
       );
       await rememberFundGift(accountId, input.fundId, input.amount);
+      return result;
     },
     onSettled: refresh,
   });
@@ -204,7 +207,7 @@ export function useCoverItem(link: EventLink | null) {
   const refresh = useRefreshLists();
   return useMutation({
     mutationFn: async (input: CoverInput) => {
-      const result = await act<{ purchaseId: string }>(
+      const result = await act<{ purchaseId: string; confirmationSkipped?: true }>(
         "registry.coverParentPurchasedItem",
         form({
           itemId: input.itemId,

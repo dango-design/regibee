@@ -11,10 +11,19 @@
 import type { CoHostRole } from "@/lib/event-host-roles";
 import { addDays, DEMO_REGISTRY, demoDueDate } from "@/lib/demo-data";
 import { demoChristmas } from "@/lib/demo-registries";
-import { bandIcon, eventDesign } from "@/lib/event-design";
-import type { EventDetails, EventGuest, GiftExchange, RsvpStatus } from "@/lib/events";
+import { bandIcon, eventBandLook, eventDesign } from "@/lib/event-design";
+import {
+  guestListGroups,
+  guestsWhoMayBeFriends,
+  invitationGuestList,
+  seesFriendsGoing,
+  seesGuestNames,
+  type InvitationGuestList,
+} from "@/lib/event-guest-list";
+import { formatEventTime, type EventDetails, type EventGuest, type GiftExchange, type RsvpStatus } from "@/lib/events";
 import type { EventMessage, MessageAudience } from "@/lib/event-updates";
 import { newQuestion, presetQuestion, type RsvpAnswers, type RsvpQuestion } from "@/lib/rsvp-questions";
+import { eventParts, nextEventsTogether, sortSharedEvents, type EventWithFriends, type SharedEvent } from "@/lib/shared-events";
 import type { SignupSheetWithRows } from "@/lib/signups";
 
 export interface DemoHost {
@@ -43,6 +52,44 @@ export interface DemoEvent extends EventDetails {
 export const DEMO_ME_ID = "me";
 
 const ME: DemoHost = { userId: DEMO_ME_ID, name: "Remi & Max", isOwner: true };
+
+/**
+ * Which guests going are friends of the guest whose link is open, by guest id,
+ * for the line on the invitation's guest list. Jordan's is the shower link the
+ * demo tour opens. The demo's other guests have none.
+ */
+const DEMO_FRIENDS_GOING: Record<string, string[]> = { s8: ["s1", "s2"] };
+
+/**
+ * The guest list on a demo event's invitation, by the rules the real one uses
+ * (src/lib/invitation-page.ts). Null when the event doesn't show one.
+ */
+export function demoGuestList(
+  event: DemoEvent,
+  guests: EventGuest[],
+  guest: Pick<EventGuest, "id" | "rsvp_status"> | null,
+): InvitationGuestList | null {
+  if (!event.show_guest_list) return null;
+  const groups = guestListGroups(event);
+  const afterRsvp = Boolean(event.guest_list_after_rsvp);
+  const viewer = { isHost: false, guestStatus: guest?.rsvp_status ?? null, afterRsvp };
+  const list = invitationGuestList(guests, {
+    you: guest?.id ?? null,
+    showNames: seesGuestNames(viewer),
+    groups,
+    afterRsvp: Boolean(guest) && afterRsvp,
+  });
+  const friendIds = guest ? (DEMO_FRIENDS_GOING[guest.id] ?? []) : [];
+  const sees = seesFriendsGoing({
+    ...viewer,
+    signedIn: true,
+    showGuestList: true,
+    groups,
+    cancelled: Boolean(event.cancelled_at),
+  });
+  const friends = sees ? guestsWhoMayBeFriends(guests, guest?.id ?? null).filter((g) => friendIds.includes(g.id)) : [];
+  return friends.length > 0 ? { ...list, friendsGoing: friends.map((g) => ({ name: g.name, photoUrl: null })) } : list;
+}
 
 /** Whether Remi & Max host the event, as its owner or a co-host. */
 export function isDemoHost(event: Pick<DemoEvent, "hosts">): boolean {
@@ -186,6 +233,7 @@ function babyShower(today: string): DemoEvent {
     open_rsvp: true,
     email_host_on_rsvp: true,
     ask_kids: true,
+    show_guest_list: true,
     rsvp_questions: [
       DIET_QUESTION,
       { ...newQuestion("text", "guess"), label: "Guess the baby's birthday!" },
@@ -723,6 +771,58 @@ export function findDemoEvent(today: string, match: { id?: string; slug?: string
 }
 
 /**
+ * "Events together" on a demo person's profile, by the rules the real one uses
+ * (src/lib/shared-events.ts). Remi & Max host every event they go to in the
+ * demo, so each opens its host page.
+ */
+export function demoSharedEvents(today: string, person: { full_name: string; email: string }): SharedEvent[] {
+  return sortSharedEvents(
+    demoEvents(today)
+      .filter((event) => isDemoHost(event) && demoGoes(event, person))
+      .map(demoSharedEvent),
+    today,
+  );
+}
+
+/** Whether a demo person hosts the event or said yes to it. */
+function demoGoes(event: DemoEvent, person: { full_name: string; email: string }): boolean {
+  return (
+    event.hosts.some((host) => host.name === person.full_name) ||
+    event.guests.some((guest) => guest.email === person.email && guest.rsvp_status === "yes")
+  );
+}
+
+/** An event Remi & Max host, opening its host page. */
+function demoSharedEvent(event: DemoEvent): SharedEvent {
+  return {
+    id: event.id,
+    title: event.title,
+    eventType: event.event_type,
+    eventDate: event.event_date,
+    time: formatEventTime(event),
+    href: `/dashboard/events/${event.id}`,
+  };
+}
+
+/** "Coming up together" on the demo's Friends tab, by the rules the real one uses. */
+export function demoEventsTogether(
+  today: string,
+  friends: { public_id: string; full_name: string; email: string }[],
+): EventWithFriends[] {
+  const events = demoEvents(today).filter(isDemoHost);
+  const hosting = (ids: string[]) => eventParts(ids, []);
+  return nextEventsTogether(
+    events.map(demoSharedEvent),
+    hosting(events.map((event) => event.id)),
+    friends.map((friend) => ({
+      person: { public_id: friend.public_id, full_name: friend.full_name },
+      parts: hosting(events.filter((event) => demoGoes(event, friend)).map((event) => event.id)),
+    })),
+    today,
+  );
+}
+
+/**
  * Events that link guests to a demo registry, for its banner. Remi & Max
  * manage the ones they host; the others they can only see, or unlink.
  */
@@ -738,6 +838,7 @@ export function demoEventsForRegistry(today: string, registryId: string) {
       theme_color: e.theme_color ?? null,
       header_pattern: e.header_pattern ?? null,
       icon: bandIcon(eventDesign(e.design), e.event_type),
+      look: eventBandLook(e),
       canManage: isDemoHost(e),
     }));
 }

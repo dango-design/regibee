@@ -2,7 +2,7 @@ import { findEventBySlug } from "@/lib/event-links";
 import { findListBySlug } from "@/lib/list-links";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { splitEventFamilies } from "@/lib/household-split-server";
-import { bandIcon, eventDesign } from "@/lib/event-design";
+import { bandIcon, eventBandLook, eventDesign, type EventBandLook } from "@/lib/event-design";
 import { LIST_LOOK_COLUMNS, listLook, type ListLook, type PickableList } from "@/lib/list-look";
 import { giftStatusHiddenFrom, reservationsHiddenFrom } from "@/lib/gifts";
 import { itemsHiddenFromOwner, loadItemsForLists } from "@/lib/list-items";
@@ -112,6 +112,13 @@ export async function getEventForEditor(
   return found?.canEdit ? found : null;
 }
 
+/** The event's owner first, then its co-hosts of either role: everyone who hears about RSVPs and comments. */
+export async function eventHostIds(event: Pick<EventDetails, "id" | "owner_id">): Promise<string[]> {
+  const { data } = await supabaseAdmin.from("event_hosts").select("user_id").eq("event_id", event.id);
+  const coHosts = (data || []).map((row) => row.user_id as string).filter((id) => id !== event.owner_id);
+  return [event.owner_id, ...coHosts];
+}
+
 /**
  * The event's guests. Requests to join ('requested' and 'declined') aren't
  * guests, so they're left out unless `withRequests` asks for them: every
@@ -178,6 +185,8 @@ export type InvitedEventEntry = Pick<
   | "design"
   | "hosted_by"
   | "cancelled_at"
+  | "rsvp_by"
+  | "close_at_rsvp_by"
 > & {
   rsvp_status: EventGuest["rsvp_status"];
   /** The user's own guest link token. */
@@ -246,7 +255,7 @@ export async function listInvitedEventsForUser(viewer: {
 
   const { data, error } = await supabaseAdmin
     .from("events")
-    .select("id, slug, title, event_type, event_date, start_time, end_time, time_zone, image_url, theme_color, header_pattern, design, hosted_by, cancelled_at")
+    .select("id, slug, title, event_type, event_date, start_time, end_time, time_zone, image_url, theme_color, header_pattern, design, hosted_by, cancelled_at, rsvp_by, close_at_rsvp_by")
     .in("id", [...guestByEvent.keys()])
     // A host on their own guest list sees the event under the ones they host.
     .neq("owner_id", viewer.id)
@@ -337,7 +346,12 @@ async function managedRegistryIds(userId: string): Promise<string[]> {
   return [...new Set([...(managed || []).map((m) => m.registry_id as string), ...(owned || []).map((r) => r.id as string)])];
 }
 
-export type LinkedEventEntry = Pick<EventDetails, "id" | "slug" | "title" | "event_date" | "event_type"> & {
+type LinkedEventColumns = Pick<
+  EventDetails,
+  "id" | "slug" | "title" | "event_date" | "event_type" | "image_url" | "theme_color" | "header_pattern" | "design" | "cancelled_at"
+>;
+
+export type LinkedEventEntry = LinkedEventColumns & {
   /** Which of the user's registries it links. */
   registryTitles: string[];
 };
@@ -353,7 +367,7 @@ export async function listLinkedEventsForUser(userId: string): Promise<LinkedEve
 
   const { data: links } = await supabaseAdmin
     .from("event_registries")
-    .select("event_id, registries(title), events(id, slug, title, event_date, event_type, owner_id)")
+    .select("event_id, registries(title), events(id, slug, title, event_date, event_type, image_url, theme_color, header_pattern, design, cancelled_at, owner_id)")
     .in("registry_id", registryIds);
   if (!links || links.length === 0) return [];
 
@@ -364,7 +378,7 @@ export async function listLinkedEventsForUser(userId: string): Promise<LinkedEve
   for (const link of links as unknown as {
     event_id: string;
     registries: { title: string } | null;
-    events: (Pick<EventDetails, "id" | "slug" | "title" | "event_date" | "event_type"> & { owner_id: string }) | null;
+    events: (LinkedEventColumns & { owner_id: string }) | null;
   }[]) {
     const event = link.events;
     if (!event || event.owner_id === userId || hostedIds.has(event.id)) continue;
@@ -374,6 +388,11 @@ export async function listLinkedEventsForUser(userId: string): Promise<LinkedEve
       title: event.title,
       event_date: event.event_date,
       event_type: event.event_type,
+      image_url: event.image_url,
+      theme_color: event.theme_color,
+      header_pattern: event.header_pattern,
+      design: event.design,
+      cancelled_at: event.cancelled_at,
       registryTitles: [],
     };
     if (link.registries?.title) entry.registryTitles.push(link.registries.title);
@@ -389,6 +408,8 @@ export type RegistryEventEntry = Pick<EventDetails, "id" | "slug" | "title" | "e
   header_pattern: string | null;
   /** The icon on the invitation's band (bandIcon), or null when the host chose none. */
   icon: string | null;
+  /** What's behind the invitation, in place of the color and pattern when it has one (eventBandLook). */
+  look: EventBandLook;
   /** Whether the viewer hosts it. Hosts open the event's dashboard; others see the guest page. */
   canManage: boolean;
   /**
@@ -427,28 +448,30 @@ export async function listEventsForRegistry(
   const [{ data }, { data: hosted }, guestRows] = await Promise.all([
     supabaseAdmin
       .from("events")
-      .select("id, slug, title, event_date, event_type, owner_id, theme_color, header_pattern, design")
+      .select("id, slug, title, event_date, event_type, owner_id, image_url, theme_color, header_pattern, design")
       .in("id", ids),
     supabaseAdmin.from("event_hosts").select("event_id").eq("user_id", viewerId).in("event_id", ids),
     guest ? findViewerGuestRows({ id: viewerId, email: guest.email }, ids) : Promise.resolve(new Map<string, ViewerGuestRow>()),
   ]);
   const events = (data || []) as (Pick<EventDetails, "id" | "slug" | "title" | "event_date" | "event_type"> & {
     owner_id: string;
+    image_url: string | null;
     theme_color: string | null;
     header_pattern: string | null;
     design: unknown;
   })[];
   const hostedIds = new Set((hosted || []).map((h) => h.event_id as string));
 
-  // The list's page draws each event in its invitation's color, pattern and
-  // icon, so it reads as the event's and not as one more fact about the list.
+  // The list's page draws each event in its invitation's look, so it reads as
+  // the event's and not as one more fact about the list.
   return events
-    .map(({ owner_id, design, ...event }) => {
+    .map(({ owner_id, image_url, design, ...event }) => {
       const canManage = owner_id === viewerId || hostedIds.has(event.id);
       const guestToken = canManage ? undefined : guestRows.get(event.id)?.token;
       return {
         ...event,
         icon: bandIcon(eventDesign(design), event.event_type),
+        look: eventBandLook({ ...event, image_url, design }),
         canManage,
         guestList: guestLists.has(event.id),
         ...(guestToken ? { guestToken } : {}),
@@ -797,7 +820,7 @@ export async function getSignupSheet(eventId: string): Promise<SignupSheetWithRo
 export async function getEventMessages(eventId: string, limit = 20): Promise<EventMessage[]> {
   const { data } = await supabaseAdmin
     .from("event_messages")
-    .select("id, event_id, sent_by, kind, audience, guest_id, subject, body, recipients, tag_name, created_at")
+    .select("id, event_id, sent_by, kind, audience, guest_id, subject, body, recipients, guest_ids, edited_at, tag_name, created_at")
     .eq("event_id", eventId)
     .is("removed_at", null)
     .order("created_at", { ascending: false })
@@ -854,14 +877,14 @@ export async function listOtherEventsForCopy(
 }
 
 /** People the host asked to make a gift list, who haven't yet (see startPlan). */
-export async function getPendingListRequests(eventId: string): Promise<{ name: string; email: string }[]> {
+export async function getPendingListRequests(eventId: string): Promise<{ id: string; name: string; email: string }[]> {
   const { data } = await supabaseAdmin
     .from("event_list_requests")
-    .select("name, email")
+    .select("id, name, email")
     .eq("event_id", eventId)
     .is("fulfilled_at", null)
     .order("created_at");
-  return (data || []) as { name: string; email: string }[];
+  return (data || []) as { id: string; name: string; email: string }[];
 }
 
 // ── Everyone gives everyone ──────────────────────────────────

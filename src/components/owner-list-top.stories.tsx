@@ -3,8 +3,10 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import type { ListVisibility, ProfileAudience } from "@/lib/list-access";
 import { NavBar } from "./nav-bar";
 import { listHeader } from "@/lib/list-headers";
-import { ListHeaderPicker } from "./list-header-picker";
+import { ListDesigner } from "./list-designer";
+import { BABY_LIST, pickedDesign } from "./list-design-samples";
 import { OwnerListTop } from "./owner-list-top";
+import { eventBandLook } from "@/lib/event-design";
 import { PHONE_MODES } from "@/stories/viewports";
 import { leadsTo } from "@/stories/flows/flow-edges";
 
@@ -28,12 +30,14 @@ const withListPage: Decorator = (Story) => (
   </div>
 );
 
-const picker = (title: string, header = listHeader(), occasion: "baby" | null = null) => (
-  <ListHeaderPicker
+const designButton = (
+  <ListDesigner
     registryId="reg-1"
-    title={title}
-    header={header}
-    occasion={occasion}
+    list={BABY_LIST}
+    design={null}
+    header={null}
+    photoUrl={null}
+    occasion={null}
     saveAction={fn(async () => ({ error: null }))}
   />
 );
@@ -51,7 +55,7 @@ const meta: Meta<typeof OwnerListTop> = {
     access: { visibility: "link", audience: "friends", href: "#settings" },
     sharePath: "/r/dorothys-wishlist-k2m9x4p7q1zw",
     links: { preview: "/r/dorothys-wishlist-k2m9x4p7q1zw", settings: "#settings", plan: "#plan" },
-    customize: picker("Dorothy's Wishlist"),
+    customize: designButton,
     progress: { total: 6, toBuy: 5, boughtByYou: 0, gifted: 1, covered: 0 },
     events: [],
     unlinkAction: fn(async () => ({ error: null })),
@@ -307,7 +311,7 @@ export const EverythingShowing: Story = {
     itemCount: 32,
     dateLabel: "Due date: February 4, 2027",
     access: { visibility: "public", audience: "everyone", href: "#settings" },
-    customize: picker("Remi & Max's Baby Registry", listHeader(), "baby"),
+    customize: designButton,
     progress: null,
     hidden: { revealed: 2, href: "?tab=purchases", settingsHref: "#reservations" },
     events: [
@@ -329,6 +333,43 @@ export const OnPhone: Story = {
   ...EverythingShowing,
   parameters: { ...EverythingShowing.parameters, chromatic: { modes: PHONE_MODES } },
   globals: { viewport: { value: "mobile1" } },
+};
+
+/** The event's bar shows its invitation's scene, or its background when there's no card. */
+export const EventsWithScenes: Story = {
+  args: {
+    ...EverythingShowing.args,
+    hidden: undefined,
+    checklist: undefined,
+    events: [
+      {
+        id: "e4",
+        title: "Woodland Baby Shower",
+        event_date: "2026-12-05",
+        event_type: "baby_shower",
+        canManage: true,
+        theme_color: "#a0e6d2",
+        look: eventBandLook({ event_type: "baby_shower", design: { scene: "paper-woodland", cover: "none" } }),
+      },
+      {
+        id: "e5",
+        slug: "sip-and-see-k2m",
+        title: "Winter Sip and See",
+        event_date: "2026-12-20",
+        event_type: "other",
+        canManage: false,
+        look: eventBandLook({ event_type: "other", design: { scene: "painted-winter", cover: "none" } }),
+      },
+      {
+        id: "e6",
+        title: "Sunday Brunch",
+        event_date: "2027-01-10",
+        event_type: "gathering",
+        canManage: true,
+        look: eventBandLook({ event_type: "gathering", design: { backdrop: "sage", cover: "none" } }),
+      },
+    ],
+  },
 };
 
 /** No events yet: a small "Planning a party?" part that goes away when dismissed. */
@@ -354,11 +395,21 @@ export const BabyHeader: Story = {
   args: {
     ...EverythingShowing.args,
     header: listHeader({ color: "blush", pattern: "feet" }),
-    customize: picker("Remi & Max's Baby Registry", listHeader({ color: "blush", pattern: "feet" }), "baby"),
+    customize: designButton,
   },
 };
 
 export const BabyHeaderDark: Story = {
   ...BabyHeader,
   parameters: { theme: "dark" },
+};
+
+/** With a design, the band is its scene, its photo, or its cover's color and pattern. */
+export const DesignedScene: Story = {
+  args: { title: "Remi & Max's Baby Registry", occasion: "Baby registry", design: pickedDesign("paper-woodland") },
+};
+
+export const DesignedCard: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: { design: pickedDesign("picnic") },
 };

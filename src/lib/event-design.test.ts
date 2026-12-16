@@ -4,6 +4,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  DESIGN_KINDS,
+  designInUse,
+  firstDesigns,
+  galleryDesigns,
+  sceneAccent,
+  styleAccent,
   BACKDROPS,
   bandIcon,
   BODY_FONTS,
@@ -28,9 +34,11 @@ import {
   INVITATION_SECTIONS,
   accentColor,
   eventBackdrop,
+  eventCardLook,
   giftListsColor,
   hasColoredCover,
   eventDesign,
+  eventOccasion,
   listedSections,
   moveSection,
   readEventDesign,
@@ -266,6 +274,28 @@ test("the band's icon follows the occasion until the host picks one", () => {
   assert.deepEqual(designToSend({ backdrop: "sage" }, { ...eventDesign({ backdrop: "sage" }), icon: "sun" }), { backdrop: "sage", icon: "sun" });
 });
 
+test("an event's card gets its scene, or its background when there's no card", () => {
+  const event = { event_type: "birthday", theme_color: "#a0e6d2", header_pattern: "flowers" };
+  assert.deepEqual(eventCardLook(event), {
+    themeColor: "#a0e6d2",
+    headerPattern: "flowers",
+    icon: "cake",
+    scene: null,
+    backdrop: null,
+  });
+  // The scene shows with a card on it too, as at the top of the event's own page.
+  assert.equal(eventCardLook({ ...event, design: { scene: "painted-winter", cover: "none" } }).scene, "painted-winter");
+  assert.equal(eventCardLook({ ...event, design: { scene: "painted-winter" } }).scene, "painted-winter");
+  // A photo behind it all takes the scene's place.
+  const behind = { ...event, image_url: "https://example.com/p.jpg", design: { scene: "painted-winter", photo_placement: "behind" } };
+  assert.equal(eventCardLook(behind).scene, null);
+  // With a card, the cover's color is drawn, not the background's.
+  assert.equal(eventCardLook({ ...event, design: { backdrop: "sage" } }).backdrop, null);
+  const noCard = { ...event, design: { backdrop: "sage", cover: "none" } };
+  assert.deepEqual(eventCardLook(noCard).backdrop, eventBackdrop(eventDesign(noCard.design), event.theme_color, "birthday"));
+  assert.ok(eventCardLook(noCard).backdrop);
+});
+
 test("every occasion's icon is one the host can pick", () => {
   const ids = EVENT_ICONS.map((icon) => icon.id);
   for (const occasion of OCCASION_IDS) {
@@ -459,4 +489,68 @@ test("every scene is a design with no card, and baby showers see theirs first", 
   const baby = sceneDesignsFor("baby_shower");
   assert.equal(baby.length, SCENE_DESIGNS.length);
   assert.ok(baby.slice(0, 6).every((style) => style.suits?.length === 1 && style.suits[0] === "baby"));
+});
+
+const designNamed = (id: string) => [...INVITATION_STYLES, ...SCENE_DESIGNS].find((style) => style.id === id)!;
+
+test("the gallery has every design once, the ones that suit first, with a card among the first few", () => {
+  const baby = galleryDesigns("baby");
+  assert.equal(baby.length, INVITATION_STYLES.length + SCENE_DESIGNS.length);
+  assert.equal(new Set(baby.map((style) => style.id)).size, baby.length);
+  assert.deepEqual(
+    baby.slice(0, 5).map((style) => style.id),
+    ["painted-moon", "paper-woodland", "sweet", "print-stork", "painted-ducks"],
+  );
+  const firstOther = baby.findIndex((style) => !style.suits?.includes("baby"));
+  assert.ok(baby.slice(firstOther).every((style) => !style.suits?.includes("baby")));
+  // A wishlist for no occasion doesn't open on storks and cribs.
+  const any = galleryDesigns(null);
+  assert.equal(any.length, baby.length);
+  assert.ok(any.slice(0, 20).every((style) => style.suits?.join() !== "baby"));
+  for (const kind of DESIGN_KINDS) assert.ok(baby.some((style) => style.suits?.includes(kind.id)), kind.id);
+});
+
+test("a get-together opens on a cookout and a game night, and can be narrowed down to games or outdoors", () => {
+  const first = galleryDesigns(eventOccasion("gathering")).slice(0, 2);
+  assert.deepEqual(first.map((style) => style.id), ["print-cookout", "paper-games"]);
+  // Weddings and birthdays still open on their own.
+  assert.equal(galleryDesigns("wedding")[0].id, "paper-garden");
+  assert.equal(galleryDesigns("birthday")[0].id, "painted-balloons");
+  for (const kind of ["games", "outdoors"] as const) {
+    const designs = galleryDesigns(null).filter((style) => style.suits?.includes(kind));
+    assert.ok(designs.some((style) => style.look?.scene) && designs.some((style) => !style.look?.scene), kind);
+  }
+});
+
+test("the picked design is always among the first few", () => {
+  const designs = galleryDesigns("baby");
+  assert.deepEqual(firstDesigns(designs, 5, null), designs.slice(0, 5));
+  assert.deepEqual(firstDesigns(designs, 5, designs[2].id), designs.slice(0, 5));
+  assert.deepEqual(firstDesigns(designs, 5, "spooky"), [...designs.slice(0, 4), designNamed("spooky")]);
+});
+
+test("an invitation with a few things changed still counts as its design", () => {
+  const picnic = designNamed("picnic");
+  const value = { color: picnic.color, pattern: picnic.pattern, font: picnic.font };
+  const design = withStyle(DEFAULT_DESIGN, picnic);
+  assert.equal(designInUse(value, design, null), picnic);
+  assert.equal(designInUse({ ...value, font: "script" }, design, picnic), picnic);
+  assert.equal(designInUse({ ...value, font: "script" }, design, null), null);
+  // Another scene is another design.
+  assert.equal(designInUse(value, withScene(design, "painted-sea"), picnic)?.id, "painted-sea");
+});
+
+test("a scene's accent is its ready-made design's", () => {
+  assert.equal(sceneAccent("painted-sea"), styleAccent(designNamed("painted-sea")));
+  assert.equal(sceneAccent("nowhere"), "");
+});
+
+test("a scene moves until the host makes it still, whichever scene it is", () => {
+  assert.equal(eventDesign({ scene: "painted-sea" }).sceneMotion, true);
+  const still = eventDesign({ scene: "painted-sea", scene_motion: false });
+  assert.equal(still.sceneMotion, false);
+  assert.deepEqual(storedDesign(still), { scene: "painted-sea", scene_motion: false });
+  assert.equal(withStyle(still, designNamed("painted-moon")).sceneMotion, false);
+  // Moving again leaves nothing saved.
+  assert.deepEqual(designToSend({ scene: "painted-sea", scene_motion: false }, { ...still, sceneMotion: true }), { scene: "painted-sea" });
 });

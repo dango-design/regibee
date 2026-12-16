@@ -14,15 +14,19 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { PreviewEmailButton, WithEmailPreview, type EventEmailAbout } from "@/components/email-pane";
 import { TextArea } from "@/components/base/textarea/textarea";
-import { cancelEvent, deleteEvent, planEventAgain } from "@/lib/actions/events";
+import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
+import { eventCancelledHtml, eventCancelledSubject } from "@/lib/email-templates";
+import { PlanAgainDialog, type PlanAction } from "@/components/plan-again-dialog";
+import type { PlanAgainEvent } from "@/lib/plan-again";
+import { cancelEvent, deleteEvent } from "@/lib/actions/events";
 import { cancellationNotice } from "@/lib/event-updates";
 import { stoppedNotice } from "@/lib/email-bounces";
 import { deletePhrase } from "@/lib/delete-confirmation";
 
 type Choice = "plan-again" | "cancel" | "delete";
 
-type PlanAction = (eventId: string) => Promise<{ error: string } | { error: null; id: string }>;
 type DeleteAction = (eventId: string) => Promise<{ error: string | null } | undefined | void>;
 type CancelAction = (eventId: string, note: string) => Promise<{ error: string } | { error: null; emailed: number }>;
 
@@ -39,7 +43,10 @@ export function EventActionsMenu({
   cancellationCount = 0,
   cancellationStopped = 0,
   cancelled = false,
-  planAction = planEventAgain,
+  emailAbout,
+  plan,
+  planAction,
+  today,
   deleteAction = deleteEvent,
   cancelAction = cancelEvent,
 }: {
@@ -53,8 +60,14 @@ export function EventActionsMenu({
   cancellationStopped?: number;
   /** The event is already cancelled: no Cancel, and deleting emails nobody. */
   cancelled?: boolean;
+  /** What the "cancelled" email says about the event, for its preview. Without it, there's no preview. */
+  emailAbout?: EventEmailAbout;
+  /** The event's date and what it has, for "Plan it again". */
+  plan: PlanAgainEvent;
   /** Stand-ins for the server actions. The demo and stories pass them. */
   planAction?: PlanAction;
+  /** Today's date (YYYY-MM-DD). Stories pass a fixed one. */
+  today?: string;
   deleteAction?: DeleteAction;
   cancelAction?: CancelAction;
 }) {
@@ -63,6 +76,27 @@ export function EventActionsMenu({
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+
+  // The email cancelling or deleting sends. A deleted event has no invitation
+  // left to link, and takes no note.
+  const cancelledEmail = (deleting: boolean) =>
+    emailAbout && cancellationCount > 0
+      ? {
+          subject: eventCancelledSubject(emailAbout.eventTitle),
+          html: eventCancelledHtml({
+            guestName: "Guest",
+            hostName: emailAbout.hostName,
+            eventTitle: emailAbout.eventTitle,
+            date: emailAbout.eventDate,
+            note: deleting ? null : note,
+            invitationUrl: deleting ? null : "#",
+          }),
+          from: `${emailAbout.hostName} via Regibee`,
+          to: cancellationCount === 1 ? "1 guest" : `${cancellationCount} guests`,
+        }
+      : null;
+  const cancelEmail = cancelledEmail(false);
+  const deleteEmail = cancelled ? null : cancelledEmail(true);
 
   const choose = (choice: Choice) => {
     setError("");
@@ -74,22 +108,10 @@ export function EventActionsMenu({
     if (!value && !working) setOpen(null);
   };
 
-  const planAgain = async () => {
-    setWorking(true);
-    setError("");
-    const result = await planAction(eventId);
-    if (result.error !== null) {
-      setError(result.error);
-      setWorking(false);
-      return;
-    }
-    router.push(`/dashboard/events/${result.id}/edit`);
-  };
-
   const cancel = async () => {
     setWorking(true);
     setError("");
-    const result = await cancelAction(eventId, note);
+    const result = await answerFrom(cancelAction(eventId, note), MAY_HAVE_SAVED);
     setWorking(false);
     if (result.error !== null) {
       setError(result.error);
@@ -102,7 +124,7 @@ export function EventActionsMenu({
   const remove = async () => {
     setWorking(true);
     setError("");
-    const result = await deleteAction(eventId);
+    const result = await answerFrom(deleteAction(eventId));
     // On success the action redirects, so only errors come back.
     if (result?.error) {
       setError(result.error);
@@ -131,36 +153,18 @@ export function EventActionsMenu({
         </Dropdown.Popover>
       </Dropdown.Root>
 
-      <Dialog open={open === "plan-again"} onOpenChange={onOpenChange}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Plan this event again?</DialogTitle>
-            <DialogDescription>
-              A new event a year later, with the same guests and settings. Replies start over. No one is emailed.
-            </DialogDescription>
-          </DialogHeader>
-          {error && (
-            <p role="alert" className="text-sm text-error-primary">
-              {error}
-            </p>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(null)} disabled={working}>
-              Cancel
-            </Button>
-            <Button onClick={planAgain} disabled={working}>
-              <span className="inline-flex items-center gap-1.5">
-                {working && <Loader2 className="size-4 animate-spin" />}
-                Plan it again
-              </span>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <PlanAgainDialog
+        open={open === "plan-again"}
+        onOpenChange={onOpenChange}
+        eventId={eventId}
+        event={plan}
+        planAction={planAction}
+        today={today}
+      />
 
       {isOwner && !cancelled && (
         <Dialog open={open === "cancel"} onOpenChange={onOpenChange}>
-          <DialogContent>
+          <DialogContent size={cancelEmail ? "wide" : "default"}>
             <DialogHeader>
               <DialogTitle>Cancel this event?</DialogTitle>
               <DialogDescription>
@@ -173,14 +177,16 @@ export function EventActionsMenu({
                   .join(" ")}
               </DialogDescription>
             </DialogHeader>
-            <TextArea
-              label="Note to guests (optional)"
-              value={note}
-              onChange={setNote}
-              maxLength={1000}
-              rows={3}
-              placeholder="So sorry, we're under the weather. We'll pick a new date soon!"
-            />
+            <WithEmailPreview email={cancelEmail}>
+              <TextArea
+                label="Note to guests (optional)"
+                value={note}
+                onChange={setNote}
+                maxLength={1000}
+                rows={cancelEmail ? 5 : 3}
+                placeholder="So sorry, we're under the weather. We'll pick a new date soon!"
+              />
+            </WithEmailPreview>
             {error && (
               <p role="alert" className="text-sm text-error-primary">
                 {error}
@@ -223,7 +229,9 @@ export function EventActionsMenu({
           working={working}
           error={error}
           onConfirm={remove}
-        />
+        >
+          {deleteEmail && <PreviewEmailButton email={deleteEmail} />}
+        </ConfirmDeleteDialog>
       )}
     </>
   );

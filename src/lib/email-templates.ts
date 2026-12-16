@@ -15,12 +15,28 @@ import { answerLabel } from "@/lib/rsvp-questions";
 import { formatPrice } from "@/lib/money";
 import { formatBirthdayDate } from "@/lib/gift-profile";
 import { holdLength } from "@/lib/gifts";
+import { paymentNote, paypalPayUrl, venmoPayUrl } from "@/lib/payment-links";
 import { midSentence } from "@/lib/registry-copy";
-import { SAVE_THE_DATE_BUTTON, type EventEmailDetails, type SendContent, type SendKind } from "@/lib/event-sends";
+import {
+  NO_SEND_WORDS,
+  defaultSendButton,
+  defaultSendWords,
+  hostsOnCard,
+  greetingLine,
+  replyByLine,
+  sendFromName,
+  showsSendLine,
+  type EventEmailDetails,
+  type SendContent,
+  type SendGifts,
+  type SendKind,
+} from "@/lib/event-sends";
 import {
   EMAIL_BOX_STYLE,
+  EMAIL_COLORS,
   EMAIL_MUTED,
   EMAIL_SMALL_STYLE,
+  emailBoxStyle,
   emailButton,
   emailCopyLink,
   emailItemCard,
@@ -30,6 +46,7 @@ import {
   emailQuote,
   escapeHtml,
   multiline,
+  type EmailColors,
 } from "./email-font.ts";
 
 function plural(count: number, one: string, many: string): string {
@@ -46,13 +63,20 @@ function itemDetails(opts: { quantity?: number; price?: number | null; storeName
   return parts.join(" · ");
 }
 
-function formatPaymentBlock(paymentMethods?: { venmo?: string; paypal?: string; zelle?: string }): string {
+/** The owners' handles, with a link that opens Venmo or PayPal with the amount filled in where one can be built. */
+function formatPaymentBlock(
+  paymentMethods: { venmo?: string; paypal?: string; zelle?: string } | undefined,
+  gift: { amount: number; title: string },
+): string {
   if (!paymentMethods || (!paymentMethods.venmo && !paymentMethods.paypal && !paymentMethods.zelle)) {
     return "";
   }
+  const venmoUrl = venmoPayUrl({ handle: paymentMethods.venmo, amount: gift.amount, note: paymentNote(gift.title) });
+  const paypalUrl = paypalPayUrl({ handle: paymentMethods.paypal, amount: gift.amount });
+  const payLink = (url: string | null) => (url ? ` &nbsp;·&nbsp; ${emailLink(url, `Pay ${formatPrice(gift.amount)}`)}` : "");
   const lines = [];
-  if (paymentMethods.venmo) lines.push(`<strong>Venmo:</strong> ${escapeHtml(paymentMethods.venmo)}`);
-  if (paymentMethods.paypal) lines.push(`<strong>PayPal:</strong> ${escapeHtml(paymentMethods.paypal)}`);
+  if (paymentMethods.venmo) lines.push(`<strong>Venmo:</strong> ${escapeHtml(paymentMethods.venmo)}${payLink(venmoUrl)}`);
+  if (paymentMethods.paypal) lines.push(`<strong>PayPal:</strong> ${escapeHtml(paymentMethods.paypal)}${payLink(paypalUrl)}`);
   if (paymentMethods.zelle) lines.push(`<strong>Zelle:</strong> ${escapeHtml(paymentMethods.zelle)}`);
   return `<p style="${EMAIL_BOX_STYLE}">If you haven't sent it yet:<br/>${lines.join("<br/>")}</p>`;
 }
@@ -272,7 +296,7 @@ export function cashFundContributionBuyerHtml(opts: {
     heading: `Thanks for giving ${formatPrice(opts.amount)}!`,
     body: `
       <p>Your gift goes to <strong>${escapeHtml(opts.fundTitle)}</strong>. ${escapeHtml(opts.parentName)} will really appreciate it.</p>
-      ${formatPaymentBlock(opts.paymentMethods)}
+      ${formatPaymentBlock(opts.paymentMethods, { amount: opts.amount, title: opts.fundTitle })}
       ${opts.registryUrl ? emailButton(opts.registryUrl, "See the list") : ""}`,
     footer: `You're getting this because you gave to a gift fund on ${escapeHtml(opts.registryTitle)}. Regibee never handles the money.`,
   });
@@ -534,6 +558,10 @@ export function completionDiscountOwnerHtml(opts: {
 
 // ── Invitations ──────────────────────────────────────────────
 
+export function managerInviteSubject(inviterName: string, registryTitle: string): string {
+  return `${inviterName} invited you to manage "${registryTitle}"`;
+}
+
 export function managerInviteHtml(opts: {
   inviterName: string;
   registryTitle: string;
@@ -568,6 +596,10 @@ export function followRequestHtml(opts: {
       ${emailLinks([{ href: opts.profileUrl, label: `See ${opts.followerName}'s profile` }])}`,
     footer: `You're getting this because someone asked to follow you on Regibee. ${emailLink(opts.settingsUrl, "Turn off these emails")}`,
   });
+}
+
+export function followInviteSubject(inviterName: string): string {
+  return `${inviterName} wants to follow you on Regibee`;
 }
 
 export function followInviteHtml(opts: {
@@ -673,7 +705,7 @@ function whenLine(event: EventEmailDetails): string {
   return [event.date, event.time].filter(Boolean).join(" · ");
 }
 
-function eventFactsBlock(event: EventEmailDetails): string {
+function eventFactsBlock(event: EventEmailDetails, colors: EmailColors = EMAIL_COLORS): string {
   const rows: string[] = [];
   if (event.date) {
     rows.push(
@@ -685,32 +717,24 @@ function eventFactsBlock(event: EventEmailDetails): string {
       .filter(Boolean)
       .map((part) => multiline(part!))
       .join("<br/>");
-    const map = event.mapUrl ? `<br/>${emailLink(event.mapUrl, "Map")}` : "";
+    const map = event.mapUrl ? `<br/>${emailLink(event.mapUrl, "Map", colors)}` : "";
     rows.push(`<strong>Where:</strong> ${place}${map}`);
   }
-  if (event.videoUrl) rows.push(`<strong>Join online:</strong> ${emailLink(event.videoUrl, event.videoUrl)}`);
+  if (event.videoUrl) rows.push(`<strong>Join online:</strong> ${emailLink(event.videoUrl, event.videoUrl, colors)}`);
   if (rows.length === 0) return "";
-  return `<p style="${EMAIL_BOX_STYLE}">${rows.join("<br/><br/>")}</p>`;
+  return `<p style="${emailBoxStyle(colors)}">${rows.join("<br/><br/>")}</p>`;
 }
 
 /**
- * One line about the gift exchange, since joining it is part of the RSVP. The
- * budget, the draw date and the lists are on the invitation.
+ * A line about the sign-up sheet or the gift exchange, such as "Gift
+ * exchange: join when you RSVP." The default's label is bold. A host's own
+ * words are shown as they wrote them.
  */
-function exchangeLine(event: EventEmailDetails): string {
-  if (!event.exchange) return "";
-  if (event.exchange.kind === "everyone") {
-    return `<p><strong>Gifts:</strong> everyone gives everyone. Add your wishlist when you RSVP.</p>`;
-  }
-  return `<p><strong>Gift exchange:</strong> join when you RSVP.</p>`;
-}
-
-function signupLine(event: EventEmailDetails): string {
-  if (!event.signup) return "";
-  const what = event.signup.mealTrain
-    ? "Pick a day to help when you reply. You'll get the drop-off address once you sign up."
-    : "Pick what you'll bring when you RSVP.";
-  return `<p><strong>${escapeHtml(event.signup.title)}:</strong> ${what}</p>`;
+function labeledLine(words: string, fallback: string): string {
+  if (!fallback) return "";
+  if (words) return `<p>${multiline(words)}</p>`;
+  const label = fallback.lastIndexOf(": ") + 1;
+  return `<p><strong>${escapeHtml(fallback.slice(0, label))}</strong>${escapeHtml(fallback.slice(label))}</p>`;
 }
 
 /**
@@ -750,20 +774,35 @@ function guestListFooter(hostName: string, eventTitle: string): string {
 export interface InvitationSend {
   kind: SendKind;
   content: SendContent;
-  /** The first names "Hi …," uses (greetingName), or null to leave it out. */
+  /** The first names the greeting uses (greetingName), or null to leave it out. */
   greeting?: string | null;
   /** The invitation's design as a picture (src/app/api/event-card), for content.hero "design". */
   designUrl?: string | null;
-  /** The event's gift lists and note, for the gifts line. */
-  gifts?: { titles: string[]; note: string | null } | null;
+  /** The event's gift lists and note. */
+  gifts?: SendGifts | null;
+  /** The event's colors (eventEmailColors). Regibee's without them. */
+  colors?: EmailColors | null;
+  /** Who a reply reaches, for the last line (replyNames). */
+  replyNames?: string[] | null;
+}
+
+/** The design's picture, without its "Hosted by" line when the host left that out (src/app/api/event-card). */
+function cardUrl(url: string, hosts: boolean): string {
+  return hosts ? url : `${url}${url.includes("?") ? "&" : "?"}hosts=0`;
 }
 
 /**
  * The invitation a host emails to a guest, the save the date, and the
- * reminder to guests who haven't replied. The picture and the button both
- * open the guest's own RSVP link. With `send`, the host's choices for that
- * send decide the subject's words, the picture, the greeting and which lines
- * show. Without it, it's the invitation or reminder as it was before sends.
+ * reminder to guests who haven't replied. The picture and the button open the
+ * guest's own RSVP link, and the gift line opens `giftsUrl`. With `send`, the host's
+ * choices for that send decide the words, the picture, the greeting and which
+ * lines show. Without it, it's the invitation or reminder as it was before
+ * sends.
+ *
+ * The last line, under the card, says whose link it is and who a reply
+ * reaches. It names the host, not the From name they typed. They can change it
+ * or leave it out: "via Regibee" in the From line and the wordmark still say
+ * where the email came from.
  */
 export function eventInvitationHtml(opts: {
   guestName: string;
@@ -773,6 +812,12 @@ export function eventInvitationHtml(opts: {
   /** The host's own words, shown as they wrote them. Ignored with `send`, which has its own. */
   message?: string | null;
   rsvpUrl: string;
+  /**
+   * Where the gift line goes (sendGiftsPath), used only when the email shows
+   * one. It's required so a new caller can't send guests to the wrong page
+   * without an error: the line once opened the RSVP by mistake.
+   */
+  giftsUrl: string;
   reminder?: boolean;
   /** For a reminder: the host's own note, which takes the place of the line about them. */
   note?: string | null;
@@ -789,56 +834,65 @@ export function eventInvitationHtml(opts: {
       details: true,
       replyBy: true,
       gifts: false,
+      giftsVia: "link",
       extras: true,
-      button: "RSVP",
+      button: "",
+      from: "",
+      replyTo: null,
+      words: NO_SEND_WORDS,
+      leftOut: [],
+      offered: null,
     },
   };
-  const { kind, content } = send;
+  const { kind, content, gifts } = send;
+  const { words } = content;
+  const colors = send.colors ?? EMAIL_COLORS;
   const reminder = kind === "reminder";
   const saveTheDate = kind === "save_the_date";
   const mealTrain = Boolean(event.signup?.mealTrain);
+  const fromName = sendFromName(content, opts.hostName);
+  const defaults = defaultSendWords(kind, { fromName, event, gifts, hostName: opts.hostName, replyNames: send.replyNames });
 
   // The picture that leads the email: the design, or the host's own picture.
-  // The date, place and button stay as text under it, since many email apps
-  // hide pictures until the reader allows them.
+  // The title, date, place and button stay as text under it, since many email
+  // apps hide pictures until the reader allows them.
   const picture =
-    content.hero === "design" ? send.designUrl : content.hero === "picture" ? event.imageUrl : null;
-  const image = picture
-    ? `<p style="margin:0 0 20px;"><a href="${escapeHtml(opts.rsvpUrl)}"><img src="${escapeHtml(picture)}" alt="${escapeHtml(event.title)} invitation" style="display:block;width:100%;max-width:510px;height:auto;border-radius:12px;" /></a></p>`
-    : "";
+    content.hero === "design" ? send.designUrl && cardUrl(send.designUrl, hostsOnCard(content)) : content.hero === "picture" ? event.imageUrl : null;
 
-  const eyebrow = reminder
-    ? `Reminder from ${opts.hostName}`
-    : saveTheDate
-      ? `${opts.hostName} asked you to save the date`
-      : mealTrain
-        ? `${opts.hostName} is asking for help`
-        : `${opts.hostName} invited you`;
-  const greeting = content.greeting && send.greeting ? `<p>Hi ${escapeHtml(send.greeting)},</p>` : "";
-  // A reminder without the host's words says why it came.
+  const greeting =
+    content.greeting && send.greeting ? `<p>${escapeHtml(greetingLine(words.greeting, send.greeting))}</p>` : "";
+  // A reminder from before sends says why it came when it has no words. In a
+  // send, an empty message is the host's choice.
   const message = content.message
     ? `<p>${multiline(content.message)}</p>`
-    : reminder
+    : reminder && !opts.send
       ? mealTrain
-        ? `<p>${escapeHtml(opts.hostName)} is still looking for help.</p>`
-        : `<p>${escapeHtml(opts.hostName)} would love to know if you can make it.</p>`
+        ? `<p>${escapeHtml(fromName)} is still looking for help.</p>`
+        : `<p>${escapeHtml(fromName)} would love to know if you can make it.</p>`
       : "";
-  const hosted =
-    event.hostedBy && event.hostedBy !== opts.hostName
-      ? `<p style="color:${EMAIL_MUTED};">Hosted by ${escapeHtml(event.hostedBy)}</p>`
-      : "";
-  const facts = content.details ? eventFactsBlock(event) : "";
-  const button = saveTheDate
-    ? SAVE_THE_DATE_BUTTON
-    : mealTrain && content.button === "RSVP"
-      ? "Pick a day"
-      : content.button;
+  const hostedWords = showsSendLine(content, "hosted") ? words.hosted || defaults.hosted : "";
+  const hosted = hostedWords ? `<p style="color:${EMAIL_MUTED};">${escapeHtml(hostedWords)}</p>` : "";
+  const facts = content.details ? eventFactsBlock(event, colors) : "";
   const rsvpBy =
     content.replyBy && !saveTheDate && event.rsvpBy
-      ? `<p style="${EMAIL_SMALL_STYLE}">Please reply by ${escapeHtml(event.rsvpBy)}.</p>`
+      ? `<p style="${EMAIL_SMALL_STYLE}">${escapeHtml(replyByLine(words.replyBy, event.rsvpBy))}</p>`
       : "";
-  const gifts = content.gifts && !saveTheDate && send.gifts ? giftsLine(send.gifts) : "";
-  const extras = content.extras && !saveTheDate ? `${signupLine(event)}${exchangeLine(event)}` : "";
+  const giftWords =
+    content.giftsVia === "mention" ? words.giftsMention || defaults.giftsMention : words.gifts || defaults.gifts;
+  const giftLine =
+    content.gifts && !saveTheDate && gifts
+      ? [
+          defaults.gifts ? `<p>${emailLink(opts.giftsUrl, giftWords, colors)}</p>` : "",
+          gifts.note?.trim() ? `<p><strong>Gifts:</strong> ${multiline(gifts.note.trim())}</p>` : "",
+        ].join("")
+      : "";
+  const extras =
+    content.extras && !saveTheDate
+      ? [
+          showsSendLine(content, "signup") ? labeledLine(words.signup, defaults.signup) : "",
+          showsSendLine(content, "exchange") ? labeledLine(words.exchange, defaults.exchange) : "",
+        ].join("")
+      : "";
   // The reminder that follows the host's words used to sit on top; with a
   // greeting it reads better under it, so the order is greeting, message.
   const body = reminder && !opts.send
@@ -846,32 +900,22 @@ export function eventInvitationHtml(opts: {
     : `${greeting}${hosted}${facts}${message}`;
 
   return emailLayout({
-    top: image,
+    banner: picture ? { src: picture, alt: `${event.title} invitation`, href: opts.rsvpUrl } : null,
+    colors,
     preheader: saveTheDate
       ? `Save the date${whenLine(event) ? `: ${whenLine(event)}` : ""}. The invitation will follow.`
-      : whenLine(event) || `From ${opts.hostName}.`,
-    eyebrow,
-    heading: event.title,
+      : whenLine(event) || `From ${fromName}.`,
+    eyebrow: showsSendLine(content, "eyebrow") ? words.eyebrow || defaults.eyebrow : null,
+    heading: showsSendLine(content, "heading") ? words.heading || defaults.heading : "",
     body: `
       ${body}
-      ${emailButton(opts.rsvpUrl, button)}
+      ${emailButton(opts.rsvpUrl, content.button || defaultSendButton(kind, event), colors)}
       ${rsvpBy}
-      ${gifts}
+      ${giftLine}
       ${extras}
-      <p style="${EMAIL_SMALL_STYLE}">${saveTheDate ? "This link is just for you. It shows the details as they're settled." : "This link is just for you, so you can change your answer later."}</p>`,
-    footer: `Reply to this email to reach ${escapeHtml(opts.hostName)}. You're getting this because ${escapeHtml(opts.hostName)} added you to the guest list for ${escapeHtml(event.title)} on Regibee.`,
+      ${words.closing ? `<p>${multiline(words.closing)}</p>` : ""}`,
+    footer: showsSendLine(content, "footer") ? multiline(words.footer || defaults.footer) : null,
   });
-}
-
-/** The event's gift lists and the host's note about gifts, in one line. */
-function giftsLine(gifts: { titles: string[]; note: string | null }): string {
-  const parts: string[] = [];
-  if (gifts.titles.length > 0) {
-    parts.push(`${gifts.titles.map((t) => `<em>${escapeHtml(t)}</em>`).join(", ")} ${gifts.titles.length === 1 ? "is" : "are"} on the invitation.`);
-  }
-  if (gifts.note?.trim()) parts.push(multiline(gifts.note.trim()));
-  if (parts.length === 0) return "";
-  return `<p><strong>Gifts:</strong> ${parts.join(" ")}</p>`;
 }
 
 const RSVP_PHRASES: Record<"yes" | "no" | "maybe" | "waitlist", string> = {
@@ -1241,7 +1285,11 @@ export function dayBeforeReminderHtml(opts: {
   });
 }
 
-/** Sent to invited guests when the host deletes an event that hasn't happened yet. */
+export function eventCancelledSubject(eventTitle: string): string {
+  return `Cancelled: ${eventTitle}`;
+}
+
+/** Sent to invited guests when the host cancels an event, or deletes one that hasn't happened yet. */
 export function eventCancelledHtml(opts: {
   guestName: string;
   hostName: string;

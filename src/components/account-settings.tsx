@@ -25,6 +25,7 @@ import { GiftProfileForm, type SaveGiftProfile } from "@/components/gift-profile
 import { BirthdayEmailsSetting } from "@/components/birthday-emails-setting";
 import { GiftEmailsSetting } from "@/components/gift-emails-setting";
 import { EmailChangeForm } from "@/components/email-change-form";
+import { answerFrom } from "@/lib/action-answer";
 import { EMAIL_CHANGE_WORDS, type AccountEmail } from "@/lib/account-email";
 import type { GiftEmails } from "@/lib/gift-emails";
 import { PhotoUploadButton } from "@/components/photo-upload-button";
@@ -103,7 +104,7 @@ function RegistryListingRow({
         onChange={async (next) => {
           const before = audience;
           setAudience(next);
-          const result = await action(registry.id, next);
+          const result = await answerFrom(action(registry.id, next));
           if (result?.error) setAudience(before);
           return result;
         }}
@@ -229,6 +230,8 @@ export function AccountSettings({
     discoverable?: boolean;
     findable_by_email?: boolean;
     email_follow_requests?: boolean;
+    /** Leave out to hide the switch. */
+    show_friends_in_common?: boolean;
     /** What they wrote for everyone who opens their profile. */
     public_note?: string | null;
   };
@@ -305,7 +308,7 @@ export function AccountSettings({
   // The photo saves as soon as it's uploaded or removed, apart from the form
   // below, so there's no second step to forget.
   const savePhoto = async (url: string | null) => {
-    const result = await photoAction(url);
+    const result = await answerFrom(photoAction(url));
     if (result?.error) {
       setPhotoError(result.error);
       return;
@@ -321,7 +324,7 @@ export function AccountSettings({
     setSaving(true);
     setError("");
     setSaved(false);
-    const result = await saveAction(formData);
+    const result = await answerFrom(saveAction(formData));
     if (result?.error) {
       setError(result.error);
     } else {
@@ -341,7 +344,10 @@ export function AccountSettings({
   const { warning: leaveWarning } = useUnsavedChangesWarning(!readOnly && (profileDirty || giftProfileUnsaved || addressUnsaved));
 
   // One switch, saved on its own. saveProfile leaves out what isn't sent.
-  const saveSwitch = (field: "discoverable" | "findableByEmail" | "emailFollowRequests", on: boolean) => {
+  const saveSwitch = (
+    field: "discoverable" | "findableByEmail" | "showFriendsInCommon" | "emailFollowRequests",
+    on: boolean,
+  ) => {
     const formData = new FormData();
     formData.set(field, on ? "true" : "false");
     return saveAction(formData);
@@ -487,6 +493,14 @@ export function AccountSettings({
                   hint="Only by your whole address. Your email is never shown."
                   save={(on) => saveSwitch("findableByEmail", on)}
                 />
+                {profile.show_friends_in_common !== undefined && (
+                  <SettingCheckbox
+                    initial={profile.show_friends_in_common}
+                    label="Show friends in common"
+                    hint="Your friends see which of their other friends you're friends with."
+                    save={(on) => saveSwitch("showFriendsInCommon", on)}
+                  />
+                )}
                 <SettingCheckbox
                   initial={profile.email_follow_requests ?? true}
                   label="Email me when someone asks to follow me"

@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Button as AriaButton,
   Dialog as AriaDialog,
   DialogTrigger,
   Heading as AriaHeading,
   Popover as AriaPopover,
+  RouterProvider,
   type PopoverProps as AriaPopoverProps,
 } from "react-aria-components";
 import {
@@ -30,17 +32,21 @@ import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { SelectField } from "@/components/base/select/select-field";
 import { Tooltip } from "@/components/base/tooltip/tooltip";
 import { ListProgressBar, ListProgressKey } from "@/components/list-progress-bar";
+import { ReadOnly } from "@/components/read-only";
 import { RegistryAvatar } from "@/components/registry-avatar";
 import { UnlinkEventButton } from "@/components/unlink-event-button";
 import { GiftProfileAbout, ListNote, SizeList, giftProfileSummary } from "@/components/wish-list-hero";
 import type { BannerEvent } from "@/components/registry-events-banner";
+import { answerFrom } from "@/lib/action-answer";
 import { dismissEventPrompt, updateListSharing } from "@/lib/actions/registry";
 import { trackClick } from "@/lib/analytics-client";
 import { eventTheme, eventTypeLabel, formatShortEventDate } from "@/lib/events";
 import { normalizeThemeColor, themeColors } from "@/lib/event-colors";
-import { defaultEventIcon, eventPattern } from "@/lib/event-design";
+import { defaultEventIcon, eventPattern, photoPlacement } from "@/lib/event-design";
 import { eventPatternStyle } from "@/lib/event-band-style";
 import { eventIconComponent } from "@/lib/event-icons";
+import { eventScene } from "@/lib/event-scenes";
+import { BACKDROP_FILL, SCENE_INK, backdropVars, sceneInkVars } from "@/lib/invitation-style";
 import { HOST_FILL, HOST_INK, hostColorVars } from "@/lib/host-colors";
 import type { GiftProfile } from "@/lib/gift-profile";
 import { reservationsHiddenText, type GiftVisibility, type ListProgress } from "@/lib/gifts";
@@ -56,6 +62,9 @@ import {
   type ProfileAudience,
 } from "@/lib/list-access";
 import { listHeader, type ListHeader } from "@/lib/list-headers";
+import { listHasPictureBehind, type ListDesign } from "@/lib/list-design";
+import { CoverPhoto, DesignedBand, ON_PHOTO, type DesignedWords } from "@/components/designed-list";
+import { BandScene } from "@/components/event-host-band";
 import { planEventHref } from "@/lib/plan-event-link";
 import { hasCoverPhoto, heroWords, ListHeroBand, ListHeroTitle } from "@/components/list-hero-band";
 import { cx } from "@/lib/utils/cx";
@@ -79,8 +88,8 @@ export interface OwnerListTopProps {
   sharePath: string;
   /** Called after Share copies the link, to tick the setup card's Share step (src/lib/list-setup.ts). */
   linkCopiedAction?: () => Promise<unknown>;
-  /** The ⋯ menu's links. `plan` shows "Plan an event" when it's set. */
-  links: { preview: string; settings: string; plan?: string | null };
+  /** The ⋯ menu's links. `preview` is null where the list wouldn't open. `plan` shows "Plan an event" when it's set. */
+  links: { preview: string | null; settings: string; plan?: string | null };
   /** The viewer co-manages the list instead of owning it. */
   manager?: boolean;
   /** Where the items stand (listProgress in src/lib/gifts.ts). Null while reservations are hidden, since the count would be wrong. */
@@ -125,10 +134,18 @@ export interface OwnerListTopProps {
   giftProfile?: { profile: GiftProfile; name: string } | null;
   /** The band's color and pattern. Defaults to the light teal with dots. */
   header?: ListHeader;
-  /** The Header button (ListHeaderPicker with `compact`), among the band's tools. */
+  /** The design its managers picked (listDesign), drawn in place of `header`. */
+  design?: ListDesign | null;
+  /** The Design button (ListDesigner), among the band's tools. */
   customize?: ReactNode;
   /** Put in front of every link. The demo passes "/demo". */
   basePath?: string;
+  /**
+   * The support team's copy. Links and the Share panel open, but nothing that
+   * changes the list can be clicked. The page passes support links for
+   * `access`, `links`, `hidden` and `checklist`.
+   */
+  readOnly?: boolean;
   /** Stories and the demo pass stand-ins. */
   unlinkAction?: (eventId: string, registryId: string) => Promise<{ error: string | null }>;
   dismissAction?: (registryId: string) => Promise<{ error: string | null }>;
@@ -139,14 +156,16 @@ export interface OwnerListTopProps {
   ) => Promise<{ error: string } | { error: null; visibility: ListVisibility; audience: ProfileAudience }>;
 }
 
+const BAND_PADDING = "px-4 pt-20 pb-20 sm:pt-20 sm:pb-24";
+
 /**
  * The top of a list's page for its owner. It looks like the page guests see
- * (WishListHero): a band in the color and pattern the owner chose
- * (src/lib/list-headers.ts) with the title, and a card hanging off its edge.
+ * (GuestListLayout): a band in the list's design (src/lib/list-design.ts), or
+ * in its header's color and pattern (src/lib/list-headers.ts), with the title, and a card hanging off its edge.
  *
  * The owner's tools sit in the band's top right corner, so nothing but the
  * title sits in the middle: Share (copies the link and changes who can open
- * it), a crossed-out gift when gifts are hidden from the owner, the Header
+ * it), a crossed-out gift when gifts are hidden from the owner, the Design
  * button and a ⋯ menu with Preview, Plan an event and Settings.
  *
  * The card starts with what guests see in theirs: the owner's note, how much
@@ -178,8 +197,10 @@ export function OwnerListTop({
   note,
   giftProfile,
   header = listHeader(),
+  design = null,
   customize,
   basePath = "",
+  readOnly = false,
   unlinkAction,
   dismissAction = dismissEventPrompt,
   shareAction = updateListSharing,
@@ -188,8 +209,12 @@ export function OwnerListTop({
   const [promptHidden, setPromptHidden] = useState(false);
   const planLink = planEventHref(registryId, basePath);
 
-  const cover = hasCoverPhoto(header, photoUrl);
-  const words = heroWords(cover);
+  const placement = design ? photoPlacement(design.design, photoUrl) : null;
+  // A photo or a scene fills the band, so the tools on it need a background.
+  const cover = design
+    ? placement === "top" || (listHasPictureBehind(design.design, photoUrl) && (placement === "behind" || design.design.cover === "none"))
+    : hasCoverPhoto(header, photoUrl);
+  const photoInCircle = Boolean(photoUrl) && (design ? placement === "frame" : !cover);
 
   const parts: { key: string; node: ReactNode }[] = [];
 
@@ -264,6 +289,7 @@ export function OwnerListTop({
     parts.push({
       key: "plan",
       node: (
+        <ReadOnly on={readOnly}>
         <Row
           icon={CalendarHeart}
           href={planLink}
@@ -276,7 +302,7 @@ export function OwnerListTop({
               title="Dismiss"
               onClick={async () => {
                 setPromptHidden(true);
-                const result = await dismissAction(registryId);
+                const result = await answerFrom(dismissAction(registryId));
                 // Bring it back if saving failed, so it doesn't vanish now
                 // and reappear on the next visit.
                 if (result.error) setPromptHidden(false);
@@ -287,6 +313,7 @@ export function OwnerListTop({
             </button>
           }
         />
+        </ReadOnly>
       ),
     });
   }
@@ -319,53 +346,69 @@ export function OwnerListTop({
   // is at least two parts wide.
   const width = events.length > 0 ? Math.max(lgCols, 2) : lgCols;
 
+  const onBand = (words: DesignedWords) => (
+    <>
+      <div
+        className={cx(
+          "absolute top-3 right-3 flex items-center gap-1 sm:top-4 sm:right-4",
+          // On a photo, the tools need a background of their own.
+          cover && "rounded-xl bg-primary p-0.5 shadow-sm",
+        )}
+      >
+        <ShareButton
+          registryId={registryId}
+          path={sharePath}
+          onCopied={linkCopiedAction}
+          access={access}
+          events={events}
+          manager={manager}
+          shareAction={shareAction}
+          openHref={readOnly ? links.preview : undefined}
+          readOnly={readOnly}
+        />
+        {hidden && <HiddenGiftsButton hidden={hidden} readOnly={readOnly} />}
+        <ReadOnly on={readOnly}>{customize}</ReadOnly>
+        <MoreMenu links={links} />
+      </div>
+      <div className={cx("relative mx-auto flex max-w-3xl flex-col items-center gap-3 text-center", words.box)} style={words.style}>
+        {photoInCircle && <RegistryAvatar photoUrl={photoUrl} names={null} className="mb-1 size-20" />}
+        <p className={cx(words.label, "text-xs font-semibold tracking-[0.08em] uppercase")}>
+          {occasion} · {itemCount} {itemCount === 1 ? "item" : "items"}
+        </p>
+        <ListHeroTitle header={design ?? header} cover={!design && cover} ink={design ? words.title : undefined}>
+          {title}
+        </ListHeroTitle>
+        {(dateLabel || manager) && (
+          <div className="flex max-w-full flex-wrap items-center justify-center gap-2">
+            {dateLabel && (
+              <span className={cx("inline-flex items-center gap-1.5 text-sm", words.secondary)}>
+                <Calendar aria-hidden="true" className="size-4 shrink-0" />
+                {dateLabel}
+              </span>
+            )}
+            {manager && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-xs font-medium text-secondary">
+                <Users aria-hidden="true" className="size-3.5 shrink-0" />
+                Manager
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    </>
+  );
+
   return (
     <>
-      <ListHeroBand header={header} photoUrl={photoUrl} className="px-4 pt-20 pb-20 sm:pt-20 sm:pb-24">
-        <div
-          className={cx(
-            "absolute top-3 right-3 flex items-center gap-1 sm:top-4 sm:right-4",
-            // On a photo, the tools need a background of their own.
-            cover && "rounded-xl bg-primary p-0.5 shadow-sm",
-          )}
-        >
-          <ShareButton
-            registryId={registryId}
-            path={sharePath}
-            onCopied={linkCopiedAction}
-            access={access}
-            events={events}
-            manager={manager}
-            shareAction={shareAction}
-          />
-          {hidden && <HiddenGiftsButton hidden={hidden} />}
-          {customize}
-          <MoreMenu links={links} />
-        </div>
-        <div className="mx-auto flex max-w-3xl flex-col items-center gap-3 text-center">
-          {photoUrl && !cover && <RegistryAvatar photoUrl={photoUrl} names={null} className="mb-1 size-20" />}
-          <p className={cx(words.label, "text-xs font-semibold tracking-[0.08em] uppercase")}>
-            {occasion} · {itemCount} {itemCount === 1 ? "item" : "items"}
-          </p>
-          <ListHeroTitle header={header} cover={cover}>{title}</ListHeroTitle>
-          {(dateLabel || manager) && (
-            <div className="flex max-w-full flex-wrap items-center justify-center gap-2">
-              {dateLabel && (
-                <span className={cx("inline-flex items-center gap-1.5 text-sm", words.secondary)}>
-                  <Calendar aria-hidden="true" className="size-4 shrink-0" />
-                  {dateLabel}
-                </span>
-              )}
-              {manager && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-xs font-medium text-secondary">
-                  <Users aria-hidden="true" className="size-3.5 shrink-0" />
-                  Manager
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-      </ListHeroBand>
+      {design ? (
+        <DesignedBand look={design} photoUrl={photoUrl} className={BAND_PADDING}>
+          {onBand}
+        </DesignedBand>
+      ) : (
+        <ListHeroBand header={header} photoUrl={photoUrl} className={BAND_PADDING}>
+          {onBand({ box: "", ...heroWords(cover) })}
+        </ListHeroBand>
+      )}
 
       {(n > 0 || events.length > 0) && (
         <div className="container mx-auto px-4">
@@ -382,7 +425,7 @@ export function OwnerListTop({
               <ul aria-label="Events" className="divide-y divide-[var(--color-border-secondary)]">
                 {events.map((event) => (
                   <li key={event.id}>
-                    <EventBar event={event} registryId={registryId} basePath={basePath} unlinkAction={unlinkAction} />
+                    <EventBar event={event} registryId={registryId} basePath={basePath} unlinkAction={unlinkAction} readOnly={readOnly} />
                   </li>
                 ))}
               </ul>
@@ -452,7 +495,8 @@ function Panel({ className, ...props }: Omit<AriaPopoverProps, "className"> & { 
       {...props}
       className={(state) =>
         cx(
-          "max-w-[calc(100vw-1.5rem)] rounded-xl bg-primary p-4 text-left shadow-lg ring-1 ring-secondary_alt outline-hidden",
+          // transition-none so it opens upward when it doesn't fit below (DropdownPopover in base/dropdown).
+          "max-w-[calc(100vw-1.5rem)] rounded-xl bg-primary p-4 text-left shadow-lg ring-1 ring-secondary_alt outline-hidden transition-none",
           state.isEntering &&
             "duration-150 ease-out animate-in fade-in placement-top:slide-in-from-bottom-0.5 placement-bottom:slide-in-from-top-0.5",
           state.isExiting && "duration-100 ease-in animate-out fade-out",
@@ -483,6 +527,8 @@ function ShareButton({
   events,
   manager,
   shareAction,
+  openHref,
+  readOnly = false,
 }: {
   registryId: string;
   path: string;
@@ -491,6 +537,10 @@ function ShareButton({
   events: BannerEvent[];
   manager: boolean;
   shareAction: NonNullable<OwnerListTopProps["shareAction"]>;
+  /** Adds "Open list" beside the settings link. The support team's copy passes it, unless the list is private. */
+  openHref?: string | null;
+  /** Who can open the list shows, but can't be changed. */
+  readOnly?: boolean;
 }) {
   const [url, setUrl] = useState("");
   const [copied, setCopied] = useState<boolean | null>(null);
@@ -568,7 +618,7 @@ function ShareButton({
     // Show the choice at once, and put it back if saving fails.
     setVisibility(change.visibility);
     if (change.profileAudience) setAudience(change.profileAudience);
-    const result = await shareAction(registryId, change);
+    const result = await answerFrom(shareAction(registryId, change));
     if (result.error !== null) {
       setVisibility(before.visibility);
       setAudience(before.audience);
@@ -617,7 +667,7 @@ function ShareButton({
       <AriaButton className="me-1 inline-flex h-9 cursor-pointer items-center rounded-lg bg-brand-solid px-4 text-sm font-semibold text-primary_on-brand transition outline-none hover:bg-brand-solid_hover focus-visible:ring-2 focus-visible:ring-brand-solid focus-visible:ring-offset-2 max-sm:h-11">
         Share
       </AriaButton>
-      <Panel className="w-80">
+      <Panel className={cx("w-80", readOnly && "ph-no-capture")}>
         <AriaDialog aria-label="Share" className="flex flex-col gap-4 text-sm outline-hidden">
           {({ close }) => (
           <>
@@ -638,7 +688,7 @@ function ShareButton({
               )}
             </p>
           )}
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-3" inert={readOnly || undefined}>
             <SelectField
               label="Who can open it"
               value={shownVisibility}
@@ -717,9 +767,16 @@ function ShareButton({
               </div>
             )}
             {/* A link opens its page in place, so the panel closes itself. */}
-            <Link href={access.href} onClick={close} className="font-medium text-brand-tertiary hover:underline">
-              More sharing settings
-            </Link>
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              {openHref && !isPrivate && (
+                <a href={openHref} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-tertiary hover:underline">
+                  Open list
+                </a>
+              )}
+              <Link href={access.href} onClick={close} className="font-medium text-brand-tertiary hover:underline">
+                More sharing settings
+              </Link>
+            </div>
           </div>
           </>
           )}
@@ -759,7 +816,7 @@ function GiftOff({ className }: { className?: string }) {
  * Activity tab's (ReservationsHiddenNotice). The phone app's
  * HiddenGiftsButton does the same.
  */
-function HiddenGiftsButton({ hidden }: { hidden: NonNullable<OwnerListTopProps["hidden"]> }) {
+function HiddenGiftsButton({ hidden, readOnly }: { hidden: NonNullable<OwnerListTopProps["hidden"]>; readOnly: boolean }) {
   const text = reservationsHiddenText({
     revealedCount: hidden.revealed,
     next: hidden.next,
@@ -777,7 +834,7 @@ function HiddenGiftsButton({ hidden }: { hidden: NonNullable<OwnerListTopProps["
           <GiftOff className="size-[18px]" />
         </AriaButton>
       </Tooltip>
-      <Panel className="w-80">
+      <Panel className={cx("w-80", readOnly && "ph-no-capture")}>
         <AriaDialog className="flex flex-col gap-1 text-sm outline-hidden">
           {({ close }) => (
             <>
@@ -809,27 +866,33 @@ function HiddenGiftsButton({ hidden }: { hidden: NonNullable<OwnerListTopProps["
 
 /** The ⋯ menu: the owner's tools that don't need a button of their own. */
 function MoreMenu({ links }: { links: OwnerListTopProps["links"] }) {
+  const router = useRouter();
   return (
-    <Dropdown.Root>
-      <AriaButton aria-label="More" className={TOOL}>
-        <MoreHorizontal aria-hidden="true" className="size-[18px]" />
-      </AriaButton>
-      <Dropdown.Popover placement="bottom end" className="w-56">
-        <Dropdown.Menu aria-label="More" selectionMode="none">
-          <Dropdown.Item
-            id="preview"
-            href={links.preview}
-            target="_blank"
-            rel="noopener noreferrer"
-            icon={ExternalLink}
-            label="Preview as a guest"
-          />
-          {links.plan ? <Dropdown.Item id="plan" href={links.plan} icon={CalendarHeart} label="Plan an event" /> : null}
-          <Dropdown.Separator />
-          <Dropdown.Item id="settings" href={links.settings} icon={Settings} label="Settings" />
-        </Dropdown.Menu>
-      </Dropdown.Popover>
-    </Dropdown.Root>
+    // Without it, the menu's links load the whole site again.
+    <RouterProvider navigate={router.push}>
+      <Dropdown.Root>
+        <AriaButton aria-label="More" className={TOOL}>
+          <MoreHorizontal aria-hidden="true" className="size-[18px]" />
+        </AriaButton>
+        <Dropdown.Popover placement="bottom end" className="w-56">
+          <Dropdown.Menu aria-label="More" selectionMode="none">
+            {links.preview ? (
+              <Dropdown.Item
+                id="preview"
+                href={links.preview}
+                target="_blank"
+                rel="noopener noreferrer"
+                icon={ExternalLink}
+                label="Preview as a guest"
+              />
+            ) : null}
+            {links.plan ? <Dropdown.Item id="plan" href={links.plan} icon={CalendarHeart} label="Plan an event" /> : null}
+            {links.preview || links.plan ? <Dropdown.Separator /> : null}
+            <Dropdown.Item id="settings" href={links.settings} icon={Settings} label="Settings" />
+          </Dropdown.Menu>
+        </Dropdown.Popover>
+      </Dropdown.Root>
+    </RouterProvider>
   );
 }
 
@@ -843,17 +906,21 @@ function EventBar({
   registryId,
   basePath,
   unlinkAction,
+  readOnly,
 }: {
   event: BannerEvent;
   registryId: string;
   basePath: string;
   unlinkAction?: OwnerListTopProps["unlinkAction"];
+  readOnly: boolean;
 }) {
   const hosted = event.canManage ?? true;
   // A guest opens the invitation on their own link, so it shows their RSVP.
   const guestLink = event.guestToken ? `?g=${encodeURIComponent(event.guestToken)}` : "";
-  const href =
-    hosted || !event.slug ? `${basePath}/dashboard/events/${event.id}` : `${basePath}/e/${event.slug}${guestLink}`;
+  // The support team opens its own copy of the event, whoever hosts it.
+  const href = readOnly
+    ? `/support/events/${event.id}`
+    : hosted || !event.slug ? `${basePath}/dashboard/events/${event.id}` : `${basePath}/e/${event.slug}${guestLink}`;
   const when = event.event_date ? formatShortEventDate(event.event_date) : eventTypeLabel(event.event_type);
   const who = hosted || event.guestList ? null : "hosted by someone else";
   const theme = eventTheme(event.event_type);
@@ -866,16 +933,29 @@ function EventBar({
   const iconId = event.icon === undefined ? defaultEventIcon(event.event_type) : event.icon;
   const Icon = iconId ? eventIconComponent(iconId) : CalendarHeart;
   const unlink = !hosted && !event.guestList;
+  // What's behind the invitation comes before its color and pattern, as on
+  // the event's own page (EventHostBand).
+  const { photo, scene: sceneId, backdrop } = event.look ?? {};
+  const scene = photo ? null : eventScene(sceneId);
+  const words: DesignedWords = photo
+    ? ON_PHOTO
+    : scene
+      ? { box: SCENE_INK, style: sceneInkVars(scene), label: "", title: "", secondary: "" }
+      : { box: "", label: "text-secondary", title: "text-primary", secondary: "text-secondary" };
+  const plain = !photo && !scene;
 
   return (
     <div
       className={cx(
         "group relative flex items-center gap-3 overflow-hidden py-3 pr-3 pl-4 has-[.card-link:focus-visible]:ring-2 has-[.card-link:focus-visible]:ring-focus-ring has-[.card-link:focus-visible]:ring-inset",
-        colors ? HOST_FILL : theme.bg,
+        plain && (backdrop ? BACKDROP_FILL : colors ? HOST_FILL : theme.bg),
       )}
-      style={vars}
+      style={plain && backdrop ? backdropVars(backdrop) : vars}
     >
-      {pattern && <div aria-hidden="true" className="absolute inset-0 opacity-70 dark:opacity-10" style={pattern} />}
+      {photo ? <CoverPhoto src={photo} /> : scene && <BandScene scene={scene} />}
+      {plain && !backdrop && pattern && (
+        <div aria-hidden="true" className="absolute inset-0 opacity-70 dark:opacity-10" style={pattern} />
+      )}
       <span
         className={cx(
           "relative flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary shadow-xs",
@@ -888,17 +968,21 @@ function EventBar({
       {/* Not `relative`: the link's click layer (card-link) must stretch over
           the whole bar, the Open event pill included. Its words are
           `relative` instead, so they stay above the pattern. */}
-      <Link href={href} className="card-link flex min-w-0 flex-1 flex-col">
+      <Link href={href} className={cx("card-link flex min-w-0 flex-1 flex-col", words.box)} style={words.style}>
         {/* Says how the list and the event are linked: the list shows on
             the event's invitation, or it's the owner's wishlist as a guest. */}
-        <span className="relative text-xs font-medium text-secondary">
+        <span className={cx("relative text-xs font-medium", words.label)}>
           {event.guestList ? "Your wishlist for" : "On the invitation for"}
         </span>
-        <span className="relative line-clamp-2 text-base font-semibold break-words text-primary">{event.title}</span>
-        <span className="relative text-xs text-secondary">{[when, who].filter(Boolean).join(" · ")}</span>
+        <span className={cx("relative line-clamp-2 text-base font-semibold break-words", words.title)}>{event.title}</span>
+        <span className={cx("relative text-xs", words.secondary)}>{[when, who].filter(Boolean).join(" · ")}</span>
       </Link>
       {unlink && (
-        <span className="card-action relative shrink-0">
+        <span
+          // On a picture, its words need a light box like "See invitation" has.
+          className={cx("card-action relative shrink-0", !plain && "rounded-lg bg-primary/85 px-2")}
+          inert={readOnly || undefined}
+        >
           <UnlinkEventButton eventId={event.id} registryId={registryId} {...(unlinkAction ? { unlinkAction } : {})} />
         </span>
       )}

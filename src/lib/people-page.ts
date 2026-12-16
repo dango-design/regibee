@@ -4,7 +4,10 @@
 // the phone app (src/app/api/app/data) both load them here.
 
 import { getSavedAddress } from "@/lib/address-requests-server";
-import { listFollowingFeed, listFollows } from "@/lib/follows";
+import { countFollowRequests, listFollowingFeed, listFollows } from "@/lib/follows";
+import { showsFriendsInCommon } from "@/lib/friends-in-common";
+import { loadFriendsPosts } from "@/lib/friends-feed-server";
+import { loadFollowRequests } from "@/lib/home-feed-server";
 import { parseGiftEmails } from "./gift-emails";
 import { accountEmail, type AccountEmail } from "./account-email";
 import { listUpcomingBirthdays } from "@/lib/birthdays-server";
@@ -12,6 +15,7 @@ import { listRegistriesSharedWithViewer } from "@/lib/groups-server";
 import { cleanPublicNote, parseGiftProfile } from "@/lib/gift-profile";
 import { profilePhotoUrl } from "@/lib/profile-photos";
 import { listLook } from "@/lib/list-look";
+import { listNextEventsTogether } from "@/lib/shared-events-server";
 import { orderProfileLists } from "@/lib/list-order";
 import { getViewer } from "@/lib/viewer";
 import { getSupportViewer } from "@/lib/support";
@@ -28,13 +32,22 @@ export async function loadFollowingTab(): Promise<FollowingTabData | null> {
   if (!user) return null;
 
   const today = new Date().toISOString().slice(0, 10);
-  const [feed, shared, birthdays] = await Promise.all([
-    listFollowingFeed(user.id),
-    // An email counts for group membership only once it's confirmed.
-    listRegistriesSharedWithViewer({ id: user.id, email: user.email_confirmed_at ? user.email : null }),
+  // An email counts for group membership and invitations only once it's confirmed.
+  const account = { id: user.id, email: user.email_confirmed_at ? (user.email ?? null) : null };
+  const [feed, shared, birthdays, followRequests, followRequestCount] = await Promise.all([
+    listFollowingFeed(user.id).then(async ({ people, registries, feedLists, friends, friendAccounts }) => {
+      const [posts, eventsTogether] = await Promise.all([
+        loadFriendsPosts(feedLists, friends),
+        listNextEventsTogether(account, friendAccounts, today),
+      ]);
+      return { people, registries, posts, eventsTogether };
+    }),
+    listRegistriesSharedWithViewer(account),
     listUpcomingBirthdays(user.id, today),
+    loadFollowRequests(user.id),
+    countFollowRequests(user.id),
   ]);
-  return { people: feed.people, registries: feed.registries, shared, birthdays, today };
+  return { ...feed, shared, birthdays, followRequests, followRequestCount, today };
 }
 
 /** The Account page. Null for guests and people who aren't signed in. */
@@ -95,10 +108,12 @@ async function buildAccountPage(
   // Separate too: it errors until 20261127205241_email_settings_and_new_emails.sql
   // has run, which counts as one email per gift.
   // So does the profile's order of lists, until 20261128085244_list_order.sql
-  // has run, which counts as no order.
-  const [{ data: giftEmailsRow }, orderRow, shippingAddress] = await Promise.all([
+  // has run, which counts as no order. And so does the friends in common
+  // setting, until 20261214023336_friends_in_common.sql has run: it's left out.
+  const [{ data: giftEmailsRow }, orderRow, commonRow, shippingAddress] = await Promise.all([
     supabase.from("profiles").select("gift_emails").eq("id", user.id).maybeSingle(),
     supabase.from("profiles").select("profile_list_order").eq("id", user.id).maybeSingle(),
+    supabase.from("profiles").select("show_friends_in_common").eq("id", user.id).maybeSingle(),
     getSavedAddress(user.id),
   ]);
   const gift = giftRow.error ? null : giftRow.data;
@@ -122,6 +137,9 @@ async function buildAccountPage(
       discoverable: profile?.discoverable ?? false,
       findable_by_email: profile?.findable_by_email ?? false,
       email_follow_requests: profile?.email_follow_requests ?? true,
+      show_friends_in_common: commonRow.error
+        ? undefined
+        : showsFriendsInCommon(commonRow.data?.show_friends_in_common as boolean | null | undefined),
       public_note: cleanPublicNote(noteRow.error ? null : noteRow.data?.public_note),
     },
     registries: accountRegistries,

@@ -8,6 +8,7 @@ import { TextArea } from "@/components/base/textarea/textarea";
 import { AudienceButton } from "@/components/audience-button";
 import { BirthdayField } from "@/components/birthday-field";
 import { SortableTags, TagDragArea } from "@/components/sortable-tags";
+import { noAnswer } from "@/lib/action-answer";
 import {
   giftProfileAudienceButtonLabel,
   giftProfileAudienceNote,
@@ -252,9 +253,9 @@ export function GiftProfileForm({ initial, onSave, child, onUnsavedChange }: Gif
         return result.error;
       }
       return "";
-    } catch {
+    } catch (thrown) {
       setSaved(before);
-      return "We couldn't save that. Try again in a moment.";
+      return noAnswer(thrown, "We couldn't save that. Try again in a moment.");
     }
   };
 

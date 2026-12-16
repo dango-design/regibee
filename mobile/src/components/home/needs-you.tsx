@@ -1,7 +1,7 @@
-// "Needs you" on Home: follow requests to answer, co-host invitations,
-// guests asking for the person's address, lists
-// with new prices or details to review, lists whose gift check-in is due, and
-// the prompt to put a list on the profile. Shows nothing when none of them has anything.
+// "Needs you" on Home: invitations to answer, follow requests, co-host
+// invitations, guests asking for the person's address, lists with new prices
+// or details to review, lists whose gift check-in is due, and the prompt to
+// put a list on the profile. Shows nothing when none of them has anything.
 
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
@@ -11,9 +11,11 @@ import type { DashboardData, DashboardDetailReview, DashboardFollowRequest } fro
 import { addressRequestText, hostInvitePath, hostInviteText, plainText } from "@shared/home-feed";
 import { addressRequestPath } from "@shared/address-requests";
 import { checkInHomeText } from "@shared/gift-checkin";
+import { offerPhotoAsk } from "@shared/photo-ask";
 
 import { HomeNote } from "@/components/home/home-note";
 import { HomeSection } from "@/components/home/home-section";
+import { RsvpRequests } from "@/components/home/rsvp-requests";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { Button, haptic, Text } from "@/components/ui";
 import { errorMessage, useDashboard } from "@/lib/data";
@@ -34,6 +36,8 @@ function reviewText(review: DashboardDetailReview): string {
 }
 
 export function NeedsYou({ data }: { data: DashboardData }) {
+  // Older servers send none, and list these in Coming up instead.
+  const rsvpRequests = data.rsvpRequests ?? [];
   // Older servers send no requests to answer here, only the count. Then the
   // old note sends the person to the Follows screen instead.
   const requests = data.followRequests;
@@ -45,9 +49,10 @@ export function NeedsYou({ data }: { data: DashboardData }) {
   // Older servers send none.
   const addressRequests = data.addressRequests ?? [];
   const hiddenRequests = requests ? data.followRequestCount - requests.length : 0;
-  // A co-host invitation or a request for an address is answered on the
-  // website's page, which the app doesn't hear about. Coming back to Home
-  // after opening one reloads it, so an answered one goes away.
+  // An invitation is answered on its own screen, and a co-host invitation or
+  // a request for an address on the website's page. Home doesn't hear about
+  // it. Coming back to Home after opening one reloads it, so an answered one
+  // goes away.
   const { refetch } = useDashboard();
   const openedPage = useRef(false);
   useFocusEffect(
@@ -58,6 +63,7 @@ export function NeedsYou({ data }: { data: DashboardData }) {
     }, [refetch]),
   );
   const hasAny =
+    rsvpRequests.length > 0 ||
     data.followRequestCount > 0 ||
     hostInvites.length > 0 ||
     addressRequests.length > 0 ||
@@ -69,6 +75,13 @@ export function NeedsYou({ data }: { data: DashboardData }) {
   return (
     <HomeSection title="Needs you">
       <View style={{ gap: spacing.md }}>
+        <RsvpRequests
+          requests={rsvpRequests}
+          today={data.today}
+          onOpen={() => {
+            openedPage.current = true;
+          }}
+        />
         {requests
           ? requests.map((request) => <FollowRequestCard key={request.publicId} request={request} />)
           : null}
@@ -160,9 +173,17 @@ export function NeedsYou({ data }: { data: DashboardData }) {
 
 /**
  * One follow request, with Approve and Decline, the same actions as the
- * Follows screen. Either one reloads Home, which takes the card away.
+ * Follows screen. Either one reloads Home and the Friends tab, which takes
+ * the card away. The Friends tab shows the same card.
  */
-function FollowRequestCard({ request }: { request: DashboardFollowRequest }) {
+export function FollowRequestCard({
+  request,
+  photoAskSpot = "home",
+}: {
+  request: DashboardFollowRequest;
+  /** Where the screen shows PhotoAskLine after an approval: outside this card, which goes away. */
+  photoAskSpot?: string;
+}) {
   const theme = useTheme();
   const { run } = useRunPeopleAction();
   const [busy, setBusy] = useState<"approve" | "decline" | null>(null);
@@ -170,7 +191,9 @@ function FollowRequestCard({ request }: { request: DashboardFollowRequest }) {
   async function answer(kind: "approve" | "decline") {
     setBusy(kind);
     try {
-      await run(kind === "approve" ? "follows.approveFollower" : "follows.removeFollower", request.publicId);
+      const result = await run(kind === "approve" ? "follows.approveFollower" : "follows.removeFollower", request.publicId);
+      // This card goes away, so the screen shows the line.
+      if (kind === "approve") offerPhotoAsk(photoAskSpot, result, request.name);
       haptic("success");
     } catch (e) {
       Alert.alert("That didn't work", errorMessage(e));

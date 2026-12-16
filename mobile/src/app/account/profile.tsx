@@ -23,7 +23,7 @@ import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { Button, Card, ErrorState, Field, haptic, LoadingState, SwitchRow, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { profileForm, useAccountPage, useRunPeopleAction } from "@/lib/people-data";
-import { pickPhoto, uploadProfilePhoto } from "@/lib/photos";
+import { useChangeProfilePhoto } from "@/lib/profile-photo";
 import { SITE_URL } from "@/lib/supabase";
 import { spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
@@ -66,6 +66,8 @@ function ProfileCard({
     discoverable: boolean;
     findable_by_email: boolean;
     email_follow_requests: boolean;
+    // Missing from a website that doesn't have the setting yet.
+    show_friends_in_common?: boolean;
     // Missing from a website that doesn't have the public note yet.
     public_note?: string | null;
   };
@@ -76,8 +78,9 @@ function ProfileCard({
   // The photo saves as soon as it's uploaded or removed, apart from the form
   // below, as on the website.
   const [photoUrl, setPhotoUrl] = useState<string | null>(profile.avatar_url ?? null);
-  const [photoBusy, setPhotoBusy] = useState<"uploading" | "removing" | null>(null);
-  const [photoError, setPhotoError] = useState<string | null>(null);
+  const photo = useChangeProfilePhoto();
+  const [removingPhoto, setRemovingPhoto] = useState(false);
+  const photoBusy = photo.busy || removingPhoto;
   const [photoSaved, flashPhotoSaved] = useSavedFlash();
   const [note, setNote] = useState(profile.public_note ?? "");
   // The name and note as last saved. Save saves the two together.
@@ -106,29 +109,10 @@ function ProfileCard({
   }
 
   async function changePhoto() {
-    setPhotoError(null);
-    let asset;
-    try {
-      asset = await pickPhoto();
-    } catch (e) {
-      setPhotoError(errorMessage(e));
-      return;
-    }
-    if (!asset) return;
-    setPhotoBusy("uploading");
-    try {
-      const url = await uploadProfilePhoto(profile.public_id, asset);
-      // The server checks the photo is in this account's folder, saves it and
-      // deletes the photo it replaces.
-      await run("profile.setProfilePhoto", url);
-      setPhotoUrl(url);
-      haptic("success");
-      flashPhotoSaved();
-    } catch (e) {
-      setPhotoError(errorMessage(e));
-    } finally {
-      setPhotoBusy(null);
-    }
+    const url = await photo.change(profile.public_id);
+    if (!url) return;
+    setPhotoUrl(url);
+    flashPhotoSaved();
   }
 
   function confirmRemovePhoto() {
@@ -139,16 +123,16 @@ function ProfileCard({
   }
 
   async function removePhoto() {
-    setPhotoError(null);
-    setPhotoBusy("removing");
+    photo.setError(null);
+    setRemovingPhoto(true);
     try {
       await run("profile.setProfilePhoto", null);
       setPhotoUrl(null);
       flashPhotoSaved();
     } catch (e) {
-      setPhotoError(errorMessage(e));
+      photo.setError(errorMessage(e));
     } finally {
-      setPhotoBusy(null);
+      setRemovingPhoto(false);
     }
   }
 
@@ -172,24 +156,24 @@ function ProfileCard({
               icon="camera"
               size="small"
               variant="secondary"
-              loading={photoBusy === "uploading"}
-              disabled={photoBusy !== null}
+              loading={photo.busy}
+              disabled={photoBusy}
               onPress={changePhoto}
             />
             {photoUrl ? (
               <Button
-                title={photoBusy === "removing" ? "Removing..." : "Remove"}
+                title={removingPhoto ? "Removing..." : "Remove"}
                 size="small"
                 variant="ghost"
-                disabled={photoBusy !== null}
+                disabled={photoBusy}
                 onPress={confirmRemovePhoto}
               />
             ) : null}
             <SavedNote show={photoSaved} />
           </View>
-          {photoError ? (
+          {photo.error ? (
             <Text variant="caption" tone="danger" accessibilityLiveRegion="polite">
-              {photoError}
+              {photo.error}
             </Text>
           ) : null}
         </View>
@@ -228,18 +212,24 @@ function ProfileCard({
   );
 }
 
-type SwitchField = "discoverable" | "findableByEmail" | "emailFollowRequests";
+type SwitchField = "discoverable" | "findableByEmail" | "showFriendsInCommon" | "emailFollowRequests";
 
 /** The profile's switches. Each saves as soon as it changes, apart from the name and note. */
 function ProfileSwitches({
   profile,
 }: {
-  profile: { discoverable: boolean; findable_by_email: boolean; email_follow_requests: boolean };
+  profile: {
+    discoverable: boolean;
+    findable_by_email: boolean;
+    email_follow_requests: boolean;
+    show_friends_in_common?: boolean;
+  };
 }) {
   const { run } = useRunPeopleAction();
   const [values, setValues] = useState<Record<SwitchField, boolean>>({
     discoverable: profile.discoverable,
     findableByEmail: profile.findable_by_email,
+    showFriendsInCommon: profile.show_friends_in_common ?? false,
     emailFollowRequests: profile.email_follow_requests,
   });
   const [busy, setBusy] = useState<SwitchField | null>(null);
@@ -278,6 +268,15 @@ function ProfileSwitches({
           disabled={busy === "findableByEmail"}
           onValueChange={(on) => change("findableByEmail", on)}
         />
+        {profile.show_friends_in_common !== undefined ? (
+          <SwitchRow
+            label="Show friends in common"
+            description="Your friends see which of their other friends you're friends with."
+            value={values.showFriendsInCommon}
+            disabled={busy === "showFriendsInCommon"}
+            onValueChange={(on) => change("showFriendsInCommon", on)}
+          />
+        ) : null}
         <SwitchRow
           label="Email me when someone asks to follow me"
           value={values.emailFollowRequests}

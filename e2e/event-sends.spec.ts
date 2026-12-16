@@ -5,8 +5,8 @@
 
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
-import { CRON_SECRET, chooseOption, createAccount, db, openComposer, sendFromComposer, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
-import { emailsTo, waitForEmail } from "./mailbox";
+import { CRON_SECRET, chooseOption, createAccount, createWishlist, db, openComposer, sendFromComposer, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { emailsTo, linkCalled, waitForEmail } from "./mailbox";
 
 async function createShower(hostId: string, names: string[]) {
   const id = uniqueId();
@@ -23,6 +23,7 @@ async function createShower(hostId: string, names: string[]) {
     .select("id, slug, title")
     .single();
   if (error) throw error;
+  if (names.length === 0) return { event, guests: [] };
   const { data: guests, error: guestError } = await db
     .from("event_guests")
     .insert(
@@ -98,9 +99,11 @@ test("a host sends a save the date to some guests, then the invitation", async (
   await expect(page.getByRole("table").getByText("Save the date", { exact: true })).toHaveCount(2);
 
   // Boq is invited in person, so the invitation skips him.
-  await page.getByRole("button", { name: `Edit ${boq.name}` }).click();
+  await page.getByRole("button", { name: `See ${boq.name}` }).click();
   const guestDialog = page.getByRole("dialog");
+  await guestDialog.getByRole("button", { name: "Edit", exact: true }).click();
   await chooseOption(guestDialog, "Invited", "In person");
+  await guestDialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("table").getByText("In person", { exact: true })).toBeVisible();
   await guestDialog.getByRole("button", { name: "Close" }).first().click();
 
@@ -109,11 +112,24 @@ test("a host sends a save the date to some guests, then the invitation", async (
   const invite = await openComposer(page, "Email 3");
   await expect(invite.getByText("1 is invited in person or by mail.")).toBeVisible();
   await invite.getByRole("checkbox", { name: /Please reply by/ }).locator("xpath=ancestor::label[1]").click();
+  // The host's own words and From name, with marks that mean something in HTML.
+  await invite.getByRole("textbox", { name: "From" }).fill("Priya&Sam 🍼");
+  await invite.getByRole("button", { name: "Change other words" }).click();
+  await invite.getByRole("textbox", { name: "Title", exact: true }).fill("Tea & <b>tiny</b> socks");
+  await invite.getByRole("textbox", { name: "Greeting" }).fill("Dearest [name]!");
+  await invite.getByRole("textbox", { name: "Button" }).fill("Count me in");
+  await invite.getByRole("button", { name: "Leave out: Line above the title" }).click();
   await sendFromComposer(page, { message: "Brunch, games and a lot of tiny socks." });
 
   const invitation = await waitForEmail(glinda.email, `You're invited: ${event.title}`);
   expect(invitation.html).toContain("Brunch, games and a lot of tiny socks.");
   expect(invitation.html).not.toContain("Please reply by");
+  expect(invitation.from).toContain("Priya&Sam 🍼 via Regibee");
+  expect(invitation.html).not.toContain("Priya&amp;Sam 🍼 invited you");
+  expect(invitation.html).toContain("Tea &amp; &lt;b&gt;tiny&lt;/b&gt; socks");
+  expect(invitation.html).toContain("Dearest Glinda!");
+  expect(invitation.html).toContain("Count me in");
+  expect(invitation.html).toContain("Reply to reach Anna Host, who invited you on Regibee.");
   await waitForEmail(nessa.email, `You're invited: ${event.title}`);
   expect((await emailsTo(boq.email)).length).toBe(0);
 
@@ -126,6 +142,251 @@ test("a host sends a save the date to some guests, then the invitation", async (
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
   await expect(page.getByText("Save March 14 for Priya!")).toBeVisible();
   await expect(page.getByText(`You're invited: ${event.title}`)).toBeVisible();
+});
+
+test("the next email opens exactly as the host left the last one", async ({ page }) => {
+  test.setTimeout(90_000);
+  const host = await createAccount("Hana Host");
+  const { event, guests } = await createShower(host.id, ["Glinda Upland", "Nessa Thropp"]);
+  const [glinda, nessa] = guests;
+  await db.from("events").update({ hosted_by: "Hana & Grandma Jo" }).eq("id", event.id);
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=guests`);
+
+  // The first group: the host's own From name and words, without three of the lines.
+  await pick(page, [glinda.name]);
+  const first = await openComposer(page, "Email 1");
+  await first.getByRole("textbox", { name: "From" }).fill("Hana");
+  await first.getByRole("checkbox", { name: /Please reply by/ }).locator("xpath=ancestor::label[1]").click();
+  await expect(first.getByRole("checkbox", { name: '"Hosted by Hana & Grandma Jo"' })).toBeChecked();
+  await first.getByRole("checkbox", { name: '"Hosted by Hana & Grandma Jo"' }).locator("xpath=ancestor::label[1]").click();
+  await first.getByRole("button", { name: "Change other words" }).click();
+  await first.getByRole("textbox", { name: "Title", exact: true }).fill("Tea for Priya");
+  await first.getByRole("button", { name: "Leave out: Line above the title" }).click();
+  await sendFromComposer(page, { message: "Cake at three." });
+  const sent = await waitForEmail(glinda.email, `You're invited: ${event.title}`);
+  expect(sent.html).not.toContain("Hosted by");
+  // The design on top is drawn without it too.
+  const card = sent.html.match(/<img src="([^"]+\/api\/event-card\/[^"]+)"/)![1].replace(/&amp;/g, "&");
+  expect(card).toContain("&hosts=0");
+  const address = new URL(card);
+  const without = await (await page.request.get(address.pathname + address.search)).body();
+  address.searchParams.delete("hosts");
+  const withHosts = await (await page.request.get(address.pathname + address.search)).body();
+  expect(without.equals(withHosts)).toBe(false);
+  expect(sent.html).toContain("Tea for Priya");
+
+  // The second group starts on who hasn't had it, with the same email.
+  await page.reload();
+  const second = await openComposer(page, "Send invitations");
+  await second.getByRole("button", { name: "Change guests" }).click();
+  await expect(second.getByRole("button", { name: "Not sent yet (1)" })).toHaveAttribute("aria-pressed", "true");
+  await expect(second.getByRole("checkbox", { name: nessa.name })).toBeChecked();
+  await expect(second.getByRole("checkbox", { name: glinda.name })).toHaveCount(0);
+  await second.getByRole("button", { name: "Done" }).click();
+  await expect(second.getByRole("textbox", { name: "From" })).toHaveValue("Hana");
+  await expect(second.getByRole("textbox", { name: "Message" })).toHaveValue("Cake at three.");
+  await expect(second.getByRole("checkbox", { name: /Please reply by/ })).not.toBeChecked();
+  await expect(second.getByRole("checkbox", { name: /Hosted by/ })).not.toBeChecked();
+
+  // Changes are kept when it closes without sending.
+  await second.getByRole("textbox", { name: "Message" }).fill("Cake at four.");
+  await second.getByRole("button", { name: "Close" }).click();
+  await expect(second).toBeHidden();
+  const { data: kept } = await db.from("event_sends").select("id, guest_ids").eq("event_id", event.id).eq("status", "draft");
+  expect(kept).toHaveLength(1);
+  expect(kept![0].guest_ids).toEqual([]);
+
+  await page.reload();
+  const third = await openComposer(page, "Send invitations");
+  await expect(third.getByRole("textbox", { name: "Message" })).toHaveValue("Cake at four.");
+  await third.getByRole("button", { name: "Change other words" }).click();
+  await expect(third.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Tea for Priya");
+  await expect(third.getByRole("button", { name: "Add: Line above the title" })).toBeVisible();
+  await sendFromComposer(page);
+  const again = await waitForEmail(nessa.email, `You're invited: ${event.title}`);
+  expect(again.html).toContain("Cake at four.");
+  expect(again.html).toContain("Tea for Priya");
+  expect(again.html).not.toContain("Hosted by");
+
+  // Sending took the place of the copy it was kept as.
+  const { data: left } = await db.from("event_sends").select("id").eq("event_id", event.id).eq("status", "draft");
+  expect(left).toHaveLength(0);
+});
+
+test("a line the event gains after the invitations went out is on in the next one", async ({ page }) => {
+  const host = await createAccount("Nora Host");
+  const { event, guests } = await createShower(host.id, ["Glinda Upland", "Nessa Thropp"]);
+  const [glinda, nessa] = guests;
+  await db.from("events").update({ rsvp_by: null }).eq("id", event.id);
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=guests`);
+  await pick(page, [glinda.name]);
+  const first = await openComposer(page, "Email 1");
+  await expect(first.getByRole("checkbox", { name: /Please reply by/ })).toHaveCount(0);
+  await sendFromComposer(page, { message: "Cake at three." });
+  expect((await waitForEmail(glinda.email, `You're invited: ${event.title}`)).html).not.toContain("Please reply by");
+
+  // Now the event has a reply-by date. Everything else is as the host left it.
+  await db.from("events").update({ rsvp_by: "2027-03-01" }).eq("id", event.id);
+  await page.reload();
+  const second = await openComposer(page, "Send invitations");
+  await expect(second.getByRole("textbox", { name: "Message" })).toHaveValue("Cake at three.");
+  await expect(second.getByRole("checkbox", { name: /Please reply by/ })).toBeChecked();
+  await sendFromComposer(page);
+  expect((await waitForEmail(nessa.email, `You're invited: ${event.title}`)).html).toContain("Please reply by");
+});
+
+test("the email's gift link opens the list, or the gifts on the invitation when there are several", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const host = await createAccount("Anna Host");
+  const { event, guests } = await createShower(host.id, ["Glinda Upland", "Nessa Thropp"]);
+  const [glinda, nessa] = guests;
+  const link = async (registryId: string, sort_order: number) => {
+    const { error } = await db.from("event_registries").insert({ event_id: event.id, registry_id: registryId, linked_by: host.id, sort_order });
+    if (error) throw error;
+  };
+  const { registry } = await createWishlist(host.id);
+  await link(registry.id, 0);
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=guests`);
+  await pick(page, [glinda.name]);
+  await openComposer(page, "Email 1");
+  await sendFromComposer(page);
+
+  // One list: straight to it, with the guest remembered for their gift.
+  const first = await waitForEmail(glinda.email, `You're invited: ${event.title}`);
+  const toList = new URL(linkCalled(first, "See the wishlist"));
+  expect(toList.pathname + toList.search).toBe(`/e/${event.slug}/gifts?g=${glinda.token}&to=${registry.slug}`);
+  const guestContext = await browser.newContext();
+  const guestPage = await guestContext.newPage();
+  await guestPage.goto(toList.pathname + toList.search);
+  await expect(guestPage).toHaveURL(new RegExp(`/r/${registry.slug}$`));
+  expect((await guestContext.cookies()).some((cookie) => cookie.name === "regibee_event_guest")).toBe(true);
+
+  // Two lists: the gifts on the guest's own invitation, where each has its link.
+  const { registry: books } = await createWishlist(host.id);
+  await link(books.id, 1);
+  await page.reload();
+  await pick(page, [nessa.name]);
+  await openComposer(page, "Email 1");
+  await sendFromComposer(page);
+  const second = await waitForEmail(nessa.email, `You're invited: ${event.title}`);
+  const toGifts = new URL(linkCalled(second, "See the wishlists"));
+  expect(toGifts.pathname + toGifts.search + toGifts.hash).toBe(`/e/${event.slug}?g=${nessa.token}#gifts`);
+  await guestPage.setViewportSize({ width: 390, height: 500 });
+  await guestPage.goto(toGifts.pathname + toGifts.search + toGifts.hash);
+  await expect(guestPage.getByRole("link", { name: books.title })).toBeInViewport();
+
+  // Glinda's link from before: once the host takes that list off the event, it opens her invitation.
+  const { error } = await db.from("event_registries").delete().eq("event_id", event.id).eq("registry_id", registry.id);
+  if (error) throw error;
+  await guestPage.goto(toList.pathname + toList.search);
+  await expect(guestPage).toHaveURL(new RegExp(`/e/${event.slug}\\?g=${glinda.token}$`));
+  await guestContext.close();
+});
+
+test("a host can mention the gift list without linking to it, or leave it out", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const host = await createAccount("Anna Host");
+  const { event, guests } = await createShower(host.id, ["Glinda Upland", "Nessa Thropp", "Boq Mulgrew"]);
+  const [glinda, nessa, boq] = guests;
+  const { registry } = await createWishlist(host.id);
+  const { error } = await db.from("event_registries").insert({ event_id: event.id, registry_id: registry.id, linked_by: host.id, sort_order: 0 });
+  if (error) throw error;
+  const subject = `You're invited: ${event.title}`;
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=guests`);
+  await pick(page, [glinda.name]);
+  const composer = await openComposer(page, "Email 1");
+  await expect(composer.getByRole("radio", { name: "Link", exact: true })).toBeChecked();
+  await composer.getByRole("radio", { name: "Mention", exact: true }).click();
+  await sendFromComposer(page);
+
+  // It says there's a list, and opens the gifts on the guest's own invitation.
+  const mentioned = await waitForEmail(glinda.email, subject);
+  expect(mentioned.html).not.toContain("See the wishlist");
+  expect(mentioned.html).not.toContain(registry.slug);
+  const toGifts = new URL(linkCalled(mentioned, "The wishlist is on the invitation"));
+  expect(toGifts.pathname + toGifts.search + toGifts.hash).toBe(`/e/${event.slug}?g=${glinda.token}#gifts`);
+  const guestContext = await browser.newContext({ viewport: { width: 390, height: 500 } });
+  const guestPage = await guestContext.newPage();
+  await guestPage.goto(toGifts.pathname + toGifts.search + toGifts.hash);
+  await expect(guestPage.getByRole("link", { name: registry.title })).toBeInViewport();
+  await guestContext.close();
+
+  // The next email opens the same way, and the host leaves the list out of it.
+  await page.reload();
+  await pick(page, [nessa.name]);
+  const next = await openComposer(page, "Email 1");
+  await expect(next.getByRole("radio", { name: "Mention", exact: true })).toBeChecked();
+  await next.getByRole("radio", { name: "Leave out", exact: true }).click();
+  await sendFromComposer(page);
+  expect((await waitForEmail(nessa.email, subject)).html).not.toContain("wishlist");
+
+  // At a potluck, where guests don't usually bring gifts, the list is mentioned without the host asking.
+  const { error: changed } = await db.from("events").update({ event_type: "potluck" }).eq("id", event.id);
+  if (changed) throw changed;
+  const { error: cleared } = await db.from("event_sends").delete().eq("event_id", event.id);
+  if (cleared) throw cleared;
+  await page.reload();
+  await pick(page, [boq.name]);
+  await openComposer(page, "Email 1");
+  await sendFromComposer(page);
+  linkCalled(await waitForEmail(boq.email, subject), "The wishlist is on the invitation");
+});
+
+test("a host with no guests writes the invitation and sends a test to themself and to a friend", async ({ page }) => {
+  const host = await createAccount("Tess Tester", { star: false });
+  const { event } = await createShower(host.id, []);
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=messages`);
+  const composer = await openComposer(page, "Write an invitation");
+  await expect(composer.getByRole("button", { name: "Send invitation", exact: true })).toBeDisabled();
+  await composer.getByRole("textbox", { name: "Message" }).fill("Not saved anywhere yet.");
+  await composer.getByRole("button", { name: "Send a test" }).click();
+  await expect(composer.getByRole("textbox", { name: "Send a test to" })).toHaveValue(host.email);
+  await composer.getByRole("button", { name: "Send test" }).click();
+  await expect(page.getByText(`Sent a test to ${host.email}`)).toBeVisible();
+
+  const email = await waitForEmail(host.email, `[Test] You're invited: ${event.title}`);
+  expect(email.from).toBe("Tess Tester via Regibee <regibee@invites.regibee.com>");
+  expect(email.replyTo).toEqual([host.email]);
+  expect(email.html).toContain("Hi Tess,");
+  expect(email.html).toContain("Not saved anywhere yet.");
+  // The event's plain link, and no tracking image.
+  expect(email.links.filter((link) => link.includes(`/e/${event.slug}`)).length).toBeGreaterThan(0);
+  expect(email.links.filter((link) => link.includes("?g="))).toHaveLength(0);
+  expect(email.html).not.toContain("/api/email/open/");
+
+  // It saved no send, and didn't use the day's emails.
+  const { data: sends } = await db.from("event_sends").select("id").eq("event_id", event.id);
+  expect(sends).toHaveLength(0);
+  const { data: counted } = await db.from("email_sends").select("id").eq("user_id", host.id);
+  expect(counted).toHaveLength(0);
+
+  // One to somebody else counts, since the host typed the address.
+  const friend = uniqueEmail("friend");
+  await composer.getByRole("checkbox", { name: "You", exact: true }).locator("xpath=ancestor::label[1]").click();
+  await composer.getByRole("textbox", { name: "Send a test to" }).fill(friend);
+  await composer.getByRole("button", { name: "Send test" }).click();
+  const toFriend = await waitForEmail(friend, `[Test] You're invited: ${event.title}`);
+  expect(toFriend.html).toContain("Hi there,");
+  expect(toFriend.replyTo).toEqual(["notifications@regibee.com"]);
+  expect(toFriend.html).toContain("Replies to this email won&#39;t reach them.");
+  const { data: countedNow } = await db.from("email_sends").select("kind, emails").eq("user_id", host.id);
+  expect(countedNow).toEqual([{ kind: "test", emails: 1 }]);
+
+  // Twenty in a day is the most.
+  const { error } = await db.from("test_email_sends").insert(Array.from({ length: 18 }, () => ({ user_id: host.id })));
+  if (error) throw error;
+  await composer.getByRole("button", { name: "Send test" }).click();
+  await expect(composer.getByText("You've sent a lot of tests today. Try again tomorrow.")).toBeVisible();
 });
 
 test("a scheduled send waits, can become a draft, and goes when it's due", async ({ page }) => {
@@ -152,7 +413,7 @@ test("a scheduled send waits, can become a draft, and goes when it's due", async
   await waitForReact(sendMenu);
   await sendMenu.click();
   await page.getByRole("menuitem", { name: "Don't send, keep as a draft" }).click();
-  await expect(page.getByText(/Draft · 1 guest/)).toBeVisible();
+  await expect(page.getByText("Invitation · Draft")).toBeVisible();
 
   // Scheduled again, and now due: the hourly job sends it.
   await db
@@ -161,13 +422,43 @@ test("a scheduled send waits, can become a draft, and goes when it's due", async
     .eq("id", scheduled!.id);
   const job = await page.request.get("/api/cron/gift-holds", { headers: { authorization: `Bearer ${CRON_SECRET}` } });
   expect(job.ok()).toBe(true);
-  expect((await job.json()).sends.sends).toBe(1);
+  // The job sends what's due for every event, so other tests' sends can be in its count.
+  expect((await job.json()).sends.sends).toBeGreaterThanOrEqual(1);
   await waitForEmail(fiyero.email, `You're invited: ${event.title}`);
   const { data: sent } = await db.from("event_sends").select("status, sent_count").eq("id", scheduled!.id).single();
   expect(sent).toEqual({ status: "sent", sent_count: 1 });
 
   // Running the job again sends nothing twice.
   const again = await page.request.get("/api/cron/gift-holds", { headers: { authorization: `Bearer ${CRON_SECRET}` } });
-  expect((await again.json()).sends.sends).toBe(0);
+  expect(again.ok()).toBe(true);
   expect(await emailsTo(fiyero.email)).toHaveLength(1);
+});
+
+test("writing the message changes the preview in place, without loading the email again", async ({ page }) => {
+  const host = await createAccount("Paula Preview");
+  const { event } = await createShower(host.id, ["Glinda Upland"]);
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=guests`);
+  // The picture fails the first time. The preview asks for it again by itself.
+  await page.route("**/api/event-card/**", (route) => route.abort(), { times: 1 });
+  const composer = await openComposer(page, "Send invitations");
+  const email = composer.frameLocator('iframe[title="Email preview"]');
+  const picture = email.getByRole("img", { name: /invitation$/ });
+  await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+
+  // The host scrolled down to read the end of the email, then types.
+  const scrolled = () => email.locator("html").evaluate((html) => html.ownerDocument.defaultView!.scrollY);
+  await email.locator("html").evaluate((html) => html.ownerDocument.defaultView!.scrollTo(0, 120));
+  expect(await scrolled()).toBe(120);
+  let loads = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("/api/event-card/")) loads += 1;
+  });
+  await composer.getByRole("textbox", { name: "Message" }).pressSequentially("Cake at three, games at four.", { delay: 40 });
+
+  await expect(email.getByText("Cake at three, games at four.")).toBeVisible();
+  expect(loads).toBe(0);
+  expect(await scrolled()).toBe(120);
+  expect(await picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 });

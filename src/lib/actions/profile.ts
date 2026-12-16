@@ -6,6 +6,7 @@ import { requireAccount } from "@/lib/require-account";
 import { cleanPublicNote } from "@/lib/gift-profile";
 import { parseHeaderChoice } from "@/lib/list-headers";
 import { listVisibility, parseProfileAudience, profileAudienceColumns, type ProfileAudience } from "@/lib/list-access";
+import { savePhotoAskClosed } from "@/lib/photo-ask-server";
 import { PROFILE_PHOTOS_BUCKET, profilePhotoFileName } from "@/lib/profile-photos";
 
 const MAX_NAME_LENGTH = 80;
@@ -42,6 +43,9 @@ export async function saveProfile(formData: FormData) {
   }
   if (formData.has("emailFollowRequests")) {
     update.email_follow_requests = formData.get("emailFollowRequests") === "true";
+  }
+  if (formData.has("showFriendsInCommon")) {
+    update.show_friends_in_common = formData.get("showFriendsInCommon") === "true";
   }
 
   // The public note, which anyone who opens the profile sees. Older builds of
@@ -127,8 +131,18 @@ export async function setProfilePhoto(photoUrl: string | null) {
     const { error: removeError } = await storage.remove(old);
     if (removeError) console.error(`Removing old profile photos: ${removeError.message}`);
   }
+  // Someone who takes their photo off doesn't want one, so don't ask for it.
+  if (photoUrl === null) await savePhotoAskClosed(user.id);
 
   revalidateProfilePages();
+  return { success: true };
+}
+
+/** "Not now" on the line that asks for a photo (src/lib/photo-ask.ts). It doesn't come back. */
+export async function closePhotoAsk() {
+  const { user, error: authError } = await requireAccount();
+  if (!user) return { error: authError };
+  if (!(await savePhotoAskClosed(user.id))) return { error: "That didn't save. Try again." };
   return { success: true };
 }
 

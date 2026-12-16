@@ -12,6 +12,11 @@ export function backdropVars(colors: BackdropColors): CSSProperties {
   return { "--backdrop": colors.light, "--backdrop-dark": colors.dark } as CSSProperties;
 }
 
+/** The page under a scene that stands at the top of it (SceneStage): the picture's ground, dimmed in dark mode as the picture is. */
+export function sceneGround(scene: Pick<EventScene, "ground">): BackdropColors {
+  return { light: scene.ground, dark: `color-mix(in srgb, ${scene.ground} 58%, black)` };
+}
+
 export const BACKDROP_FILL = "bg-(--backdrop) dark:bg-(--backdrop-dark)";
 
 /**

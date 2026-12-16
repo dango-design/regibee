@@ -1,7 +1,7 @@
 import { router, Stack } from "expo-router";
 import { RefreshControl, ScrollView, View } from "react-native";
 
-import { featuredEvent, HOME_LISTS_SHOWN } from "@shared/home-feed";
+import { comingUpEvents, featuredEvent, HOME_LISTS_SHOWN } from "@shared/home-feed";
 
 import { AccountButton } from "@/components/home/account-button";
 import { ComingUp } from "@/components/home/coming-up";
@@ -14,6 +14,7 @@ import { NeedsYou } from "@/components/home/needs-you";
 import { PlayUpdateNotice } from "@/components/play-update-notice";
 import { Button, EmptyState, ErrorState, IconButton, LoadingState } from "@/components/ui";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
+import { PhotoAskLine } from "@/components/photo-ask-line";
 import { errorMessage, homeLists, useDashboard } from "@/lib/data";
 import { Grid, pageContent, useWideWindow, WIDE_PAGE_WIDTH } from "@/lib/layout";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
@@ -26,7 +27,7 @@ import { useWhatsNew } from "@/lib/whats-new";
 // when it has something:
 //
 // 1. An event today or tomorrow, in a large card.
-// 2. Needs you: follow requests, co-host invitations, details to review, the
+// 2. Needs you: invitations to answer, follow requests, co-host invitations, details to review, the
 //    profile prompt.
 // 3. Coming up: the next events.
 // 4. On your lists: gifts, items, suggestions and RSVPs lately.
@@ -90,11 +91,11 @@ export default function HomeScreen() {
     );
   }
 
-  const comingUp = (
-    <ComingUp events={(data.upcomingEvents ?? []).filter((event) => event.id !== featured?.event.id)} today={data.today} />
-  );
+  const upcoming = comingUpEvents(data.upcomingEvents ?? [], featured?.event.id, data.rsvpRequests ?? []);
+  const comingUp = <ComingUp events={upcoming} today={data.today} />;
   // Something for the left column on a wide screen.
   const hasUpdates =
+    (data.rsvpRequests?.length ?? 0) > 0 ||
     data.followRequestCount > 0 ||
     (data.hostInvites?.length ?? 0) > 0 ||
     (data.addressRequests?.length ?? 0) > 0 ||
@@ -107,7 +108,7 @@ export default function HomeScreen() {
   // The updates can run long. Needs you and the event card can't.
   const busy =
     (data.updates?.length ?? 0) > 0 || (data.followingUpdates?.length ?? 0) > 0 || (data.birthdays?.length ?? 0) > 0;
-  const hasComingUp = (data.upcomingEvents ?? []).some((event) => event.id !== featured?.event.id);
+  const hasComingUp = upcoming.length > 0;
   const shownLists = lists.slice(0, HOME_LISTS_SHOWN);
   const openList = (id: string) => router.push({ pathname: "/registry/[id]", params: { id } });
 
@@ -168,6 +169,10 @@ export default function HomeScreen() {
         <PlayUpdateNotice />
 
         {update === "failed" ? <UpdateFailedNotice onRetry={() => dashboard.refetch()} /> : null}
+
+        {/* After approving a follow request here. It's outside Needs you, which
+            goes away with the last request. */}
+        <PhotoAskLine spot="home" />
 
         {featured ? <FeaturedEvent event={featured.event} when={featured.when} /> : null}
 

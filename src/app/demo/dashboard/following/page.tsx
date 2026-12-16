@@ -1,6 +1,7 @@
 "use client";
 
 import { FollowingFeed } from "@/components/following-feed";
+import { demoFriendEvents, demoFriendsPosts } from "@/lib/demo-friends";
 import { DEMO_FOLLOWS, demoOk, demoSearchPeople, demoUpcomingBirthdays } from "@/lib/demo-people";
 import { demoFeedRegistries } from "@/lib/demo-registries";
 import { useDemoToday } from "../../demo-today";
@@ -23,7 +24,10 @@ export default function DemoFollowingPage() {
         people={people}
         registries={demoFeedRegistries(today, approvedIds)}
         birthdays={demoUpcomingBirthdays(today)}
+        posts={demoFriendsPosts(today)}
+        eventsTogether={demoFriendEvents(today)}
         today={today}
+        now={`${today}T18:00:00Z`}
         searchAction={demoSearchPeople}
         inviteAction={demoOk}
         followActions={{ requestAction: demoOk, cancelAction: demoOk }}

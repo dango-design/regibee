@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import { EventForm } from "@/components/event-form";
+import { backFromEdit } from "@/lib/edit-event-sections";
 import { loadEventForm } from "@/lib/events-page";
 import { hostedEventTitle } from "@/lib/page-titles-server";
 import { getViewer } from "@/lib/viewer";
@@ -17,22 +18,23 @@ export default async function EditEventPage({
   searchParams,
 }: {
   params: Promise<{ eventId: string }>;
-  searchParams: Promise<{ design?: string }>;
+  searchParams: Promise<{ design?: string; from?: string }>;
 }) {
   const viewer = await getViewer();
   if (!viewer) redirect("/login");
 
-  const [{ eventId }, { design }] = await Promise.all([params, searchParams]);
+  const [{ eventId }, { design, from }] = await Promise.all([params, searchParams]);
   // The phone app loads the same data (src/lib/events-page.ts).
   const data = await loadEventForm(eventId);
   if (!data?.event) notFound();
-  const { event, registries, linkedRegistries, exchange, hasSignup, hosts, answerCounts } = data;
+  const { event, registries, linkedRegistries, exchange, signup, hosts, answerCounts } = data;
+  const back = backFromEdit(`/dashboard/events/${event.id}`, from);
 
   return (
     // As wide as the Account page, for the section navigation on the left from lg.
     <div className="container mx-auto max-w-2xl px-4 py-8 lg:max-w-5xl">
       <Link
-        href={`/dashboard/events/${event.id}?tab=settings`}
+        href={back}
         className="inline-flex items-center gap-1.5 text-sm font-medium text-tertiary hover:text-primary max-sm:min-h-11"
       >
         <ArrowLeft className="size-4" />
@@ -46,11 +48,12 @@ export default async function EditEventPage({
           registries={registries}
           linkedRegistries={linkedRegistries}
           exchange={exchange}
-          hasSignup={hasSignup}
+          signup={signup}
           hosts={hosts}
           answerCounts={answerCounts}
-          // "Change design" on the event's page opens the designer straight away.
+          // "Edit invitation" on the event's page opens the designer straight away.
           openDesigner={design === "1"}
+          backHref={back}
         />
       </div>
     </div>

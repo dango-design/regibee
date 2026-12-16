@@ -16,12 +16,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { answerFrom } from "@/lib/action-answer";
 import {
   confirmGift,
   releaseGift,
   reserveItem,
   type ReserveItemResult,
 } from "@/lib/actions/registry";
+import { NO_CONFIRMATION_EMAIL } from "@/lib/account-levels";
 import { formatPrice } from "@/lib/money";
 import {
   DEFAULT_GIFT_HOLD_HOURS,
@@ -74,7 +76,7 @@ export interface OpenGift {
 
 export interface GiftActions {
   reserve: (formData: FormData) => Promise<ReserveItemResult>;
-  confirm: (purchaseId: string) => Promise<{ error?: string }>;
+  confirm: (purchaseId: string) => Promise<{ error?: string; confirmationSkipped?: true }>;
   release: (purchaseId: string) => Promise<{ error?: string }>;
 }
 
@@ -272,6 +274,8 @@ export function ReserveItemDialog({
   const [step, setStep] = useState<Step>("shop");
   const [gift, setGift] = useState<MyItemGift | null>(giftProp);
   const [address, setAddress] = useState(shippingAddress);
+  // The confirmation for the last thing saved was over a limit, so it never went.
+  const [emailSkipped, setEmailSkipped] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   // Where "Back" goes from the reserve / already-bought form.
@@ -375,7 +379,10 @@ export function ReserveItemDialog({
     setGiverEmail(String(formData.get("buyerEmail") ?? "").trim() || null);
     setGiverName(String(formData.get("buyerName") ?? "").trim() || null);
 
-    const result = await act.reserve(formData);
+    const result = await answerFrom(
+      act.reserve(formData),
+      "Your gift may have been saved. Reload the page to check before you try again.",
+    );
     setLoading(false);
     if (!result || "error" in result) {
       setError(result?.error ?? "Couldn't save this gift. Try again.");
@@ -387,6 +394,7 @@ export function ReserveItemDialog({
       reservedUntil: result.reservedUntil,
       quantity: parseInt(formData.get("quantity") as string) || 1,
     });
+    setEmailSkipped(Boolean(result.confirmationSkipped));
     if (result.shippingAddress) setAddress(result.shippingAddress);
     if (result.status === "purchased") setStep("done");
     else setStep("buy");
@@ -421,12 +429,13 @@ export function ReserveItemDialog({
     if (!gift) return;
     setLoading(true);
     setError("");
-    const result = await act.confirm(gift.purchaseId);
+    const result = await answerFrom(act.confirm(gift.purchaseId));
     setLoading(false);
     if (result?.error) {
       setError(result.error);
       return;
     }
+    setEmailSkipped(Boolean(result?.confirmationSkipped));
     setGift({ ...gift, status: "purchased", reservedUntil: null });
     setStep("done");
   };
@@ -435,7 +444,7 @@ export function ReserveItemDialog({
     if (!gift || loading) return;
     setLoading(true);
     setError("");
-    const result = await act.confirm(gift.purchaseId);
+    const result = await answerFrom(act.confirm(gift.purchaseId));
     setLoading(false);
     if (result?.error) {
       setError(result.error);
@@ -444,6 +453,7 @@ export function ReserveItemDialog({
       setOpen(true);
       return;
     }
+    setEmailSkipped(Boolean(result?.confirmationSkipped));
     setGift({ ...gift, status: "purchased", reservedUntil: null });
     setStep("done");
     setOpen(true);
@@ -453,7 +463,7 @@ export function ReserveItemDialog({
     if (!gift) return;
     setLoading(true);
     setError("");
-    const result = await act.release(gift.purchaseId);
+    const result = await answerFrom(act.release(gift.purchaseId));
     setLoading(false);
     if (result?.error) {
       setError(result.error);
@@ -797,7 +807,7 @@ export function ReserveItemDialog({
           </Button>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-secondary pt-3 text-xs text-tertiary">
-          <span>We emailed you a link to finish later.</span>
+          <span>{emailSkipped ? `${NO_CONFIRMATION_EMAIL} Come back to this page to finish.` : "We emailed you a link to finish later."}</span>
           <button
             type="button"
             className="inline-flex items-center justify-center text-xs font-medium text-error-primary underline-offset-2 hover:underline max-sm:min-h-11 max-sm:px-1"
@@ -862,7 +872,8 @@ export function ReserveItemDialog({
         />
         <DialogTitle className="text-xl font-bold text-primary">Thank you!</DialogTitle>
         <p className="text-secondary">
-          {parentName} will see the {item.title} is from {fromWhom}. We emailed you a copy. ❤️
+          {parentName} will see the {item.title} is from {fromWhom}.{" "}
+          {emailSkipped ? NO_CONFIRMATION_EMAIL : "We emailed you a copy. ❤️"}
         </p>
         <Button onClick={close}>Done</Button>
         {offerAccount && (

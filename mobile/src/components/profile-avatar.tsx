@@ -9,7 +9,18 @@ import { Text } from "@/components/ui";
 import { initials } from "@/lib/format";
 import { useTheme } from "@/lib/theme";
 
-export function ProfileAvatar({ name, photoUrl, size = 60 }: { name: string; photoUrl?: string | null; size?: number }) {
+export function ProfileAvatar({
+  name,
+  photoUrl,
+  size = 60,
+  colors,
+}: {
+  name: string;
+  photoUrl?: string | null;
+  size?: number;
+  /** Behind the initials and for them, such as a profile's own color. */
+  colors?: { bg: string; ink: string };
+}) {
   const theme = useTheme();
   const circle = { width: size, height: size, borderRadius: size / 2 };
   if (photoUrl) {
@@ -25,8 +36,8 @@ export function ProfileAvatar({ name, photoUrl, size = 60 }: { name: string; pho
     );
   }
   return (
-    <View style={[circle, { backgroundColor: theme.accentSoft, alignItems: "center", justifyContent: "center" }]}>
-      <Text variant="title" style={{ color: theme.onAccentSoft, fontSize: Math.round(size * 0.37) }}>
+    <View style={[circle, { backgroundColor: colors?.bg ?? theme.accentSoft, alignItems: "center", justifyContent: "center" }]}>
+      <Text variant="title" style={{ color: colors?.ink ?? theme.onAccentSoft, fontSize: Math.round(size * 0.37), lineHeight: Math.round(size * 0.5) }}>
         {initials(name)}
       </Text>
     </View>
