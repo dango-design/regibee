@@ -182,6 +182,7 @@ export type InvitedEventEntry = Pick<
   | "image_url"
   | "theme_color"
   | "header_pattern"
+  | "title_font"
   | "design"
   | "hosted_by"
   | "cancelled_at"
@@ -255,7 +256,7 @@ export async function listInvitedEventsForUser(viewer: {
 
   const { data, error } = await supabaseAdmin
     .from("events")
-    .select("id, slug, title, event_type, event_date, start_time, end_time, time_zone, image_url, theme_color, header_pattern, design, hosted_by, cancelled_at, rsvp_by, close_at_rsvp_by")
+    .select("id, slug, title, event_type, event_date, start_time, end_time, time_zone, image_url, theme_color, header_pattern, title_font, design, hosted_by, cancelled_at, rsvp_by, close_at_rsvp_by")
     .in("id", [...guestByEvent.keys()])
     // A host on their own guest list sees the event under the ones they host.
     .neq("owner_id", viewer.id)
@@ -348,7 +349,7 @@ async function managedRegistryIds(userId: string): Promise<string[]> {
 
 type LinkedEventColumns = Pick<
   EventDetails,
-  "id" | "slug" | "title" | "event_date" | "event_type" | "image_url" | "theme_color" | "header_pattern" | "design" | "cancelled_at"
+  "id" | "slug" | "title" | "event_date" | "event_type" | "image_url" | "theme_color" | "header_pattern" | "title_font" | "design" | "cancelled_at"
 >;
 
 export type LinkedEventEntry = LinkedEventColumns & {
@@ -367,7 +368,7 @@ export async function listLinkedEventsForUser(userId: string): Promise<LinkedEve
 
   const { data: links } = await supabaseAdmin
     .from("event_registries")
-    .select("event_id, registries(title), events(id, slug, title, event_date, event_type, image_url, theme_color, header_pattern, design, cancelled_at, owner_id)")
+    .select("event_id, registries(title), events(id, slug, title, event_date, event_type, image_url, theme_color, header_pattern, title_font, design, cancelled_at, owner_id)")
     .in("registry_id", registryIds);
   if (!links || links.length === 0) return [];
 

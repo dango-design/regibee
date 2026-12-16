@@ -148,7 +148,7 @@ export const Designed: Story = {
     upcoming: [
       {
         ...base,
-        ...eventCardLook({ event_type: "baby_shower", theme_color: "#a0e6d2", design: { scene: "paper-woodland", cover: "none" } }),
+        ...eventCardLook({ event_type: "baby_shower", theme_color: "#a0e6d2", title_font: "classic", design: { scene: "paper-woodland", cover: "none" } }),
         id: "woodland",
         title: "Baby Kim's Shower",
         eventType: "baby_shower",
