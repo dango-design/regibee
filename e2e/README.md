@@ -68,7 +68,7 @@ colima stop
 
 The workflow starts on every pull request, so the check always reports and can be required. On one that changes none of those files, the check passes in a few seconds without running the tests.
 
-A merge tests `main` too, but at most once an hour, and only when one of those files changed since the tests last passed there. That catches pull requests that pass alone but break together. A merge within an hour of the last test isn't tested by itself: its check passes, and its summary says the commit isn't tested yet. The first merge after the hour tests everything merged since. An hourly schedule does the same when no merge follows, but GitHub can start it many hours late. After a failure, `main` is tested again the same way until a run passes. To test `main` sooner, such as after merging several large pull requests or a fix for a failure, run `gh workflow run e2e.yml --ref main`.
+A merge tests `main` too, but at most once an hour, and only when one of those files changed since the tests last passed there. That catches pull requests that pass alone but break together. A merge within an hour of the last test isn't tested by itself: its check passes, and its summary says the commit isn't tested yet. The first merge after the hour tests everything merged since. After a failure, `main` is tested again the same way until a run passes. To test `main` sooner, such as after merging several large pull requests or a fix for a failure, run `gh workflow run e2e.yml --ref main`.
 
 The tests are split across four machines that run at the same time. Each machine starts its own local Supabase and its own site, then runs its share of the test files. On a single machine the suite took about 15 minutes, almost all of it running the tests. The jobs `End-to-end tests (1/4)` to `(4/4)` do the work, and the job named **End-to-end tests** passes only when all four pass.
 
@@ -92,6 +92,17 @@ The last job always runs, and fails when a machine was cancelled. GitHub counts 
 - On GitHub, a machine stops after 5 failed tests (`maxFailures`), so a broken site fails the check in a few minutes instead of running into the 25-minute limit. Now and then the dev server can't compile one of the invitation's Google fonts ("next/font/google queries have exactly one entry" in the log), and every page after it fails. That's a Turbopack bug, not the branch: run the failed job again.
 - When a test fails, the run keeps its trace as `e2e-test-results-<n>` on the run's page for a week, where `<n>` is the machine that ran it. It keeps the trace of a flaky test's failed try too, even though the check passes. Download it and open the trace with `npx playwright show-trace <file>.zip` to step through what the browser saw.
 - It's a required check, so a pull request can't merge while it runs or fails. The ruleset on `main` in the repository's settings sets that.
+
+### The daily test of main
+
+`main` is also tested every day at about 4am in California (5am in summer), even when nothing changed. That covers the last merges of the day, and finds tests that break without a merge, such as one that depends on the date. A Vercel cron job calls `/api/cron/test-main`, which asks GitHub to start the run. GitHub's own `schedule` isn't used, because it starts this repository's runs many hours late.
+
+The job needs `GITHUB_TESTS_TOKEN` in Vercel, set for Production only. Without it, the job does nothing. When GitHub refuses the token, `ALERT_EMAIL` gets an email each day. To make a token:
+
+1. On GitHub, open Settings, then Developer settings, Personal access tokens, Fine-grained tokens, and choose Generate new token. The resource owner has to be `dango-design`.
+2. Under Repository access, choose Only select repositories, and pick `regibee`.
+3. Under Permissions, give **Actions** Read and write, and nothing else. GitHub adds Metadata by itself.
+4. In Vercel, save the token as `GITHUB_TESTS_TOKEN` for Production, marked Sensitive, then redeploy.
 
 ## Writing tests that don't fail at random
 
