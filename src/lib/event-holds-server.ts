@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { sameEmail } from "@/lib/email-address";
 import { displayName } from "@/lib/profile-link";
 import {
   readReservationPrivacy,
@@ -78,7 +79,7 @@ export async function ownerEventsForLists(registryIds: string[], now: Date = new
   const ownerEmail = async (ownerId: string) => {
     if (!ownerEmails.has(ownerId)) {
       const { data } = await supabaseAdmin.auth.admin.getUserById(ownerId);
-      ownerEmails.set(ownerId, data.user?.email?.toLowerCase() ?? null);
+      ownerEmails.set(ownerId, data.user?.email ?? null);
     }
     return ownerEmails.get(ownerId);
   };
@@ -86,8 +87,8 @@ export async function ownerEventsForLists(registryIds: string[], now: Date = new
     const owner = ownerOf.get(registryId);
     if (!owner) return false;
     if (guest.profile_id === owner) return true;
-    const email = typeof guest.email === "string" ? guest.email.toLowerCase() : null;
-    return Boolean(email) && email === (await ownerEmail(owner));
+    const email = typeof guest.email === "string" ? guest.email : null;
+    return email !== null && sameEmail(email, await ownerEmail(owner));
   };
 
   // Each link, with whether the owner made it themselves (or it's theirs another way).

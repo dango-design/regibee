@@ -4,6 +4,7 @@ paths:
   - "src/app/*/dashboard/name/**"
   - "src/lib/sign-in-providers*"
   - "src/lib/account-email*"
+  - "src/lib/email-address*"
   - "src/lib/actions/account-email.ts"
   - "src/lib/auth-email-templates.ts"
   - "supabase/config.toml"
@@ -34,6 +35,14 @@ paths:
 - Everything reads the account's address from Supabase live (`auth.getUser()`, `auth.admin.getUserById`), so account levels, support access, invitations matched by email and Regibee's emails follow the confirmed address at once. `star_emails` and `support_emails` hold addresses, so when a tester or support person changes theirs, a trigger on `auth.users` moves their row to the new address, keeping when it was added (`20261207202048_email_change_moves_account_access.sql`). It moves only an address the account had confirmed, the same rule `account_level` and `is_support` use. A new table that grants something by email address needs a line there too. Invitations a host typed for the old address stop matching the account.
 - Three tables keep a copy of an account's address beside its id: `event_guests` (`profile_id`), `group_members` (`profile_id`) and `group_gift_pledges` (`user_id`). A trigger on `auth.users` in the same migration moves each copy that holds the old address to the new one. A new table that copies an account's address needs a line there. A guest's gift (`purchases.buyer_email`) has no account id and keeps its address.
 - The app's saved session keeps the old address until its token refreshes. `useSessionEmailSync` (`mobile/src/lib/people-data.ts`) refreshes it when the Account screen loads a different address.
+
+## Matching people by email
+
+- An invitation, a gift or a group member with no account id belongs to the account with the same confirmed email address. Compare the two with `sameEmail`, and look rows up with `.filter("email", ...emailFilter(email))` (`src/lib/email-address.ts`), never with `===` or `.eq("email", …)`.
+- Gmail ignores dots before the @, so both treat `sam.smith@gmail.com` and `samsmith@gmail.com` as one address, and `googlemail.com` as `gmail.com`. Comparing letter by letter hid an event from a guest in December 2026: the host typed the address without the dot, and the guest signed up with it. A `+tag` still makes a different address, since people add one to keep accounts apart.
+- Finding the account for an address goes through the database, `account_id_for_email` and `account_ids_for_emails` (`accountsByEmail` in `src/lib/guest-follows.ts`). Their rule is `email_match_key` (`20261217213131_match_gmail_addresses.sql`). Change it and `sameEmail` together.
+- When both spellings are there, the exact one wins (`exactEmailFirst`).
+- `star_emails` and `support_emails` need the exact address, since they say what an account may do. So do the checks for an address that's already on a guest list or in a group gift.
 
 ## Signing in with Google or Apple
 

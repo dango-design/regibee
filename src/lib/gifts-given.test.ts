@@ -3,10 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  emailLikePattern,
   givenGiftLine,
   isGiftGivenBy,
-  sameEmail,
   sortGivenLists,
   type GivenGift,
   type GivenPurchaseRow,
@@ -42,14 +40,12 @@ function gift(id: string, createdAt: string, overrides: Partial<GivenGift> = {})
   };
 }
 
-test("emails match without case or spaces", () => {
-  assert.equal(sameEmail(" sam@example.com", "SAM@example.com "), true);
-  assert.equal(sameEmail("sam@example.com", "sam@example.org"), false);
-  assert.equal(sameEmail(null, "sam@example.com"), false);
-});
-
 test("a gift given with the account's email shows", () => {
   assert.equal(isGiftGivenBy(row(), "sam@example.com", NOW), true);
+});
+
+test("a gift given with the same Gmail address and other dots shows", () => {
+  assert.equal(isGiftGivenBy(row({ buyer_email: "Sam.Smith@gmail.com" }), "samsmith@gmail.com", NOW), true);
 });
 
 test("a gift given with another email doesn't", () => {
@@ -74,10 +70,6 @@ test("an open reservation shows, and one whose time ran out doesn't", () => {
 
 test("a reservation with no end date counts as given", () => {
   assert.equal(isGiftGivenBy(row({ status: "reserved", reserved_until: null }), "sam@example.com", NOW), true);
-});
-
-test("the like pattern escapes the characters that match anything", () => {
-  assert.equal(emailLikePattern(" sam_k%1\\@example.com "), "sam\\_k\\%1\\\\@example.com");
 });
 
 test("lists come newest first, and so do their gifts", () => {
