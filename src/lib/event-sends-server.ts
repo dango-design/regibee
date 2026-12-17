@@ -236,6 +236,7 @@ async function runSend(
       name: r.greeting,
       email: r.email,
       token: r.token,
+      profile_id: r.profile_id,
       people: [r, ...r.covers.filter((c) => c.id !== r.id)].map((p) => ({ name: p.name, kid: p.is_kid })),
     })),
     send: { id: send.id, kind: send.kind, content, designUrl: designCardUrl(event), gifts, colors: eventEmailColors(event), replyNames: replies.replyNames },

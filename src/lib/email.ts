@@ -4,6 +4,9 @@ import { getMailer, sendEmail } from "./mailer";
 import { refusedForLimit, sendFailedMessage } from "./email-failure";
 import { eventIcs } from "./event-ics";
 import { parseGiftEmails, type GiftEmails } from "./gift-emails";
+import { dayBeforePush, eventCancelledPush, eventChangePush, eventSendPush, guestMessagePush } from "./push";
+import { pushToGuests, type GuestPush, type PushGuest } from "./guest-push-server";
+import type { PushKind } from "./push-log";
 import { sendPush } from "./push-server";
 import { supabaseAdmin } from "./supabase-admin";
 import { formatPrice } from "./money";
@@ -68,7 +71,7 @@ import {
 import { hidesAddressUntilSignup, withAddressFor } from "./signups";
 import type { ChangedPart } from "./event-updates";
 import { FROM, fromHost, hostReplyTo } from "./email-senders";
-import { defaultSendSubject, greetingName, sendFromName, sendGiftsPath, sendSubject } from "./event-sends";
+import { defaultSendSubject, greetingName, sendFromName, sendGiftsPath, sendSubject, type SendKind } from "./event-sends";
 import type { EmailAllowance } from "./email-budget";
 import { addressRequestPath } from "./address-requests";
 import type { AddressRequest } from "./address-requests-server";
@@ -1204,9 +1207,38 @@ async function addressesFor(event: BounceEvent, guest: { email: string }): Promi
  * ids of the guests whose email certainly didn't (notTaken).
  * Replies go to the host's own address. An email for family members with no
  * address of their own names them in its greeting (reachFamilies in
- * src/lib/households.ts).
+ * src/lib/households.ts). Guests with the app get a push too.
  */
-export async function sendEventInvitations(opts: {
+export async function sendEventInvitations(opts: Parameters<typeof emailInvitations>[0]) {
+  const result = await emailInvitations(opts);
+  const sent = new Set(result.sentTokens);
+  const { event, send, hostName } = opts;
+  const kind = send?.kind ?? (opts.reminder ? "reminder" : "invitation");
+  pushToGuests(
+    event,
+    opts.guests.filter((g) => sent.has(g.token)),
+    {
+      notice: eventSendPush(event, invitationSubject(opts), send ? sendFromName(send.content, hostName) : hostName),
+      kind: SEND_PUSH_KINDS[kind],
+    },
+  );
+  return result;
+}
+
+const SEND_PUSH_KINDS: Record<SendKind, PushKind> = {
+  invitation: "invitation",
+  save_the_date: "save_the_date",
+  reminder: "rsvp_reminder",
+};
+
+function invitationSubject(opts: Pick<Parameters<typeof emailInvitations>[0], "event" | "send" | "reminder">): string {
+  return opts.send
+    ? sendSubject(opts.send.kind, opts.send.content, opts.event.title)
+    : defaultSendSubject(opts.reminder ? "reminder" : "invitation", opts.event.title);
+}
+
+/** The emails of sendEventInvitations. */
+async function emailInvitations(opts: {
   event: EventDetails;
   exchange?: GiftExchange | null;
   /** The sign-up sheet's title, when the event has one. */
@@ -1219,6 +1251,8 @@ export async function sendEventInvitations(opts: {
     name: string;
     email: string;
     token: string;
+    /** The account the guest is linked to, for their push. */
+    profile_id: string | null | undefined;
     /** Everyone the email is for, when that's more than the guest, for the greeting (greetingName in src/lib/event-sends.ts). */
     people?: { name: string; kid?: boolean }[] | null;
   }[];
@@ -1238,9 +1272,7 @@ export async function sendEventInvitations(opts: {
     opts.exchange,
     opts.signupTitle ?? null,
   );
-  const subject = opts.send
-    ? sendSubject(opts.send.kind, opts.send.content, opts.event.title)
-    : defaultSendSubject(opts.reminder ? "reminder" : "invitation", opts.event.title);
+  const subject = invitationSubject(opts);
   const sentTokens = new Set<string>();
   let emails = 0;
   // An address that bounced too often is skipped, and its guest isn't
@@ -1694,23 +1726,34 @@ export async function notifyJoinDeclined(opts: {
 
 // ── Updates to guests (#100) ─────────────────────────────────
 
-/** One guest's email. */
-type GuestEmail = { to: string; subject: string; html: string };
+/** One guest's email, and the account their row is linked to, for their push. */
+type GuestEmail = { to: string; subject: string; html: string; profile_id?: string | null };
 
 /**
  * Sends one email per guest, in batches, from the host's name. Returns how
  * many guests Resend accepted an email for, how many emails that was (for
  * settleEmails), an error to show when a batch failed, and the addresses
  * whose email certainly didn't go (notTaken). Addresses that bounced too often are left out
- * (src/lib/email-bounces.ts).
+ * (src/lib/email-bounces.ts). With a `push`, the guests it emailed who have
+ * the app get that too.
  */
 async function sendGuestEmails(
   allEmails: GuestEmail[],
-  opts: { hostName: string; replyTo: string | null; event: BounceEvent & Pick<EventDetails, "time_zone"> },
+  opts: Parameters<typeof emailGuests>[1] & { event: EventDetails; push: GuestPush | null },
 ): Promise<{ sent: number; emails: number; error: string | null; unsent: string[] }> {
+  const { reached, ...result } = await emailGuests(allEmails, opts);
+  if (opts.push) pushToGuests(opts.event, reached, opts.push);
+  return { sent: reached.length, ...result };
+}
+
+/** The emails of sendGuestEmails. `reached` is who Resend accepted one for. */
+async function emailGuests(
+  allEmails: GuestEmail[],
+  opts: { hostName: string; replyTo: string | null; event: BounceEvent & Pick<EventDetails, "time_zone"> },
+): Promise<{ reached: PushGuest[]; emails: number; error: string | null; unsent: string[] }> {
   const live = await withoutStopped(opts.event, allEmails, (e) => e.to);
-  const sends = live.map((email, index) => ({ index, to: email.to, email }));
-  const reached = new Set<number>();
+  const sends = live.map((email) => ({ to: email.to, email }));
+  const reached: PushGuest[] = [];
   let emails = 0;
   for (let start = 0; start < sends.length; start += BATCH_SIZE) {
     const chunk = sends.slice(start, start + BATCH_SIZE);
@@ -1728,25 +1771,25 @@ async function sendGuestEmails(
       if (error) {
         console.error("[email] Failed to send to guests:", error);
         return {
-          sent: reached.size,
+          reached,
           emails,
           error: sendFailedMessage(error, opts.event.time_zone),
           unsent: notTaken(sends, start, error).map((s) => s.to),
         };
       }
-      for (const send of chunk) reached.add(send.index);
+      reached.push(...chunk.map(({ to, email }) => ({ email: to, profile_id: email.profile_id })));
       emails += chunk.length;
     } catch (err) {
       console.error("[email] Failed to send to guests:", err);
       return {
-        sent: reached.size,
+        reached,
         emails,
         error: sendFailedMessage(err, opts.event.time_zone),
         unsent: notTaken(sends, start, err).map((s) => s.to),
       };
     }
   }
-  return { sent: reached.size, emails, error: null, unsent: [] };
+  return { reached, emails, error: null, unsent: [] };
 }
 
 /** A message the host wrote, to the guests they chose. */
@@ -1756,11 +1799,12 @@ export async function sendGuestMessage(opts: {
   replyTo: string | null;
   subject: string;
   body: string;
-  guests: { name: string; email: string; token: string }[];
+  guests: ({ name: string; token: string } & PushGuest)[];
 }): Promise<{ sent: number; emails: number; error: string | null }> {
   return sendGuestEmails(
     opts.guests.map((guest) => ({
       to: guest.email,
+      profile_id: guest.profile_id,
       subject: opts.subject,
       html: guestMessageHtml({
         guestName: guest.name,
@@ -1770,7 +1814,7 @@ export async function sendGuestMessage(opts: {
         rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
       }),
     })),
-    opts,
+    { ...opts, push: { notice: guestMessagePush(opts.event, opts.hostName, opts.subject, opts.body), kind: "event_message" } },
   );
 }
 
@@ -1832,14 +1876,21 @@ export function eventChangeEmail(
 export async function sendEventChangeEmails(
   opts: EventChange & {
     replyTo: string | null;
-    guests: { name: string; email: string; token: string; signedUp: boolean }[];
+    guests: ({ name: string; token: string; signedUp: boolean } & PushGuest)[];
   },
 ): Promise<{ sent: number; emails: number; error: string | null }> {
   const emails = opts.guests.flatMap((guest) => {
     const email = eventChangeEmail(opts, guest);
-    return email ? [{ to: guest.email, ...email }] : [];
+    return email ? [{ to: guest.email, profile_id: guest.profile_id, ...email }] : [];
   });
-  return sendGuestEmails(emails, { ...opts, event: opts.after });
+  // Everyone's subject is the same. The new place stays out of the push.
+  const newTime = opts.parts.includes("date") || opts.parts.includes("time");
+  const date = opts.after.event_date && formatEventDate(opts.after.event_date);
+  const when = [date, formatEventTime(opts.after)].filter(Boolean).join(" · ");
+  const push: GuestPush | null = emails[0]
+    ? { notice: eventChangePush(opts.after, emails[0].subject, newTime ? when : null), kind: "event_change" }
+    : null;
+  return sendGuestEmails(emails, { ...opts, event: opts.after, push });
 }
 
 /**
@@ -1851,12 +1902,13 @@ export async function sendEventCancelledEmails(opts: {
   event: EventDetails;
   hostName: string;
   replyTo: string | null;
-  guests: { name: string; email: string; token?: string }[];
+  guests: ({ name: string; token?: string } & PushGuest)[];
   pageStaysUp?: boolean;
 }): Promise<{ sent: number; emails: number; error: string | null }> {
   return sendGuestEmails(
     opts.guests.map((guest) => ({
       to: guest.email,
+      profile_id: guest.profile_id,
       subject: eventCancelledSubject(opts.event.title),
       html: eventCancelledHtml({
         guestName: guest.name,
@@ -1867,7 +1919,18 @@ export async function sendEventCancelledEmails(opts: {
         invitationUrl: opts.pageStaysUp && guest.token ? guestRsvpUrl(opts.event.slug, guest.token) : null,
       }),
     })),
-    opts,
+    {
+      ...opts,
+      push: {
+        notice: eventCancelledPush(
+          opts.event,
+          eventCancelledSubject(opts.event.title),
+          opts.event.cancel_note ?? null,
+          Boolean(opts.pageStaysUp),
+        ),
+        kind: "event_cancelled",
+      },
+    },
   );
 }
 
@@ -1896,7 +1959,7 @@ export async function sendSignupRemovedEmails(opts: {
         rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
       }),
     })),
-    opts,
+    { ...opts, push: null },
   );
 }
 
@@ -1909,7 +1972,7 @@ export async function sendDayBeforeReminders(opts: {
   hostName: string;
   /** Where guests' replies go: the host's own address. */
   replyTo: string | null;
-  guests: { name: string; email: string; token: string; signups: string[] }[];
+  guests: ({ name: string; token: string; signups: string[] } & PushGuest)[];
 }): Promise<{ sent: number; unsent: string[] }> {
   const eventUrl = `${siteUrl()}/e/${opts.event.slug}`;
   const { sent, unsent } = await sendGuestEmails(
@@ -1917,7 +1980,8 @@ export async function sendDayBeforeReminders(opts: {
       const event = withAddressFor(opts.event, guest.signups.length > 0);
       return {
         to: guest.email,
-          subject: `Tomorrow: ${opts.event.title}`,
+        profile_id: guest.profile_id,
+        subject: `Tomorrow: ${opts.event.title}`,
         html: dayBeforeReminderHtml({
           guestName: guest.name,
           hostName: opts.hostName,
@@ -1929,7 +1993,7 @@ export async function sendDayBeforeReminders(opts: {
         }),
       };
     }),
-    { hostName: opts.hostName, replyTo: opts.replyTo, event: opts.event },
+    { ...opts, push: { notice: dayBeforePush(opts.event, formatEventTime(opts.event)), kind: "day_before" } },
   );
   return { sent, unsent };
 }

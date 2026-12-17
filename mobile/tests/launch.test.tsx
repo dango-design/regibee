@@ -8,6 +8,7 @@
 // by itself, and it had picked "web". Types, lint and bundling all passed.
 
 import { fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
+import * as Notifications from "expo-notifications";
 import Storage from "expo-sqlite/kv-store";
 
 import type { DashboardData } from "@shared/dashboard-page-types";
@@ -19,6 +20,8 @@ const HOME = ["(tabs)", "(home)"];
 
 /** Each page the app asked the website for, as "publicList some-list". */
 let asked: string[] = [];
+/** The same pages, with everything the app sent along. */
+let askedWith: unknown[][] = [];
 
 const dashboard: DashboardData = {
   owned: [],
@@ -48,6 +51,7 @@ async function answer(input: RequestInfo | URL, init?: RequestInit) {
   if (url === "http://site.test/api/app/data") {
     const { loader, args } = JSON.parse(String(init?.body)) as { loader: string; args: unknown[] };
     asked.push([loader, args[0]].filter(Boolean).join(" "));
+    askedWith.push([loader, ...args]);
     // Null is "not found".
     return json({ data: loader === "dashboard" ? dashboard : null });
   }
@@ -90,6 +94,7 @@ jest.setTimeout(120_000);
 
 beforeEach(async () => {
   asked = [];
+  askedWith = [];
   globalThis.fetch = jest.fn(answer);
   queryClient.clear();
   await Storage.clear();
@@ -106,6 +111,22 @@ test("signed in, the app opens on Home", async () => {
   await openApp();
   expect((await screen.findAllByText("Garden party")).length).toBeGreaterThan(0);
   expect(screen).toHaveSegments(HOME);
+});
+
+test("a tapped notification opens the guest's own invitation", async () => {
+  const tap = {
+    actionIdentifier: "default",
+    notification: { request: { content: { data: { path: "/", opens: "/e/some-event?mine=1" } } } },
+  } as unknown as Notifications.NotificationResponse;
+  jest.mocked(Notifications.useLastNotificationResponse).mockReturnValue(tap);
+  try {
+    await saveSession();
+    await openApp();
+    await waitFor(() => expect(askedWith).toContainEqual(["invitationPage", "some-event", null, true]));
+    expect(screen).toHaveSegments(["e", "[slug]"]);
+  } finally {
+    jest.mocked(Notifications.useLastNotificationResponse).mockReturnValue(null);
+  }
 });
 
 test("the demo opens Home, and leaving it goes back to sign-in", async () => {

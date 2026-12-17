@@ -28,8 +28,8 @@ export const eventKeys = {
   form: (eventId: string) => ["events", "form", eventId] as const,
   planPicker: (userId: string) => ["events", "plan-picker", userId] as const,
   group: (groupId: string) => ["events", "group", groupId] as const,
-  invitation: (slug: string, token: string | null, accountId: string) =>
-    ["events", "invitation", slug, token ?? "", accountId] as const,
+  invitation: (slug: string, token: string | null, accountId: string, mine = false) =>
+    ["events", "invitation", slug, token ?? "", accountId, ...(mine ? ["mine"] : [])] as const,
 };
 
 /** The demo shows events, but saves no change to them. */
@@ -98,14 +98,23 @@ export function useGroupPage(groupId: string) {
  * a page of its own here. The plain one stays up until theirs has loaded, so
  * the screen keeps its place and the host's reply effect can play. A guest's
  * own page never stays up for another token, or for none ("Not you?").
+ *
+ * `mine` with no token is a tap on a notification: the website finds the
+ * signed-in account's own invitation, or shows the plain one when it has none.
  */
-export function useInvitationPage(slug: string, token: string | null) {
+export function useInvitationPage(slug: string, token: string | null, mine = false) {
   const { session } = useSession();
   const accountId = session?.user.id ?? "";
-  const plain = eventKeys.invitation(slug, null, accountId).join("/");
+  const own = mine && !token;
+  const plain = [false, true].map((m) => eventKeys.invitation(slug, null, accountId, m).join("/"));
   return useQuery({
-    ...usePageOptions<InvitationPageData>(eventKeys.invitation(slug, token, accountId), "invitationPage", [slug, token]),
-    placeholderData: (before, query) => (token && query?.queryKey.join("/") === plain ? before : undefined),
+    ...usePageOptions<InvitationPageData>(
+      eventKeys.invitation(slug, token, accountId, own),
+      "invitationPage",
+      own ? [slug, null, true] : [slug, token],
+    ),
+    placeholderData: (before, query) =>
+      token && before && !before.guestToken && plain.includes(query?.queryKey.join("/") ?? "") ? before : undefined,
   });
 }
 

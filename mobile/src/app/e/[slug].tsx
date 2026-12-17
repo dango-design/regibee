@@ -1,7 +1,8 @@
 // An event's invitation, as a guest sees it: the website's /e/<slug> page
 // (src/app/e/[slug]/page.tsx), from the same loader (loadInvitationPage in
 // src/lib/invitation-page.ts), as a phone screen. `g` is the guest's own
-// RSVP token from their link.
+// RSVP token from their link. `mine` comes from a tapped notification, which
+// carries no token: the website finds the signed-in account's own invitation.
 //
 // It sits in the root stack, at the website's own path, so back returns to
 // whatever opened it. nativeRoute in src/lib/web.ts sends /e/<slug> here.
@@ -26,10 +27,10 @@ import { openWebView } from "@/lib/web";
 import { pageContent } from "@/lib/layout";
 
 export default function InvitationScreen() {
-  const { slug, g } = useLocalSearchParams<{ slug: string; g?: string }>();
+  const { slug, g, mine } = useLocalSearchParams<{ slug: string; g?: string; mine?: string }>();
   const token = typeof g === "string" && g ? g : null;
   const theme = useTheme();
-  const page = useInvitationPage(slug, token);
+  const page = useInvitationPage(slug, token, mine === "1");
   const pull = usePullToRefresh(page.refetch);
   // Loading the guest's own page right after they reply stays quiet.
   const status = useUpdateStatus(page, pull.refreshing);

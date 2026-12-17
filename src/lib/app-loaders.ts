@@ -8,7 +8,7 @@ import { demoEventPage, demoEventsTab, demoFollowingTab, demoGiftsGiven, demoHom
 import { loadGiftsGiven } from "@/lib/gifts-given-server";
 import { loadEventForm, loadEventPage, loadEventsTab, loadGroupPage, loadPlanPicker } from "@/lib/events-page";
 import { loadGroupGiftPage } from "@/lib/group-gift-page";
-import { loadInvitationPage } from "@/lib/invitation-page";
+import { loadInvitationPage, loadOwnInvitationPage } from "@/lib/invitation-page";
 import { loadAddressRequest, loadFollowInvite, loadHostInvite, loadListRequest, loadManagerInvite } from "@/lib/invite-pages";
 import { loadListPage } from "@/lib/list-page";
 import { loadAccountPage, loadFollowingTab } from "@/lib/people-page";
@@ -37,9 +37,14 @@ export const APP_LOADERS = {
   accountPage: () => loadAccountPage(),
   groupPage: (groupId: unknown) => (typeof groupId === "string" ? loadGroupPage(groupId) : null),
   // An event's invitation, as a guest sees it (/e/<slug>). `token` is the
-  // guest's own RSVP token from their link, or null.
-  invitationPage: (slug: unknown, token: unknown) =>
-    typeof slug === "string" ? loadInvitationPage(slug, typeof token === "string" && token ? token : null) : null,
+  // guest's own RSVP token from their link, or null. `mine` with no token is
+  // a tap on a push: the signed-in person's own invitation. Older app builds
+  // don't send it.
+  invitationPage: (slug: unknown, token: unknown, mine?: unknown) => {
+    if (typeof slug !== "string") return null;
+    if (typeof token === "string" && token) return loadInvitationPage(slug, token);
+    return mine === true ? loadOwnInvitationPage(slug) : loadInvitationPage(slug, null);
+  },
   // Someone else's list, as a guest sees it (/r/<slug>).
   // - `items`: the purchase ids the app keeps on the phone, by item id, in
   //   place of the website's gifts cookie. Each counts only when it matches a

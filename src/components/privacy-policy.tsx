@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 15, 2026",
+  effectiveDate: "December 16, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -564,7 +564,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 asks whether to send you notifications. If you allow them, it saves a token for your phone with your
                 account, so we can tell you when someone asks to follow you, replies to your event&apos;s
                 invitation or comments on it, gives a gift on your registry, suggests an item for it, or asks for
-                your address. A notification can include what they wrote. A gift you hid from yourself stays hidden. We send them
+                your address, and when a host invites you to an event, reminds you about it, writes to its guests,
+                changes it or cancels it. A notification can include what they wrote. A gift you hid from yourself stays hidden. We send them
                 through Expo, which passes them to Apple or Google to deliver. A notification shows on your lock
                 screen unless you change that in your phone&apos;s settings. Turn them off on the Account tab or in
                 your phone&apos;s settings. Signing out or turning them off deletes the token. For each notification

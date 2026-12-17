@@ -22,6 +22,7 @@ import {
   getGiftExchange,
   getGuestWishLists,
   guestAddressesFor,
+  ownGuestToken,
   getInvitationUpdates,
   getSignupSheet,
   registrySlugFromLink,
@@ -162,6 +163,20 @@ async function familyOnForm(eventId: string, guest: Pick<EventGuest, "id" | "hou
     giftIdeas: p.gift_ideas,
     shippingAddress: p.shipping_address,
   }));
+}
+
+/**
+ * The invitation as the signed-in person's own guest row sees it, for a tap
+ * on a push, which carries no RSVP token (ownInvitationPath in
+ * src/lib/push.ts). Anyone without a row of their own gets the plain one.
+ */
+export async function loadOwnInvitationPage(slug: string): Promise<InvitationPageData | null> {
+  const [event, viewer] = await Promise.all([getEventBySlug(slug), getViewer()]);
+  if (!event) return null;
+  const token = viewer
+    ? await ownGuestToken({ id: viewer.id, email: viewer.email_confirmed_at ? (viewer.email ?? null) : null }, event.id)
+    : null;
+  return loadInvitationPage(slug, token);
 }
 
 /**

@@ -11,7 +11,7 @@
 // (supabase/migrations/20261207081433_push_sends.sql).
 //
 // A new kind also needs a migration that adds it to the table's check, like
-// 20261215060959_push_comments_suggestions_addresses.sql. Until that runs, the push still goes but leaves no row.
+// 20261217013620_push_to_guests.sql. Until that runs, the push still goes but leaves no row.
 
 import type { ExpoPushMessage, ExpoPushTicket } from "./push";
 
@@ -27,6 +27,14 @@ export const PUSH_KINDS = [
   "fund_contribution",
   "suggestion",
   "address_request",
+  // To an event's guests (src/lib/guest-push-server.ts).
+  "invitation",
+  "save_the_date",
+  "rsvp_reminder",
+  "day_before",
+  "event_message",
+  "event_change",
+  "event_cancelled",
 ] as const;
 
 export type PushKind = (typeof PUSH_KINDS)[number];

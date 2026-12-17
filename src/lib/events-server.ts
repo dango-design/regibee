@@ -240,6 +240,15 @@ async function findViewerGuestRows(
 }
 
 /**
+ * The RSVP token on the user's own guest row on one event, or null when they
+ * have none or host the event. Pass the email only once it's confirmed
+ * (listInvitedEventsForUser).
+ */
+export async function ownGuestToken(viewer: { id: string; email: string | null }, eventId: string): Promise<string | null> {
+  return (await findViewerGuestRows(viewer, [eventId])).get(eventId)?.token ?? null;
+}
+
+/**
  * Events someone else hosts where the user is on the guest list. A guest row
  * is the user's when it's linked to their account (they were invited from a
  * follow), or when it has the email address on their account and no other
