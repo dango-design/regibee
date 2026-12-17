@@ -12,6 +12,7 @@ import { EventOverview } from "@/components/event-overview";
 import { EventGiftsPanel } from "@/components/event-gifts-panel";
 import { EventSettingsPanel } from "@/components/event-settings-panel";
 import { eventTabs, type EventTab } from "@/lib/event-tabs";
+import { eventCanHide } from "@/lib/gifts";
 import { usuallyHasGifts } from "@/lib/occasions";
 import { planAgainEvent } from "@/lib/plan-again";
 import { hostedByText } from "@/lib/shown-hosts";
@@ -736,7 +737,7 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
         event={event}
         time={time}
         questionCount={event.rsvp_questions?.length ?? 0}
-        registryCount={registry ? 1 : 0}
+        lists={registry ? [{ eventCanHide: eventCanHide(registry) }] : []}
         exchange={exchange}
         mealTrain={hidesAddressUntilSignup(event.event_type)}
         editPath={editPath}

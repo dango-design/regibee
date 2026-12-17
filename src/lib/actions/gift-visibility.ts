@@ -22,6 +22,7 @@ import {
   settingsWithVisibility,
   type GiftVisibility,
   type GiftVisibilityState,
+  type HoldableList,
 } from "@/lib/gifts";
 
 async function signedInManager(registryId: string) {
@@ -32,7 +33,7 @@ async function signedInManager(registryId: string) {
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated" } as const;
   const [{ data: registry }, { data: manager }] = await Promise.all([
-    supabaseAdmin.from("registries").select("id, title, owner_id, registry_type, settings").eq("id", registryId).maybeSingle(),
+    supabaseAdmin.from("registries").select("id, title, owner_id, registry_type, event_type, settings").eq("id", registryId).maybeSingle(),
     supabaseAdmin.from("registry_managers").select("role").eq("registry_id", registryId).eq("user_id", user.id).maybeSingle(),
   ]);
   if (!registry || (registry.owner_id !== user.id && !manager)) return { error: "List not found" } as const;
@@ -93,7 +94,7 @@ export async function setGiftVisibility(
     const held = privacy.event_hold
       ? registry.settings
       : (settingsWithEventHold(
-          registry as { registry_type: string | null; settings: unknown },
+          registry as HoldableList,
           events.map((e) => e.id),
           now,
         ) ?? registry.settings);

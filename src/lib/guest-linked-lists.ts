@@ -4,7 +4,9 @@
 // linked list is theirs, so it shows on their row in everyone's wishlists
 // and in their RSVP's wishlist step, instead of as a second row.
 //
-// No imports, so its test runs on plain Node.
+// Its one import has no imports of its own, so its test runs on plain Node.
+
+import { sameEmail } from "./email-address.ts";
 
 /** A guest's entry, with only the fields this reads and sets. */
 interface WishListEntry {
@@ -21,8 +23,6 @@ export interface LinkedListWithOwner {
   title: string;
   ownerEmail: string | null;
 }
-
-const normal = (email: string | null | undefined) => email?.trim().toLowerCase() || null;
 
 /**
  * Puts each linked list on the row of the guest whose email is its owner's,
@@ -41,9 +41,9 @@ export function giveGuestsTheirLinkedLists<T extends WishListEntry>(
   );
   return lists.map((entry) => {
     if (entry.url || entry.registry) return entry;
-    const email = normal(guestEmails.get(entry.guestId));
+    const email = guestEmails.get(entry.guestId);
     if (!email) return entry;
-    const list = linked.find((l) => !used.has(l.slug) && normal(l.ownerEmail) === email);
+    const list = linked.find((l) => !used.has(l.slug) && sameEmail(l.ownerEmail, email));
     if (!list) return entry;
     used.add(list.slug);
     return { ...entry, url: `/r/${list.slug}`, registry: { title: list.title, slug: list.slug } };

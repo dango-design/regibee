@@ -1,10 +1,11 @@
 import { findEventBySlug } from "@/lib/event-links";
 import { findListBySlug } from "@/lib/list-links";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { emailFilter, exactEmailFirst } from "@/lib/email-address";
 import { splitEventFamilies } from "@/lib/household-split-server";
 import { bandIcon, eventBandLook, eventDesign, type EventBandLook } from "@/lib/event-design";
 import { LIST_LOOK_COLUMNS, listLook, type ListLook, type PickableList } from "@/lib/list-look";
-import { giftStatusHiddenFrom, reservationsHiddenFrom } from "@/lib/gifts";
+import { eventCanHide, giftStatusHiddenFrom, reservationsHiddenFrom, type HoldableList } from "@/lib/gifts";
 import { itemsHiddenFromOwner, loadItemsForLists } from "@/lib/list-items";
 import { givenOnElfster } from "@/lib/elfster-sync-server";
 import { listPreview, type PreviewItem } from "@/lib/event-list-preview";
@@ -57,10 +58,11 @@ export async function getManageableRegistries(userId: string): Promise<PickableL
   const { data } = ids.length > 0
     ? await query.or(`owner_id.eq.${userId},id.in.(${ids.join(",")})`)
     : await query.eq("owner_id", userId);
-  return ((data || []) as Array<{ id: string; title: string } & Parameters<typeof listLook>[0]>).map((row) => ({
+  return ((data || []) as Array<{ id: string; title: string } & HoldableList & Parameters<typeof listLook>[0]>).map((row) => ({
     id: row.id,
     title: row.title,
     look: listLook(row),
+    eventCanHide: eventCanHide(row),
   }));
 }
 
@@ -233,14 +235,16 @@ export type InvitedEventEntry = Pick<
   guest_token: string;
 };
 
-type ViewerGuestRow = { event_id: string; rsvp_status: EventGuest["rsvp_status"]; token: string };
+type ViewerGuestRow = { event_id: string; rsvp_status: EventGuest["rsvp_status"]; token: string; email: string | null };
 
 /**
  * The user's own guest row on each event, by event id. A row is the user's
  * when it's linked to their account, or when it has the email address on
  * their account and no other account (listInvitedEventsForUser says when to
- * pass the email). A row linked to the account wins. Requests to join aren't
- * invitations, so they're left out, and so are events the user co-hosts.
+ * pass the email). A Gmail address matches with its dots in other places
+ * (emailFilter). A row linked to the account wins, then one with exactly its
+ * address. Requests to join aren't invitations, so they're left out, and so
+ * are events the user co-hosts.
  * `eventIds` narrows the search to those events.
  */
 async function findViewerGuestRows(
@@ -249,11 +253,10 @@ async function findViewerGuestRows(
 ): Promise<Map<string, ViewerGuestRow>> {
   const guestByEvent = new Map<string, ViewerGuestRow>();
   if (eventIds && eventIds.length === 0) return guestByEvent;
-  const fields = "event_id, rsvp_status, token";
-  // Guest emails are stored lowercased.
-  const email = viewer.email?.trim().toLowerCase() || null;
+  const fields = "event_id, rsvp_status, token, email";
+  const email = viewer.email?.trim() || null;
   let byAccountQuery = supabaseAdmin.from("event_guests").select(fields).eq("profile_id", viewer.id);
-  let byEmailQuery = email ? supabaseAdmin.from("event_guests").select(fields).eq("email", email).is("profile_id", null) : null;
+  let byEmailQuery = email ? supabaseAdmin.from("event_guests").select(fields).filter("email", ...emailFilter(email)).is("profile_id", null) : null;
   let hostedQuery = supabaseAdmin.from("event_hosts").select("event_id").eq("user_id", viewer.id);
   if (eventIds) {
     byAccountQuery = byAccountQuery.in("event_id", eventIds);
@@ -270,7 +273,8 @@ async function findViewerGuestRows(
   }
 
   const hostedIds = new Set((hosted.data || []).map((h) => h.event_id as string));
-  for (const row of [...(byAccount.data || []), ...(byEmail.data || [])] as ViewerGuestRow[]) {
+  const emailed = exactEmailFirst((byEmail.data || []) as ViewerGuestRow[], email ?? "");
+  for (const row of [...((byAccount.data || []) as ViewerGuestRow[]), ...emailed]) {
     // A request to join isn't an invitation. Older app builds can't show one either.
     if (row.rsvp_status === "requested" || row.rsvp_status === "declined") continue;
     if (!hostedIds.has(row.event_id) && !guestByEvent.has(row.event_id)) guestByEvent.set(row.event_id, row);
@@ -341,13 +345,12 @@ export async function listHostInvitesForUser(
   viewer: { id: string; email: string | null },
   today: string,
 ): Promise<HostInviteEntry[]> {
-  // Invitation emails are stored lowercased.
-  const email = viewer.email?.trim().toLowerCase() || null;
+  const email = viewer.email?.trim() || null;
   if (!email) return [];
   const { data: invites, error } = await supabaseAdmin
     .from("event_host_invites")
     .select("id, event_id, invited_by, token")
-    .eq("email", email)
+    .filter("email", ...emailFilter(email))
     .gt("expires_at", new Date().toISOString())
     .order("created_at", { ascending: false });
   if (error) console.error("[events] Failed to list co-host invitations:", error);
@@ -548,6 +551,8 @@ export interface EventRegistry extends LinkedRegistry {
   linked_by: string | null;
   /** Its header's color and pattern, the kind of list and its photo, for its link on the invitation. */
   look?: ListLook;
+  /** An event can hide its gifts (eventCanHide in src/lib/gifts.ts). For hosts, not guests. */
+  eventCanHide: boolean;
   /** A few gifts that are still needed, for the preview. */
   items: InvitationItem[];
   /** How many items still need a giver. */
@@ -616,6 +621,7 @@ export async function getEventRegistries(
     honoree: row.registries!.honoree_names?.trim() || row.registries!.parent_names?.trim() || null,
     photo_url: row.registries!.photo_url,
     look: listLook(row.registries!),
+    eventCanHide: eventCanHide(row.registries!),
     linked_by: row.linked_by,
     items: [],
     itemsLeft: 0,
@@ -702,7 +708,7 @@ export async function getEventRegistries(
  */
 export async function resolveRegistryLink(
   input: string,
-): Promise<{ id: string; slug: string; title: string; honoree: string | null } | null> {
+): Promise<{ id: string; slug: string; title: string; honoree: string | null; eventCanHide: boolean } | null> {
   const slug = registrySlugFromLink(input);
   if (!slug) return null;
   const list = await findListBySlug(slug);
@@ -710,7 +716,7 @@ export async function resolveRegistryLink(
   // A private list's link doesn't work for anyone else, here too.
   const { data } = await supabaseAdmin
     .from("registries")
-    .select("id, slug, title, honoree_names, parent_names")
+    .select("id, slug, title, honoree_names, parent_names, registry_type, event_type, settings")
     .eq("id", list.id)
     .eq("is_private", false)
     .maybeSingle();
@@ -720,6 +726,7 @@ export async function resolveRegistryLink(
     slug: data.slug,
     title: data.title,
     honoree: data.honoree_names?.trim() || data.parent_names?.trim() || null,
+    eventCanHide: eventCanHide(data),
   };
 }
 
@@ -1065,13 +1072,13 @@ export async function eventGuestFromEmail(registryIds: string[], email: string):
   const eventId = coming[0].id as string;
   if (exchangeKind(await getGiftExchange(eventId)) !== "everyone") return null;
 
-  const { data: guest } = await supabaseAdmin
+  const { data: guests } = await supabaseAdmin
     .from("event_guests")
     .select("id, name, unnamed, email")
     .eq("event_id", eventId)
-    .eq("email", address)
-    .not("rsvp_status", "in", "(requested,declined)")
-    .maybeSingle();
+    .filter("email", ...emailFilter(address))
+    .not("rsvp_status", "in", "(requested,declined)");
+  const [guest] = exactEmailFirst(guests ?? [], address);
   if (!guest) return null;
   return {
     eventId,

@@ -264,7 +264,7 @@ export function EventManageView({
         event={event}
         time={time}
         questionCount={questions.length}
-        registryCount={registries.length}
+        lists={registries}
         exchange={exchange}
         mealTrain={mealTrain}
         editPath={editPath}

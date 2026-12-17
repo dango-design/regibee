@@ -78,6 +78,11 @@ export const UPDATES: Update[] = [
     title: "Reply to a comment on an invitation, and hear when someone replies to yours",
   },
   {
+    date: "2026-12-17",
+    size: "small",
+    title: "New wedding and housewarming lists show you what's been reserved. To be surprised, hide it in the list's Settings",
+  },
+  {
     date: "2026-12-16",
     size: "small",
     title: "The phone app now notifies you about invitations, reminders and messages from an event's hosts",

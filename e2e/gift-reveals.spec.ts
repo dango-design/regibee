@@ -5,7 +5,7 @@
 // saved reveals, not what a call returned.
 
 import { expect, test, type APIRequestContext } from "./test";
-import { createAccount, createWishlist, CRON_SECRET, db, uniqueId } from "./fixtures";
+import { chooseOption, createAccount, createWishlist, CRON_SECRET, db, signIn, uniqueId } from "./fixtures";
 import { emailsTo, waitForEmail } from "./mailbox";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -270,4 +270,31 @@ test("the email names the last event that wasn't cancelled", async ({ request })
   await waitForEmail(maya.email, `🎁 Your gifts from ${party.title} are revealed`);
   expect(await revealEmails(maya.email)).toHaveLength(1);
   expect((await revealsOf(registry.id)).map((r) => r.event_id)).toEqual([party.id]);
+});
+
+test("no event hides a wedding registry's gifts, and its Settings page doesn't say one does", async ({ page, request }) => {
+  const maya = await createAccount("Maya Rivera");
+  const { registry } = await createWishlist(maya.id);
+  const { error } = await db
+    .from("registries")
+    .update({ event_type: "wedding", settings: { gift_visibility: "full", hide_reservations: false } })
+    .eq("id", registry.id);
+  if (error) throw error;
+  const party = await createEvent(maya.id);
+  await db.from("event_registries").insert({ event_id: party.id, registry_id: registry.id, linked_by: maya.id });
+
+  await runBothJobs(request);
+  expect(await settingsOf(registry.id)).toEqual({ gift_visibility: "full", hide_reservations: false });
+
+  await signIn(page, maya);
+  await page.goto(`/dashboard/registry/${registry.id}/settings`);
+  const card = page.locator("#reservations");
+  await expect(card.getByText("Everything", { exact: true })).toBeVisible();
+  // Choosing to be surprised saves at once, with no question about the event.
+  await chooseOption(card, /What you see/, "Hidden");
+  await expect.poll(async () => (await settingsOf(registry.id)).gift_visibility).toBe("hidden");
+  expect((await settingsOf(registry.id)).event_hold).toBeUndefined();
+  await page.reload();
+  await expect(card.getByText("Hidden", { exact: true })).toBeVisible();
+  await expect(card.getByText(party.title)).toHaveCount(0);
 });

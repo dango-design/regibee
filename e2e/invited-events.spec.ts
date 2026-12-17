@@ -1,6 +1,7 @@
 // The Events tab lists other people's events you're on the guest list for,
 // under Invited, apart from the ones you host. A guest row is yours when it's
-// linked to your account (invited from a follow) or has your account's email.
+// linked to your account (invited from a follow) or has your account's email,
+// with a Gmail address's dots in any place.
 
 import { randomUUID } from "node:crypto";
 import { expect, test } from "./test";
@@ -112,4 +113,54 @@ test("the Events tab lists events you're invited to apart from the ones you host
   if (cancelError) throw cancelError;
   await page.reload();
   await expect(cards).toHaveCount(1);
+});
+
+test("a Gmail guest sees an invitation sent to their address with its dots elsewhere", async ({ page }) => {
+  const id = uniqueId();
+  const host = await createAccount("Hal Host");
+  // Gmail ignores the dots, so both addresses are one inbox.
+  const dotted = `e2e.gil.${id}@gmail.com`;
+  const plain = `e2egil${id}@gmail.com`;
+  const gil = await createAccount("Gil Gmail", { email: dotted });
+
+  const party = await createEvent(host.id, `Dot Party ${id}`, inDays(4));
+  const partyToken = await addGuest(party.id, { name: "Gil", email: plain, rsvp_status: "yes" });
+  // With both spellings on one event, the one Gil's account uses is Gil's.
+  const picnic = await createEvent(host.id, `Dot Picnic ${id}`, inDays(5));
+  await addGuest(picnic.id, { name: "Gil once", email: plain });
+  const picnicToken = await addGuest(picnic.id, { name: "Gil", email: dotted });
+  // A +tag is another address, and so is one at another mail service.
+  const recital = await createEvent(host.id, `Dot Recital ${id}`, inDays(6));
+  await addGuest(recital.id, { name: "Tagged", email: `e2egil${id}+recital@gmail.com` });
+  await addGuest(recital.id, { name: "Elsewhere", email: `e2egil${id}@example.com` });
+
+  await signIn(page, gil);
+  await page.goto("/dashboard/events");
+  const invited = page.getByRole("region", { name: "Invited" });
+  const partyCard = invited.locator(".clickable-card", { hasText: `Dot Party ${id}` });
+  await expect(partyCard).toContainText("You're going");
+  await expect(partyCard.locator(`a[href="/e/${party.slug}?g=${partyToken}"]`).first()).toBeAttached();
+  const picnicCard = invited.locator(".clickable-card", { hasText: `Dot Picnic ${id}` });
+  await expect(picnicCard.locator(`a[href="/e/${picnic.slug}?g=${picnicToken}"]`).first()).toBeAttached();
+  await expect(page.getByText(`Dot Recital ${id}`)).toHaveCount(0);
+
+  // Pushes, the Follow button and friends going find the account the same
+  // way, through the database (20261217213131_match_gmail_addresses.sql).
+  const accountsFor = async (emails: string[]) => {
+    const { data, error } = await db.rpc("account_ids_for_emails", { p_emails: emails });
+    if (error) throw error;
+    return Object.fromEntries((data as { email: string; account_id: string }[]).map((row) => [row.email, row.account_id]));
+  };
+  const tagged = `e2egil${id}+recital@gmail.com`;
+  expect(await accountsFor([plain, dotted, tagged, host.email])).toEqual({
+    [plain]: gil.id,
+    [dotted]: gil.id,
+    [host.email]: host.id,
+  });
+
+  // A second account at the same inbox gets only its own spelling.
+  const twin = await createAccount("Gil Again", { email: plain });
+  expect(await accountsFor([plain, dotted])).toEqual({ [plain]: twin.id, [dotted]: gil.id });
+  const { data: one } = await db.rpc("account_id_for_email", { p_email: plain.toUpperCase() });
+  expect(one).toBe(twin.id);
 });

@@ -1,11 +1,10 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { emailFilter, sameEmail } from "@/lib/email-address";
 import { getViewer } from "@/lib/viewer";
 import { loadGiftThanks } from "@/lib/gift-thanks-server";
 import { itemSharePath } from "@/lib/item-share";
 import {
-  emailLikePattern,
   isGiftGivenBy,
-  sameEmail,
   sortGivenLists,
   type GiftsGivenData,
   type GivenGift,
@@ -55,14 +54,14 @@ export async function loadGiftsGiven(): Promise<GiftsGivenData | null> {
   if (!viewer) return null;
   const email = viewer.email_confirmed_at && viewer.email ? viewer.email : null;
   if (!email) return { email: null, lists: [] };
-  const pattern = emailLikePattern(email);
+  const filter = emailFilter(email, "as typed");
   const now = Date.now();
 
   const [purchasesRead, organizedRead, pledgesByAccount, pledgesByEmail] = await Promise.all([
     supabaseAdmin
       .from("purchases")
       .select("id, buyer_email, status, reserved_until, recorded_by, quantity, amount, message, created_at, registry_item_id, cash_fund_id")
-      .ilike("buyer_email", pattern)
+      .filter("buyer_email", ...filter)
       .is("recorded_by", null)
       .neq("status", "cancelled")
       .order("created_at", { ascending: false })
@@ -80,14 +79,14 @@ export async function loadGiftsGiven(): Promise<GiftsGivenData | null> {
     supabaseAdmin
       .from("group_gift_pledges")
       .select("token, amount, created_at, group_gift_id, user_id, email")
-      .ilike("email", pattern)
+      .filter("email", ...filter)
       .limit(LIMIT),
   ]);
   for (const read of [purchasesRead, organizedRead, pledgesByAccount, pledgesByEmail]) {
     if (read.error) throw read.error;
   }
 
-  // The `like` pattern can match a little more than the email (emailLikePattern).
+  // The filter can match a little more than the email (emailFilter).
   const purchases = ((purchasesRead.data ?? []) as PurchaseRow[]).filter((row) => isGiftGivenBy(row, email, now));
   const organized = (organizedRead.data ?? []) as GroupGiftRow[];
   const pledges = new Map<string, PledgeRow>();
