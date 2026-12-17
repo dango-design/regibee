@@ -6,6 +6,7 @@ import { ArrowLeft, Info } from "lucide-react";
 import { EventForm } from "@/components/event-form";
 import { findDemoEvent, isDemoHost } from "@/lib/demo-events";
 import { demoOwnRegistries } from "@/lib/demo-registries";
+import { eventCanHide } from "@/lib/gifts";
 import { listLook } from "@/lib/list-look";
 import { hidesAddressUntilSignup, signupForPreview } from "@/lib/signups";
 import { useDemoToday } from "../demo-today";
@@ -21,7 +22,15 @@ function demoLookup(today: string) {
     const slug = link.trim().match(/r\/([a-z0-9-]+)/i)?.[1] ?? link.trim();
     const found = demoOwnRegistries(today).find((r) => r.slug === slug);
     return found
-      ? { error: null, registry: { id: found.id, title: found.title, honoree: found.honoree_names ?? null } }
+      ? {
+          error: null,
+          registry: {
+            id: found.id,
+            title: found.title,
+            honoree: found.honoree_names ?? null,
+            eventCanHide: eventCanHide(found),
+          },
+        }
       : { error: "In the demo, paste the link to a demo registry, like /demo/r/remi-and-max." };
   };
 }
@@ -53,7 +62,7 @@ export function DemoEventForm({
   const event = eventId ? findDemoEvent(today, { id: eventId }) : null;
   // Only hosts edit an event, like the real site.
   if (eventId && (!event || !isDemoHost(event))) notFound();
-  const registries = demoOwnRegistries(today).map((r) => ({ id: r.id, title: r.title, look: listLook(r) }));
+  const registries = demoOwnRegistries(today).map((r) => ({ id: r.id, title: r.title, look: listLook(r), eventCanHide: eventCanHide(r) }));
 
   return (
     <DemoOwnerShell>

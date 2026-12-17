@@ -81,7 +81,7 @@ export function newListSettings(
   registry: Pick<NewRegistry, "registryType" | "eventType" | "settings">,
 ): Record<string, unknown> | null {
   const header = startingHeader(registry.registryType, registry.eventType);
-  const settings = settingsForNewList(registry.registryType, {
+  const settings = settingsForNewList(registry.registryType, registry.eventType, {
     ...(header && { [HEADER_SETTING]: header }),
     ...registry.settings,
   });
@@ -90,9 +90,9 @@ export function newListSettings(
 
 /**
  * Inserts a registry, and a baby registry's starting categories. A database
- * trigger adds the owner as its first manager. A personal wishlist starts
- * hiding what's been reserved from its owner (settingsForNewList in
- * src/lib/gifts.ts).
+ * trigger adds the owner as its first manager. A wishlist starts hiding
+ * what's been reserved from its owner, and a registry starts showing it
+ * (settingsForNewList in src/lib/gifts.ts).
  */
 export async function insertRegistry(
   client: SupabaseClient,

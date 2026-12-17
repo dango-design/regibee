@@ -41,6 +41,8 @@ import {
   takenLast,
   isOwnWishlist,
   settingsForNewList,
+  eventCanHide,
+  offersHidingGifts,
   hiddenByRegibee,
   reservationsHiddenText,
   giftVisibility,
@@ -93,7 +95,7 @@ test("an item shows nothing reserved, unless the owner bought it", () => {
 });
 
 const NOW = new Date("2026-12-10T08:00:00Z");
-const wishlist = (settings: Record<string, unknown> | null) => ({ registry_type: "personal", settings });
+const wishlist = (settings: Record<string, unknown> | null) => ({ registry_type: "personal", event_type: null, settings });
 
 test("three levels, read from older settings too", () => {
   assert.equal(giftVisibility({}), "full");
@@ -161,10 +163,47 @@ test("a list off every event waits, and an event coming back stops the wait", ()
   assert.equal("idle_since" in (back.event_hold as object), false);
 });
 
-test("no event holds a baby registry or a list kept for a child", () => {
-  assert.equal(settingsWithEventHold({ registry_type: "baby", settings: {} }, ["e1"], NOW), null);
+const REGISTRIES = [
+  { registry_type: "baby", event_type: null },
+  { registry_type: "personal", event_type: "wedding" },
+  { registry_type: "personal", event_type: "housewarming" },
+];
+
+test("no event holds a registry or a list kept for a child", () => {
+  for (const kind of REGISTRIES) {
+    assert.equal(settingsWithEventHold({ ...kind, settings: {} }, ["e1"], NOW), null);
+    // An owner who chose to be surprised keeps that choice.
+    assert.equal(settingsWithEventHold({ ...kind, settings: { gift_visibility: "hidden" } }, ["e1"], NOW), null);
+  }
   assert.equal(settingsWithEventHold(wishlist({ for_child: true }), ["e1"], NOW), null);
   assert.equal(settingsWithEventHold(wishlist({}), [], NOW), null);
+});
+
+test("an event can hide a wishlist, and a registry only while an older hold runs", () => {
+  for (const event_type of [null, "other", "christmas", "birthday", "graduation"]) {
+    assert.equal(eventCanHide({ registry_type: "personal", event_type, settings: null }), true, String(event_type));
+  }
+  const held = settingsWithEventHold(wishlist({}), ["e1"], NOW)!;
+  for (const kind of REGISTRIES) {
+    assert.equal(eventCanHide({ ...kind, settings: null }), false);
+    assert.equal(eventCanHide({ ...kind, settings: held }), true);
+  }
+});
+
+test("the event form offers hiding gifts only when it can do something", () => {
+  const registry = { eventCanHide: false };
+  const wish = { eventCanHide: true };
+  const offers = (eventType: string, lists: { eventCanHide?: boolean }[], exchange = false) =>
+    offersHidingGifts({ eventType, lists, exchange });
+  assert.equal(offers("baby_shower", [registry]), false);
+  assert.equal(offers("baby_shower", [registry, wish]), true);
+  // Guests giving each other gifts add their own wishlists.
+  assert.equal(offers("baby_shower", [registry], true), true);
+  // With no list yet, it goes by the list the occasion usually has.
+  for (const id of ["baby_shower", "wedding", "housewarming"]) assert.equal(offers(id, []), false, id);
+  for (const id of ["birthday", "christmas", "potluck", "other"]) assert.equal(offers(id, []), true, id);
+  // An older server doesn't say what kind of list it is.
+  assert.equal(offers("baby_shower", [{}]), true);
 });
 
 test("a wishlist for any occasion is your own, unless it's a registry or kept for a child", () => {
@@ -176,17 +215,19 @@ test("a wishlist for any occasion is your own, unless it's a registry or kept fo
   assert.equal(isOwnWishlist({ registry_type: "baby", event_type: null, settings: null }), false);
 });
 
-test("a new personal wishlist starts hidden", () => {
-  const settings = settingsForNewList("personal", { tax_enabled: true }, NOW);
+test("a new wishlist starts hidden, and a registry starts showing everything", () => {
+  const settings = settingsForNewList("personal", "other", { tax_enabled: true }, NOW);
   assert.equal(settings.gift_visibility, "hidden");
   assert.equal(settings.hide_reservations, true);
   assert.equal(settings.hide_reservations_source, "default");
   assert.equal(settings.hidden_since, NOW.toISOString());
   assert.equal(settings.tax_enabled, true);
-  // A baby registry, a list kept for a child, and a choice already made stay as they are.
-  assert.deepEqual(settingsForNewList("baby", { zip_code: "94110" }, NOW), { zip_code: "94110" });
-  assert.deepEqual(settingsForNewList("personal", { for_child: true }, NOW), { for_child: true });
-  assert.deepEqual(settingsForNewList("personal", { hide_reservations: false }, NOW), { hide_reservations: false });
+  // A registry, a list kept for a child, and a choice already made stay as they are.
+  for (const kind of REGISTRIES) {
+    assert.deepEqual(settingsForNewList(kind.registry_type, kind.event_type, { zip_code: "94110" }, NOW), { zip_code: "94110" });
+  }
+  assert.deepEqual(settingsForNewList("personal", null, { for_child: true }, NOW), { for_child: true });
+  assert.deepEqual(settingsForNewList("personal", null, { hide_reservations: false }, NOW), { hide_reservations: false });
 });
 
 test("seeing more asks first, with words for what it shows", () => {

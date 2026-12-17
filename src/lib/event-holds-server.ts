@@ -1,12 +1,14 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { displayName } from "@/lib/profile-link";
 import {
+  eventCanHide,
   readReservationPrivacy,
   settingsAfterEventHold,
   settingsWaitingToRelease,
   settingsWithEventHold,
   showsEverythingAfterHold,
   type EventHold,
+  type HoldableList,
   type HoldEvent,
 } from "@/lib/gifts";
 import { revealGiftsAfterEvents, type OpeningList } from "@/lib/gift-reveals-server";
@@ -20,7 +22,7 @@ import { revealMomentFor } from "@/lib/reveal";
 // hasn't come yet (or it has no date yet), and the list's owner put it there: they linked it, they
 // host the event, the list was made for the event's list request, or it's
 // their own wishlist on their RSVP. Someone else pasting a list's link never
-// holds it.
+// holds it. No event holds a registry (canBeHeldByEvent): its owner decides.
 //
 // The hold ends the day after the last such event (12:00 UTC, the same moment
 // gifts are revealed), right after the job logs the reveal and emails the
@@ -150,12 +152,12 @@ export async function applyEventHolds(registryIds: string[], now: Date = new Dat
   if (ids.length === 0) return [];
   const [holding, { data: lists }] = await Promise.all([
     holdingEventsForLists(ids, now),
-    supabaseAdmin.from("registries").select("id, registry_type, settings").in("id", ids),
+    supabaseAdmin.from("registries").select("id, registry_type, event_type, settings").in("id", ids),
   ]);
   const changed: string[] = [];
   for (const list of lists ?? []) {
     const events = holding.get(list.id as string) ?? [];
-    const settings = settingsWithEventHold(list as { registry_type: string | null; settings: unknown }, events.map((e) => e.id), now);
+    const settings = settingsWithEventHold(list as HoldableList, events.map((e) => e.id), now);
     if (!settings) continue;
     const { error } = await supabaseAdmin.from("registries").update({ settings }).eq("id", list.id);
     if (error) console.error("[holds] Failed to hold a list:", error);
@@ -293,10 +295,17 @@ export async function processEventHolds(
   return { held: held.length, released, reveals };
 }
 
-/** The events holding a list, as its owner's settings show them, with each one's other hosts. */
+/**
+ * The events holding a list, as its owner's settings show them, with each
+ * one's other hosts. None for a registry, which no event holds (eventCanHide).
+ */
 export async function holdEventsFor(registryId: string, ownerId: string, now: Date = new Date()): Promise<(HoldEvent & { id: string; hostIds: string[] })[]> {
-  const events = (await holdingEventsForLists([registryId], now)).get(registryId) ?? [];
-  if (events.length === 0) return [];
+  const [holding, { data: list }] = await Promise.all([
+    holdingEventsForLists([registryId], now),
+    supabaseAdmin.from("registries").select("registry_type, event_type, settings").eq("id", registryId).maybeSingle(),
+  ]);
+  const events = holding.get(registryId) ?? [];
+  if (events.length === 0 || !list || !eventCanHide(list as HoldableList)) return [];
   const { data: cohosts } = await supabaseAdmin
     .from("event_hosts")
     .select("event_id, user_id")

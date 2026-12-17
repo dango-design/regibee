@@ -4,7 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { splitEventFamilies } from "@/lib/household-split-server";
 import { bandIcon, eventBandLook, eventDesign, type EventBandLook } from "@/lib/event-design";
 import { LIST_LOOK_COLUMNS, listLook, type ListLook, type PickableList } from "@/lib/list-look";
-import { giftStatusHiddenFrom, reservationsHiddenFrom } from "@/lib/gifts";
+import { eventCanHide, giftStatusHiddenFrom, reservationsHiddenFrom, type HoldableList } from "@/lib/gifts";
 import { itemsHiddenFromOwner, loadItemsForLists } from "@/lib/list-items";
 import { givenOnElfster } from "@/lib/elfster-sync-server";
 import { listPreview, type PreviewItem } from "@/lib/event-list-preview";
@@ -49,10 +49,11 @@ export async function getManageableRegistries(userId: string): Promise<PickableL
   const { data } = ids.length > 0
     ? await query.or(`owner_id.eq.${userId},id.in.(${ids.join(",")})`)
     : await query.eq("owner_id", userId);
-  return ((data || []) as Array<{ id: string; title: string } & Parameters<typeof listLook>[0]>).map((row) => ({
+  return ((data || []) as Array<{ id: string; title: string } & HoldableList & Parameters<typeof listLook>[0]>).map((row) => ({
     id: row.id,
     title: row.title,
     look: listLook(row),
+    eventCanHide: eventCanHide(row),
   }));
 }
 
@@ -509,6 +510,8 @@ export interface EventRegistry extends LinkedRegistry {
   linked_by: string | null;
   /** Its header's color and pattern, the kind of list and its photo, for its link on the invitation. */
   look?: ListLook;
+  /** An event can hide its gifts (eventCanHide in src/lib/gifts.ts). For hosts, not guests. */
+  eventCanHide: boolean;
   /** A few gifts that are still needed, for the preview. */
   items: InvitationItem[];
   /** How many items still need a giver. */
@@ -577,6 +580,7 @@ export async function getEventRegistries(
     honoree: row.registries!.honoree_names?.trim() || row.registries!.parent_names?.trim() || null,
     photo_url: row.registries!.photo_url,
     look: listLook(row.registries!),
+    eventCanHide: eventCanHide(row.registries!),
     linked_by: row.linked_by,
     items: [],
     itemsLeft: 0,
@@ -663,7 +667,7 @@ export async function getEventRegistries(
  */
 export async function resolveRegistryLink(
   input: string,
-): Promise<{ id: string; slug: string; title: string; honoree: string | null } | null> {
+): Promise<{ id: string; slug: string; title: string; honoree: string | null; eventCanHide: boolean } | null> {
   const slug = registrySlugFromLink(input);
   if (!slug) return null;
   const list = await findListBySlug(slug);
@@ -671,7 +675,7 @@ export async function resolveRegistryLink(
   // A private list's link doesn't work for anyone else, here too.
   const { data } = await supabaseAdmin
     .from("registries")
-    .select("id, slug, title, honoree_names, parent_names")
+    .select("id, slug, title, honoree_names, parent_names, registry_type, event_type, settings")
     .eq("id", list.id)
     .eq("is_private", false)
     .maybeSingle();
@@ -681,6 +685,7 @@ export async function resolveRegistryLink(
     slug: data.slug,
     title: data.title,
     honoree: data.honoree_names?.trim() || data.parent_names?.trim() || null,
+    eventCanHide: eventCanHide(data),
   };
 }
 
