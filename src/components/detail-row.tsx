@@ -1,19 +1,18 @@
 "use client";
 
-import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 import { Check, Copy, Pencil } from "lucide-react";
 import { cx } from "@/lib/utils/cx";
 
-// The small buttons that show when the pointer is over a row, or the keyboard
-// is in it. A touch screen has no pointer to hover with, so there they stay.
-const ROW_BUTTONS = cx(
-  "flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-100",
-  "group-focus-within/row:opacity-100 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100",
-);
 const ROW_BUTTON = cx(
-  "flex size-7 cursor-pointer items-center justify-center rounded-md text-quaternary outline-focus-ring",
+  "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-quaternary outline-focus-ring",
   "hover:bg-secondary hover:text-primary focus-visible:outline-2 max-sm:size-10",
+);
+// Copy shows when the pointer is over the row, or the keyboard is in it. A
+// touch screen has no pointer to hover with, so there it stays.
+const ON_HOVER = cx(
+  "opacity-0 transition-opacity duration-100",
+  "group-focus-within/row:opacity-100 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100",
 );
 
 /**
@@ -24,25 +23,36 @@ export function DetailRow({
   children,
   copy,
   edit,
+  note,
   className,
 }: {
   children: ReactNode;
   /** What the copy button copies, and its name: "Copy date". */
   copy?: { text: string; label: string } | null;
-  /** Where the edit button goes, and its name: "Edit date". */
-  edit?: { href: string; label: string } | null;
+  /** What the edit button does, and its name: "Edit date". */
+  edit?: { onClick: () => void; label: string; ref?: Ref<HTMLButtonElement> } | null;
+  /** Shown before the buttons, such as "Saved". */
+  note?: ReactNode;
   className?: string;
 }) {
   return (
     <div className={cx("group/row -mx-2 flex items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-primary_hover", className)}>
       <div className="min-w-0 flex-1 py-0.5">{children}</div>
+      {note}
       {(copy || edit) && (
-        <div className={ROW_BUTTONS}>
+        <div className="flex shrink-0 items-center gap-0.5">
           {copy && <CopyButton {...copy} />}
           {edit && (
-            <Link href={edit.href} aria-label={edit.label} title={edit.label} className={ROW_BUTTON}>
+            <button
+              ref={edit.ref}
+              type="button"
+              aria-label={edit.label}
+              title={edit.label}
+              onClick={edit.onClick}
+              className={ROW_BUTTON}
+            >
               <Pencil aria-hidden="true" className="size-4" />
-            </Link>
+            </button>
           )}
         </div>
       )}
@@ -57,7 +67,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
       type="button"
       aria-label={copied ? "Copied" : label}
       title={label}
-      className={ROW_BUTTON}
+      className={cx(ROW_BUTTON, ON_HOVER)}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text);

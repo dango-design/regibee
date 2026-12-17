@@ -45,15 +45,15 @@ export const Arranging: Story = {
     // Only the sections this event can show: no gift exchange or wishlists.
     await expect(rows()).toEqual([
       "Date and place",
-      "Message to guests",
+      "Message",
       "Updates from the host",
       "RSVP",
       "Guest list",
       "Sign-up sheet",
       "Comments",
     ]);
-    await userEvent.click(canvas.getByRole("button", { name: "Move Message to guests up" }));
-    await expect(rows()[0]).toBe("Message to guests");
+    await userEvent.click(canvas.getByRole("button", { name: "Move Message up" }));
+    await expect(rows()[0]).toBe("Message");
     await userEvent.click(canvas.getByRole("button", { name: "Hide Guest list" }));
     await expect(canvas.getByRole("button", { name: "Show Guest list" })).toBeVisible();
   },

@@ -1,38 +1,39 @@
-// The Settings tab of an event's host page: every setting as a row with its
-// value, grouped like the edit page. A row opens its section of the edit page
-// (src/lib/edit-event-sections.ts). A co-host who can only view sees the
-// values, with nothing to click. The hosts' card goes under them.
+"use client";
 
-import Link from "next/link";
+// The Settings tab of an event's host page: how guests RSVP, what they see and
+// which emails go out, with the hosts' card beside it. Each row changes in
+// place (src/components/setting-rows.tsx). A co-host who can only view, and
+// the support team, see the values with nothing to change.
+//
+// The event's own details, like its name, date and message, are on the
+// Overview, and its gift settings are on the Gifts tab.
+
 import type { ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
-import { eventTypeLabel, exchangeKind, formatEventDate, type EventDetails, type GiftExchange } from "@/lib/events";
-import { joinMode, videoHost, type JoinMode } from "@/lib/event-rsvp-rules";
-import { commentsSummary, guestListSummary } from "@/lib/event-guest-list";
-import { partyLimitText } from "@/lib/party-limits";
-import { designerHref, editSectionHref, type EditEventSection } from "@/lib/edit-event-sections";
+import {
+  GuestLimitEditor,
+  GuestListGroupsEditor,
+  QuestionsEditor,
+  ReplyByEditor,
+} from "@/components/event-setting-editors";
+import { ChoiceRow, EditRow, SettingGroup, SwitchRow, useEventSettings } from "@/components/setting-rows";
+import { GUEST_LIST_WHEN, guestListGroups, guestListGroupsLabel } from "@/lib/event-guest-list";
+import { JOIN_MODES, joinMode } from "@/lib/event-rsvp-rules";
+import type { EventDetails } from "@/lib/events";
+import { partyLimitChoices, partyLimitText } from "@/lib/party-limits";
+import { storedQuestions } from "@/lib/rsvp-questions";
 
 type SettingsEvent = Pick<
   EventDetails,
-  | "event_type"
-  | "title"
-  | "hosted_by"
-  | "event_date"
-  | "location_name"
-  | "location_address"
-  | "message"
-  | "image_url"
-  | "rsvp_by"
-  | "max_party_size"
   | "open_rsvp"
   | "ask_to_join"
-  | "hide_address"
-  | "email_host_on_rsvp"
-  | "gift_note"
-  | "remind_day_before"
+  | "max_party_size"
   | "capacity"
+  | "rsvp_by"
   | "close_at_rsvp_by"
-  | "video_url"
+  | "auto_rsvp_reminder"
+  | "ask_kids"
+  | "rsvp_questions"
+  | "hide_address"
   | "show_guest_list"
   | "guest_list_shows"
   | "guest_list_groups"
@@ -40,178 +41,175 @@ type SettingsEvent = Pick<
   | "allow_comments"
   | "feed_rsvps"
   | "feed_times"
-  | "hide_gifts"
+  | "email_host_on_rsvp"
+  | "remind_day_before"
   | "retry_bounced_emails"
 >;
 
-const JOIN_MODE_LABELS: Record<JoinMode, string> = {
-  open: "Anyone with the link",
-  ask: "Ask to join",
-  invited: "Invited guests only",
-};
-
-interface Row {
-  label: string;
-  value: string;
-  section: EditEventSection;
-}
-
-function shortDate(date: string): string {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-}
-
-function onOff(value: boolean | null | undefined): string {
-  return value ? "On" : "Off";
+function longDate(date: string): string {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 }
 
 export function EventSettingsPanel({
-  event,
-  time,
-  questionCount,
-  registryCount,
-  exchange,
+  event: saved,
+  answerCounts = {},
   mealTrain,
-  editPath,
-  viewOnly,
   hosts,
 }: {
   event: SettingsEvent;
-  time: string | null;
-  questionCount: number;
-  registryCount: number;
-  exchange: Pick<GiftExchange, "kind"> | null;
-  /** A meal train asks for a drop-off address, with no video link. */
+  /** How many guests answered each question, for the warning before one is removed. */
+  answerCounts?: Record<string, number>;
+  /** A meal train always hides its address until someone signs up, so there's no choice to show. */
   mealTrain: boolean;
-  editPath: string;
-  viewOnly: boolean;
   /** The hosts' card. */
   hosts: ReactNode;
 }) {
-  const groups: { title: string; rows: Row[] }[] = [
-    {
-      title: "Details",
-      rows: [
-        { label: "Occasion", value: eventTypeLabel(event.event_type), section: "details" },
-        { label: "Name", value: event.title, section: "details" },
-        { label: "Hosted by", value: event.hosted_by || "Not set", section: "details" },
-      ],
-    },
-    {
-      title: "Invitation",
-      rows: [
-        { label: "Design", value: event.image_url ? "Your picture" : "Color and pattern", section: "invitation" },
-        { label: "Message to guests", value: event.message ? "Added" : "None", section: "message" },
-      ],
-    },
-    {
-      title: "When and where",
-      rows: [
-        {
-          label: "Date",
-          value: event.event_date ? `${formatEventDate(event.event_date)}${time ? ` · ${time}` : ""}` : "Not set",
-          section: "when",
-        },
-        mealTrain
-          ? { label: "Drop-off address", value: event.location_address || "Not set", section: "where" }
-          : { label: "Place", value: event.location_name || event.location_address || "Not set", section: "where" },
-        ...(mealTrain
-          ? []
-          : [
-              { label: "Video link", value: event.video_url ? videoHost(event.video_url) : "None", section: "where" as const },
-              {
-                label: "Address shows to",
-                value: event.hide_address ? "Guests only" : "Anyone with the link",
-                section: "where" as const,
-              },
-            ]),
-      ],
-    },
-    {
-      title: "RSVPs",
-      rows: [
-        { label: "Who can RSVP", value: JOIN_MODE_LABELS[joinMode(event)], section: "rsvps" },
-        { label: "People per RSVP", value: partyLimitText(event.max_party_size), section: "rsvps" },
-        { label: "Guest limit", value: event.capacity ? String(event.capacity) : "No limit", section: "rsvps" },
-        {
-          label: "Reply by",
-          value: event.rsvp_by ? `${shortDate(event.rsvp_by)}${event.close_at_rsvp_by ? ", then closed" : ""}` : "Not set",
-          section: "rsvps",
-        },
-        {
-          label: "Questions",
-          value: questionCount === 0 ? "None" : questionCount === 1 ? "1 question" : `${questionCount} questions`,
-          section: "rsvps",
-        },
-        { label: "Guests see the guest list", value: guestListSummary(event), section: "rsvps" },
-        { label: "Comments", value: commentsSummary(event), section: "rsvps" },
-        { label: "Email me each RSVP", value: onOff(event.email_host_on_rsvp), section: "rsvps" },
-        { label: "Reminder the day before", value: onOff(event.remind_day_before ?? true), section: "rsvps" },
-        { label: "Keep emailing addresses that bounce", value: onOff(event.retry_bounced_emails), section: "rsvps" },
-      ],
-    },
-    {
-      title: "Gifts",
-      rows: [
-        {
-          label: "Gift lists",
-          value: registryCount === 0 ? "None" : registryCount === 1 ? "1 list" : `${registryCount} lists`,
-          section: "gifts",
-        },
-        { label: "Gift note", value: event.gift_note ? "Added" : "None", section: "gifts" },
-        { label: "Hide gifts from the people they're for", value: onOff(event.hide_gifts !== false), section: "gifts" },
-        {
-          label: "Gift exchange",
-          value: !exchange ? "None" : exchangeKind(exchange) === "everyone" ? "Everyone gives everyone" : "Name draw",
-          section: "exchange",
-        },
-      ],
-    },
-  ];
-
+  const event = useEventSettings().shown(saved);
+  const questions = storedQuestions(event.rsvp_questions);
+  const join = joinMode(event);
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="flex min-w-0 flex-col gap-8">
-        {groups.map((group) => (
-          <section key={group.title} aria-labelledby={`settings-${group.title}`}>
-            <h2
-              id={`settings-${group.title}`}
-              className="px-1 pb-2 text-xs font-semibold tracking-wide text-tertiary uppercase"
-            >
-              {group.title}
-            </h2>
-            <ul className="overflow-hidden rounded-xl border border-secondary bg-primary">
-              {group.rows.map((row) => (
-                <li key={row.label} className="border-t border-secondary first:border-t-0">
-                  {viewOnly ? (
-                    <div className="flex min-h-13 items-center gap-3 px-4 py-3">
-                      <RowText row={row} />
-                    </div>
-                  ) : (
-                    <Link
-                      // The Design row opens the invitation designer itself.
-                      href={row.label === "Design" ? designerHref(editPath) : editSectionHref(editPath, row.section)}
-                      className="flex min-h-13 items-center gap-3 px-4 py-3 outline-focus-ring hover:bg-primary_hover focus-visible:outline-2 focus-visible:-outline-offset-2"
-                    >
-                      <RowText row={row} />
-                      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-quaternary" />
-                    </Link>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+        <SettingGroup title="RSVPs">
+          <ChoiceRow
+            label="Who can RSVP"
+            hint={join === "ask" ? "You approve each person. Guests you invite with their own link don't ask." : undefined}
+            value={join}
+            options={JOIN_MODES}
+            onChange={(joinMode) => ({ joinMode })}
+          />
+          <ChoiceRow
+            label="People per RSVP"
+            hint="Including the guest."
+            value={String(event.max_party_size)}
+            options={partyLimitChoices(event.max_party_size).map((limit) => ({
+              value: String(limit),
+              label: partyLimitText(limit),
+            }))}
+            onChange={(maxPartySize) => ({ maxPartySize })}
+          />
+          <EditRow
+            label="Guest limit"
+            value={event.capacity ? String(event.capacity) : "No limit"}
+            editor={(onDone) => <GuestLimitEditor capacity={event.capacity ?? null} onDone={onDone} />}
+          />
+          <EditRow
+            label="Reply by"
+            value={event.rsvp_by ? longDate(event.rsvp_by) : "Not set"}
+            editor={(onDone) => <ReplyByEditor rsvpBy={event.rsvp_by} onDone={onDone} />}
+          />
+          {event.rsvp_by && (
+            <>
+              <SwitchRow
+                sub
+                label="Close RSVPs after this date"
+                value={Boolean(event.close_at_rsvp_by)}
+                onChange={(on) => ({ closeAtRsvpBy: String(on) })}
+              />
+              <SwitchRow
+                sub
+                label="Remind guests who haven't replied, 3 days before"
+                value={event.auto_rsvp_reminder ?? true}
+                onChange={(on) => ({ autoRsvpReminder: String(on) })}
+              />
+            </>
+          )}
+          <SwitchRow
+            label="Ask how many children are coming"
+            value={Boolean(event.ask_kids)}
+            onChange={(on) => ({ askKids: String(on) })}
+          />
+          <EditRow
+            label="Questions"
+            value={
+              questions.length === 0 ? "None" : questions.length === 1 ? "1 question" : `${questions.length} questions`
+            }
+            editor={(onDone) => <QuestionsEditor questions={questions} answerCounts={answerCounts} onDone={onDone} />}
+          />
+        </SettingGroup>
+
+        <SettingGroup title="What guests see">
+          <SwitchRow
+            label="Guests see the guest list"
+            hint="Their names, to other guests on the list."
+            value={Boolean(event.show_guest_list)}
+            onChange={(on) => ({ showGuestList: String(on) })}
+          />
+          {event.show_guest_list && (
+            <>
+              <EditRow
+                sub
+                label="Who it lists"
+                value={guestListGroupsLabel(guestListGroups(event))}
+                editor={(onDone) => <GuestListGroupsEditor event={event} onDone={onDone} />}
+              />
+              <ChoiceRow
+                sub
+                label="When"
+                value={event.guest_list_after_rsvp ? "after" : "before"}
+                options={GUEST_LIST_WHEN}
+                onChange={(when) => ({ guestListAfterRsvp: String(when === "after") })}
+              />
+            </>
+          )}
+          <SwitchRow
+            label="Guests can post comments on the invitation"
+            value={Boolean(event.allow_comments)}
+            onChange={(on) => ({ allowComments: String(on) })}
+          />
+          {event.allow_comments && (
+            <>
+              {event.show_guest_list && (
+                <SwitchRow
+                  sub
+                  label="Show RSVPs in the comments"
+                  value={event.feed_rsvps !== false}
+                  onChange={(on) => ({ feedRsvps: String(on) })}
+                />
+              )}
+              <SwitchRow
+                sub
+                label="Show when comments were posted"
+                value={event.feed_times !== false}
+                onChange={(on) => ({ feedTimes: String(on) })}
+              />
+            </>
+          )}
+          {!mealTrain && (
+            <SwitchRow
+              label="Show the address and video link only to guests"
+              value={Boolean(event.hide_address)}
+              onChange={(on) => ({ hideAddress: String(on) })}
+            />
+          )}
+        </SettingGroup>
+
+        <SettingGroup title="Emails">
+          <SwitchRow
+            label="Email the hosts when someone RSVPs"
+            value={event.email_host_on_rsvp}
+            onChange={(on) => ({ emailHostOnRsvp: String(on) })}
+          />
+          <SwitchRow
+            label="Email everyone going a reminder the day before"
+            value={event.remind_day_before ?? true}
+            onChange={(on) => ({ remindDayBefore: String(on) })}
+          />
+          <SwitchRow
+            label="Keep emailing addresses that bounce"
+            hint="Otherwise Regibee stops after an address bounces twice in a row."
+            value={Boolean(event.retry_bounced_emails)}
+            onChange={(on) => ({ retryBouncedEmails: String(on) })}
+          />
+        </SettingGroup>
       </div>
       <aside className="flex flex-col gap-4">{hosts}</aside>
     </div>
-  );
-}
-
-function RowText({ row }: { row: Row }) {
-  return (
-    <>
-      <span className="flex-1 text-primary">{row.label}</span>
-      <span className="min-w-0 truncate text-right text-tertiary sm:max-w-[60%]">{row.value}</span>
-    </>
   );
 }

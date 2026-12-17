@@ -16,26 +16,24 @@
 // invitation back as it was when the designer opened, saves the old picture
 // again.
 //
-// Editing takes a `section` param, one of the website's edit page sections
-// (@shared/edit-event-sections). The form opens scrolled to it, like the
-// website's links to /dashboard/events/<id>/edit#gifts.
+// Editing takes a `part` param (src/lib/event-form-parts.ts): the rows on the
+// event's screen open the form with only that part on it, and most of them
+// save only its fields. Without one, as after "Plan it again", it's the whole
+// form.
 
 import { Image } from "expo-image";
 import type { ImagePickerAsset } from "expo-image-picker";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { Fragment, useRef, useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import {
   Alert,
   Platform,
   Pressable,
   Switch,
   View,
-  type LayoutChangeEvent,
-  type ScrollViewInstance,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import type { EditEventSection } from "@shared/edit-event-sections";
 import {
   DEFAULT_EVENT_PATTERN,
   DEFAULT_TITLE_FONT,
@@ -142,6 +140,7 @@ import { ValueRow } from "@/components/value-row";
 import { form, runAction } from "@/lib/api";
 import { useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
+import { EVENT_FORM_PARTS, readEventFormPart, type EventFormPart } from "@/lib/event-form-parts";
 import { useEventForm, useRunEventAction } from "@/lib/events-data";
 import { pickPhoto, uploadEventImage } from "@/lib/photos";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -158,7 +157,8 @@ interface FormRegistry {
 }
 
 export default function EventFormScreen() {
-  const { eventId, registryId, section } = useLocalSearchParams<{ eventId?: string; registryId?: string; section?: string }>();
+  const { eventId, registryId, part: partParam } = useLocalSearchParams<{ eventId?: string; registryId?: string; part?: string }>();
+  const part = eventId ? readEventFormPart(partParam) : null;
   const { demo } = useSession();
   const query = useEventForm(eventId ?? null);
   const editing = Boolean(eventId);
@@ -174,7 +174,7 @@ export default function EventFormScreen() {
       />
     );
   } else if (query.data) {
-    body = <EventForm eventId={eventId} startRegistryId={registryId ?? null} startSection={section ?? null} data={query.data} />;
+    body = <EventForm eventId={eventId} startRegistryId={registryId ?? null} part={part} data={query.data} />;
   } else if (query.error) {
     body = <ErrorState message={errorMessage(query.error)} onRetry={() => query.refetch()} />;
   } else {
@@ -185,7 +185,7 @@ export default function EventFormScreen() {
     <>
       <Stack.Screen
         options={{
-          title: editing ? "Edit event" : "Plan an event",
+          title: part ? EVENT_FORM_PARTS[part].title : editing ? "Edit event" : "Plan an event",
           headerLeft:
             Platform.OS === "ios"
               ? () => <IconButton icon="close" accessibilityLabel="Cancel" onPress={() => router.back()} />
@@ -198,17 +198,9 @@ export default function EventFormScreen() {
 }
 
 /** A section of the form: a heading, then its fields. */
-function Group({
-  title,
-  onLayout,
-  children,
-}: {
-  title: string;
-  onLayout?: (event: LayoutChangeEvent) => void;
-  children: ReactNode;
-}) {
+function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <View style={{ gap: spacing.md }} onLayout={onLayout}>
+    <View style={{ gap: spacing.md }}>
       <Text variant="headline">{title}</Text>
       {children}
     </View>
@@ -300,13 +292,13 @@ function deviceTimeZone(): string {
 function EventForm({
   eventId,
   startRegistryId,
-  startSection,
+  part,
   data,
 }: {
   eventId?: string;
   startRegistryId: string | null;
-  /** The section the edit form opens at. The event's page passes it. */
-  startSection: string | null;
+  /** Editing: show and save this part alone. The event's screen passes it. */
+  part: EventFormPart | null;
   data: EventFormData;
 }) {
   const theme = useTheme();
@@ -451,16 +443,6 @@ function EventForm({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [titleError, setTitleError] = useState(false);
-
-  // The edit form scrolls to `startSection` once, when that section is laid out.
-  const editScroll = useRef<ScrollViewInstance>(null);
-  const scrolledToSection = useRef(false);
-  const sectionLayout = (id: EditEventSection, event: LayoutChangeEvent) => {
-    if (id !== startSection || scrolledToSection.current) return;
-    scrolledToSection.current = true;
-    const y = Math.max(0, event.nativeEvent.layout.y - spacing.md);
-    requestAnimationFrame(() => editScroll.current?.scrollTo({ y, animated: false }));
-  };
 
   const zoneOptions = timeZoneOptions(timeZone);
 
@@ -720,7 +702,16 @@ function EventForm({
     if (eventId) {
       let saved: { change?: PendingChange | null } | undefined;
       try {
-        saved = await run<{ change?: PendingChange | null }>("events.updateEvent", eventId, form(formFields()));
+        // A part sends only its own fields.
+        const all: Record<string, string> = formFields();
+        const fields = part ? EVENT_FORM_PARTS[part].fields : undefined;
+        saved = fields
+          ? await run<{ change?: PendingChange | null }>(
+              "events.updateEventSettings",
+              eventId,
+              form(Object.fromEntries(fields.filter((name) => name in all).map((name) => [name, all[name]]))),
+            )
+          : await run<{ change?: PendingChange | null }>("events.updateEvent", eventId, form(all));
       } catch (e) {
         setError(errorMessage(e));
         setSaving(false);
@@ -971,7 +962,7 @@ function EventForm({
         <>
           {hostedByField()}
           <Field
-            label="Message to guests (optional)"
+            label="Message (optional)"
             value={message}
             onChangeText={setMessage}
             maxLength={2000}
@@ -1223,6 +1214,19 @@ function EventForm({
     </Section>
   );
 
+  const groupChips = (
+    <View accessibilityLabel="Who the guest list shows" style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+      {GUEST_LIST_GROUPS.map((group) => (
+        <Chip
+          key={group.value}
+          label={group.label}
+          selected={groups.includes(group.value)}
+          onPress={() => toggleGroup(group.value)}
+        />
+      ))}
+    </View>
+  );
+
   /** The RSVP settings, the same in the new event's step and on the edit form. */
   const rsvpFields = (
     <>
@@ -1253,16 +1257,7 @@ function EventForm({
           <View style={{ gap: 6 }}>
             <View style={{ gap: spacing.sm, paddingBottom: spacing.xs }}>
               <Label>Show</Label>
-              <View accessibilityLabel="Who the guest list shows" style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-                {GUEST_LIST_GROUPS.map((group) => (
-                  <Chip
-                    key={group.value}
-                    label={group.label}
-                    selected={groups.includes(group.value)}
-                    onPress={() => toggleGroup(group.value)}
-                  />
-                ))}
-              </View>
+              {groupChips}
             </View>
             <ValueRow
               label="When"
@@ -1651,116 +1646,185 @@ function EventForm({
     );
   }
 
+  const whenFields = (
+    <>
+      <DateField label="Date" value={eventDate || null} onChange={(value) => setEventDate(value ?? "")} />
+      <DateField label="Starts" mode="time" value={startTime || null} onChange={(value) => setStartTime(value ?? "")} />
+      <DateField label="Ends (optional)" mode="time" value={endTime || null} onChange={(value) => setEndTime(value ?? "")} />
+      {timeZoneField}
+    </>
+  );
+  const giftsFields = (
+    <>
+      <View style={{ gap: spacing.md }}>
+        <View style={{ gap: 2 }}>
+          <Label>Registries and wishlists</Label>
+          <Text variant="footnote" tone="tertiary">
+            Linking someone else's list emails them.
+          </Text>
+        </View>
+        {registryFields(false)}
+      </View>
+
+      {hideGiftsField}
+      {giftNoteField}
+    </>
+  );
+  const exchangeGroupFields = (
+    <>
+      <Section>
+        <ToggleRow
+          label="Guests give gifts to each other"
+          hint={
+            drawn
+              ? "Names have been drawn. Undo the draw on the event's page to turn this off."
+              : undefined
+          }
+          value={exchangeOn}
+          disabled={drawn}
+          onValueChange={(value) => {
+            setExchangeOn(value);
+            setTouched((t) => ({ ...t, exchange: true }));
+          }}
+        />
+      </Section>
+      {exchangeDetails(false)}
+    </>
+  );
+  const placeFields = hidesAddress ? (
+    <PlaceFields
+      value={place}
+      onChange={setPlace}
+      addressOnly
+      addressLabel="Drop-off address"
+      addressHint="Only people who sign up for a day see it."
+    />
+  ) : (
+    <PlaceFields
+      value={place}
+      onChange={setPlace}
+      namePlaceholder={`e.g., "Grandma's house" or "The Garden Room"`}
+      addressHint={hideAddress ? "Only guests see it." : "Only people with the event link see it."}
+    />
+  );
+  const nameField = (
+    <Field
+      label="Event name"
+      value={title}
+      onChangeText={setTitle}
+      maxLength={120}
+      placeholder={typeOption.titlePlaceholder}
+      autoCapitalize="words"
+    />
+  );
+  const occasionField = <ValueRow label="Occasion" value={typeOption.label} onPress={() => setSheet("occasion")} />;
+  const hostsField = hostedByField(hosts ? "Emails to guests come from these names." : "Emails to guests come from this name.");
+
+  /** One part on its own. Its title is in the header, so most fields go without a label. */
+  const partContent: Record<EventFormPart, () => ReactNode> = {
+    name: () => (
+      <>
+        {nameField}
+        {occasionField}
+      </>
+    ),
+    when: () => whenFields,
+    where: () => placeFields,
+    video: () => videoField,
+    hosts: () => hostsField,
+    message: () => (
+      <Field
+        accessibilityLabel="Message on the invitation"
+        value={message}
+        onChangeText={setMessage}
+        maxLength={2000}
+        multiline
+        autoFocus
+        placeholder="Parking, dress code, what to bring: anything guests should know."
+        hint="Guests read this on the invitation. Your first invitation email starts with it too."
+      />
+    ),
+    replyBy: () => <DateField label="Reply by" value={rsvpBy || null} onChange={(value) => setRsvpBy(value ?? "")} />,
+    guestLimit: () => (
+      <Field
+        accessibilityLabel="Guest limit"
+        value={capacity}
+        onChangeText={(value) => setCapacity(value.replace(/[^0-9]/g, ""))}
+        keyboardType="number-pad"
+        maxLength={4}
+        autoFocus
+        placeholder="No limit"
+        hint="Past it, people who say yes join a waitlist. Raising it lets them in and emails them."
+        error={capacityWrong ? `Use a number from 1 to ${MAX_CAPACITY}.` : null}
+      />
+    ),
+    questions: () => (
+      <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} answerCounts={data.answerCounts ?? {}} hideTitle />
+    ),
+    guestList: () => groupChips,
+    giftNote: () => giftNoteField,
+    invitation: () => invitationSummary,
+    gifts: () => giftsFields,
+    exchange: () => exchangeGroupFields,
+  };
+
   return (
     <>
-      <KeyboardScrollView bottomOffset={keyboardFooter.bottomOffset} ref={editScroll} contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xxl })} keyboardShouldPersistTaps="handled">
-        <Group title="What are you celebrating?" onLayout={(event) => sectionLayout("details", event)}>
-          <ValueRow label="Occasion" value={typeOption.label} onPress={() => setSheet("occasion")} />
-          <Field
-            label="Event name"
-            value={title}
-            onChangeText={setTitle}
-            maxLength={120}
-            placeholder={typeOption.titlePlaceholder}
-            autoCapitalize="words"
-          />
-          {hostedByField(hosts ? "Emails to guests come from these names." : "Emails to guests come from this name.")}
-        </Group>
-
-        <Group
-          title="Invitation"
-          onLayout={(event) => sectionLayout("invitation", event)}
-        >
-          {invitationSummary}
-        </Group>
-        {studio}
-
-        <Group title="When" onLayout={(event) => sectionLayout("when", event)}>
-          <DateField label="Date" value={eventDate || null} onChange={(value) => setEventDate(value ?? "")} />
-          <DateField label="Starts" mode="time" value={startTime || null} onChange={(value) => setStartTime(value ?? "")} />
-          <DateField label="Ends (optional)" mode="time" value={endTime || null} onChange={(value) => setEndTime(value ?? "")} />
-          {timeZoneField}
-        </Group>
-
-        {hidesAddressUntilSignup(eventType) ? (
-          <Group title="Where to drop off" onLayout={(event) => sectionLayout("where", event)}>
-            <PlaceFields
-              value={place}
-              onChange={setPlace}
-              addressOnly
-              addressLabel="Drop-off address"
-              addressHint="Only people who sign up for a day see it."
-            />
-          </Group>
+      <KeyboardScrollView bottomOffset={keyboardFooter.bottomOffset} contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xxl })} keyboardShouldPersistTaps="handled">
+        {part ? (
+          <View style={{ gap: spacing.md }}>{partContent[part]()}</View>
         ) : (
-          <Group title="Where" onLayout={(event) => sectionLayout("where", event)}>
-            <PlaceFields
-              value={place}
-              onChange={setPlace}
-              namePlaceholder={`e.g., "Grandma's house" or "The Garden Room"`}
-              addressHint={hideAddress ? "Only guests see it." : "Only people with the event link see it."}
-            />
-            {videoField}
-            {hideAddressField}
-          </Group>
+          <>
+            <Group title="What are you celebrating?">
+              {occasionField}
+              {nameField}
+              {hostsField}
+            </Group>
+
+            <Group title="Invitation">
+              {invitationSummary}
+            </Group>
+
+            <Group title="When">
+              {whenFields}
+            </Group>
+
+            {hidesAddress ? (
+              <Group title="Where to drop off">
+                {placeFields}
+              </Group>
+            ) : (
+              <Group title="Where">
+                {placeFields}
+                {videoField}
+                {hideAddressField}
+              </Group>
+            )}
+
+            <Group title="Message on the invitation">
+              <Field
+                accessibilityLabel="Message on the invitation"
+                value={message}
+                onChangeText={setMessage}
+                maxLength={2000}
+                multiline
+                placeholder="Join us for brunch and games as we celebrate Remi! Street parking is easiest."
+              />
+            </Group>
+
+            <Group title="RSVPs">
+              {rsvpFields}
+            </Group>
+
+            <Group title="Gifts">
+              {giftsFields}
+            </Group>
+
+            <Group title="Gifts among the guests">
+              {exchangeGroupFields}
+            </Group>
+          </>
         )}
-
-        <Group
-          title="Message to guests"
-          onLayout={(event) => sectionLayout("message", event)}
-        >
-          <Field
-            accessibilityLabel="Message to guests"
-            value={message}
-            onChangeText={setMessage}
-            maxLength={2000}
-            multiline
-            placeholder="Join us for brunch and games as we celebrate Remi! Street parking is easiest."
-          />
-        </Group>
-
-        <Group title="RSVPs" onLayout={(event) => sectionLayout("rsvps", event)}>
-          {rsvpFields}
-        </Group>
-
-        <Group title="Gifts" onLayout={(event) => sectionLayout("gifts", event)}>
-          <View style={{ gap: spacing.md }}>
-            <View style={{ gap: 2 }}>
-              <Label>Registries and wishlists</Label>
-              <Text variant="footnote" tone="tertiary">
-                Linking someone else's list emails them.
-              </Text>
-            </View>
-            {registryFields(false)}
-          </View>
-
-          {hideGiftsField}
-          {giftNoteField}
-        </Group>
-
-        <Group
-          title="Gifts among the guests"
-          onLayout={(event) => sectionLayout("exchange", event)}
-        >
-          <Section>
-            <ToggleRow
-              label="Guests give gifts to each other"
-              hint={
-                drawn
-                  ? "Names have been drawn. Undo the draw on the event's page to turn this off."
-                  : undefined
-              }
-              value={exchangeOn}
-              disabled={drawn}
-              onValueChange={(value) => {
-                setExchangeOn(value);
-                setTouched((t) => ({ ...t, exchange: true }));
-              }}
-            />
-          </Section>
-          {exchangeDetails(false)}
-        </Group>
-
       </KeyboardScrollView>
       <KeyboardFooter {...keyboardFooter.footerProps} style={{ padding: spacing.lg, paddingBottom: Math.max(insets.bottom, spacing.lg), gap: spacing.sm }}>
         {error ? (
@@ -1768,9 +1832,10 @@ function EventForm({
             {error}
           </Text>
         ) : null}
-        <Button title={editing ? "Save changes" : "Create event"} onPress={() => void submit()} loading={saving} disabled={uploading} />
+        <Button title={part ? "Save" : "Save changes"} onPress={() => void submit()} loading={saving} disabled={uploading} />
       </KeyboardFooter>
       {sheets}
+      {studio}
       {pendingChange ? (
         <ChangeNoticeDialog
           visible={askingAboutChange}
@@ -1823,10 +1888,13 @@ function RsvpQuestionsEditor({
   questions,
   onChange,
   answerCounts,
+  hideTitle = false,
 }: {
   questions: RsvpQuestion[];
   onChange: (questions: RsvpQuestion[]) => void;
   answerCounts: Record<string, number>;
+  /** Leaves out the "Questions" title, where the screen's own says it. */
+  hideTitle?: boolean;
 }) {
   const theme = useTheme();
   const [openId, setOpenId] = useState<string | null>(() => questions.find((q) => !q.label)?.id ?? null);
@@ -1873,7 +1941,7 @@ function RsvpQuestionsEditor({
 
   return (
     <View style={{ gap: spacing.md }}>
-      <Label>Questions</Label>
+      {hideTitle ? null : <Label>Questions</Label>}
       {questions.map((question) => {
         const open = openId === question.id;
         const name = question.label || "New question";

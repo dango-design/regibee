@@ -117,10 +117,57 @@ export const MessagesTab: Story = {
   parameters: onTab("messages"),
 };
 
-/** Every setting with its value. Each row opens its section of the edit page. */
+/** How guests RSVP, what they see and which emails go out. Each row changes in place. */
 export const SettingsTab: Story = {
   args: { data: ownerPage },
   parameters: { chromatic: { disableSnapshot: false }, ...onTab("settings") },
+};
+
+/** A row that's typed opens its editor under it. Only one thing to save at a time. */
+export const SettingsEditing: Story = {
+  args: { data: ownerPage },
+  parameters: onTab("settings"),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: /^Edit Guest limit/ }));
+    await expect(canvas.getByRole("spinbutton", { name: "Guest limit" })).toHaveFocus();
+    await userEvent.click(canvas.getByRole("button", { name: /^Edit Who it lists/ }));
+    await expect(canvas.getByRole("checkbox", { name: "Going" })).toBeInTheDocument();
+  },
+};
+
+export const SettingsPhone: Story = {
+  args: { data: ownerPage },
+  globals: { viewport: { value: "mobile1" } },
+  parameters: onTab("settings"),
+};
+
+export const SettingsDark: Story = {
+  args: { data: ownerPage },
+  parameters: { theme: "dark", ...onTab("settings") },
+};
+
+/** A co-host who can only view sees each value, with nothing to switch or open. */
+export const SettingsViewOnly: Story = {
+  args: { data: page },
+  parameters: onTab("settings"),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("switch")).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: /^Edit / })).not.toBeInTheDocument();
+  },
+};
+
+/** The event's details and its message open in place too. */
+export const OverviewEditing: Story = {
+  args: { data: ownerPage },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Edit message" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Edit name and occasion" }));
+    await expect(canvas.getByRole("textbox", { name: /^Event name/ })).toHaveValue(ownerPage.event.title);
+    await expect(canvas.getByRole("textbox", { name: "Message on the invitation" })).toBeInTheDocument();
+  },
 };
 
 export const GiftsTab: Story = {

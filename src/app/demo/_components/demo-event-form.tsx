@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Info } from "lucide-react";
 import { EventForm } from "@/components/event-form";
+import { backFromEdit, type EditEventSection } from "@/lib/edit-event-sections";
 import { findDemoEvent, isDemoHost } from "@/lib/demo-events";
 import { demoOwnRegistries } from "@/lib/demo-registries";
 import { listLook } from "@/lib/list-look";
@@ -43,11 +44,17 @@ export function DemoEventForm({
   eventId,
   registryId,
   openDesigner = false,
+  from,
+  only,
 }: {
   eventId?: string;
   registryId?: string;
-  /** "Edit invitation" on the event's page opens the designer straight away. */
+  /** "Edit design" on the event's page opens the designer straight away. */
   openDesigner?: boolean;
+  /** The tab of the event's page the link was on (backFromEdit). */
+  from?: string;
+  /** One section of the edit page alone. */
+  only?: EditEventSection;
 }) {
   const today = useDemoToday();
   const event = eventId ? findDemoEvent(today, { id: eventId }) : null;
@@ -55,12 +62,14 @@ export function DemoEventForm({
   if (eventId && (!event || !isDemoHost(event))) notFound();
   const registries = demoOwnRegistries(today).map((r) => ({ id: r.id, title: r.title, look: listLook(r) }));
 
+  const back = event ? backFromEdit(`/demo/dashboard/events/${event.id}`, from) : "/demo/dashboard/events";
+
   return (
     <DemoOwnerShell>
       {/* Editing is as wide as the Account page, for the section navigation on the left from lg. */}
-      <div className={cx("container mx-auto px-4 py-8", event ? "max-w-2xl lg:max-w-5xl" : "max-w-xl")}>
+      <div className={cx("container mx-auto px-4 py-8", event ? cx("max-w-2xl", !only && "lg:max-w-5xl") : "max-w-xl")}>
         <Link
-          href={event ? `/demo/dashboard/events/${event.id}?tab=settings` : "/demo/dashboard/events"}
+          href={back}
           className="inline-flex items-center gap-1.5 text-sm font-medium text-tertiary hover:text-primary"
         >
           <ArrowLeft className="size-4" />
@@ -78,6 +87,8 @@ export function DemoEventForm({
               exchange={event.exchange}
               signup={event.signup && signupForPreview(event.signup, today, hidesAddressUntilSignup(event.event_type))}
               openDesigner={openDesigner}
+              backHref={back}
+              only={only}
               lookupAction={demoLookup(today)}
               updateAction={notSaved}
               setImageAction={notSaved}

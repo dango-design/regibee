@@ -11,9 +11,12 @@ import { EventTabs } from "@/components/event-tabs";
 import { EventOverview } from "@/components/event-overview";
 import { EventGiftsPanel } from "@/components/event-gifts-panel";
 import { EventSettingsPanel } from "@/components/event-settings-panel";
+import { EventSettingsProvider, type SaveSettingsAction } from "@/components/setting-rows";
+import { readEventSettings } from "@/lib/event-form-data";
 import { eventTabs, type EventTab } from "@/lib/event-tabs";
 import { usuallyHasGifts } from "@/lib/occasions";
 import { planAgainEvent } from "@/lib/plan-again";
+import { answerCounts } from "@/lib/rsvp-questions";
 import { hostedByText } from "@/lib/shown-hosts";
 import { joinMode, spotsLeft } from "@/lib/event-rsvp-rules";
 import { CopyLinkButton } from "@/components/copy-link-button";
@@ -488,7 +491,16 @@ export function DemoEventHost({ eventId }: { eventId: string }) {
   return <HostPage key={event.id} event={event} today={today} />;
 }
 
-function HostPage({ event, today }: { event: DemoEvent; today: string }) {
+function HostPage({ event: saved, today }: { event: DemoEvent; today: string }) {
+  // What was changed on this page. It's gone after a reload, like the rest of the demo.
+  const [edits, setEdits] = useState<Partial<DemoEvent>>({});
+  const event: DemoEvent = { ...saved, ...edits };
+  const saveSettings: SaveSettingsAction = async (_eventId, formData) => {
+    const read = readEventSettings(formData, event);
+    if ("error" in read) return { error: read.error };
+    setEdits((current) => ({ ...current, ...(read.changes as Partial<DemoEvent>) }));
+    return ok;
+  };
   const [guests, setGuests] = useState(event.guests);
   const [tags, setTags] = useState<GuestTag[]>([]);
   const [exchange, setExchange] = useState(event.exchange);
@@ -628,7 +640,6 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
     overview: (
       <EventOverview
         event={event}
-        time={time}
         guests={shownGuests}
         requests={[]}
         capacity={event.capacity ?? null}
@@ -683,7 +694,7 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
           guests={shownGuests}
           guestsOnly={joinMode(event) === "ask" || Boolean(event.hide_address)}
           remindDayBefore={event.remind_day_before ?? true}
-          editHref={editSectionHref(editPath, "rsvps")}
+          canChangeReminder
           sendAction={sendMessage}
           editAction={editUpdate}
           deleteAction={deleteUpdate}
@@ -711,6 +722,7 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
         eventId={event.id}
         listRequests={[]}
         giftNote={event.gift_note}
+        hideGifts={event.hide_gifts !== false}
         editPath={editPath}
         viewOnly={false}
         offerExchange={!exchange}
@@ -723,7 +735,7 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
         status={status}
         guests={shownGuests}
         exclusions={exclusions}
-        editHref={editSectionHref(editPath, "exchange")}
+        editHref={editSectionHref(editPath, "exchange", "exchange")}
         emailAbout={emailAbout}
         actions={exchangeActions(guests, setGuests, exclusions, setExclusions, setExchange)}
       />
@@ -732,13 +744,8 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
     settings: (
       <EventSettingsPanel
         event={event}
-        time={time}
-        questionCount={event.rsvp_questions?.length ?? 0}
-        registryCount={registry ? 1 : 0}
-        exchange={exchange}
+        answerCounts={answerCounts(guests.map((g) => g.answers))}
         mealTrain={hidesAddressUntilSignup(event.event_type)}
-        editPath={editPath}
-        viewOnly={false}
         hosts={
           <EventCoHosts eventId={event.id} hosts={hosts} invites={invites} viewerId={DEMO_ME_ID} emailAbout={emailAbout} actions={coHostActions} />
         }
@@ -748,52 +755,54 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
 
   return (
     <DemoOwnerShell>
-      <EventHostBand
-        event={event}
-        time={time}
-        hosts={event.hosted_by || hostedByText(hosts)}
-        back={{ href: "/demo/dashboard/events", label: "Events" }}
-        note={!isOwner && owner ? `${owner.name.split(" ")[0]} made this event and added you as a co-host.` : undefined}
-        actions={
-          <>
-            <CopyLinkButton path={publicPath} />
-            <Button variant="outline" asChild>
-              <a href={publicPath} target="_blank" rel="noopener noreferrer">
-                <span className="inline-flex items-center gap-1.5">
-                  <ExternalLink className="h-4 w-4 shrink-0" />
-                  Preview
-                </span>
-              </a>
-            </Button>
-            <div className="max-md:absolute max-md:top-0 max-md:right-0">
-              <EventActionsMenu
-                eventId={event.id}
-                isOwner={isOwner}
-                guestCount={guests.length}
-                plan={planAgainEvent({
-                  event,
-                  guests,
-                  hosts,
-                  viewerId: DEMO_ME_ID,
-                  registries: registry ? [registry] : [],
-                  signupSheet: sheet ? { rows: signupRowsForHost(sheet, guests) } : null,
-                  exchange,
-                })}
-                today={today}
-                planAction={async () => ({ error: DEMO_NOT_SAVED })}
-                deleteAction={async () => ({ error: DEMO_NOT_SAVED })}
-              />
-            </div>
-          </>
-        }
-      />
-      <EventTabs
-        panels={tabs.map((id) => ({
-          id,
-          count: id === "guests" ? guests.length : undefined,
-          content: content[id],
-        }))}
-      />
+      <EventSettingsProvider event={event} canEdit saveAction={saveSettings}>
+        <EventHostBand
+          event={event}
+          time={time}
+          hosts={event.hosted_by || hostedByText(hosts)}
+          back={{ href: "/demo/dashboard/events", label: "Events" }}
+          note={!isOwner && owner ? `${owner.name.split(" ")[0]} made this event and added you as a co-host.` : undefined}
+          actions={
+            <>
+              <CopyLinkButton path={publicPath} />
+              <Button variant="outline" asChild>
+                <a href={publicPath} target="_blank" rel="noopener noreferrer">
+                  <span className="inline-flex items-center gap-1.5">
+                    <ExternalLink className="h-4 w-4 shrink-0" />
+                    Preview
+                  </span>
+                </a>
+              </Button>
+              <div className="max-md:absolute max-md:top-0 max-md:right-0">
+                <EventActionsMenu
+                  eventId={event.id}
+                  isOwner={isOwner}
+                  guestCount={guests.length}
+                  plan={planAgainEvent({
+                    event,
+                    guests,
+                    hosts,
+                    viewerId: DEMO_ME_ID,
+                    registries: registry ? [registry] : [],
+                    signupSheet: sheet ? { rows: signupRowsForHost(sheet, guests) } : null,
+                    exchange,
+                  })}
+                  today={today}
+                  planAction={async () => ({ error: DEMO_NOT_SAVED })}
+                  deleteAction={async () => ({ error: DEMO_NOT_SAVED })}
+                />
+              </div>
+            </>
+          }
+        />
+        <EventTabs
+          panels={tabs.map((id) => ({
+            id,
+            count: id === "guests" ? guests.length : undefined,
+            content: content[id],
+          }))}
+        />
+      </EventSettingsProvider>
     </DemoOwnerShell>
   );
 }
