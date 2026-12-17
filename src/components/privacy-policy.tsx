@@ -823,8 +823,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>
                 <strong className="font-semibold text-primary">PostHog</strong> counts how Regibee is used, and
                 stores what it collects in the United States. It gets events such as &ldquo;made a registry&rdquo;,
-                &ldquo;added an item&rdquo;, &ldquo;gave a gift&rdquo; or &ldquo;opened a page&rdquo;, with your
-                account&apos;s ID if you&apos;re signed in, the kind of device and browser, your rough location (country,
+                &ldquo;added an item&rdquo;, &ldquo;gave a gift&rdquo;, &ldquo;opened a page&rdquo; or &ldquo;used
+                Regibee while signed in&rdquo;, with your account&apos;s ID if you&apos;re signed in, the kind of device
+                and browser, your rough location (country,
                 region and city), which website or app it came from, and which store a product came from. These counts never include your name, your email,
                 messages, what a registry holds, the words of a comment, the private part of a registry&apos;s or
                 invitation&apos;s link, or anything about your gift ideas. Guests&apos; gifts and RSVPs are counted

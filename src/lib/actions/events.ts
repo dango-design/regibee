@@ -187,6 +187,7 @@ import { EVENT_LINK, linkSlug } from "@/lib/link-names";
 import { findListBySlug } from "@/lib/list-links";
 import type { PhotoAsk } from "@/lib/photo-ask";
 import { photoAskFor } from "@/lib/photo-ask-server";
+import { DEFAULT_LIST_VISIBILITY } from "@/lib/list-access";
 import { insertRegistry } from "@/lib/registry-create";
 import { keepOnlyHosts, readShownHosts, shownHostsColumns, shownHostsProblem, type ShownHost } from "@/lib/shown-hosts";
 import {
@@ -3166,6 +3167,7 @@ export async function saveEventWishlist(input: EventWishlistInput): Promise<Resu
         console.error("[events] Failed to make a guest's wishlist:", made.error);
         return { error: "Your wishlist wasn't made. Try again." };
       }
+      trackListCreated(user.id, occasion.list);
       list = made;
       revalidatePath("/dashboard");
     } else {
@@ -3452,6 +3454,15 @@ function hostsLineFor(old: EventDetails, ownerId: string) {
   return shownHostsColumns(shown.filter((h) => !h.user_id || h.user_id === ownerId), null, null);
 }
 
+/** Counts a list made along with an event, or from one. These start with the default access. */
+function trackListCreated(userId: string, list: { registryType: string; eventType: string | null }) {
+  track(
+    "list_created",
+    { userId },
+    { occasion: list.eventType ?? list.registryType, access: DEFAULT_LIST_VISIBILITY },
+  );
+}
+
 /**
  * A copy of an event, owned by `ownerId`. `plan` is the new date and what
  * comes along (src/lib/plan-again.ts). Without one, it's a year later with
@@ -3644,6 +3655,7 @@ async function copyEvent(
 
   await hideReservationsOnLinkedLists(copy.id, ownerId);
 
+  track("event_created", { userId: ownerId }, { occasion: old.event_type });
   revalidatePath("/dashboard/events");
   return { error: null, id: copy.id };
 }
@@ -3835,6 +3847,7 @@ export async function startGroupExchange(groupId: string, kind?: unknown): Promi
   const people = newPeople([], members.map(groupPerson));
   const households = newHouseholdIds(people, newHouseholdId);
   await supabaseAdmin.from("event_guests").insert(people.map((m) => guestRow(event.id, m, user.id, households)));
+  track("event_created", { userId: user.id }, { occasion: "gift_exchange" });
   revalidatePath("/dashboard/events");
   revalidatePath(`/dashboard/groups/${groupId}`);
   return { error: null, id: event.id };
@@ -4155,6 +4168,7 @@ export async function startPlan(input: PlanInput): Promise<Result<{ href: string
       return { error: "Your list wasn't made. Try again." };
     }
     list = made;
+    trackListCreated(user.id, occasion.list);
     revalidatePath("/dashboard");
     if (!withEvent) return { error: null, href: `/dashboard/registry/${made.id}` };
   }
@@ -4182,6 +4196,7 @@ export async function startPlan(input: PlanInput): Promise<Result<{ href: string
     return { error: list ? "Your list was made, but the event wasn't. Plan the event from the list's page." : "The event wasn't made. Try again." };
   }
   const saved = event as EventDetails;
+  track("event_created", { userId: user.id }, { occasion: occasion.id });
 
   // From here the event exists. Anything that fails to save shows as missing
   // on its page, where the host can add it from Edit.
@@ -4338,6 +4353,7 @@ export async function acceptListRequest(token: string): Promise<Result<{ registr
     await supabaseAdmin.from("event_list_requests").update({ fulfilled_at: null }).eq("id", request.id);
     return { error: "Your list wasn't made. Try again." };
   }
+  trackListCreated(user.id, occasion.list);
 
   const { count } = await supabaseAdmin
     .from("event_registries")

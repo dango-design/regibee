@@ -22,6 +22,9 @@ async function statusOf(registryId: string) {
 }
 
 test("a manager adds an item a guest suggested", async ({ page, browser }) => {
+  // It opens several pages the test server may not have built yet. On GitHub it
+  // took 58.8 seconds, and the usual limit is 60.
+  test.setTimeout(120_000);
   const owner = await createAccount("Maya Ortiz");
   const { registry } = await createWishlist(owner.id);
 
