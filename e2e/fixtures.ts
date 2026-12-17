@@ -110,15 +110,18 @@ export async function runReservationJob(page: Page): Promise<{ released: number;
 }
 
 /**
- * A confirmed account with a password, for tests that sign in. A star unless
- * `star` is false. It counts as an account that has been here before, so it
+ * A confirmed account with a password, for tests that sign in. Its address is
+ * made up unless `email` gives one. A star unless `star` is false. It counts as an account that has been here before, so it
  * gets no welcome email, unless `firstVisit` is true.
  */
 export async function createAccount(
   fullName: string,
-  { star = true, firstVisit = false }: { star?: boolean; firstVisit?: boolean } = {},
+  {
+    star = true,
+    firstVisit = false,
+    email = uniqueEmail(fullName.split(" ")[0].toLowerCase()),
+  }: { star?: boolean; firstVisit?: boolean; email?: string } = {},
 ) {
-  const email = uniqueEmail(fullName.split(" ")[0].toLowerCase());
   const password = `pw-${randomUUID()}`;
   const { data, error } = await db.auth.admin.createUser({
     email,

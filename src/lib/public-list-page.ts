@@ -16,6 +16,7 @@
 
 import { cache } from "react";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { sameEmail } from "@/lib/email-address";
 import type { EventGuestContext } from "@/lib/event-guest-cookie";
 import {
   canManageRegistry,
@@ -315,7 +316,7 @@ async function loadFellowGuestClaims(
     if ((ownMore?.length ?? 0) > 0) return null;
     if (me.email) {
       const { data: owner } = await supabaseAdmin.auth.admin.getUserById(registry.owner_id);
-      if (owner.user?.email?.toLowerCase() === me.email.toLowerCase()) return null;
+      if (sameEmail(owner.user?.email, me.email)) return null;
     }
 
     const claims: Record<string, string[]> = {};
