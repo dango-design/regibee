@@ -1,4 +1,4 @@
-import { guestEmailTags, invitationTags, openPixelUrl, withOpenPixel } from "./email-tracking";
+import { guestEmailTags, invitationTags, openPixelUrl, replyEmailTags, replyPixelUrl, withOpenPixel } from "./email-tracking";
 import { withoutStopped } from "./email-bounces-server";
 import { getMailer, sendEmail } from "./mailer";
 import { refusedForLimit, sendFailedMessage } from "./email-failure";
@@ -911,28 +911,35 @@ export async function sendGiftThanksEmail(opts: { gift: GiftToThank; body: strin
   }
 }
 
-/** Tells a guest about new replies to their comments. False when it couldn't be sent. */
+/** Tells a guest or a host about new replies to their comments. False when it couldn't be sent. */
 export async function sendCommentRepliesEmail(opts: {
   event: Pick<EventDetails, "id" | "slug" | "title">;
-  guest: { email: string; token: string };
+  email: string;
+  /** The guest's RSVP token, so the link opens their own invitation. Null for a host, whose link opens the event's Comments tab. */
+  guestToken: string | null;
+  /** Its row in comment_reply_emails, where its delivery and first open are saved. */
+  replyEmailId: string;
   /** Oldest first. */
   replies: { name: string; body: string; comment: string }[];
 }): Promise<boolean> {
   try {
+    const html = commentRepliesHtml({
+      eventTitle: opts.event.title,
+      replies: opts.replies,
+      commentsUrl: opts.guestToken
+        ? `${guestRsvpUrl(opts.event.slug, opts.guestToken)}#comments`
+        : `${siteUrl()}/dashboard/events/${opts.event.id}?tab=comments`,
+    });
     await sendEmail({
       from: FROM,
-      to: TEST_RECIPIENT_OVERRIDE || opts.guest.email,
+      to: TEST_RECIPIENT_OVERRIDE || opts.email,
       subject: replySubject(opts.replies, opts.event.title),
-      html: commentRepliesHtml({
-        eventTitle: opts.event.title,
-        replies: opts.replies,
-        commentsUrl: `${guestRsvpUrl(opts.event.slug, opts.guest.token)}#comments`,
-      }),
-      tags: guestEmailTags(opts.event.id),
+      html: withOpenPixel(html, replyPixelUrl(siteUrl(), opts.replyEmailId)),
+      tags: replyEmailTags(opts.replyEmailId, opts.guestToken ? opts.event.id : null),
     });
     return true;
   } catch (err) {
-    console.error("[email] Failed to tell a guest about replies:", err);
+    console.error("[email] Failed to tell someone about replies:", err);
     return false;
   }
 }

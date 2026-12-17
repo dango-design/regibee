@@ -4,6 +4,10 @@ import {
   bareAddress,
   deliveryChange,
   guestEmailTags,
+  isReplyPixel,
+  replyEmailChange,
+  replyEmailTags,
+  replyPixelUrl,
   guestIdFromPixel,
   invitationTags,
   isAutomaticLoad,
@@ -156,6 +160,28 @@ test("another guest email's delivery and bounce name the event and the address",
 test("an open of another guest email changes nothing, since only invitations carry the image", () => {
   assert.equal(deliveryChange(event("email.opened", { kind: "guest", event_id: eventId })), null);
   assert.equal(deliveryChange(event("email.bounced", { kind: "guest", event_id: "nope" })), null);
+});
+
+test("an email about replies names its own row, for a guest and for a host", () => {
+  const id = "7d6c5b4a-3f2e-4d1c-8b0a-9f8e7d6c5b4a";
+  const toGuest = Object.fromEntries(replyEmailTags(id, eventId).map((tag) => [tag.name, tag.value]));
+  const toHost = Object.fromEntries(replyEmailTags(id, null).map((tag) => [tag.name, tag.value]));
+  for (const tags of [toGuest, toHost]) {
+    assert.deepEqual(replyEmailChange(event("email.opened", tags)), { replyEmailId: id, status: "opened", at: "2027-03-01T10:00:05Z" });
+    assert.equal(replyEmailChange(event("email.suppressed", tags))?.status, "bounced");
+    assert.equal(replyEmailChange(event("email.clicked", tags)), null);
+  }
+  // A guest's bounces still count against their address. A host has no guest row.
+  const change = deliveryChange(event("email.bounced", toGuest));
+  assert.equal(change?.kind === "guest" && change.eventId, eventId);
+  assert.equal(deliveryChange(event("email.bounced", toHost)), null);
+  assert.equal(replyEmailChange(event("email.opened", { kind: "guest", event_id: eventId })), null);
+  assert.equal(replyEmailChange(null), null);
+
+  const pixel = replyPixelUrl("https://www.regibee.com/", id);
+  assert.equal(pixel, `https://www.regibee.com/api/email/open/${id}.gif?k=reply`);
+  assert.equal(isReplyPixel(pixel), true);
+  assert.equal(isReplyPixel(openPixelUrl("https://www.regibee.com", guestId, id)), false);
 });
 
 test("bareAddress takes the address out of a named one", () => {
