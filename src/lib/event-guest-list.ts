@@ -565,15 +565,10 @@ export function threadFeed(feed: FeedItem[]): ThreadedFeedItem[] {
   return threaded;
 }
 
-// ── Telling a guest about replies ────────────────────────────
+// ── Telling someone about replies ────────────────────────────
 
-/** A guest gets at most one email about replies in this time, per event. */
+/** Someone gets at most one email about replies in this time, per event. */
 export const REPLY_EMAIL_EVERY_MS = 24 * 60 * 60 * 1000;
-
-/** Whether a guest who was last emailed about replies at `last` can get another email now. */
-export function replyEmailDue(last: string | null, now = Date.now()): boolean {
-  return !last || Date.parse(last) <= now - REPLY_EMAIL_EVERY_MS;
-}
 
 /** The subject of the email about new replies: "Maya replied to your comment on Remi's Shower". */
 export function replySubject(replies: { name: string }[], eventTitle: string): string {

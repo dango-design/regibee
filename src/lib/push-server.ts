@@ -8,6 +8,7 @@
 // Each push leaves a row in push_sends (src/lib/push-log.ts), and
 // checkPushReceipts fills in whether it arrived.
 
+import { randomUUID } from "node:crypto";
 import { supabaseAdmin } from "./supabase-admin";
 import { expoMessages, unregisteredTokens, type ExpoPushMessage, type ExpoPushTicket, type PushNotice } from "./push";
 import {
@@ -47,7 +48,13 @@ async function removeTokens(tokens: string[]): Promise<void> {
  * Sends one notice to every phone the accounts turned notifications on for.
  * Never throws: a push that fails is logged and skipped, like an email.
  */
-export async function sendPush(userIds: string[], notice: PushNotice, kind: PushKind): Promise<void> {
+export async function sendPush(
+  userIds: string[],
+  notice: PushNotice,
+  kind: PushKind,
+  /** For a push about a reply: whether it goes to a host or a guest (push_sends.to_host). */
+  { toHost }: { toHost?: boolean } = {},
+): Promise<void> {
   const ids = [...new Set(userIds.filter(Boolean))];
   if (ids.length === 0) return;
   try {
@@ -60,9 +67,13 @@ export async function sendPush(userIds: string[], notice: PushNotice, kind: Push
     const owners = new Map((data ?? []).map((row) => [row.token as string, row.user_id as string]));
     if (owners.size === 0) return;
 
+    // One id for each account's push, so a tap on any of its phones counts.
+    const refs = new Map([...new Set(owners.values())].map((id) => [id, randomUUID() as string]));
+
     const gone: string[] = [];
     const sent: { messages: ExpoPushMessage[]; result: BatchResult }[] = [];
     for (const batch of expoMessages([...owners.keys()], notice)) {
+      for (const message of batch) message.data.ref = refs.get(owners.get(message.to) ?? "");
       let result: BatchResult;
       try {
         const response = await fetch(EXPO_PUSH_URL, { method: "POST", headers: expoHeaders(), body: JSON.stringify(batch) });
@@ -89,7 +100,11 @@ export async function sendPush(userIds: string[], notice: PushNotice, kind: Push
 
     await removeTokens(gone);
 
-    const rows = pushSendRows(kind, owners, sent, new Date().toISOString());
+    const rows = pushSendRows(kind, owners, sent, new Date().toISOString()).map((row) => ({
+      ...row,
+      ref: refs.get(row.user_id),
+      ...(toHost === undefined ? {} : { to_host: toHost }),
+    }));
     if (rows.length > 0) {
       const { error: logError } = await supabaseAdmin.from("push_sends").insert(rows);
       // Before the push_sends migration runs, the push still goes.

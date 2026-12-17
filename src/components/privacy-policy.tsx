@@ -453,7 +453,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 only to the hosts. If the host shows the guest list, the comments can also say that you replied and
                 how, to the guests who can see the guest list. An emoji you add to someone&apos;s comment shows to
                 the same people, with your name, until you take it away. When someone replies to your comment, we
-                send a notification to your phone if you use the app, or an email, at most once a day. You can
+                email you, at most once a day for each event, and send a notification to your phone if you use the
+                app. This goes for hosts too. We record whether that email was delivered and the first time your
+                email app loads a tiny image in it, to learn whether these emails are useful. You can
                 delete your own comments, and the hosts can delete any. Other people&apos;s replies to a deleted
                 comment stay.
               </li>
@@ -574,8 +576,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 through Expo, which passes them to Apple or Google to deliver. A notification shows on your lock
                 screen unless you change that in your phone&apos;s settings. Turn them off on the Account tab or in
                 your phone&apos;s settings. Signing out or turning them off deletes the token. For each notification
-                we send you, we keep a record of what kind it was, such as a new RSVP, and whether Expo delivered it,
-                not what it said, so we can check that notifications work.
+                we send you, we keep a record of what kind it was, such as a new RSVP, whether Expo delivered it, and
+                when you tapped it, not what it said, so we can check that notifications work and are useful.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Usage counts.</strong> The app tells PostHog which
@@ -663,7 +665,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             </P>
             <List>
               <li>
-                to owners, when someone asks for their address, and when someone gives a gift, sends money to a fund,
+                to owners and hosts, when someone replies to a comment they wrote on an invitation, asks for their address, and when someone gives a gift, sends money to a fund,
                 suggests an item, or RSVPs, either one
                 at a time or in one email a day, and a few days after a list&apos;s date, with who gave what;
               </li>
@@ -916,7 +918,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               or the person who started it deletes their account, and so does its reservation of the item, even if
               the owner deletes the item. We keep a note of
               each birthday email we send for 60 days, so the same one is never sent twice, and the record of each
-              notification we send for 30 days. Deleted information stays in our own encrypted backups until
+              notification we send, and of each email about replies to your comments, for 30 days. Deleted information stays in our own encrypted backups until
               they expire: we keep each night&apos;s copy for 30 days, and one copy a month for a year. It can also
               stay in our
               providers&apos; backups, and records of emails already sent can stay in our email service&apos;s logs,
@@ -930,7 +932,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             <P>
               Every connection to Regibee is encrypted. Access rules in the database let each person reach only what
               they&apos;re allowed to. Guest lists, gift exchanges, groups, group gifts, follows, blocks, the
-              notes of birthday emails sent and the records of notifications sent can be read only by our server. Our support team can access the
+              notes of birthday emails sent and the records of notifications and reply emails sent can be read only by our server. Our support team can access the
               information in your account, including private registries and gift ideas, when they need to help with
               a problem. No system
               is perfectly secure, so if you find a problem, please email us at <ContactEmail />.

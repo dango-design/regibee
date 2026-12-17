@@ -1277,14 +1277,14 @@ export function guestMessageHtml(opts: {
 }
 
 /**
- * Someone replied to a guest's comments on the invitation. A guest gets one
- * of these a day at most, so it can hold several replies.
+ * Someone replied to a guest's or a host's comments on the invitation. Each
+ * person gets one of these a day at most, so it can hold several replies.
  */
 export function commentRepliesHtml(opts: {
   eventTitle: string;
-  /** Oldest first. `comment` is what the guest wrote. */
+  /** Oldest first. `comment` is what the person getting the email wrote. */
   replies: { name: string; body: string; comment: string }[];
-  /** The guest's own invitation, at its comments. */
+  /** The guest's own invitation at its comments, or the event's Comments tab for a host. */
   commentsUrl: string;
 }): string {
   const who = [...new Set(opts.replies.map((reply) => reply.name))];

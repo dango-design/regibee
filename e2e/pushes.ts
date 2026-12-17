@@ -15,10 +15,19 @@ export async function addPhone(userId: string): Promise<string> {
   return token;
 }
 
-/** Every push sent to this phone, oldest first. */
-export async function pushesTo(token: string): Promise<ExpoPushMessage[]> {
+async function caught(token: string): Promise<ExpoPushMessage[]> {
   const response = await fetch(`${PUSH_CATCHER_URL}/?to=${encodeURIComponent(token)}`);
   return response.json() as Promise<ExpoPushMessage[]>;
+}
+
+/** Every push sent to this phone, oldest first, without the random id each carries (pushRefs). */
+export async function pushesTo(token: string): Promise<ExpoPushMessage[]> {
+  return (await caught(token)).map(({ data: { ref: _ref, ...data }, ...push }) => ({ ...push, data }));
+}
+
+/** The id each push to this phone carried, oldest first. The app sends it back when someone taps the push. */
+export async function pushRefs(token: string): Promise<(string | undefined)[]> {
+  return (await caught(token)).map((push) => push.data.ref);
 }
 
 /** Waits for a push with this title. */

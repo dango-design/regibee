@@ -1,12 +1,14 @@
 // Replies to comments on an invitation, and who hears about them
-// (src/lib/comment-replies-server.ts): a guest by email once a day at most, or
-// by push alone when they have the app, and a host by push.
+// (src/lib/comment-replies-server.ts). A guest and a host both get an email,
+// once a day at most, and a push for each reply when they have the app.
 
 import { randomUUID } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Locator, type Page } from "./test";
 import { CRON_SECRET, createAccount, db, signIn, uniqueEmail, uniqueId } from "./fixtures";
 import { emailsTo, linkCalled, waitForEmail } from "./mailbox";
-import { addPhone, pushesTo, waitForPush } from "./pushes";
+import { localSupabase } from "./local-supabase";
+import { addPhone, pushRefs, pushesTo, waitForPush } from "./pushes";
 
 type Guest = { name: string; email: string; profile_id?: string };
 
@@ -52,10 +54,12 @@ async function replyTo(comments: Locator, name: string, body: string) {
   await expect(comments.getByText(body)).toBeVisible();
 }
 
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+
 const notice = async (body: string, eventId: string) =>
   (await db.from("event_comments").select("reply_notice").eq("event_id", eventId).eq("body", body).single()).data?.reply_notice;
 
-test("a guest gets one email a day about replies, and the job sends the rest", async ({ page, browser, request }) => {
+test("someone gets one email a day about replies, and the job sends the rest", async ({ page, browser, request }) => {
   test.setTimeout(120_000);
   const cyEmail = uniqueEmail("cy");
   const annEmail = uniqueEmail("ann");
@@ -96,7 +100,7 @@ test("a guest gets one email a day about replies, and the job sends the rest", a
   expect(await notice("Just yourself.", event.id)).toBe("waiting");
 
   // A day later, the job sends it. Running again sends nothing.
-  await db.from("event_guests").update({ reply_emailed_at: new Date(Date.now() - 25 * 3_600_000).toISOString() }).eq("id", guest("Cy").id);
+  await db.from("comment_reply_emails").update({ sent_at: daysAgo(25 / 24) }).eq("guest_id", guest("Cy").id).throwOnError();
   await runJob();
   const second = await waitForEmail(cyEmail, `Hal Host replied to your comment on ${event.title}`);
   expect(second.html).toContain("Just yourself.");
@@ -143,7 +147,8 @@ test("a guest who has seen a waiting reply isn't emailed about it", async ({ req
   expect(await emailsTo(cyEmail)).toHaveLength(0);
 });
 
-test("a guest with the app gets a push and no email, and a host hears once", async ({ page }) => {
+test("a guest and a host with the app each get a push and an email, and opening them is saved", async ({ page, request }) => {
+  test.setTimeout(120_000);
   const ann = await createAccount("Ann App");
   const annPhone = await addPhone(ann.id);
   const { host, event, guest } = await createParty([
@@ -153,20 +158,81 @@ test("a guest with the app gets a push and no email, and a host hears once", asy
   const hostPhone = await addPhone(host.id);
   await comment(event.id, { guest_id: guest("Ann").id, name: "Ann", body: "What's the theme?" });
   await comment(event.id, { author_id: host.id, name: "Hal Host", body: "Doors open at 6." });
+  const title = `Bea replied to your comment on ${event.title}`;
 
   await page.goto(guest("Bea").path);
   await replyTo(commentsOn(page), "Ann", "Under the sea!");
-  const title = `Bea replied to your comment on ${event.title}`;
   const push = await waitForPush(annPhone, title);
   expect(push.body).toBe("Under the sea!");
   // No RSVP token: anyone who has it can answer as the guest.
   expect(push.data).toEqual({ path: "/", opens: `/e/${event.slug}?mine=1` });
+  const email = await waitForEmail(ann.email, title);
+  expect(linkCalled(email, "See the comments")).toContain(guest("Ann").path);
+  await expect.poll(() => notice("Under the sea!", event.id)).toBe("done");
 
+  // The host hears the same two ways, and the email opens the event's Comments tab.
   await replyTo(commentsOn(page), "Hal Host", "See you then.");
   const hostPush = await waitForPush(hostPhone, title);
   expect(hostPush.data).toEqual({ path: `/events/${event.id}`, opens: `/events/${event.id}?tab=comments` });
+  const hostEmail = await waitForEmail(host.email, title);
+  expect(linkCalled(hostEmail, "See the comments")).toMatch(new RegExp(`/dashboard/events/${event.id}\\?tab=comments$`));
   // One push for each of Bea's replies: the first as a comment, the second as a reply to the host.
   expect((await pushesTo(hostPhone)).map((p) => p.title)).toEqual([`Bea commented on ${event.title}`, title]);
-  expect(await emailsTo(ann.email)).toHaveLength(0);
-  expect(await notice("Under the sea!", event.id)).toBe("done");
+
+  // Another reply the same day is a push now. Its email waits.
+  await replyTo(commentsOn(page), "Hal Host", "Is there parking?");
+  await expect.poll(async () => (await pushesTo(hostPhone)).filter((p) => p.title === title)).toHaveLength(2);
+  expect(await notice("Is there parking?", event.id)).toBe("waiting");
+  expect(await emailsTo(host.email)).toHaveLength(1);
+  expect(await emailsTo(ann.email)).toHaveLength(1);
+
+  // Each email has a row, and the image in it records the first open.
+  const emailRows = async () =>
+    (
+      await db
+        .from("comment_reply_emails")
+        .select("guest_id, host_id, replies, has_app, opened_at")
+        .eq("event_id", event.id)
+        .order("sent_at")
+        .throwOnError()
+    ).data!;
+  expect(await emailRows()).toEqual([
+    { guest_id: guest("Ann").id, host_id: null, replies: 1, has_app: true, opened_at: null },
+    { guest_id: null, host_id: host.id, replies: 1, has_app: true, opened_at: null },
+  ]);
+  await db.from("comment_reply_emails").update({ sent_at: daysAgo(0.5) }).eq("event_id", event.id).eq("host_id", host.id).throwOnError();
+  const pixel = new URL(hostEmail.html.match(/<img src="([^"]+\/api\/email\/open\/[^"]+)"/)![1]);
+  await request.get(pixel.pathname + pixel.search);
+  await expect.poll(async () => (await emailRows()).find((row) => row.host_id)?.opened_at).toBeTruthy();
+  expect((await emailRows()).find((row) => row.guest_id)?.opened_at).toBeNull();
+
+  // The app sends a tapped push's id back. Only the account it went to can.
+  const tap = async (account: { email: string; password: string }, ref: string) => {
+    const client = createClient(localSupabase().apiUrl, localSupabase().anonKey, { auth: { persistSession: false } });
+    const { data } = await client.auth.signInWithPassword(account);
+    await request.post("/api/app/action", {
+      headers: { Authorization: `Bearer ${data.session!.access_token}` },
+      data: { action: "pushes.recordPushOpen", args: [ref] },
+    });
+    return (await db.from("push_sends").select("kind, to_host, opened_at").eq("ref", ref).single().throwOnError()).data!;
+  };
+  const [annRef] = await pushRefs(annPhone);
+  expect(await tap(host, annRef!)).toEqual({ kind: "comment_reply", to_host: false, opened_at: null });
+  expect((await tap(ann, annRef!)).opened_at).toBeTruthy();
+});
+
+test("the job emails a host the replies that waited, once", async ({ request }) => {
+  const { host, event, guest } = await createParty([{ name: "Bea", email: uniqueEmail("bea") }]);
+  const asked = await comment(event.id, { author_id: host.id, name: "Hal Host", body: "Who's driving?" });
+  for (const body of ["I am.", "Me too."]) {
+    await comment(event.id, { guest_id: guest("Bea").id, name: "Bea", body, thread_id: asked, answers_id: asked, reply_notice: "waiting" });
+  }
+  const runJob = () => request.get("/api/cron/gift-holds", { headers: { authorization: `Bearer ${CRON_SECRET}` } });
+  await runJob();
+  const email = await waitForEmail(host.email, `Bea replied to your comments on ${event.title}`);
+  expect(email.html).toContain("I am.");
+  expect(email.html).toContain("Me too.");
+  await runJob();
+  expect(await emailsTo(host.email)).toHaveLength(1);
+  expect(await notice("Me too.", event.id)).toBe("done");
 });
