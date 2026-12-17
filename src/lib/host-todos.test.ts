@@ -17,7 +17,8 @@ function guest(overrides: Partial<Parameters<typeof hostTodos>[0]["guests"][numb
   };
 }
 
-const base = { requests: [], needsGifts: false, drawStale: false, now: NOW };
+const event = { event_date: null, rsvp_by: null, time_zone: null };
+const base = { event, requests: [], needsGifts: false, drawStale: false, now: NOW };
 
 test("a new event asks for guests first", () => {
   assert.deepEqual(
@@ -47,6 +48,7 @@ test("reminds only guests not reminded in the last day", () => {
   const invited = "2026-02-20T00:00:00Z";
   const todos = hostTodos({
     ...base,
+    event: { ...event, event_date: "2026-03-06" },
     guests: [
       guest({ invited_at: invited }),
       guest({ invited_at: invited, reminded_at: "2026-03-01T06:00:00Z" }),
@@ -54,6 +56,11 @@ test("reminds only guests not reminded in the last day", () => {
     ],
   });
   assert.deepEqual(todos, [{ id: "remind", text: "2 guests haven't replied", tab: "guests" }]);
+});
+
+test("guests who were only just invited aren't a to-do", () => {
+  const invited = guest({ invited_at: "2026-03-01T11:00:00Z" });
+  assert.deepEqual(hostTodos({ ...base, guests: [invited, guest({ ...invited, name: "Boq" })] }), []);
 });
 
 test("requests come first, and declined ones don't count", () => {
@@ -125,6 +132,7 @@ test("a tab the event doesn't have opens Overview", () => {
 
 test("hostTodos lists guests who asked to change their email", () => {
   const todos = hostTodos({
+    event,
     guests: [guest({ invited_at: "2026-02-01T00:00:00Z", requested_email: "new@example.com", email_requested_at: "2026-02-28T00:00:00Z" })],
     requests: [],
     needsGifts: false,

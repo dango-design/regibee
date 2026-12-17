@@ -20,6 +20,7 @@ import {
   noEmailNotice,
   postsForEveryone,
   readWhenAndWhere,
+  guestsToNudge,
   remindableGuests,
   showsOnInvitation,
   unremindableGuests,
@@ -258,6 +259,39 @@ test("the Remind button reaches invited guests with an email who haven't replied
   assert.deepEqual(names(unremindableGuests(guests)), ["Texted"]);
   // The host's copy of a guest with a private email shows it as null.
   assert.deepEqual(names(remindableGuests(guests, at, (g) => Boolean(g.email) && g.name !== "Due")), ["Reminded yesterday"]);
+});
+
+test("a nudge is due after the automatic reminder, or near the date, and never right after an email", () => {
+  const event = { event_date: "2027-04-10", rsvp_by: null, time_zone: "America/Los_Angeles" };
+  const invited = (at: string, reminded: string | null = null) => ({ name: "Boq", invited_at: at, reminded_at: reminded });
+  const boq = invited("2027-03-01T18:00:00Z");
+  const due = (on: string, changes: object = {}, guest = boq) =>
+    guestsToNudge([guest], { ...event, ...changes }, Date.parse(`${on}T19:00:00Z`)).length === 1;
+
+  // No reply-by date: a week after the last email, or once the event is within a week.
+  assert.equal(due("2027-03-01"), false);
+  assert.equal(due("2027-03-07"), false);
+  assert.equal(due("2027-03-08"), true);
+  assert.equal(due("2027-03-08", { event_date: null }), true);
+  assert.equal(due("2027-03-10", {}, invited(boq.invited_at, "2027-03-08T20:00:00Z")), false);
+  assert.equal(due("2027-04-02", {}, invited("2027-04-01T18:00:00Z")), false);
+  assert.equal(due("2027-04-03", {}, invited("2027-04-02T18:00:00Z")), true);
+  assert.equal(due("2027-04-03", {}, invited("2027-04-03T18:00:00Z")), false);
+
+  // With one, Regibee's own reminder goes on March 25. The host is next.
+  const replyBy = { rsvp_by: "2027-03-28" };
+  assert.equal(due("2027-03-20", replyBy), false);
+  assert.equal(due("2027-03-25", replyBy), false);
+  assert.equal(due("2027-03-26", { ...replyBy, rsvp_reminded_for: "2027-03-28" }, invited(boq.invited_at, "2027-03-25T15:00:00Z")), true);
+  assert.equal(due("2027-03-30", replyBy), true);
+  // Turned off, the host is asked from that day.
+  assert.equal(due("2027-03-24", { ...replyBy, auto_rsvp_reminder: false }), false);
+  assert.equal(due("2027-03-25", { ...replyBy, auto_rsvp_reminder: false }), true);
+
+  // Nobody needs a nudge for an event that's over or cancelled.
+  assert.equal(due("2027-04-10"), true);
+  assert.equal(due("2027-04-11"), false);
+  assert.equal(due("2027-04-05", { cancelled_at: "2027-04-01T00:00:00Z" }), false);
 });
 
 test("a reminder note is trimmed, cut to length, and empty means none", () => {

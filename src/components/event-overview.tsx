@@ -26,7 +26,7 @@ import { RSVP_STATUS_STYLES } from "@/lib/rsvp-status-styles";
 import { designerHref, editSectionHref, type EditEventSection } from "@/lib/edit-event-sections";
 import { cx } from "@/lib/utils/cx";
 
-type OverviewEvent = ThumbEvent & Pick<EventDetails, "hide_address" | "show_guest_list" | "close_at_rsvp_by">;
+type OverviewEvent = ThumbEvent & Pick<EventDetails, "hide_address" | "show_guest_list" | "close_at_rsvp_by" | "auto_rsvp_reminder" | "rsvp_reminded_for">;
 
 function shortDate(date: string): string {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -77,7 +77,7 @@ export function EventOverview({
   registries?: { title: string; slug: string; honoree: string | null }[];
   exchange?: GiftExchange | null;
   mealTrain?: boolean;
-  /** Stories pass a fixed date, for the invitation's countdown. */
+  /** Stories pass a fixed date, for the invitation's countdown and the to-dos. */
   today?: string;
 }) {
   const noun = guestPageNoun(event.event_type);
@@ -86,7 +86,14 @@ export function EventOverview({
   const edit = (section: EditEventSection, label: string) =>
     viewOnly ? null : { href: editSectionHref(editPath, section, "overview"), label };
   const summary = summarizeRsvps(guests);
-  const todos = viewOnly ? [] : hostTodos({ guests, requests, needsGifts, drawStale });
+  const todos = viewOnly ? [] : hostTodos({
+        event,
+        guests,
+        requests,
+        needsGifts,
+        drawStale,
+        now: today ? Date.parse(`${today}T12:00:00Z`) : undefined,
+      });
   const replies = latestReplies(guests);
 
   return (

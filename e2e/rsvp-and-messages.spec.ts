@@ -789,7 +789,13 @@ test("the host reminds everyone who hasn't replied, with a note", async ({ page 
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=guests`);
-  await openComposer(page, "Remind 1");
+  // Three days on, with no date near, it isn't a to-do yet. The "…" menu still has it.
+  const menu = page.getByRole("button", { name: "More guest list actions" });
+  await waitForReact(menu);
+  await expect(page.getByRole("heading", { name: "Needs you" })).toHaveCount(0);
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Remind guests" }).click();
+  await expect(page.getByRole("dialog", { name: "Email guests" })).toBeVisible();
   await sendFromComposer(page, { message: "Food is ordered Friday. Can you come?" });
 
   const reminder = await waitForEmail(pending, `Reminder: will you be at ${event.title}?`);
@@ -826,7 +832,7 @@ test("a guest opening their own link shows as opened, and the host's own visit d
   await page.getByRole("button", { name: "Not opened yet (1)" }).click();
   const list = page.getByRole("table").filter({ hasText: "Waiting" });
   await expect(list.getByText("Not opened yet")).toBeVisible();
-  // "Needs you" names everyone who hasn't replied, so look in the table.
+  // "Needs you" can name guests who haven't replied too, so look in the table.
   await expect(list.getByText("Opener", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Viewed invite (1)" }).click();
   await expect(page.getByRole("table").getByText("Opener", { exact: true })).toBeVisible();
@@ -980,8 +986,8 @@ test("after an address bounces twice in a row, Regibee stops emailing it unless 
   const badEmail = uniqueEmail("bouncy");
   const goodEmail = uniqueEmail("fine");
   const { event, guests } = await createEvent(host.id, { event_type: "birthday" }, [
-    { name: "Bouncy", email: badEmail, invited_at: daysAgo(3) },
-    { name: "Fine", email: goodEmail, invited_at: daysAgo(3) },
+    { name: "Bouncy", email: badEmail, invited_at: daysAgo(8) },
+    { name: "Fine", email: goodEmail, invited_at: daysAgo(8) },
   ]);
   const [bouncy] = guests;
   const bounces = async () =>
