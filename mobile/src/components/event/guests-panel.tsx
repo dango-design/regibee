@@ -29,6 +29,7 @@ import { formatPhone, textQueue } from "@shared/text-invites";
 import {
   DEFAULT_REMINDER_NOTE,
   MAX_REMINDER_NOTE_LENGTH,
+  guestsToNudge,
   remindableGuests,
   unremindableGuests,
 } from "@shared/event-updates";
@@ -228,9 +229,9 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const unremindable = unremindableGuests(yours, canEmail).length;
   const textable = textQueue(yours);
   // What needs the host, above the list (guestTodos in src/lib/guest-table.ts).
-  const todos = guestTodos(yours, now);
+  const todos = guestTodos(yours, event, now);
   // Not sent anything that counts as an invitation, among the guests the tag filter shows.
-  const taggedTodos = guestTodos(tagged, now);
+  const taggedTodos = guestTodos(tagged, event, now);
   const notSentIds = new Set([...taggedTodos.toEmail, ...taggedTodos.toText, ...taggedTodos.noWay].map((g) => g.id));
   // The Emails view: each email sent or waiting to go, oldest first. Older servers send no sends.
   const columns = gridSends(data.sends ?? []);
@@ -329,6 +330,18 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
         },
       ]
     );
+  }
+
+  // Reminds the guests "Needs you" lists, or everyone it can from the "…" menu.
+  // Stopped addresses go in too, so the composer says why they're skipped.
+  function remind(due: (list: EventGuest[]) => EventGuest[]) {
+    setMessage(null);
+    if (sendSetup) {
+      const list = remindableGuests(yours, now, (g) => canEmail(g) || todos.remindable.includes(g));
+      openComposer(event.id, "reminder", due(list).map((g) => g.id));
+    } else {
+      setReminderNote(DEFAULT_REMINDER_NOTE);
+    }
   }
 
   /** "Remind everyone who hasn't replied": the invitation again, with the host's note. */
@@ -689,26 +702,15 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             setMessage(null);
             setTexting(textable);
           }}
-          onRemind={() => {
-            setMessage(null);
-            if (sendSetup) {
-              openComposer(
-                event.id,
-                "reminder",
-                remindableGuests(yours, now, (g) => canEmail(g) || todos.remind.includes(g)).map((g) => g.id)
-              );
-            } else {
-              setReminderNote(DEFAULT_REMINDER_NOTE);
-            }
-          }}
+          onRemind={() => remind((list) => guestsToNudge(list, event, now))}
           onOpen={openGuest}
         />
       ) : null}
-      {!viewOnly && !texting && reminderNote !== null && todos.remind.length > 0 ? (
+      {!viewOnly && !texting && reminderNote !== null && todos.remindable.length > 0 ? (
         <Card>
           <Text variant="headline">Remind everyone who hasn&apos;t replied</Text>
           <Text variant="footnote" tone="secondary">
-            {todos.remind.length === 1 ? "1 guest gets" : `${todos.remind.length} guests get`} the invitation again, with your
+            {todos.remindable.length === 1 ? "1 guest gets" : `${todos.remindable.length} guests get`} the invitation again, with your
             note.{data.replyToEmail ? ` Replies go to ${data.replyToEmail}.` : ""}
           </Text>
           <Field
@@ -732,7 +734,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end", flexWrap: "wrap" }}>
             <Button title="Cancel" size="small" variant="ghost" disabled={busy === "remind"} onPress={() => setReminderNote(null)} />
             <Button
-              title={`Send ${todos.remind.length === 1 ? "1 reminder" : `${todos.remind.length} reminders`}`}
+              title={`Send ${todos.remindable.length === 1 ? "1 reminder" : `${todos.remindable.length} reminders`}`}
               icon="send"
               size="small"
               loading={busy === "remind"}
@@ -774,6 +776,9 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
               accessibilityLabel="More guest list actions"
               title="Guest list"
               choices={[
+                ...(viewOnly || todos.remindable.length === 0
+                  ? []
+                  : [{ label: "Remind guests", icon: "bell" as const, onPress: () => remind((list) => list) }]),
                 ...(!managesAll || guests.length < 2
                   ? []
                   : [

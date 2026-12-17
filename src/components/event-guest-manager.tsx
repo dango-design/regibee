@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  Bell,
   ChevronDown,
   Copy,
   Download,
@@ -114,8 +115,10 @@ import { MessageGuestsDialog, type SendMessageAction } from "@/components/guest-
 import {
   DEFAULT_REMINDER_NOTE,
   MAX_REMINDER_NOTE_LENGTH,
+  guestsToNudge,
   remindableGuests,
   unremindableGuests,
+  type NudgeEvent,
 } from "@/lib/event-updates";
 import { SEEN_LABELS, SEEN_STATES, type SeenState } from "@/lib/guest-opens";
 import { canChangeGuest, canManageGuests, type EventHostRole } from "@/lib/event-host-roles";
@@ -233,6 +236,8 @@ const DEFAULT_ACTIONS: GuestManagerActions = {
 export interface EventGuestManagerProps {
   eventId: string;
   eventSlug: string;
+  /** For when guests who haven't replied are due a nudge (guestsToNudge). */
+  event: NudgeEvent;
   guests: EventGuest[];
   /** Requests to join, waiting or declined, shown above the list (JoinRequests). */
   requests?: EventGuest[];
@@ -395,6 +400,7 @@ function downloadCsv(
 export function EventGuestManager({
   eventId,
   eventSlug,
+  event,
   guests: serverGuests,
   requests = [],
   requestActions,
@@ -520,11 +526,17 @@ export function EventGuestManager({
   const unremindable = unremindableGuests(yours, canEmail).length;
   const textable = textQueue(yours);
   // What needs the host, above the list (src/lib/guest-table.ts).
-  const todos = guestTodos(yours, now);
+  const todos = guestTodos(yours, event, now);
   // Not sent anything that counts as an invitation, among the guests the tag filter shows.
-  const taggedTodos = guestTodos(tagged, now);
+  const taggedTodos = guestTodos(tagged, event, now);
   const notSentIds = new Set([...taggedTodos.toEmail, ...taggedTodos.toText, ...taggedTodos.noWay].map((g) => g.id));
   const notSentCount = notSentIds.size;
+  // Reminds the guests "Needs you" lists, or everyone it can from the "…" menu.
+  // Stopped addresses go in too, so the composer says why they're skipped.
+  const remind = (due: (list: EventGuest[]) => EventGuest[]) =>
+    sendSetup
+      ? setComposing({ kind: "reminder", guestIds: due(remindableGuests(yours, now, canEmail)).map((g) => g.id) })
+      : setReminding(true);
   // The Emails view: a column for each email sent or waiting to go.
   const columns = gridSends(sends);
   const byFilter =
@@ -866,11 +878,7 @@ export function EventGuestManager({
               : setConfirming("invite")
           }
           onText={() => setTexting(textable.map((g) => ({ id: g.id, name: g.name, phone: g.phone as string })))}
-          onRemind={() =>
-            sendSetup
-              ? setComposing({ kind: "reminder", guestIds: remindableGuests(yours, now, canEmail).map((g) => g.id) })
-              : setReminding(true)
-          }
+          onRemind={() => remind((list) => guestsToNudge(list, event, now))}
           onOpen={setEditingId}
         />
       )}
@@ -930,11 +938,13 @@ export function EventGuestManager({
             <RowActionsMenu
               label="More guest list actions"
               actions={[
+                ...(readOnly || todos.remindable.length === 0 ? [] : [{ id: "remind", label: "Remind guests", icon: Bell }]),
                 ...(!managesAll ? [] : [{ id: "group", label: "Save as a group", icon: Users }]),
                 { id: "csv", label: "Download CSV", icon: Download },
               ]}
               onAction={(id) => {
-                if (id === "group") setSavingGroup(true);
+                if (id === "remind") remind((list) => list);
+                else if (id === "group") setSavingGroup(true);
                 else downloadCsv(guests, { askKids, hasExchange, signups, questions, tags });
               }}
             />

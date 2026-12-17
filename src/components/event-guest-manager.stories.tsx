@@ -81,6 +81,8 @@ const meta: Meta<typeof EventGuestManager> = {
   args: {
     eventId: sampleEvent.id,
     eventSlug: sampleEvent.slug,
+    // No dates, so whether guests are due a nudge doesn't change with the day.
+    event: { ...sampleEvent, event_date: null, rsvp_by: null },
     guests: sampleGuests,
     maxPartySize: 2,
     replyToEmail: "linda@example.com",
@@ -969,6 +971,23 @@ export const RemindingEveryone: Story = {
     await expect(dialog.getByText(/1 more has no email address/)).toBeInTheDocument();
     await expect(dialog.getByText("1 more won't get it: their email bounced twice.")).toBeInTheDocument();
     await expect(args.actions?.sendReminders).not.toHaveBeenCalled();
+  },
+};
+
+/**
+ * The reply-by date is far off and Regibee sends a reminder before it, so
+ * "Needs you" doesn't list who hasn't replied. The "…" menu still reminds them.
+ */
+export const RemindingEarly: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: { event: { ...sampleEvent, event_date: "2100-03-14", rsvp_by: "2100-03-07" }, guests: nudgeGuests },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByText("3 guests haven't replied")).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "More guest list actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Remind guests" }));
+    const heading = await screen.findByRole("heading", { name: "Remind everyone who hasn't replied" });
+    await waitFor(() => expect(heading).toBeVisible());
   },
 };
 

@@ -651,6 +651,7 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
       <EventGuestManager
         eventId={event.id}
         eventSlug={event.slug}
+        event={event}
         guests={shownGuests}
         maxPartySize={event.max_party_size}
         replyToEmail={DEMO_ME.email}

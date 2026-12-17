@@ -731,6 +731,53 @@ export function autoReminderDate(
   return day >= dateIn(event.time_zone, now) ? day : null;
 }
 
+/** What guestsToNudge reads from the event. */
+export interface NudgeEvent {
+  event_date: string | null;
+  rsvp_by: string | null;
+  time_zone: string | null;
+  auto_rsvp_reminder?: boolean | null;
+  cancelled_at?: string | null;
+  rsvp_reminded_for?: string | null;
+}
+
+/** With no reply-by date, how long after a guest's last email a nudge is due. */
+export const NUDGE_AFTER_DAYS = 7;
+
+/** With no reply-by date, how close the event is when a nudge is due sooner. */
+export const NUDGE_BEFORE_EVENT_DAYS = 7;
+
+/**
+ * Which of the guests a reminder can reach (remindableGuests) "Needs you"
+ * lists. Right after an invitation goes out nobody has replied, and the host
+ * knows that, so it waits until a nudge is useful:
+ *
+ * - With a reply-by date: after the reminder Regibee sends by itself, or when
+ *   that's off, from the day it would have gone.
+ * - Without one: a week after the guest's last invitation or reminder, or
+ *   once the event is within a week.
+ *
+ * Never within a day of that email, and never for an event that's cancelled
+ * or over. The host can still remind everyone from the guest list's "…" menu.
+ */
+export function guestsToNudge<T extends { invited_at: string | null; reminded_at: string | null }>(
+  remindable: T[],
+  event: NudgeEvent,
+  now: number = Date.now(),
+): T[] {
+  const at = new Date(now);
+  const today = dateIn(event.time_zone, at);
+  if (event.cancelled_at || (event.event_date && event.event_date < today)) return [];
+  let wait = REMINDER_GAP_MS;
+  if (event.rsvp_by) {
+    if (autoReminderDate(event, at) || addDays(event.rsvp_by, -RSVP_REMINDER_DAYS) > today) return [];
+  } else if (!event.event_date || addDays(event.event_date, -NUDGE_BEFORE_EVENT_DAYS) > today) {
+    wait = NUDGE_AFTER_DAYS * 24 * 60 * 60 * 1000;
+  }
+  const lastEmail = (g: T) => Math.max(...[g.invited_at, g.reminded_at].map((t) => (t ? Date.parse(t) : 0)));
+  return remindable.filter((g) => now - lastEmail(g) >= wait);
+}
+
 /** Whether today, in the event's time zone, is `days` before `date`. */
 export function isDaysBefore(
   date: string | null,

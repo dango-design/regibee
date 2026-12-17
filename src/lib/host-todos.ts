@@ -8,7 +8,7 @@
 import type { EventTab } from "./event-tabs";
 import { canAddGuests, canChangeGuest, canEditEvent, canManageGuests, type EventHostRole } from "./event-host-roles.ts";
 import { canEmail } from "./guest-emails.ts";
-import { remindableGuests } from "./event-updates.ts";
+import { guestsToNudge, remindableGuests, type NudgeEvent } from "./event-updates.ts";
 import { emailChangeRequests, emailChangeTodo } from "./guest-email-change.ts";
 
 export interface HostTodo {
@@ -38,6 +38,8 @@ function guests(count: number): string {
 }
 
 export function hostTodos(input: {
+  /** For when guests who haven't replied are due a nudge (guestsToNudge). */
+  event: NudgeEvent;
   guests: TodoGuest[];
   /** Requests to join: rows with rsvp_status 'requested' count, declined ones don't. */
   requests: { name: string; rsvp_status: string }[];
@@ -80,14 +82,14 @@ export function hostTodos(input: {
     });
   }
 
-  const remindable = remindableGuests(input.guests, input.now, canEmail);
-  if (remindable.length > 0) {
+  const toNudge = guestsToNudge(remindableGuests(input.guests, input.now, canEmail), input.event, input.now);
+  if (toNudge.length > 0) {
     todos.push({
       id: "remind",
       text:
-        remindable.length === 1
-          ? `${remindable[0].name} hasn't replied`
-          : `${guests(remindable.length)} haven't replied`,
+        toNudge.length === 1
+          ? `${toNudge[0].name} hasn't replied`
+          : `${guests(toNudge.length)} haven't replied`,
       tab: "guests",
     });
   }
