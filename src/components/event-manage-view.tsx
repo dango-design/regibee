@@ -143,6 +143,7 @@ export function EventManageView({
       <EventGuestManager
         eventId={event.id}
         eventSlug={event.slug}
+        event={event}
         guests={guests}
         requests={requests}
         maxPartySize={event.max_party_size}

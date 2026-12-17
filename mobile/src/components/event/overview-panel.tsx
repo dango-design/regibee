@@ -71,7 +71,7 @@ export function OverviewPanel({
   const { event, guests } = data;
   const requests = data.requests ?? [];
   const summary = summarizeRsvps(guests);
-  const todos = viewOnly ? [] : hostTodos({ guests, requests, needsGifts, drawStale: Boolean(data.exchangeStatus?.stale) });
+  const todos = viewOnly ? [] : hostTodos({ event, guests, requests, needsGifts, drawStale: Boolean(data.exchangeStatus?.stale) });
   const replies = latestReplies(guests);
   const capacity = event.capacity ?? null;
   const spotsLeft = spotsLeftFor(event.capacity, guests);
