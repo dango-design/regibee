@@ -14,6 +14,7 @@ import { formatEventDate, invitationReplyCta } from "@/lib/events";
 import { queryString } from "@/lib/link-names";
 import { dateIn } from "@/lib/event-updates";
 import { eventCardUrl } from "@/lib/share-links-server";
+import { rsvpPromptContext } from "@/lib/account-prompt";
 import { getViewer } from "@/lib/viewer";
 
 // What the invitation shows, and to whom, is in loadInvitationPage
@@ -133,7 +134,7 @@ export default async function PublicEventPage({
                 closed={rsvp.closed === "passed" ? null : rsvp.closed}
                 rsvpBy={page.event.rsvp_by}
                 spotsLeft={rsvp.spotsLeft}
-                offerAccount={!viewer}
+                offerAccount={viewer ? null : rsvpPromptContext(page.event.event_type)}
               />
               )}
             </>

@@ -9,6 +9,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, View, type ViewInstance } from "react-native";
 
 import { NO_CONFIRMATION_EMAIL } from "@shared/account-levels";
+import { rsvpPromptContext } from "@shared/account-prompt";
 import { formatEventDate } from "@shared/events";
 import { MAX_COMMENT_LENGTH } from "@shared/event-guest-list";
 import {
@@ -645,12 +646,12 @@ export function RsvpForm({
     if (!guestEmail) return answered;
     // Their name fills in the sign-up screen too, but not "Maria's guest".
     const guestName = guest ? (guest.unnamed ? null : guest.name) : name.trim() || null;
-    // Signing up comes back to the guest's own link, where their answer shows.
+    // Logging in comes back to the guest's own link, where their answer shows.
     return (
       <>
         {answered}
         <AccountPrompt
-          context="rsvp"
+          context={rsvpPromptContext(page.event.event_type)}
           returnTo={token ? `/e/${page.slug}?g=${encodeURIComponent(token)}` : `/e/${page.slug}`}
           email={guestEmail}
           name={guestName}
