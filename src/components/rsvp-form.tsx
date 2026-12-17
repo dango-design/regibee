@@ -43,6 +43,7 @@ import {
 import { MAX_COMMENT_LENGTH } from "@/lib/event-guest-list";
 import { cx } from "@/lib/utils/cx";
 import { AccountPrompt } from "@/components/account-prompt";
+import type { AccountPromptContext } from "@/lib/account-prompt";
 import { AudienceButton } from "@/components/audience-button";
 import {
   RSVP_MESSAGE_AUDIENCE_OPTIONS,
@@ -213,9 +214,10 @@ export interface RsvpFormProps {
   requestEmailChangeAction?: (input: EmailChangeInput) => Promise<{ error: string | null }>;
   /**
    * The viewer is signed out: once they've answered, a card under the RSVP
-   * offers a free account (src/components/account-prompt.tsx).
+   * offers a free account (src/components/account-prompt.tsx). Which wording
+   * it uses follows the kind of event (rsvpPromptContext).
    */
-  offerAccount?: boolean;
+  offerAccount?: AccountPromptContext | null;
   /**
    * The invitation designer's preview: the form answers Going by itself, as a
    * guest would, plays the host's reply effect and calls this once it's done.
@@ -301,7 +303,7 @@ export function RsvpForm({
   submitAction = submitRsvp,
   saveAnswersAction = saveRsvpAnswers,
   requestEmailChangeAction,
-  offerAccount = false,
+  offerAccount = null,
   onDemoReply,
 }: RsvpFormProps) {
   const playReplyEffect = useReplyEffect();
@@ -587,13 +589,13 @@ export function RsvpForm({
     if (!offerAccount || !guestEmail) return answered;
     // Their name fills in the sign-up form too, but not "Maria's guest".
     const guestName = guest ? (guest.unnamed ? null : guest.name) : name.trim() || null;
-    // Signing up comes back to the guest's own link, where their answer shows.
+    // Logging in comes back to the guest's own link, where their answer shows.
     const ownLink = token ?? newToken;
     return (
       <>
         {answered}
         <AccountPrompt
-          context="rsvp"
+          context={offerAccount}
           returnTo={ownLink ? `/e/${slug}?g=${encodeURIComponent(ownLink)}` : `/e/${slug}`}
           email={guestEmail}
           name={guestName}

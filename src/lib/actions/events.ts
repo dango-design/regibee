@@ -2888,7 +2888,7 @@ export async function submitRsvp(
           exchange,
           inExchange: fields.in_exchange === true || (person === mine && guest.in_exchange),
           hasWishlist: Boolean(fields.wishlist_url || fields.gift_ideas || (person === mine && (guest.wishlist_url || guest.gift_ideas))),
-          guest: { name: person.name, email: row.email as string, token: row.token },
+          guest: { name: person.name, email: row.email as string, token: row.token, unnamed: person.unnamed },
           status: savedStatusOf(person),
           partySize: 1,
           signups: person === mine && savedSheet ? { title: savedSheet.sheet.title, claims: claims.map(describeClaim) } : null,

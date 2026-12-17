@@ -151,6 +151,12 @@ export function nativePath(path: string): string | null {
 export function openSite(path: string) {
   const demoPage = isDemo() ? demoSitePath(sitePath(path)) : null;
   if (demoPage) return openWebView(demoPage);
+  // The New page, where the offer of an account leads after signing up
+  // (@shared/account-prompt). Only here, not in nativeRoute: it needs an account.
+  const [pathname, query = ""] = sitePath(path).split("?");
+  if (pathname === "/dashboard/new") {
+    return router.push({ pathname: "/new", params: queryValue(query, "first") === "events" ? { first: "events" } : {} });
+  }
   const native = nativeRoute(sitePath(path));
   if (native) router.push(native);
   else openWebView(path);

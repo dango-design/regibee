@@ -671,7 +671,7 @@ export const FamilyAnswered: Story = {
 export const AnsweredSignedOut: Story = {
   args: {
     guest: { name: "Fiyero", email: "fiyero@example.com", status: "yes", partySize: 1, note: null },
-    offerAccount: true,
+    offerAccount: "rsvp",
   },
   // On the invitation, the RSVP and the card sit apart like the other sections.
   decorators: [
@@ -687,9 +687,9 @@ export const AnsweredSignedOut: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("link", { name: "Make a free account" })).toHaveAttribute(
+    await expect(await canvas.findByRole("link", { name: "Make your own invitation" })).toHaveAttribute(
       "href",
-      accountSignupHref(`/e/${sampleExchangeEvent.slug}?g=token-g4`, "fiyero@example.com", "Fiyero"),
+      accountSignupHref("/dashboard/new?first=events", "fiyero@example.com", "Fiyero"),
     );
   },
 };
