@@ -134,7 +134,7 @@ export async function sendEventMessage(
       replyTo: user.email ?? null,
       subject,
       body,
-      guests: recipients.map((r) => ({ name: r.greeting, email: r.email, token: r.token })),
+      guests: recipients.map((r) => ({ name: r.greeting, email: r.email, token: r.token, profile_id: r.profile_id })),
     }));
     await settleEmails(reservation, emails);
     // Nothing went out, so the host tries again rather than posting it twice.

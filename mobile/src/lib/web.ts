@@ -69,7 +69,9 @@ export function nativeRoute(path: string): Href | null {
   if (invitation) {
     const token = query.match(/(?:^|&)g=([^&]*)/)?.[1];
     const slug = decodeURIComponent(invitation[1]);
-    return token ? { pathname: "/e/[slug]", params: { slug, g: decodeURIComponent(token) } } : { pathname: "/e/[slug]", params: { slug } };
+    if (token) return { pathname: "/e/[slug]", params: { slug, g: decodeURIComponent(token) } };
+    // From a notification (ownInvitationPath in src/lib/push.ts on the website).
+    return { pathname: "/e/[slug]", params: queryValue(query, "mine") === "1" ? { slug, mine: "1" } : { slug } };
   }
   const list = pathname.match(/^\/r\/([^/]+)\/?$/);
   if (list) {

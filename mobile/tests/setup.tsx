@@ -29,7 +29,8 @@ jest.mock("expo-notifications", () => ({
   AndroidImportance: { HIGH: 4 },
   DEFAULT_ACTION_IDENTIFIER: "default",
   setNotificationHandler: () => {},
-  useLastNotificationResponse: () => null,
+  useLastNotificationResponse: jest.fn(() => null),
+  clearLastNotificationResponse: () => {},
   getPermissionsAsync: async () => ({ granted: false, canAskAgain: false }),
   setNotificationChannelAsync: async () => null,
 }));

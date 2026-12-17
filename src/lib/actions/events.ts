@@ -1019,7 +1019,7 @@ export async function cancelEvent(eventId: string, note: string): Promise<Result
       event: { ...access.event, cancel_note: cancelNote },
       hostName,
       replyTo: access.user.email ?? null,
-      guests: toTell.slice(0, reservation.granted).map((g) => ({ name: g.greeting, email: g.email, token: g.token })),
+      guests: toTell.slice(0, reservation.granted).map((g) => ({ name: g.greeting, email: g.email, token: g.token, profile_id: g.profile_id })),
       pageStaysUp: true,
     });
     await settleEmails(reservation, emails);
@@ -1095,6 +1095,7 @@ async function sendChangeNotice(
             name: g.greeting,
             email: g.email,
             token: g.token,
+            profile_id: g.profile_id,
             signedUp: g.covers.some((c) => signedUp.has(c.id)),
           })),
         })
@@ -1163,7 +1164,7 @@ export async function deleteEvent(eventId: string): Promise<{ error: string } | 
     // These are addresses the host typed, so they count against the host's
     // daily allowance. Past it, the event is still deleted.
     const reservation = await reserveEmails(access.user.id, "cancellation", toTell.length);
-    const recipients = toTell.slice(0, reservation.granted).map((g) => ({ name: g.greeting, email: g.email, token: g.token }));
+    const recipients = toTell.slice(0, reservation.granted).map((g) => ({ name: g.greeting, email: g.email, token: g.token, profile_id: g.profile_id }));
     const { emails } = await sendEventCancelledEmails({
       event: access.event,
       hostName,
