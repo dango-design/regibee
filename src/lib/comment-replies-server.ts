@@ -1,19 +1,23 @@
-// Server-only: tells whoever wrote a comment that someone replied to it.
+// Server-only: tells whoever wrote a comment that someone replied to it, by
+// push and by email, whether they're a guest or a host.
 //
-// - A host gets a push. They see every comment on the event's page anyway.
-// - A guest with the app gets a push. It's the only notice they get.
-// - Any other guest gets an email, once a day per event at most. Replies that
-//   come after it wait (event_comments.reply_notice), and the hourly job
+// - The push goes at once, for every reply, to anyone with the app.
+// - The email goes once a day per event at most (claim_comment_reply_email in
+//   20261217205312_reply_emails_and_opens.sql). Replies that come after it
+//   wait (event_comments.reply_notice), and the hourly job
 //   (/api/cron/gift-holds) sends them together when the day is over, unless
-//   the guest has opened their invitation since and seen them.
+//   a guest has opened their invitation since and seen them.
 //
 // Nobody else hears about a reply, except the hosts, who hear about every
 // guest's comment (src/lib/actions/event-comments.ts).
+//
+// Both are logged, with whether they were opened: push_sends and
+// comment_reply_emails. supabase/reports/replies.sql counts them.
 
 import { visitorEmailAllowance } from "@/lib/email-budget";
 import { sendCommentRepliesEmail } from "@/lib/email";
 import { withoutStopped } from "@/lib/email-bounces-server";
-import { REPLY_EMAIL_EVERY_MS, replyEmailDue } from "@/lib/event-guest-list";
+import { REPLY_EMAIL_EVERY_MS } from "@/lib/event-guest-list";
 import { isRequest } from "@/lib/event-rsvp-rules";
 import { eventHostIds } from "@/lib/events-server";
 import type { EventDetails } from "@/lib/events";
@@ -35,10 +39,12 @@ interface GuestRow {
   profile_id: string | null;
   rsvp_status: string;
   last_opened_at: string | null;
-  reply_emailed_at: string | null;
 }
 
-const GUEST_COLUMNS = "id, name, email, token, profile_id, rsvp_status, last_opened_at, reply_emailed_at";
+const GUEST_COLUMNS = "id, name, email, token, profile_id, rsvp_status, last_opened_at";
+
+/** Who wrote the comment that was answered. */
+type Writer = { guest: GuestRow } | { hostId: string };
 
 async function setNotice(replyIds: string[], notice: "waiting" | "done"): Promise<void> {
   if (replyIds.length === 0) return;
@@ -62,9 +68,9 @@ async function hasPhone(accountId: string): Promise<boolean> {
 }
 
 /**
- * Tells the writer of `answered` about this reply, which was saved as waiting
- * when that's a guest. Never throws. Returns the hosts told here, so the push
- * about every comment can leave them out.
+ * Tells the writer of `answered` about this reply, which was saved as
+ * waiting. Never throws. Returns the hosts told here, so the push about every
+ * comment can leave them out.
  */
 export async function tellAboutReply(opts: {
   event: EventDetails;
@@ -72,40 +78,61 @@ export async function tellAboutReply(opts: {
   answered: { guest_id: string | null; author_id: string | null };
 }): Promise<string[]> {
   const { event, reply, answered } = opts;
+  let told: string[] = [];
   try {
     const hostIds = await eventHostIds(event);
     if (answered.author_id) {
       // Someone who stopped hosting can't open the event's page.
-      if (!hostIds.includes(answered.author_id)) return [];
-      await sendPush([answered.author_id], commentReplyPush(event, reply.name, reply.body, "host"), "comment_reply");
-      return [answered.author_id];
+      if (!hostIds.includes(answered.author_id)) {
+        await setNotice([reply.id], "done");
+        return [];
+      }
+      told = [answered.author_id];
+      await sendPush(told, commentReplyPush(event, reply.name, reply.body, "host"), "comment_reply", { toHost: true });
+      await emailWaitingReplies(event, { hostId: answered.author_id });
+      return told;
     }
     if (!answered.guest_id) return [];
     const { data } = await supabaseAdmin.from("event_guests").select(GUEST_COLUMNS).eq("id", answered.guest_id).maybeSingle();
     const guest = data as GuestRow | null;
     if (!guest) return [];
     const account = await accountOf(guest);
-    const isHost = account !== null && hostIds.includes(account);
-    if (account && (isHost || (await hasPhone(account)))) {
-      await setNotice([reply.id], "done");
-      await sendPush([account], commentReplyPush(event, reply.name, reply.body, isHost ? "host" : "guest"), "comment_reply");
-      return isHost ? [account] : [];
+    if (account) {
+      const isHost = hostIds.includes(account);
+      if (isHost) told = [account];
+      await sendPush(
+        [account],
+        commentReplyPush(event, reply.name, reply.body, isHost ? "host" : "guest"),
+        "comment_reply",
+        { toHost: isHost },
+      );
     }
-    await emailWaitingReplies(event, guest);
+    await emailWaitingReplies(event, { guest });
   } catch (err) {
     console.error("[comment replies] Failed to tell someone about a reply:", err);
   }
-  return [];
+  return told;
+}
+
+/** Where to email the person, and their account if they have one. No address when they can't be emailed. */
+async function reach(event: EventDetails, writer: Writer): Promise<{ email: string | null; account: string | null }> {
+  if ("hostId" in writer) {
+    const { data } = await supabaseAdmin.auth.admin.getUserById(writer.hostId);
+    return { email: data?.user?.email ?? null, account: writer.hostId };
+  }
+  const email = writer.guest.email?.trim();
+  if (!email || isRequest(writer.guest.rsvp_status)) return { email: null, account: null };
+  if ((await withoutStopped(event, [email], (address) => address)).length === 0) return { email: null, account: null };
+  return { email, account: await accountOf(writer.guest) };
 }
 
 /**
- * Emails a guest the replies waiting for them, unless they had such an email
+ * Emails someone the replies waiting for them, unless they had such an email
  * in the last day. True when one went out.
  */
-async function emailWaitingReplies(event: EventDetails, guest: GuestRow): Promise<boolean> {
-  if (!replyEmailDue(guest.reply_emailed_at)) return false;
-
-  const { data: theirs } = await supabaseAdmin.from("event_comments").select("id, body").eq("event_id", event.id).eq("guest_id", guest.id);
+async function emailWaitingReplies(event: EventDetails, writer: Writer): Promise<boolean> {
+  const [column, writerId] = "guest" in writer ? ["guest_id", writer.guest.id] : ["author_id", writer.hostId];
+  const { data: theirs } = await supabaseAdmin.from("event_comments").select("id, body").eq("event_id", event.id).eq(column, writerId);
   const commentOf = new Map((theirs ?? []).map((row) => [row.id as string, row.body as string]));
   if (commentOf.size === 0) return false;
   const { data: rows } = await supabaseAdmin
@@ -117,43 +144,51 @@ async function emailWaitingReplies(event: EventDetails, guest: GuestRow): Promis
     .order("created_at", { ascending: true });
   const waiting = (rows ?? []) as { id: string; name: string; body: string; answers_id: string }[];
   if (waiting.length === 0) return false;
+  const waitingIds = waiting.map((row) => row.id);
 
-  const email = guest.email?.trim();
-  const reachable = email && !isRequest(guest.rsvp_status) && (await withoutStopped(event, [email], (address) => address)).length > 0;
-  if (!reachable) {
-    await setNotice(waiting.map((row) => row.id), "done");
+  const { email, account } = await reach(event, writer);
+  if (!email) {
+    await setNotice(waitingIds, "done");
     return false;
   }
 
   // Claimed first, so two replies at once, or a reply and the job, send one email.
-  const now = new Date();
-  const { data: claimed, error } = await supabaseAdmin
-    .from("event_guests")
-    .update({ reply_emailed_at: now.toISOString() })
-    .eq("id", guest.id)
-    .or(`reply_emailed_at.is.null,reply_emailed_at.lte."${new Date(now.getTime() - REPLY_EMAIL_EVERY_MS).toISOString()}"`)
-    .select("id");
-  if (error || !claimed?.length) {
+  const { data: replyEmailId, error } = await supabaseAdmin.rpc("claim_comment_reply_email", {
+    p_event: event.id,
+    p_guest: "guest" in writer ? writer.guest.id : null,
+    p_host: "hostId" in writer ? writer.hostId : null,
+    p_replies: waiting.length,
+    p_has_app: account !== null && (await hasPhone(account)),
+    p_since: new Date(Date.now() - REPLY_EMAIL_EVERY_MS).toISOString(),
+  });
+  if (error || !replyEmailId) {
     if (error) console.error("[comment replies] Failed to claim an email:", error);
     return false;
   }
+  const unclaim = () => supabaseAdmin.from("comment_reply_emails").delete().eq("id", replyEmailId);
 
-  // With none left today, the replies wait and the job tries again.
+  // With none left today, the replies wait and the job tries again. Only a
+  // guest's address was typed in by someone, so only it has a limit of its own.
   const allow = visitorEmailAllowance({ pageId: event.id, ownerId: event.owner_id }, "comment_reply");
-  if ((await allow(1, email)) < 1) {
-    await supabaseAdmin.from("event_guests").update({ reply_emailed_at: guest.reply_emailed_at }).eq("id", guest.id);
+  if ((await allow(1, "guest" in writer ? email : undefined)) < 1) {
+    await unclaim();
     return false;
   }
 
-  await setNotice(waiting.map((row) => row.id), "done");
-  return sendCommentRepliesEmail({
+  await setNotice(waitingIds, "done");
+  const sent = await sendCommentRepliesEmail({
     event,
-    guest: { email, token: guest.token },
+    email,
+    guestToken: "guest" in writer ? writer.guest.token : null,
+    replyEmailId: replyEmailId as string,
     replies: waiting.map((row) => ({ name: row.name, body: row.body, comment: commentOf.get(row.answers_id) ?? "" })),
   });
+  // An email that never went shouldn't count as one nobody opened.
+  if (!sent) await unclaim();
+  return sent;
 }
 
-/** The hourly job: emails the replies still waiting for a guest whose day is over. */
+/** The hourly job: emails the replies still waiting for someone whose day is over. */
 export async function processWaitingReplies(): Promise<{ sent: number }> {
   const result = { sent: 0 };
   const { data, error } = await supabaseAdmin
@@ -180,14 +215,15 @@ export async function processWaitingReplies(): Promise<{ sent: number }> {
   const unique = (ids: (string | null)[]) => [...new Set(ids.filter((id): id is string => Boolean(id)))];
   const answered = new Map(
     (
-      await inChunks<{ id: string; guest_id: string | null }>(unique(waiting.map((row) => row.answers_id)), (part) =>
-        supabaseAdmin.from("event_comments").select("id, guest_id").in("id", part),
+      await inChunks<{ id: string; guest_id: string | null; author_id: string | null }>(
+        unique(waiting.map((row) => row.answers_id)),
+        (part) => supabaseAdmin.from("event_comments").select("id, guest_id, author_id").in("id", part),
       )
-    ).map((row) => [row.id, row.guest_id]),
+    ).map((row) => [row.id, row]),
   );
   const guests = new Map(
     (
-      await inChunks<GuestRow>(unique([...answered.values()]), (part) =>
+      await inChunks<GuestRow>(unique([...answered.values()].map((row) => row.guest_id)), (part) =>
         supabaseAdmin.from("event_guests").select(GUEST_COLUMNS).in("id", part),
       )
     ).map((guest) => [guest.id, guest]),
@@ -199,22 +235,36 @@ export async function processWaitingReplies(): Promise<{ sent: number }> {
       )
     ).map((event) => [event.id, event]),
   );
+  const hostsOf = new Map<string, string[]>();
+  const stillHosts = async (event: EventDetails, hostId: string) => {
+    if (!hostsOf.has(event.id)) hostsOf.set(event.id, await eventHostIds(event));
+    return hostsOf.get(event.id)!.includes(hostId);
+  };
 
   const oldest = Date.now() - GIVE_UP_MS;
   const finished: string[] = [];
-  const toEmail = new Map<string, { event: EventDetails; guest: GuestRow }>();
+  const toEmail = new Map<string, { event: EventDetails; writer: Writer }>();
   for (const row of waiting) {
-    const guestId = row.answers_id ? answered.get(row.answers_id) : null;
-    const guest = guestId ? guests.get(guestId) : undefined;
+    const comment = row.answers_id ? answered.get(row.answers_id) : undefined;
+    const guest = comment?.guest_id ? guests.get(comment.guest_id) : undefined;
+    const hostId = comment?.author_id ?? null;
     const event = events.get(row.event_id);
     const at = Date.parse(row.created_at);
-    const seen = guest?.last_opened_at ? Date.parse(guest.last_opened_at) > at : false;
-    if (!guest || !event || !event.allow_comments || event.cancelled_at || seen || at < oldest) finished.push(row.id);
-    else toEmail.set(guest.id, { event, guest });
+    if (!event || !event.allow_comments || event.cancelled_at || at < oldest) {
+      finished.push(row.id);
+    } else if (guest) {
+      const seen = guest.last_opened_at ? Date.parse(guest.last_opened_at) > at : false;
+      if (seen) finished.push(row.id);
+      else toEmail.set(guest.id, { event, writer: { guest } });
+    } else if (hostId && (await stillHosts(event, hostId))) {
+      toEmail.set(`${event.id}:${hostId}`, { event, writer: { hostId } });
+    } else {
+      finished.push(row.id);
+    }
   }
   for (let start = 0; start < finished.length; start += 100) await setNotice(finished.slice(start, start + 100), "done");
-  for (const { event, guest } of toEmail.values()) {
-    if (await emailWaitingReplies(event, guest)) result.sent += 1;
+  for (const { event, writer } of toEmail.values()) {
+    if (await emailWaitingReplies(event, writer)) result.sent += 1;
   }
   return result;
 }

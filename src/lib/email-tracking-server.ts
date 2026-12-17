@@ -2,7 +2,7 @@
 // (src/lib/email-tracking.ts says how it's tracked).
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { type DeliveryChange, isAutomaticLoad, isForCurrentAddress, isTooSoon } from "@/lib/email-tracking";
+import { type DeliveryChange, isAutomaticLoad, isForCurrentAddress, isTooSoon, replyEmailChange } from "@/lib/email-tracking";
 
 /**
  * Records that the image in an invitation loaded: on the guest, and on the
@@ -183,4 +183,33 @@ export async function recordSendDelivery(
   }
   const { error } = await query;
   if (error) console.error("[email] Failed to record a send's delivery:", error.message);
+}
+
+/** Records the first time an email about replies was opened, by the same rules as an invitation's. */
+export async function recordReplyEmailOpen(id: string, at: string, userAgent?: string | null): Promise<void> {
+  if (isAutomaticLoad(userAgent)) return;
+  const { data, error } = await supabaseAdmin
+    .from("comment_reply_emails")
+    .select("sent_at, delivered_at")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) console.error("[email] Failed to read an email about replies:", error.message);
+  if (!data || isTooSoon(at, data as { sent_at: string; delivered_at: string | null })) return;
+  const { error: saveError } = await supabaseAdmin
+    .from("comment_reply_emails")
+    .update({ opened_at: at })
+    .eq("id", id)
+    .is("opened_at", null);
+  if (saveError) console.error("[email] Failed to record an open of an email about replies:", saveError.message);
+}
+
+/** Saves what Resend's webhook says about an email about replies. */
+export async function recordReplyEmailDelivery(change: NonNullable<ReturnType<typeof replyEmailChange>>): Promise<void> {
+  const { replyEmailId, status, at } = change;
+  if (status === "opened") return recordReplyEmailOpen(replyEmailId, at);
+  const { error } = await supabaseAdmin
+    .from("comment_reply_emails")
+    .update(status === "delivered" ? { delivered_at: at, bounced_at: null } : { bounced_at: at, delivered_at: null })
+    .eq("id", replyEmailId);
+  if (error) console.error("[email] Failed to record an email about replies:", error.message);
 }

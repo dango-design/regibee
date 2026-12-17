@@ -928,6 +928,30 @@ async function resendWebhook(page: Page, event: object, secret = RESEND_WEBHOOK_
   });
 }
 
+test("Resend's webhook saves whether an email about replies was delivered and opened", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const { event } = await createEvent(host.id, { event_type: "birthday" }, []);
+  const { data: row } = await db
+    .from("comment_reply_emails")
+    .insert({ event_id: event.id, host_id: host.id, replies: 1, has_app: false, sent_at: daysAgo(0.5) })
+    .select("id")
+    .single()
+    .throwOnError();
+  const saved = async () =>
+    (await db.from("comment_reply_emails").select("delivered_at, opened_at").eq("id", row!.id).single().throwOnError()).data!;
+  const send = (type: string, at: string) =>
+    resendWebhook(page, {
+      type,
+      created_at: at,
+      data: { email_id: randomUUID(), to: [host.email], subject: "x", tags: { kind: "host_reply", reply_email_id: row!.id } },
+    });
+  expect((await send("email.delivered", daysAgo(0.4))).ok()).toBe(true);
+  expect((await saved()).delivered_at).toBeTruthy();
+  expect((await saved()).opened_at).toBeNull();
+  expect((await send("email.opened", daysAgo(0.1))).ok()).toBe(true);
+  expect((await saved()).opened_at).toBeTruthy();
+});
+
 test("Resend's webhook shows hosts which invitations were delivered and which bounced", async ({ page }) => {
   const host = await createAccount("Hal Host");
   const goodEmail = uniqueEmail("delivered");

@@ -21,8 +21,9 @@ import { useEffect, useState } from "react";
 import { Alert, Linking, Platform } from "react-native";
 
 import { isWebViewPath } from "@shared/in-app";
-import { pushPath } from "@shared/push";
+import { pushPath, pushRef } from "@shared/push";
 
+import { act } from "@/lib/api";
 import { kvStorage } from "@/lib/kv-storage";
 import { supabase } from "@/lib/supabase";
 import { openSite } from "@/lib/web";
@@ -186,9 +187,13 @@ export function useOpenTappedNotification(signedIn: boolean) {
   const response = Notifications.useLastNotificationResponse();
   useEffect(() => {
     if (!signedIn || !response || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
-    const path = pushPath(response.notification.request.content.data);
+    const data = response.notification.request.content.data;
+    const path = pushPath(data);
     // Each tap opens its screen once.
     Notifications.clearLastNotificationResponse();
+    // Counts the tap. Nobody waits for it, and a failure changes nothing here.
+    const ref = pushRef(data);
+    if (ref) act("pushes.recordPushOpen", ref).catch(() => {});
     if (!path) return;
     // A page of the website, such as an address request, opens as its own
     // screen if the app has one, and in the web view if not.

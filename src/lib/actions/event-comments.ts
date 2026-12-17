@@ -145,7 +145,7 @@ export async function postEventComment(
             // A reply to a reply joins the same thread.
             thread_id: answered.thread_id ?? answered.id,
             answers_id: answered.id,
-            reply_notice: answered.guest_id && !ownComment ? "waiting" : null,
+            reply_notice: (answered.guest_id || answered.author_id) && !ownComment ? "waiting" : null,
           }
         : {}),
     })
