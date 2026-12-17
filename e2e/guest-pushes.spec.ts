@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "./test";
-import { CRON_SECRET, createAccount, db, openComposer, saveEventEdits, sendFromComposer, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { confirmSend, CRON_SECRET, createAccount, db, openComposer, saveEventEdits, sendFromComposer, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
 import { localSupabase } from "./local-supabase";
 import { waitForEmail } from "./mailbox";
 import { addPhone, pushesTo, waitForPush } from "./pushes";
@@ -119,6 +119,7 @@ test("a guest gets a push for a message, a new time and a deleted event", async 
   await page.getByLabel("Starts").fill("15:30");
   await saveEventEdits(page);
   await page.getByRole("dialog", { name: "Tell guests about the new time?" }).getByRole("button", { name: /^Send to/ }).click();
+  await confirmSend(page);
   const change = await waitForPush(phone, `New time: ${event.title}`);
   expect(change.body).toBe("Sunday, March 14, 2027 · 3:30 PM PDT");
   // Saving the form can change the event's link, which follows its title.

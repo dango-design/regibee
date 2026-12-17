@@ -7,14 +7,15 @@ import { useState } from "react";
 import type { EventGuest } from "@shared/events";
 import type { EventPageData } from "@shared/events-page-types";
 import { MAX_MESSAGE_BODY_LENGTH, MAX_MESSAGE_SUBJECT_LENGTH } from "@shared/event-updates";
+import { messageConfirm } from "@shared/send-confirm";
 
 import { PreviewEmailToggle } from "@/components/event/email-preview";
 import { GuestScreen } from "@/components/event/guest-screen";
 import { KeyboardScrollView } from "@/components/keyboard";
-import { showToast } from "@/components/toast";
 import { Button, Field, haptic, Text } from "@/components/ui";
 import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { errorMessage } from "@/lib/data";
+import { askToSend, startHeldSend } from "@/lib/event-sends-data";
 import { useRunEventAction } from "@/lib/events-data";
 import { pageContent } from "@/lib/layout";
 import { spacing, useTheme } from "@/lib/theme";
@@ -35,10 +36,23 @@ function MessageForm({ data, guest }: { data: EventPageData; guest: EventGuest }
   async function send() {
     setSending(true);
     setError(null);
+    const input = { audience: "going", guestId: guest.id, subject, body };
     try {
-      await run("eventMessages.sendEventMessage", data.event.id, { audience: "going", guestId: guest.id, subject, body });
+      // The last look: who it goes to, then it waits for Undo.
+      const check = await run<{ names: string[]; emails: number }>("eventMessages.checkEventMessage", data.event.id, input);
+      const yes = await askToSend(
+        messageConfirm({ names: check.names, emails: check.emails, subject, guest: guest.name, everyone: false }),
+      );
+      if (!yes) return;
+      const held = await run<{ heldId: string; emails: number }>("eventMessages.holdEventMessage", data.event.id, input);
       haptic("success");
-      showToast(`Sent to ${guest.name}`);
+      startHeldSend({
+        eventId: data.event.id,
+        heldId: held.heldId,
+        emails: held.emails,
+        guest: guest.name,
+        sentLine: () => `Sent to ${guest.name}`,
+      });
       leave();
       router.back();
     } catch (e) {

@@ -16,6 +16,7 @@ import {
 } from "@/lib/event-sample-data";
 import { claimsByGuest, describeClaim } from "@/lib/signups";
 import { PHONE_MODES } from "@/stories/viewports";
+import { storyHeldActions } from "@/stories/held-actions";
 import { defaultQuestions, newQuestion } from "@/lib/rsvp-questions";
 import { leadsTo } from "@/stories/flows/flow-edges";
 import { typeInto } from "@/stories/type-into";
@@ -987,7 +988,7 @@ export const MessagingOneGuest: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: {
     guests: nudgeGuests,
-    actions: { ...meta.args?.actions, sendMessage: fn(async () => ({ error: null, sent: 1 })) },
+    actions: { ...meta.args?.actions, message: storyHeldActions(["Chistery Monkey"]) },
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
@@ -999,7 +1000,8 @@ export const MessagingOneGuest: Story = {
     await fill(dialog.getByRole("textbox", { name: /^Message/ }), "Are you coming?");
     await waitFor(() => expect(emailPreviewHtml(dialog.getByTitle("Email preview"))).toContain("Are you coming?"));
     await userEvent.click(dialog.getByRole("button", { name: "Send" }));
-    await expect(args.actions?.sendMessage).toHaveBeenCalledWith(sampleEvent.id, {
+    await userEvent.click(await screen.findByRole("button", { name: "Send now" }));
+    await expect(args.actions?.message?.hold).toHaveBeenCalledWith(sampleEvent.id, {
       audience: "going",
       subject: `About ${sampleEvent.title}`,
       body: "Are you coming?",

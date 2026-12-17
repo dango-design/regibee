@@ -27,6 +27,8 @@ export interface Toast {
   icon?: IconName;
   /** A button at the end, such as Undo. The toast stays up longer, to give time to tap it. */
   action?: { label: string; onPress: () => void };
+  /** How long it stays up, for a toast that must last as long as something it waits for. */
+  durationMs?: number;
 }
 
 type Shown = Toast & { id: number };
@@ -83,7 +85,10 @@ export function ToastHost() {
     }
     Animated.timing(opacity, { toValue: 1, duration: FADE_MS, useNativeDriver: true }).start();
     AccessibilityInfo.announceForAccessibility(toast.detail ? `${toast.message}. ${toast.detail}` : toast.message);
-    timer.current = setTimeout(() => hideToast(toast.id), toast.action ? ACTION_SHOW_MS : toast.detail ? LONG_SHOW_MS : SHOW_MS);
+    timer.current = setTimeout(
+      () => hideToast(toast.id),
+      toast.durationMs ?? (toast.action ? ACTION_SHOW_MS : toast.detail ? LONG_SHOW_MS : SHOW_MS),
+    );
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };

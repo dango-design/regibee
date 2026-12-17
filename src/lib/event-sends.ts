@@ -861,8 +861,18 @@ export function skippedLines(skipped: Record<SendSkip, number>): string[] {
 
 export type SendStatus = "draft" | "scheduled" | "sending" | "sent";
 
-/** How long a send to go now waits, so the host can undo it. */
-export const UNDO_SECONDS = 10;
+/**
+ * How long an email to go now waits, so the host can undo it: an invitation,
+ * save the date or reminder, a message, or a change notice.
+ */
+export const UNDO_SECONDS = 15;
+
+/**
+ * The wait before December 2026. Pages and app builds from before then wait
+ * this long before they ask the server to send, so the server sends that
+ * early too (deliverEventSend).
+ */
+export const OLD_UNDO_SECONDS = 10;
 
 /** The furthest ahead a send can be scheduled. */
 export const MAX_SCHEDULE_DAYS = 90;

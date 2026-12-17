@@ -69,18 +69,47 @@ export const Later: Story = {
   },
 };
 
+/** Send asks first: who gets it and the subject. Nothing goes until the host says yes. */
+export const AskingFirst: Story = {
+  play: async () => {
+    const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
+    await waitForAnimations();
+    await userEvent.click(dialog.getByRole("button", { name: "Send invitation to 2 guests" }));
+    const confirm = within(await screen.findByRole("dialog", { name: "Send this invitation to 2 guests?" }));
+    await expect(confirm.getByRole("button", { name: "Send now" })).toBeInTheDocument();
+    await expect(confirm.getByText("Subject")).toBeInTheDocument();
+    await waitForAnimations();
+  },
+};
+
+/** Scheduling asks first too, and says when it goes. */
+export const AskingFirstLater: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  play: async () => {
+    const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
+    await userEvent.click(dialog.getByRole("radio", { name: "Later" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Schedule" }));
+    const confirm = within(await screen.findByRole("dialog", { name: "Schedule this invitation for 2 guests?" }));
+    await expect(confirm.getByText("Sends")).toBeInTheDocument();
+    await expect(confirm.getByRole("button", { name: "Schedule" })).toBeInTheDocument();
+  },
+};
+
 /** Send saves it with the host's choices, then the page waits for Undo. */
 export const Sending: Story = {
   parameters: {
     storyScreenshot: { skip: true },
     ...leadsTo(
-      { to: "email-templates--event-invitation-from-composer", via: "When the 10 seconds to undo are up", kind: "email" },
+      { to: "email-templates--event-invitation-from-composer", via: "When the 15 seconds to undo are up", kind: "email" },
     ),
   },
   play: async ({ args }) => {
     const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
     await userEvent.click(dialog.getByRole("checkbox", { name: /Please reply by/ }));
     await userEvent.click(dialog.getByRole("button", { name: "Send invitation to 2 guests" }));
+    // Nothing is saved until the host says yes.
+    await expect(args.actions!.send).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole("button", { name: "Send now" }));
     await expect(args.actions!.send).toHaveBeenCalledWith(
       sampleEvent.id,
       expect.objectContaining({

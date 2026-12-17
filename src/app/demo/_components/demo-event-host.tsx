@@ -2,7 +2,8 @@
 
 import { cleanHouseholdName, familyPositions, planCombine } from "@/lib/households";
 import { moveFamilyInOrder, orderGuests } from "@/lib/guest-order";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { heldInPage } from "@/components/held-send";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -115,7 +116,7 @@ function guestActions(
   today: string,
   tags: GuestTag[],
   setTags: React.Dispatch<React.SetStateAction<GuestTag[]>>,
-): Omit<GuestManagerActions, "sendMessage"> {
+): Omit<GuestManagerActions, "message"> {
   const add = (
     eventId: string,
     list: { name: string; email: string | null; profile_id?: string; members?: { name: string; kid?: boolean; email?: string | null }[] }[],
@@ -576,6 +577,32 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
     return { ...ok, sent: recipients.length, posted: !tag };
   };
 
+  // Who a message reaches, for the last look before it goes, as the server's checkEventMessage says it.
+  const checkMessage = async (
+    _eventId: string,
+    input: { audience: MessageAudience; subject: string; body: string; guestId?: string | null; tagId?: string | null },
+  ) => {
+    const toGuest = input.guestId ? guests.find((g) => g.id === input.guestId) : null;
+    const tag = toGuest ? null : (tags.find((t) => t.id === input.tagId) ?? null);
+    const names = toGuest
+      ? toGuest.email
+        ? [toGuest.name]
+        : []
+      : messageRecipients(guestsForMessage(guests, tag?.id), input.audience).map((r) => r.greeting);
+    if (toGuest && names.length === 0) return { error: `${toGuest.name} has no email address. Text them their link instead.` };
+    return { error: null, names, emails: names.length };
+  };
+  // One set for the page, so a message held during Undo is still there when
+  // the wait ends. It sends with the guest list as it is then.
+  const latest = useRef({ sendMessage, checkMessage });
+  latest.current = { sendMessage, checkMessage };
+  const [messageActions] = useState(() =>
+    heldInPage<Parameters<typeof sendMessage>[1]>(
+      (id, input) => latest.current.sendMessage(id, input),
+      (id, input) => latest.current.checkMessage(id, input),
+    ),
+  );
+
   const editUpdate = async (_eventId: string, messageId: string, input: { subject?: string; body: string }) => {
     setMessages((current) =>
       current.map((m) =>
@@ -665,7 +692,7 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
         eventTitle={event.title}
         signups={signupsByGuest}
         questions={event.rsvp_questions}
-        actions={{ ...guestActions(guests, setGuests, today, tags, setTags), sendMessage }}
+        actions={{ ...guestActions(guests, setGuests, today, tags, setTags), message: messageActions }}
         hostedBy={event.hosted_by}
         tags={tags}
         timeZone={event.time_zone}
@@ -686,7 +713,7 @@ function HostPage({ event, today }: { event: DemoEvent; today: string }) {
           guestsOnly={joinMode(event) === "ask" || Boolean(event.hide_address)}
           remindDayBefore={event.remind_day_before ?? true}
           editHref={editSectionHref(editPath, "rsvps")}
-          sendAction={sendMessage}
+          messageActions={messageActions}
           editAction={editUpdate}
           deleteAction={deleteUpdate}
         />

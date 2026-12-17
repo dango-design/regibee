@@ -5,6 +5,25 @@ import { sampleEvent, sampleGuests } from "@/lib/event-sample-data";
 import type { EventMessage } from "@/lib/event-updates";
 import { typeInto } from "@/stories/type-into";
 import { emailPreviewHtml } from "@/stories/email-preview-html";
+import { storyHeldActions } from "@/stories/held-actions";
+import { waitForAnimations } from "@/stories/settle";
+
+// Who each message reaches, as the server names them: one name per email.
+const going = [
+  "Elphaba Thropp",
+  "Glinda Upland & Boq Woodsman",
+  "Fiyero Tigelaar",
+  "Nessarose Thropp",
+  "Madame Morrible",
+  "Doctor Dillamond",
+  "Shiz Roommate",
+  "Chistery Monkey",
+  "Frexspar Thropp",
+  "Melena Thropp",
+  "Avaric Tenmeadows",
+  "Pfannee Uplands",
+];
+const pending = ["Elphaba Thropp", "Glinda Upland & Boq Woodsman", "Fiyero Tigelaar"];
 
 const messages: EventMessage[] = [
   {
@@ -77,7 +96,7 @@ const meta: Meta<typeof GuestMessages> = {
     guests: sampleGuests,
     remindDayBefore: true,
     editHref: "#",
-    sendAction: fn(async () => ({ error: null, sent: 12 })),
+    messageActions: storyHeldActions(going),
     editAction: fn(async () => ({ error: null })),
     deleteAction: fn(async () => ({ error: null })),
   },
@@ -230,7 +249,7 @@ export const NoEmailAddresses: Story = {
         created_at: "2026-03-12T02:30:00Z",
       },
     ],
-    sendAction: fn(async () => ({ error: null, sent: 0 })),
+    messageActions: storyHeldActions([]),
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -277,9 +296,25 @@ export const WritingToGuestsWhoHaventReplied: Story = {
   },
 };
 
+/** Send asks first, naming who each email goes to. A child shows with the parent it reaches through. */
+export const AskingFirst: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Message guests" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await typeInto(dialog.getByRole("textbox", { name: /^Message/ }), "Parking is behind the building.");
+    await userEvent.click(dialog.getByRole("button", { name: "Send to 12 guests" }));
+    const confirm = within(await screen.findByRole("dialog", { name: "Send this message to 12 guests?" }));
+    await expect(confirm.getByText("About Remi's Baby Shower")).toBeInTheDocument();
+    await expect(args.messageActions?.hold).not.toHaveBeenCalled();
+    await waitForAnimations();
+  },
+};
+
 /** Sending to guests who haven't replied sends that audience. */
 export const SendingToGuestsWhoHaventReplied: Story = {
   parameters: { storyScreenshot: { skip: true } },
+  args: { messageActions: storyHeldActions(pending) },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Message guests" }));
@@ -288,7 +323,11 @@ export const SendingToGuestsWhoHaventReplied: Story = {
     await userEvent.click(await screen.findByRole("option", { name: "No reply yet · 5" }));
     await typeInto(dialog.getByRole("textbox", { name: /^Message/ }), "Can you come?");
     await userEvent.click(dialog.getByRole("button", { name: "Send to 3 guests" }));
-    await expect(args.sendAction).toHaveBeenCalledWith(sampleEvent.id, {
+    // It asks first, naming who gets it.
+    const confirm = within(await screen.findByRole("dialog", { name: "Send this message to 3 guests?" }));
+    await expect(confirm.getByText("Elphaba Thropp, Glinda Upland & Boq Woodsman and Fiyero Tigelaar")).toBeInTheDocument();
+    await userEvent.click(confirm.getByRole("button", { name: "Send now" }));
+    await expect(args.messageActions?.hold).toHaveBeenCalledWith(sampleEvent.id, {
       audience: "pending",
       subject: "About Remi's Baby Shower",
       body: "Can you come?",
@@ -337,6 +376,6 @@ export const MessagingATag: Story = {
     await expect(dialog.getByText("It's emailed only to guests tagged Family. It isn't posted on the invitation.")).toBeInTheDocument();
     await typeInto(dialog.getByRole("textbox", { name: /^Message/ }), "Photo at 3.");
     await userEvent.click(dialog.getByRole("button", { name: "Send to 4 guests" }));
-    await expect(args.sendAction).toHaveBeenCalledWith(sampleEvent.id, expect.objectContaining({ tagId: "tag-family" }));
+    await expect(args.messageActions?.check).toHaveBeenCalledWith(sampleEvent.id, expect.objectContaining({ tagId: "tag-family" }));
   },
 };

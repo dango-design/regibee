@@ -19,6 +19,7 @@ import {
 import type { EventGuest } from "@shared/events";
 import { isMessageAudience, MESSAGE_AUDIENCES, type EventMessage } from "@shared/event-updates";
 import { namesOf, recipientsLine, sendRecipients } from "@shared/recipients";
+import { sendingLine, type SendConfirm } from "@shared/send-confirm";
 
 import { showToast } from "@/components/toast";
 import { runAction } from "@/lib/api";
@@ -150,6 +151,7 @@ export function startUndoableSend({
   showToast({
     message: `Sending ${kindCount(kind, guests)}…`,
     icon: "send",
+    durationMs: UNDO_SECONDS * 1000,
     action: {
       label: "Undo",
       onPress: async () => {
@@ -157,6 +159,80 @@ export function startUndoableSend({
         clearTimeout(timer);
         try {
           await runAction("eventSends.cancelEventSend", eventId, sendId, { undo: true });
+          showToast("Undone. Nothing was sent.");
+        } catch (e) {
+          Alert.alert("It wasn't undone", errorMessage(e));
+        } finally {
+          refreshEvents();
+        }
+      },
+    },
+  });
+}
+
+/**
+ * The host's last look before an email to guests goes: who gets it and what
+ * it's called (@shared/send-confirm), as an alert. Resolves true for Send.
+ * The website shows the same in SendConfirmDialog.
+ */
+export function askToSend(confirm: SendConfirm): Promise<boolean> {
+  return new Promise((resolve) => {
+    Alert.alert(confirm.title, confirm.rows.map((row) => `${row.label}: ${row.value}`).join("\n"), [
+      { text: "Go back", style: "cancel", onPress: () => resolve(false) },
+      { text: confirm.confirmLabel, onPress: () => resolve(true) },
+    ], { cancelable: true, onDismiss: () => resolve(false) });
+  });
+}
+
+/**
+ * A message or a change notice after the host confirmed it: it waits on the
+ * server for UNDO_SECONDS with a toast and Undo, then the app asks the
+ * server to send it (eventMessages.deliverHeldEmail). If the app closes
+ * during the wait, the website's hourly job sends it. Like
+ * startUndoableSend, it runs outside the screen that started it.
+ */
+export function startHeldSend({
+  eventId,
+  heldId,
+  emails,
+  guest,
+  sentLine,
+}: {
+  eventId: string;
+  heldId: string;
+  emails: number;
+  guest?: string | null;
+  sentLine: (result: { sent: number; posted?: boolean }) => string;
+}) {
+  let undone = false;
+  const timer = setTimeout(async () => {
+    if (undone) return;
+    try {
+      const { result } = await runAction<{ sent?: number; posted?: boolean; waiting?: boolean }>(
+        "eventMessages.deliverHeldEmail",
+        eventId,
+        heldId,
+      );
+      if (result?.waiting) showToast({ message: "It'll go out within the hour.", icon: "clock" });
+      else showToast(sentLine({ sent: result?.sent ?? 0, posted: result?.posted }));
+    } catch (e) {
+      Alert.alert("It wasn't sent", errorMessage(e));
+    } finally {
+      refreshEvents();
+    }
+  }, UNDO_SECONDS * 1000 + 300);
+
+  showToast({
+    message: sendingLine(emails, guest),
+    icon: "send",
+    durationMs: UNDO_SECONDS * 1000,
+    action: {
+      label: "Undo",
+      onPress: async () => {
+        undone = true;
+        clearTimeout(timer);
+        try {
+          await runAction("eventMessages.undoHeldEmail", eventId, heldId);
           showToast("Undone. Nothing was sent.");
         } catch (e) {
           Alert.alert("It wasn't undone", errorMessage(e));

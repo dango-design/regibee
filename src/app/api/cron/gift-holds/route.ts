@@ -4,6 +4,7 @@ import { processDueSends } from "@/lib/event-sends-server";
 import { processEventHolds } from "@/lib/event-holds-server";
 import { processReminderRetries } from "@/lib/event-reminders-server";
 import { processWaitingReplies } from "@/lib/comment-replies-server";
+import { processDueHeldEmails } from "@/lib/held-emails-server";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,8 @@ export const dynamic = "force-dynamic";
 // short for the daily Vercel cron alone. It also sends hosts' scheduled
 // emails to guests that are due, and any send to go now whose page closed
 // before it went (processDueSends in src/lib/event-sends-server.ts), and
+// hosts' messages and change notices whose page closed during the undo wait
+// (processDueHeldEmails in src/lib/held-emails-server.ts), and
 // automatic event reminders that Resend refused earlier (processReminderRetries
 // in src/lib/event-reminders-server.ts), and replies to guests' comments that
 // waited for their once-a-day email (processWaitingReplies in
@@ -28,9 +31,13 @@ export async function GET(request: NextRequest) {
   if (request.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const [gifts, sends, holds, reminders, replies] = await Promise.all([
+  const [gifts, sends, held, holds, reminders, replies] = await Promise.all([
     processGiftReservations(),
     processDueSends(),
+    processDueHeldEmails().catch((err) => {
+      console.error("[cron] Failed to send held messages:", err);
+      return null;
+    }),
     processEventHolds().catch((err) => {
       console.error("[cron] Failed to process event holds:", err);
       return null;
@@ -44,5 +51,5 @@ export async function GET(request: NextRequest) {
       return null;
     }),
   ]);
-  return NextResponse.json({ ...gifts, sends, holds, reminders, replies });
+  return NextResponse.json({ ...gifts, sends, held, holds, reminders, replies });
 }

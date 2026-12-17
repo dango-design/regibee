@@ -5,8 +5,9 @@
 // screen, like the invitation designer: the form on one side, the email on
 // the other, each scrolling by itself, and the buttons always in view. The guest
 // list opens it with the guests chosen there, and the Messages tab opens it
-// for a draft. Sending now waits a few seconds so the host can undo it
-// (startUndoableSend); sending later saves it for the hourly job.
+// for a draft. Send and Schedule ask first, naming who gets it
+// (SendConfirmDialog). Sending now then waits a few seconds so the host can
+// undo it (startUndoableSend); sending later saves it for the hourly job.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
@@ -22,6 +23,8 @@ import { EmailPane } from "@/components/email-pane";
 import { Segmented } from "@/components/invitation-studio";
 import { SegmentedControl } from "@/components/segmented-control";
 import { SendGuestPicker, SendGuestRow } from "@/components/send-guest-picker";
+import { SendConfirmDialog } from "@/components/send-confirm-dialog";
+import { composerConfirm, type SendConfirm } from "@/lib/send-confirm";
 import { SITE_UPDATED_COPY, answerFrom } from "@/lib/action-answer";
 import { eventInvitationHtml } from "@/lib/email-templates";
 import { familyEmails } from "@/lib/event-updates";
@@ -407,6 +410,24 @@ export function EventSendComposer({
 
   const sendAt = when === "later" ? laterTime(date, hour) : null;
   const timeProblem = sendAt !== null ? sendTimeProblem(sendAt) : null;
+
+  // The last look before it goes: who gets it, the subject and when.
+  const [confirm, setConfirm] = useState<SendConfirm | null>(null);
+  const askToSend = () => {
+    if (timeProblem) {
+      setError(timeProblem);
+      return;
+    }
+    setError("");
+    setConfirm(
+      composerConfirm({
+        kind: sendKindLabel(kind),
+        names: audience.send.map((g) => g.name),
+        subject,
+        when: sendAt ? formatSendTime(sendAt) : null,
+      }),
+    );
+  };
 
   const send = async () => {
     if (timeProblem) {
@@ -841,7 +862,7 @@ export function EventSendComposer({
               <Button variant="outline" onClick={saveDraft} disabled={busy !== null}>
                 {busy === "draft" ? "Saving…" : "Save draft"}
               </Button>
-              <Button onClick={send} disabled={busy !== null || count === 0} className="max-sm:basis-full">
+              <Button onClick={askToSend} disabled={busy !== null || count === 0} className="max-sm:basis-full">
                 <span className="inline-flex items-center gap-1.5">
                   {busy === "send" ? (
                     <Loader2 className="size-4 animate-spin" />
@@ -857,6 +878,14 @@ export function EventSendComposer({
           </footer>
         </Dialog>
       </Modal>
+      <SendConfirmDialog
+        confirm={confirm}
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => {
+          setConfirm(null);
+          void send();
+        }}
+      />
     </ModalOverlay>
   );
 }

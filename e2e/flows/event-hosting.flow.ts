@@ -8,7 +8,7 @@
 // invitation from an email or a text.
 
 import { devices, expect, test, type Page } from "@playwright/test";
-import { chooseOption, CRON_SECRET, createAccount, createWishlist, db, signIn, uniqueEmail, waitForReact } from "../fixtures";
+import { chooseOption, confirmSend, CRON_SECRET, createAccount, createWishlist, db, signIn, uniqueEmail, waitForReact } from "../fixtures";
 import { linkIn, waitForEmail } from "../mailbox";
 import { dateIn, nextDate } from "../../src/lib/event-updates";
 import { FlowCapture } from "./capture";
@@ -354,6 +354,7 @@ test("event hosting flow", async ({ page, browser }) => {
     note: "The host picks who gets it (everyone going, by default) and writes a message.",
   });
   await dialog.getByRole("button", { name: /^Send to \d+ guests?$/ }).click();
+  await confirmSend(page);
   await expect(dialog).toBeHidden();
   const messageEmail = await waitForEmail(annEmail, /^About /);
   await flow.email(browser, messageEmail, {
@@ -381,6 +382,7 @@ test("event hosting flow", async ({ page, browser }) => {
     note: "After saving a new time, date or place, the page asks whether to email guests: going and maybe, those who haven't answered too, or everyone invited. Or don't send.",
   });
   await changeDialog.getByRole("button", { name: /^Send to \d+ guests?$/ }).click();
+  await confirmSend(page);
   await page.waitForURL(`**/dashboard/events/${eventId}`);
   const newTimeEmail = await waitForEmail(annEmail, /^New time: /);
   await flow.email(browser, newTimeEmail, {

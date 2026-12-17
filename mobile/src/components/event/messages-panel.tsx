@@ -28,6 +28,7 @@ import {
 import { stoppedNotice } from "@shared/email-bounces";
 import { joinMode } from "@shared/event-rsvp-rules";
 import { sortTags } from "@shared/guest-tags";
+import { messageConfirm } from "@shared/send-confirm";
 
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { EmailCard } from "@/components/event/email-card";
@@ -37,7 +38,7 @@ import { ChoiceSheet } from "@/components/choice-sheet";
 import { Button, Card, Divider, Field, haptic, Text } from "@/components/ui";
 import { ValueRow } from "@/components/value-row";
 import { errorMessage } from "@/lib/data";
-import { MESSAGE_KIND_LABELS, formatDay, messageTo } from "@/lib/event-sends-data";
+import { MESSAGE_KIND_LABELS, askToSend, formatDay, messageTo, startHeldSend } from "@/lib/event-sends-data";
 import { useRunEventAction } from "@/lib/events-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
@@ -158,25 +159,25 @@ export function MessagesPanel({
     }
     setSending(true);
     setNotice(null);
+    const input = { audience, subject, body, tagId: tag?.id ?? null };
     try {
-      const result = await run<{ sent: number; posted?: boolean }>("eventMessages.sendEventMessage", event.id, {
-        audience,
-        subject,
-        body,
-        tagId: tag?.id ?? null,
-      });
+      // The last look: who each email goes to, then it waits for Undo.
+      const check = await run<{ names: string[]; emails: number }>("eventMessages.checkEventMessage", event.id, input);
+      const yes = await askToSend(messageConfirm({ names: check.names, emails: check.emails, subject, everyone }));
+      if (!yes) return;
+      const held = await run<{ heldId: string; emails: number }>("eventMessages.holdEventMessage", event.id, input);
       haptic("success");
-      const sentTo = `Sent to ${result.sent === 1 ? "1 guest" : `${result.sent} guests`}`;
-      setNotice({
-        text:
-          result.posted === false
-            ? sentTo
-            : result.sent > 0
-              ? `${sentTo}${everyone ? ", and posted on the invitation" : ""}`
-              : everyone
-                ? "Posted on the invitation"
-                : "Posted on their invitations",
-        error: false,
+      const toEveryone = everyone;
+      startHeldSend({
+        eventId: event.id,
+        heldId: held.heldId,
+        emails: held.emails,
+        sentLine: (result) => {
+          const sentTo = `Sent to ${guestCount(result.sent)}`;
+          if (result.posted === false) return sentTo;
+          if (result.sent > 0) return `${sentTo}${toEveryone ? ", and posted on the invitation" : ""}`;
+          return toEveryone ? "Posted on the invitation" : "Posted on their invitations";
+        },
       });
       setOpen(false);
       setBody("");

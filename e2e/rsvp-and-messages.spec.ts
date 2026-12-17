@@ -5,7 +5,7 @@
 
 import { createHmac, randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
-import { chooseOption, createAccount, CRON_SECRET, db, RESEND_WEBHOOK_SECRET, saveEventEdits, signIn, uniqueEmail, uniqueId, waitForReact, openComposer, sendFromComposer } from "./fixtures";
+import { chooseOption, confirmSend, createAccount, CRON_SECRET, db, RESEND_WEBHOOK_SECRET, saveEventEdits, signIn, uniqueEmail, uniqueId, waitForReact, openComposer, sendFromComposer } from "./fixtures";
 import { emailsTo, linkCalled, waitForEmail } from "./mailbox";
 import { dateIn, MESSAGE_AUDIENCES, nextDate } from "../src/lib/event-updates";
 
@@ -272,6 +272,7 @@ test("after a new time, the host emails the guests who might come", async ({ pag
   const changeEmail = dialog.frameLocator('iframe[title="Email preview"]');
   await expect(changeEmail.getByText("(was 2 PM", { exact: false })).toBeVisible();
   await dialog.getByRole("button", { name: "Send to 3 guests" }).click();
+  await confirmSend(page);
   await page.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);
 
   const subject = `New time: ${event.title}`;
@@ -309,6 +310,7 @@ test("after a new place, the host can email everyone invited", async ({ page }) 
   const placeDialog = page.getByRole("dialog", { name: "Tell guests about the new place?" });
   await placeDialog.getByRole("radio", { name: /Everyone invited/ }).check();
   await placeDialog.getByRole("button", { name: "Send to 4 guests" }).click();
+  await confirmSend(page);
   await page.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);
   await waitForEmail(emails.no, `New place: ${event.title}`);
   expect((await emailsTo(emails.notSent)).map((e) => e.subject)).not.toContain(`New place: ${event.title}`);
@@ -350,6 +352,7 @@ test("the host messages everyone going, and replies go to the host", async ({ pa
   await expect(dialog.getByRole("button", { name: /Send to$/ })).toContainText(MESSAGE_AUDIENCES.going.label);
   await dialog.getByRole("textbox", { name: "Message" }).fill("Parking is behind the building.");
   await dialog.getByRole("button", { name: "Send to 1 guest" }).click();
+  await confirmSend(page);
   await expect(dialog).toBeHidden();
 
   const email = await waitForEmail(yes, `About ${event.title}`);
@@ -383,6 +386,7 @@ test("with nobody to email, the host's message is posted on the invitation", asy
   }).toPass();
   await dialog.getByRole("textbox", { name: "Message" }).fill("Come in through the side gate.");
   await dialog.getByRole("button", { name: "Post on the invitation" }).click();
+  await confirmSend(page);
   await expect(dialog).toBeHidden();
   await expect(page.getByText(/nobody by email/)).toBeVisible();
 
@@ -719,6 +723,7 @@ test("the host messages guests who haven't replied, and it shows only on their o
   await expect(dialog).toContainText("1 of them has no email address, so they won't get it.");
   await dialog.getByRole("textbox", { name: "Message" }).fill("Hope you can make it!");
   await dialog.getByRole("button", { name: "Send to 1 guest" }).click();
+  await confirmSend(page);
   await expect(dialog).toBeHidden();
 
   const email = await waitForEmail(pending, `About ${event.title}`);
@@ -762,6 +767,7 @@ test("the host messages one guest from their row", async ({ page }) => {
   const messageEmail = dialog.frameLocator('iframe[title="Email preview"]');
   await expect(messageEmail.getByText("Are you coming Saturday?").last()).toBeVisible();
   await dialog.getByRole("button", { name: "Send" }).click();
+  await confirmSend(page);
   await expect(dialog).toBeHidden();
   await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: "Messages" }).click();
   await expect(page.getByText("To Fiyero")).toBeVisible();

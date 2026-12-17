@@ -1,7 +1,8 @@
 // After a host saves a new date, time or place: whether to email guests about
 // it, and whom, with a preview of the email. The website's ChangeNoticeDialog
 // (src/components/change-notice-dialog.tsx). The changes are already saved,
-// and nothing is sent until the host taps Send.
+// and nothing is sent until the host taps Send and says yes to who gets it.
+// Then it waits for Undo (startHeldSend).
 
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -16,11 +17,13 @@ import {
   type PendingChange,
 } from "@shared/event-updates";
 import { stoppedNotice } from "@shared/email-bounces";
+import { changeConfirm } from "@shared/send-confirm";
 
 import { PreviewEmailToggle } from "@/components/event/email-preview";
 import { Icon } from "@/components/icon";
 import { Button, haptic, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
+import { askToSend, startHeldSend } from "@/lib/event-sends-data";
 import { useRunEventAction } from "@/lib/events-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
@@ -53,9 +56,22 @@ export function ChangeNoticeDialog({
   const send = async () => {
     setSending(true);
     setError("");
+    const input = { before: change.before, audience };
     try {
-      await run<{ sent: number }>("events.sendEventChange", eventId, { before: change.before, audience });
+      const check = await run<{ names: string[]; emails: number; subject: string }>("events.checkEventChange", eventId, input);
+      const yes = await askToSend(changeConfirm(check));
+      if (!yes) {
+        setSending(false);
+        return;
+      }
+      const held = await run<{ heldId: string; emails: number }>("events.holdEventChange", eventId, input);
       haptic("success");
+      startHeldSend({
+        eventId,
+        heldId: held.heldId,
+        emails: held.emails,
+        sentLine: ({ sent }) => (sent === 0 ? "Posted on the invitation" : sent === 1 ? "Emailed 1 guest" : `Emailed ${sent} guests`),
+      });
       onDone();
     } catch (e) {
       haptic("warning");
