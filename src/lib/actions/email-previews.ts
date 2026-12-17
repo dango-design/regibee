@@ -7,12 +7,15 @@ import { isUuid } from "@/lib/extension";
 import { isRegistryManager } from "@/lib/extension-server";
 import { senderName } from "@/lib/event-sends-server";
 import { claimsByGuest, hidesAddressUntilSignup } from "@/lib/signups";
-import { eventChangeEmail, guestRsvpUrl } from "@/lib/email";
+import { eventChangeEmail, giftThanksParts, guestRsvpUrl } from "@/lib/email";
+import { MAX_THANKS_LENGTH, thanksSubject } from "@/lib/gift-thanks";
+import { giftToThank } from "@/lib/gift-thanks-server";
 import {
   eventCancelledHtml,
   eventCancelledSubject,
   followInviteHtml,
   followInviteSubject,
+  giftThanksHtml,
   guestMessageHtml,
   managerInviteHtml,
   managerInviteSubject,
@@ -272,5 +275,32 @@ export async function previewManagerInvite(registryId: string): Promise<Result> 
     from: "Regibee",
     subject: managerInviteSubject(inviterName, registry.title),
     html: managerInviteHtml({ inviterName, registryTitle: registry.title, inviteUrl: `${SAMPLE_SITE}/invite/…` }),
+  };
+}
+
+/**
+ * A thank-you for a gift (sendGiftThanks). The website draws the email again
+ * as the words change, from `parts`. The app asks for `html` each time.
+ */
+export async function previewGiftThanks(
+  purchaseId: string,
+  registryId: string,
+  input: { body?: string | null },
+): Promise<
+  { error: string } | { error: null; subject: string; html: string; from: string; to: string; parts: ReturnType<typeof giftThanksParts> }
+> {
+  const { user, error } = await requireAccount();
+  if (error || !user) return { error: error ?? "You need an account to do this." };
+  const gift = await giftToThank(purchaseId, registryId, user);
+  if (!gift) return { error: "This gift can't be thanked from here." };
+  const parts = giftThanksParts(gift);
+  const body = typeof input?.body === "string" ? input.body.trim().slice(0, MAX_THANKS_LENGTH) : "";
+  return {
+    error: null,
+    from: `${gift.senderName} via Regibee`,
+    to: gift.giverName,
+    subject: thanksSubject(gift.senderName, gift.giftTitle),
+    html: giftThanksHtml({ ...parts, body: body || null }),
+    parts,
   };
 }

@@ -17,6 +17,8 @@ import {
   newSuggestionOwnerHtml,
   addressRequestOwnerHtml,
   addressSentGuestHtml,
+  giftThanksHtml,
+  commentRepliesHtml,
   giftsRevealedOwnerHtml,
   giftsShownHostHtml,
   completionDiscountOwnerHtml,
@@ -354,6 +356,24 @@ export const GuestAddressSent: Story = {
       registryTitle: "Remi & Max's Baby Registry",
       address: "Remi & Max Porter\n123 Oak Street, Apt 4B\nSan Francisco, CA 94102",
       listUrl: "https://regibee.com/r/remi-and-max",
+    }),
+  },
+};
+
+/** A list's manager thanks a guest for a gift, with what the guest wrote under it. */
+export const GuestGiftThanks: Story = {
+  args: {
+    subject: "Remi says thank you for “Glass Baby Bottles, 4 Pack”",
+    from: '"Remi via Regibee" <regibee@invites.regibee.com>',
+    to: "alex@example.com",
+    html: giftThanksHtml({
+      senderName: "Remi",
+      body: "Thank you so much! We already use them every night.\n\nCome meet the baby soon.",
+      giftTitle: "Glass Baby Bottles, 4 Pack",
+      imageUrl: "/hero/bottle.svg",
+      quantity: 2,
+      giftMessage: "Congratulations! Can't wait to meet them.",
+      list: { title: "Remi & Max's Baby Registry", url: "https://regibee.com/r/remi-and-max" },
     }),
   },
 };
@@ -868,6 +888,21 @@ export const GuestMessage: Story = {
       eventTitle: "Remi's Baby Shower",
       body: "Parking on Sunnyside fills up fast. There's more on Ward St, a block over.\n\nSee you Saturday!",
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+    }),
+  },
+};
+
+// Two people replied to a guest's comments since the last of these emails.
+export const GuestCommentReplies: Story = {
+  args: {
+    subject: "Aunt Linda and Nessa replied to your comments on Remi's Baby Shower",
+    html: commentRepliesHtml({
+      eventTitle: "Remi's Baby Shower",
+      replies: [
+        { name: "Aunt Linda", body: "Just yourself! We have plenty of food.", comment: "Can I bring anything?" },
+        { name: "Nessa", body: "I have room for two.", comment: "Anyone want to carpool from downtown?" },
+      ],
+      commentsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#comments",
     }),
   },
 };

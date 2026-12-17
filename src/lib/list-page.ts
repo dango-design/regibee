@@ -37,6 +37,7 @@ import {
 } from "@/lib/gifts";
 import { formatRevealDate, nextReveal, revealedThroughForItem } from "@/lib/reveal";
 import { checkInDue, CHECK_IN_SETTING } from "@/lib/gift-checkin";
+import { loadGiftThanks } from "@/lib/gift-thanks-server";
 import { ownerBirthday } from "@/lib/gift-checkin-server";
 import {
   eventRevealsFor,
@@ -428,11 +429,14 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
   // browser or the app.
   // A gift a manager recorded themselves says so, without saying which
   // manager: the page doesn't need their account id.
-  const allPurchases = (hideReservations ? revealedPurchases : mergedPurchases.filter((p: any) => !hidesItem(p.registry_item_id))).map(
+  const shownPurchases = hideReservations ? revealedPurchases : mergedPurchases.filter((p: any) => !hidesItem(p.registry_item_id));
+  const thanks = await loadGiftThanks(shownPurchases.map((p: any) => p.id), viewer.userId);
+  const allPurchases = shownPurchases.map(
     ({ recorded_by, ...p }: any) => ({
       ...maskGiverForOwner(p),
       item_title: p.registry_items?.title || p.cash_funds?.title || "Unknown item",
       recorded: Boolean(recorded_by),
+      thanks: thanks.get(p.id) ?? null,
     }),
   ) as ListPagePurchase[];
 

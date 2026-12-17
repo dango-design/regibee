@@ -126,6 +126,7 @@ function RootNavigator({ ready }: { ready: boolean }) {
           <Stack.Screen name="registry/[id]/checklist-picks" options={{ presentation: "modal", title: "Checklist" }} />
           <Stack.Screen name="registry/[id]/mark-gifted" options={{ presentation: "modal", title: "Mark as gifted" }} />
           <Stack.Screen name="registry/[id]/edit-gift" options={{ presentation: "modal", title: "Edit gift details" }} />
+          <Stack.Screen name="registry/[id]/say-thanks" options={{ presentation: "modal", title: "Say thanks" }} />
           <Stack.Screen name="registry/[id]/suggestions" options={{ title: "Suggestions Inbox", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="registry/[id]/perks" options={{ title: "Store perks", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="registry/[id]/gifts" options={{ title: "Gift activity", headerBackButtonDisplayMode: "minimal" }} />

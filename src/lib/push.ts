@@ -9,6 +9,8 @@
 // hid from themselves. The senders in email.ts and push-server.ts use the
 // same rules as the emails.
 
+import { thanksSubject } from "./gift-thanks.ts";
+
 /** What a person sees, and the app screen a tap opens. */
 export interface PushNotice {
   title: string;
@@ -168,4 +170,32 @@ export function eventCancelledPush(
   pageStaysUp: boolean,
 ): PushNotice {
   return pageStaysUp ? guestPush(event.slug, subject, note) : { title: subject, ...(note ? { body: note } : {}), path: "/" };
+}
+
+// ── Replies ──────────────────────────────────────────────────
+
+/**
+ * Someone replied to a comment. A host opens the event's Comments tab. A
+ * guest opens their own invitation.
+ */
+export function commentReplyPush(
+  event: { id: string; slug: string; title: string },
+  name: string,
+  body: string,
+  to: "host" | "guest",
+): PushNotice {
+  const title = `${name} replied to your comment on ${event.title}`;
+  return to === "host"
+    ? { title, body, path: `/events/${event.id}`, opens: `/events/${event.id}?tab=comments` }
+    : guestPush(event.slug, title, body);
+}
+
+/** A list's manager thanks someone for a gift. It opens Saved → Given; older app builds open Saved. */
+export function giftThanksPush(name: string, giftTitle: string, body: string | null): PushNotice {
+  return {
+    title: `❤️ ${thanksSubject(name, giftTitle)}`,
+    ...(body ? { body } : {}),
+    path: "/saved",
+    opens: "/saved?tab=given",
+  };
 }

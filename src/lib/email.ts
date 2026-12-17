@@ -26,6 +26,8 @@ import {
   newSuggestionOwnerHtml,
   addressRequestOwnerHtml,
   addressSentGuestHtml,
+  giftThanksHtml,
+  commentRepliesHtml,
   giftsRevealedOwnerHtml,
   giftsShownHostHtml,
   managerInviteHtml,
@@ -75,6 +77,9 @@ import { defaultSendSubject, greetingName, sendFromName, sendGiftsPath, sendSubj
 import type { EmailAllowance } from "./email-budget";
 import { addressRequestPath } from "./address-requests";
 import type { AddressRequest } from "./address-requests-server";
+import { replySubject } from "./event-guest-list";
+import { thanksSubject } from "./gift-thanks";
+import type { GiftToThank } from "./gift-thanks-server";
 
 /**
  * The List-Unsubscribe header for an email the person can turn off. Mail apps
@@ -868,6 +873,66 @@ export async function sendAddressToGuest(opts: { request: AddressRequest; addres
     return true;
   } catch (err) {
     console.error("[email] Failed to send an address to a guest:", err);
+    return false;
+  }
+}
+
+/** What giftThanksHtml says about a gift, for sending it and for the preview beside the form. */
+export function giftThanksParts(gift: GiftToThank): Omit<Parameters<typeof giftThanksHtml>[0], "body"> {
+  return {
+    senderName: gift.senderName,
+    giftTitle: gift.giftTitle,
+    imageUrl: gift.imageUrl,
+    quantity: gift.quantity,
+    giftMessage: gift.giftMessage,
+    list: gift.list ? { title: gift.list.title, url: `${siteUrl()}/r/${gift.list.slug}` } : null,
+  };
+}
+
+/**
+ * Thanks someone for a gift, in the manager's name. A reply goes to the
+ * manager. False when it couldn't be sent. A giver with the app gets a push
+ * next to it.
+ */
+export async function sendGiftThanksEmail(opts: { gift: GiftToThank; body: string | null; replyTo: string | null }): Promise<boolean> {
+  const { gift, body } = opts;
+  try {
+    await sendEmail({
+      from: fromHost(gift.senderName),
+      to: TEST_RECIPIENT_OVERRIDE || gift.giverEmail,
+      replyTo: hostReplyTo(opts.replyTo),
+      subject: thanksSubject(gift.senderName, gift.giftTitle),
+      html: giftThanksHtml({ ...giftThanksParts(gift), body }),
+    });
+    return true;
+  } catch (err) {
+    console.error("[email] Failed to send thanks for a gift:", err);
+    return false;
+  }
+}
+
+/** Tells a guest about new replies to their comments. False when it couldn't be sent. */
+export async function sendCommentRepliesEmail(opts: {
+  event: Pick<EventDetails, "id" | "slug" | "title">;
+  guest: { email: string; token: string };
+  /** Oldest first. */
+  replies: { name: string; body: string; comment: string }[];
+}): Promise<boolean> {
+  try {
+    await sendEmail({
+      from: FROM,
+      to: TEST_RECIPIENT_OVERRIDE || opts.guest.email,
+      subject: replySubject(opts.replies, opts.event.title),
+      html: commentRepliesHtml({
+        eventTitle: opts.event.title,
+        replies: opts.replies,
+        commentsUrl: `${guestRsvpUrl(opts.event.slug, opts.guest.token)}#comments`,
+      }),
+      tags: guestEmailTags(opts.event.id),
+    });
+    return true;
+  } catch (err) {
+    console.error("[email] Failed to tell a guest about replies:", err);
     return false;
   }
 }

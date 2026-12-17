@@ -8,6 +8,7 @@ import { Input } from "@/components/base/input/input";
 import { QuantityField } from "@/components/base/input/quantity-field";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { GiftThanksLine, SayThanksButton, SayThanksDialog, type ThanksActions } from "@/components/gift-thanks";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
 import {
   Dialog,
@@ -20,6 +21,7 @@ import {
 import { answerFrom } from "@/lib/action-answer";
 import { cancelReservation, updateGift } from "@/lib/actions/registry";
 import { deletePhrase } from "@/lib/delete-confirmation";
+import { canThankGift, type GiftThanks } from "@/lib/gift-thanks";
 import {
   canEditGift,
   canRemoveGift,
@@ -43,8 +45,9 @@ import { cx } from "@/lib/utils/cx";
 
 // An item's gifts, for the people who manage its list: who gave it, their
 // email, when, and what they wrote. The edit item dialog and the "Gifts for …"
-// window both show them. Each gift's "…" menu can fix its details or remove
-// it, for when a guest made a mistake and asked. The rules are in
+// window both show them, each with a button to say thanks, or the thank-you
+// once it's sent. Each gift's "…" menu can fix its details or remove it, for
+// when a guest made a mistake and asked. The rules are in
 // src/lib/gifts.ts. The app's are in mobile/src/components/item-gifts.tsx.
 
 export interface Purchase {
@@ -65,18 +68,21 @@ export interface Purchase {
   hide_giver?: boolean | null;
   /** A list manager marked the item as gifted and typed this in (src/lib/gifts.ts). */
   recorded?: boolean;
+  /** The thank-you a manager sent for it (src/lib/gift-thanks.ts). */
+  thanks?: GiftThanks | null;
 }
 
 /** Server actions can't run in Storybook, so stories pass their own. */
 export interface GiftActions {
   update: (purchaseId: string, registryId: string, input: GiftEditInput) => Promise<{ error: string } | { success: true }>;
   remove: (purchaseId: string, registryId: string) => Promise<{ error?: string }>;
+  thanks?: ThanksActions;
 }
 
 const GIFT_ACTIONS: GiftActions = { update: updateGift, remove: cancelReservation };
 
-/** A gift whose "…" menu was used, and what was picked. */
-export type GiftChange = { kind: "edit" | "remove"; gift: Purchase };
+/** A gift whose "…" menu or thanks button was used, and what was picked. */
+export type GiftChange = { kind: "edit" | "remove" | "thank"; gift: Purchase };
 
 function getTagStyle(purchase: Purchase) {
   if (purchase.status === "cancelled") {
@@ -117,7 +123,7 @@ function getTagStyle(purchase: Purchase) {
   };
 }
 
-/** One gift. `onChange` adds its "…" menu. */
+/** One gift. `onChange` adds its "…" menu and its thanks button. */
 export function GiftDetails({ gift, onChange }: { gift: Purchase; onChange?: (change: GiftChange) => void }) {
   const tag = getTagStyle(gift);
   const name = giverNameForOwner(gift);
@@ -138,7 +144,7 @@ export function GiftDetails({ gift, onChange }: { gift: Purchase; onChange?: (ch
             {tag.label}
           </span>
         </div>
-        {onChange && (
+        {onChange && actions.length > 0 && (
           <RowActionsMenu
             label={`Change ${name}'s gift`}
             actions={actions}
@@ -158,6 +164,11 @@ export function GiftDetails({ gift, onChange }: { gift: Purchase; onChange?: (ch
           {gift.recorded ? gift.message : <>&ldquo;{gift.message}&rdquo;</>}
         </p>
       )}
+      {gift.thanks ? (
+        <GiftThanksLine thanks={gift.thanks} />
+      ) : onChange && canThankGift(gift) ? (
+        <SayThanksButton name={name} onClick={() => onChange({ kind: "thank", gift })} />
+      ) : null}
     </div>
   );
 }
@@ -175,7 +186,7 @@ interface GiftChangeDialogsProps {
 }
 
 /**
- * The dialogs a gift's "…" menu opens. Put this outside any form: a form in a
+ * The dialogs a gift's "…" menu and thanks button open. Put this outside any form: a form in a
  * dialog still counts as inside the form around it.
  */
 export function GiftChangeDialogs({
@@ -190,6 +201,19 @@ export function GiftChangeDialogs({
   const [last, setLast] = useState(change);
   if (change && change !== last) setLast(change);
   if (!last) return null;
+  if (last.kind === "thank") {
+    return (
+      <SayThanksDialog
+        // A fresh form for each gift.
+        key={last.gift.id}
+        open={change !== null}
+        gift={last.gift}
+        onClose={onClose}
+        registryId={registryId}
+        actions={actions.thanks}
+      />
+    );
+  }
   return last.kind === "edit" ? (
     <EditGiftDialog
       // A fresh form each time it opens.

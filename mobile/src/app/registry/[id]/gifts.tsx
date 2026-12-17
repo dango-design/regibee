@@ -17,6 +17,7 @@ import { LIST_ACCESS, listVisibility } from "@shared/list-access";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { Icon } from "@/components/icon";
+import { GiftThanksLine } from "@/components/gift-thanks";
 import { giftChoices, RemoveGift } from "@/components/item-gifts";
 import { Button, Divider, EmptyState, ErrorState, LoadingState, Pill, Text } from "@/components/ui";
 import { errorMessage, useRegistry } from "@/lib/data";
@@ -233,6 +234,7 @@ function GiftRow({ gift, onPress }: { gift: Gift; onPress: () => void }) {
             {gift.message}
           </Text>
         ) : null}
+        {gift.thanks ? <GiftThanksLine thanks={gift.thanks} /> : null}
         <Text variant="caption" tone="tertiary">
           {date}
         </Text>

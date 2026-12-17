@@ -39,10 +39,11 @@ import {
   parseHiddenPlainLinkItems,
   type RetailerRegistry,
 } from "@/lib/retailers";
+import { giftShownToManager } from "@/lib/gift-shown-server";
 import { isUuid } from "@/lib/extension";
 import { gtinChange, normalizeGtin } from "@/lib/gtin";
 import { giftArtColumn } from "@/lib/gift-art";
-import { itemsHiddenFromOwner, listsForItems } from "@/lib/list-items";
+import { listsForItems } from "@/lib/list-items";
 import { fiveDigitZip } from "@/lib/list-setup";
 import { getEstimatedTax, isKnownZip } from "@/lib/tax";
 import { checklistEntryNamed, parseChecklistEntry } from "@/lib/checklist-matching";
@@ -58,11 +59,7 @@ import {
   eventGuestFromEmail,
   eventGuestFromToken,
   eventIncludesRegistry,
-  eventRevealsFor,
-  otherHidingLists,
-  getGiftsRevealedThrough,
 } from "@/lib/events-server";
-import { revealedThroughForItem } from "@/lib/reveal";
 import { holdEventsFor } from "@/lib/event-holds-server";
 import {
   canBeCovered,
@@ -73,11 +70,9 @@ import {
   GIFT_HOLD_SETTING,
   giftVisibility,
   isGiftHoldChoice,
-  isGiftRevealed,
   isOpenReservation,
   leftToMarkGifted,
   mostForGift,
-  reservationsHiddenFrom,
   SECRET_GIVER_NAME,
   settingsWithVisibility,
   type FundsPosition,
@@ -2029,25 +2024,9 @@ export async function updateGift(
   if (!item || !registry || !lists.includes(registryId)) return notFound;
 
   // An owner who hides who gave what can fix only a gift that's been revealed
-  // to them, as loadListPage shows it. When only another list the item is on
-  // hides it, this list's page shows them none of its gifts.
-  const hidden = reservationsHiddenFrom(registry, user.id);
-  if (hidden) {
-    const [listRevealedThrough, eventReveals, { eventsByItem }] = await Promise.all([
-      getGiftsRevealedThrough(registryId),
-      eventRevealsFor([gift]),
-      // Another list the item is on can still hide it (src/lib/reveal.ts).
-      otherHidingLists(new Map([[itemId, lists]]), registryId, user.id),
-    ]);
-    const revealedThrough = revealedThroughForItem(listRevealedThrough, eventsByItem.get(itemId) ?? []);
-    const revealed = isGiftRevealed(gift.created_at, revealedThrough, {
-      recorded: Boolean(gift.recorded_by) && gift.recorded_by === registry.owner_id,
-      eventRevealAt: gift.event_guest_id ? eventReveals.get(gift.event_guest_id) : null,
-    });
-    if (!revealed) return notFound;
-  } else if (registry.owner_id === user.id && (await itemsHiddenFromOwner([itemId], user.id)).has(itemId)) {
-    return notFound;
-  }
+  // to them.
+  const { shown, hidden } = await giftShownToManager({ gift, registry, lists, userId: user.id });
+  if (!shown) return notFound;
   if (gift.status === "cancelled") return { error: "This gift was cancelled." };
   if (!canEditGift(gift)) return { error: "A secret giver's gift can't be changed." };
 

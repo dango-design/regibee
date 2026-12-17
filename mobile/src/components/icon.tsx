@@ -55,6 +55,7 @@ const ICONS = {
   camera: { ios: "camera", android: "photo_camera" },
   unlink: { ios: "minus.circle", android: "link_off" },
   chat: { ios: "bubble.left", android: "chat_bubble" },
+  reply: { ios: "arrowshape.turn.up.left", android: "reply" },
   addReaction: { ios: "face.smiling", android: "add_reaction" },
   sparkles: { ios: "sparkles", android: "auto_awesome" },
   cake: { ios: "birthday.cake", android: "cake" },
