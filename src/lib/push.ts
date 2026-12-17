@@ -32,7 +32,8 @@ export interface ExpoPushMessage {
   to: string;
   title: string;
   body?: string;
-  data: { path: string; opens?: string };
+  /** `ref` names the push's row in push_sends, so the app can say it was tapped. */
+  data: { path: string; opens?: string; ref?: string };
   sound: "default";
   /** The app's Android channel (mobile/src/lib/push.ts). */
   channelId: "default";
@@ -101,6 +102,14 @@ export function pushPath(data: unknown): string | null {
   // guest's RSVP token: anyone who has it can answer as them.
   if (typeof opens === "string" && /^\/(?!\/)[A-Za-z0-9/_-]*(\?(tab=[a-z]+|mine=1))?$/.test(opens)) return opens;
   return typeof path === "string" && /^\/(?!\/)[A-Za-z0-9/_-]*$/.test(path) ? path : null;
+}
+
+const REF = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The push's id in push_sends, from a tapped notification or what the app sent back. Null when there's none. */
+export function pushRef(value: unknown): string | null {
+  const ref = value && typeof value === "object" ? (value as { ref?: unknown }).ref : value;
+  return typeof ref === "string" && REF.test(ref) ? ref.toLowerCase() : null;
 }
 
 /**

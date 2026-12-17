@@ -28,7 +28,6 @@ import {
   seeAfterRsvpLine,
   seesFriendsGoing,
   seesGuestNames,
-  replyEmailDue,
   replySubject,
   threadFeed,
   type InvitationComment,
@@ -451,13 +450,6 @@ test("answers on both sides of a reply share one line once it moves to its threa
   const threaded = threadFeed(feed);
   assert.deepEqual(threaded.map((item) => item.kind), ["rsvps", "comment"]);
   assert.deepEqual(threaded[0].kind === "rsvps" && threaded[0].rsvps.map((r) => r.name), ["Leo", "Maya"]);
-});
-
-test("a guest hears about replies by email once a day at most", () => {
-  const now = Date.parse("2027-03-02T10:00:00Z");
-  assert.equal(replyEmailDue(null, now), true);
-  assert.equal(replyEmailDue("2027-03-01T10:00:00Z", now), true);
-  assert.equal(replyEmailDue("2027-03-01T10:00:01Z", now), false);
 });
 
 test("the reply email's subject names who replied, each once", () => {

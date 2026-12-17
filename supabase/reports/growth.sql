@@ -8,10 +8,11 @@
 --
 -- Weeks start on Monday, Pacific time. The newest one isn't over yet.
 --
--- "Team" is the support team (support_emails) and the people we know who test
--- Regibee (star_emails). Their accounts, lists and events are left out, except
--- in the two team_ columns: guests who reply to a team member's event are real
--- guests, but they don't show that anyone else is using Regibee.
+-- "Team" is the support team (support_emails). Their accounts, lists and events
+-- are left out, except in the two team_ columns: guests who reply to a team
+-- member's event are real guests, but they don't show that anyone else is using
+-- Regibee. Testers (star_emails) count like anyone else, since they host real
+-- events.
 --
 -- An account, list or event that was deleted isn't counted, so an old week can
 -- go down.
@@ -35,8 +36,7 @@ with accounts as (
     u.id,
     lower(u.email) as email,
     u.created_at,
-    exists (select 1 from public.support_emails s where lower(s.email) = lower(u.email))
-      or exists (select 1 from public.star_emails s where lower(s.email) = lower(u.email)) as team
+    exists (select 1 from public.support_emails s where lower(s.email) = lower(u.email)) as team
   from auth.users u
   where not coalesce(u.is_anonymous, false) and u.email_confirmed_at is not null
 ),

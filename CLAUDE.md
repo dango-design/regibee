@@ -29,7 +29,7 @@ Each line names the sections in the file. A code comment that says `see "Support
 - [end-to-end-tests.md](.claude/rules/end-to-end-tests.md): "End-to-end tests".
 - [browser-extension.md](.claude/rules/browser-extension.md): "Browser extension".
 - [mobile-app.md](.claude/rules/mobile-app.md): "Mobile app" (the app, and the loaders and server actions older app builds still call).
-- [analytics.md](.claude/rules/analytics.md): "Analytics" (what may and may not be sent to PostHog), "The weekly growth brief".
+- [analytics.md](.claude/rules/analytics.md): "Analytics" (what may and may not be sent to PostHog), "Replies to comments" (whether people open the push and the email about a reply), "The weekly growth brief".
 - [search-engines.md](.claude/rules/search-engines.md): "Search engines", "Link previews" (the picture and title a messaging app shows for a Regibee link).
 
 Put a new rule in the file for its area. Put it here only if every change needs it. List a new file above and in AGENTS.md. Keep each file under 40,000 characters, since Claude Code cuts off a longer one (`wc -m .claude/rules/*.md`). When you add or move code, check that a `paths` pattern of that area matches it.
