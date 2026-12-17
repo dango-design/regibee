@@ -42,7 +42,9 @@ export type AnalyticsEvents = {
   event_cancelled: { emailed: number };
   rsvp_submitted: { answer: string };
   /** Never add the comment's words or who wrote it. */
-  event_comment_posted: { from_host: boolean };
+  event_comment_posted: { from_host: boolean; is_reply: boolean };
+  /** Never add the words, the gift or who gave it. `with_words` is false for only a heart. */
+  gift_thanked: { with_words: boolean };
   /** Never add a property: a gift idea and what's in it must stay secret. */
   gift_idea_saved: NoProperties;
   follow_requested: NoProperties;

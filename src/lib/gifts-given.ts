@@ -6,6 +6,7 @@
 //
 // It imports only shared files, so the phone app can share it.
 
+import type { GiftThanks } from "./gift-thanks.ts";
 import { formatAmount } from "./money.ts";
 
 /** The columns of `purchases` these rules read. */
@@ -69,6 +70,10 @@ export interface GivenGift {
    */
   href: string | null;
   createdAt: string;
+  /** What the viewer wrote with it. Missing from older servers' answers, like `thanks`. */
+  message?: string | null;
+  /** The thank-you its owners sent. A group gift's goes to everyone in it. */
+  thanks?: GiftThanks | null;
 }
 
 export interface GivenList {

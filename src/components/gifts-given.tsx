@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Gift, HandCoins, Users } from "lucide-react";
+import { GiftThanksLine } from "@/components/gift-thanks";
 import { ItemImage } from "@/components/item-image";
 import { Tag } from "@/components/ui/tag";
 import { formatReservedUntil } from "@/lib/gifts";
@@ -94,6 +95,10 @@ function GivenGiftCard({ gift }: { gift: GivenGift }) {
             Reserved until {formatReservedUntil(gift.reservedUntil, "short")}
           </Tag>
         )}
+        {gift.message && (
+          <p className="mt-1.5 text-sm break-words whitespace-pre-line text-secondary">&ldquo;{gift.message}&rdquo;</p>
+        )}
+        {gift.thanks && <GiftThanksLine thanks={gift.thanks} className="mt-1.5" />}
       </div>
     </li>
   );

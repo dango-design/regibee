@@ -7,6 +7,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { eventHostIds, getEventForGuestManager } from "@/lib/events-server";
 import { getSessionUser } from "@/lib/viewer";
 import { track } from "@/lib/analytics-server";
+import { tellAboutReply } from "@/lib/comment-replies-server";
 import { commentPush } from "@/lib/push";
 import { sendPush } from "@/lib/push-server";
 import { loadCommentReactions } from "@/lib/event-comments-server";
@@ -22,9 +23,12 @@ import type { EventDetails } from "@/lib/events";
 // posts from their own link, found by its token, so it needs no account. A
 // host posts from their account. Hosts can delete any comment, and anyone can
 // delete their own. Anyone who can post can react to any comment, their own
-// included, with an emoji. A guest's comment sends the hosts a push on phones
-// with notifications on. Nobody is emailed about a comment, and a reaction
-// tells nobody.
+// included, with an emoji, and reply to it. A guest's comment sends the hosts
+// a push on phones with notifications on. A reply also tells whoever wrote the
+// comment it answers (src/lib/comment-replies-server.ts). A reaction tells
+// nobody.
+
+const COMMENT_ID = /^[0-9a-f-]{36}$/i;
 
 type Result<T = object> = ({ error: null } & T) | { error: string };
 
@@ -79,12 +83,41 @@ function revalidate(event: Pick<EventDetails, "id" | "slug">) {
   revalidatePath(`/dashboard/events/${event.id}`);
 }
 
-export async function postEventComment(input: EventCommentInput & { body: string }): Promise<Result<{ id: string }>> {
+/** The comment a reply is to. */
+interface AnsweredComment {
+  id: string;
+  guest_id: string | null;
+  author_id: string | null;
+  thread_id: string | null;
+}
+
+/** Posts a comment, or with `replyTo`, a reply to that comment. */
+export async function postEventComment(
+  input: EventCommentInput & { body: string; replyTo?: string | null },
+): Promise<Result<{ id: string }>> {
   const cleaned = cleanComment(input.body);
   if ("error" in cleaned) return { error: cleaned.error };
   const poster = await findPoster(input);
   if ("error" in poster) return { error: poster.error };
   if (poster.event.cancelled_at) return { error: "This event is cancelled." };
+
+  let answered: AnsweredComment | null = null;
+  if (input.replyTo) {
+    const gone = { error: "That comment isn't here anymore." };
+    if (typeof input.replyTo !== "string" || !COMMENT_ID.test(input.replyTo)) return gone;
+    const { data } = await supabaseAdmin
+      .from("event_comments")
+      .select("id, guest_id, author_id, thread_id")
+      .eq("id", input.replyTo)
+      .eq("event_id", poster.event.id)
+      .maybeSingle();
+    if (!data) return gone;
+    answered = data as AnsweredComment;
+  }
+  // Adding to your own comment tells nobody.
+  const ownComment =
+    answered !== null &&
+    (poster.kind === "guest" ? answered.guest_id === poster.guestId : answered.author_id === poster.userId);
 
   // A guest can post a few times a day, so nobody floods the wall.
   if (poster.kind === "guest") {
@@ -107,6 +140,14 @@ export async function postEventComment(input: EventCommentInput & { body: string
       author_id: poster.kind === "host" ? poster.userId : null,
       name: poster.name,
       body: cleaned.body,
+      ...(answered
+        ? {
+            // A reply to a reply joins the same thread.
+            thread_id: answered.thread_id ?? answered.id,
+            answers_id: answered.id,
+            reply_notice: answered.guest_id && !ownComment ? "waiting" : null,
+          }
+        : {}),
     })
     .select("id")
     .single();
@@ -117,12 +158,22 @@ export async function postEventComment(input: EventCommentInput & { body: string
   track(
     "event_comment_posted",
     poster.kind === "host" ? { userId: poster.userId } : { guest: true },
-    { from_host: poster.kind === "host" },
+    { from_host: poster.kind === "host", is_reply: answered !== null },
   );
-  if (poster.kind === "guest") {
+  const replyTo = ownComment ? null : answered;
+  if (replyTo || poster.kind === "guest") {
     after(async () => {
-      // A host who's on the guest list too doesn't hear about their own comment.
-      const hostIds = (await eventHostIds(poster.event)).filter((id) => id !== poster.accountId);
+      const told = replyTo
+        ? await tellAboutReply({
+            event: poster.event,
+            reply: { id: data.id as string, name: poster.name, body: cleaned.body },
+            answered: replyTo,
+          })
+        : [];
+      if (poster.kind !== "guest") return;
+      // A host who's on the guest list too doesn't hear about their own
+      // comment, and one who was replied to has heard.
+      const hostIds = (await eventHostIds(poster.event)).filter((id) => id !== poster.accountId && !told.includes(id));
       await sendPush(hostIds, commentPush(poster.event, poster.name, cleaned.body), "comment");
     });
   }
@@ -130,9 +181,12 @@ export async function postEventComment(input: EventCommentInput & { body: string
   return { error: null, id: data.id as string };
 }
 
-/** Deletes a comment: the guest's or host's own, or any comment for a host. */
+/**
+ * Deletes a comment: the guest's or host's own, or any comment for a host.
+ * Other people's replies to it stay, as comments of their own.
+ */
 export async function deleteEventComment(input: EventCommentInput & { commentId: string }): Promise<Result> {
-  if (typeof input.commentId !== "string" || !/^[0-9a-f-]{36}$/i.test(input.commentId)) {
+  if (typeof input.commentId !== "string" || !COMMENT_ID.test(input.commentId)) {
     return { error: "That comment wasn't found." };
   }
   const event = await findEventBySlug(input.slug);
@@ -166,8 +220,6 @@ export async function deleteEventComment(input: EventCommentInput & { commentId:
   revalidate(event);
   return { error: null };
 }
-
-const COMMENT_ID = /^[0-9a-f-]{36}$/i;
 
 /**
  * Adds the viewer's emoji to a comment, their own included, or takes it away if

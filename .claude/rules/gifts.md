@@ -19,6 +19,10 @@ paths:
   - "src/lib/gift-reservations*"
   - "src/lib/gift-reveals*"
   - "src/lib/gift-note-*"
+  - "src/lib/gift-thanks*"
+  - "src/lib/gift-shown-server.ts"
+  - "src/lib/actions/gift-thanks.ts"
+  - "src/components/gift-thanks*"
   - "src/lib/event-holds-server.ts"
   - "src/lib/group-gift*"
   - "src/lib/payment-*"
@@ -72,9 +76,22 @@ paths:
   - "e2e/deleted-item-gifts*"
   - "e2e/account-prompt*"
   - "e2e/group-gifts*"
+  - "e2e/gift-thanks*"
+  - "mobile/src/components/gift-thanks*"
+  - "mobile/src/app/registry/*/say-thanks.tsx"
 ---
 
 # Gifts and reservations
+
+## Saying thanks
+
+- A list's manager can thank whoever gave a gift: a heart, with words if they like (`src/lib/gift-thanks.ts`, which the app shares). The button is on each gift in Gift Activity, in the item's dialog and in a gift fund's window, and the dialog shows the email beside the form (`SayThanksDialog`, `src/components/gift-thanks.tsx`). The app's is `mobile/src/app/registry/[id]/say-thanks.tsx`.
+- `sendGiftThanks` (`src/lib/actions/gift-thanks.ts`) saves it in `gift_thanks` (`20261217084404_replies_to_notes_and_comments.sql`), which only the server reads, then emails the giver. Each gift gets one, whichever manager sends it. If the email can't go, nothing is saved. It can't be changed or taken back, since the email has gone.
+- The email comes in the manager's name and a reply goes to their address. The giver typed theirs, so it counts against the manager's daily emails (`reserveEmails`, kind `gift_thanks`). A giver with an account and the app also gets a push, which opens Saved → Given.
+- `canThankGift` decides which gifts: one that was given, with an email. Not a reservation, a Secret Santa's gift, or one a manager marked, whose giver never gave Regibee their address.
+- The server checks that the manager can see the gift (`giftToThank`, with `giftShownToManager` in `src/lib/gift-shown-server.ts`, which `updateGift` uses too). It gives one answer for every gift that can't be thanked, so an owner who hides gifts learns nothing.
+- The giver sees it, and their own message, under the gift on Saved → Given. A group gift's email goes to its organizer, who holds the reservation, and everyone who chipped in sees the thank-you on Given.
+- Only the giver and the list's managers see a thank-you. Never show one to other guests: it says who gave what.
 
 ## Gift holds
 

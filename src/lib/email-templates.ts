@@ -469,6 +469,39 @@ export function addressSentGuestHtml(opts: {
 }
 
 /**
+ * A list's manager thanks someone for a gift: a heart, with their own words
+ * if they wrote any. Under it is the gift, and what the giver wrote with it.
+ */
+export function giftThanksHtml(opts: {
+  senderName: string;
+  /** Their own words. Null when they sent only the heart. */
+  body: string | null;
+  giftTitle: string;
+  imageUrl?: string | null;
+  quantity?: number;
+  /** What the giver wrote with the gift. */
+  giftMessage?: string | null;
+  /** Null when the list is private now. */
+  list: { title: string; url: string } | null;
+}): string {
+  const quantity = opts.quantity ?? 1;
+  return emailLayout({
+    preheader: opts.body?.slice(0, 120) || `For “${opts.giftTitle}”.`,
+    eyebrow: opts.list?.title,
+    heading: `❤️ ${opts.senderName} says thank you`,
+    body: `
+      ${opts.body ? emailQuote(opts.body, opts.senderName) : ""}
+      <p style="${EMAIL_SMALL_STYLE}margin:16px 0 8px;">Your gift</p>
+      ${emailItemCard({ title: opts.giftTitle, imageUrl: opts.imageUrl, details: quantity > 1 ? `${quantity} of them` : null })}
+      ${opts.giftMessage ? `<p style="${EMAIL_SMALL_STYLE}">You wrote: “${multiline(opts.giftMessage)}”</p>` : ""}
+      ${emailLinks([{ href: opts.list?.url, label: "See the list" }])}`,
+    footer: `Reply to this email to reach ${escapeHtml(opts.senderName)}. You're getting this because you gave ${
+      opts.list ? `a gift from ${escapeHtml(opts.list.title)}` : "this gift"
+    } on Regibee.`,
+  });
+}
+
+/**
  * Sent once, the day after an event, to the owner of a list that hid what was
  * reserved from them: the gifts reserved before the event are revealed.
  */
@@ -1219,6 +1252,40 @@ export function guestMessageHtml(opts: {
       ${emailLinks([{ href: opts.rsvpUrl, label: "See the invitation or change your RSVP" }])}`,
     footer: guestListFooter(opts.hostName, opts.eventTitle),
   });
+}
+
+/**
+ * Someone replied to a guest's comments on the invitation. A guest gets one
+ * of these a day at most, so it can hold several replies.
+ */
+export function commentRepliesHtml(opts: {
+  eventTitle: string;
+  /** Oldest first. `comment` is what the guest wrote. */
+  replies: { name: string; body: string; comment: string }[];
+  /** The guest's own invitation, at its comments. */
+  commentsUrl: string;
+}): string {
+  const who = [...new Set(opts.replies.map((reply) => reply.name))];
+  return emailLayout({
+    preheader: `${opts.replies[0]?.name}: ${opts.replies[0]?.body.slice(0, 120)}`,
+    eyebrow: opts.eventTitle,
+    heading: who.length === 1 ? `${who[0]} replied to you` : `${who.length} people replied to you`,
+    body: `
+      ${opts.replies
+        .map(
+          (reply) => `<p style="${EMAIL_SMALL_STYLE}margin:20px 0 0;">You wrote: “${multiline(clipLine(reply.comment))}”</p>
+      ${emailQuote(reply.body, reply.name)}`,
+        )
+        .join("")}
+      ${emailButton(opts.commentsUrl, "See the comments")}`,
+    footer: `You're getting this because you commented on the invitation to ${escapeHtml(opts.eventTitle)} on Regibee. We send these once a day at most.`,
+  });
+}
+
+/** Enough of a comment to tell which one it is. */
+function clipLine(text: string, max = 140): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
 }
 
 /** Sent when the host changes the date, time or place. */

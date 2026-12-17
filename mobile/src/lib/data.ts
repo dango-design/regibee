@@ -148,6 +148,7 @@ function toGift(p: ListPagePurchase): Gift {
     cash_fund_id: p.cash_fund_id,
     hide_giver: Boolean(p.hide_giver),
     recorded: Boolean(p.recorded),
+    thanks: p.thanks,
     kind: p.cash_fund_id ? "fund" : "item",
     for_title: p.item_title,
     item_price: p.registry_items?.price ?? null,
@@ -168,7 +169,7 @@ export function fromListPage(data: ListPageData): RegistryDetail {
       minimum_condition: item.minimum_condition as UsedCondition | null,
       purchases: gifts
         .filter((g) => g.registry_item_id === item.id)
-        .map(({ id, status, reserved_until, buyer_name, quantity, created_at, hide_giver, message, buyer_email, amount, recorded }) => ({
+        .map(({ id, status, reserved_until, buyer_name, quantity, created_at, hide_giver, message, buyer_email, amount, recorded, thanks }) => ({
           id,
           status,
           reserved_until,
@@ -180,6 +181,7 @@ export function fromListPage(data: ListPageData): RegistryDetail {
           buyer_email,
           amount,
           recorded,
+          thanks,
         })),
     })),
     funds: data.funds.map((fund) => ({ ...fund, registry_id: registry.id })),
@@ -649,6 +651,16 @@ export function useUpdateGift(registryId: string) {
     async ({ gift, input }) => {
       if (isDemo()) return demo.updateGift(registryId, gift.id, input);
       await act("registry.updateGift", gift.id, registryId, input);
+    }
+  );
+}
+
+/** Thanks someone for a gift, as the website does (src/components/gift-thanks.tsx). They get an email. */
+export function useSayThanks(registryId: string) {
+  return useListChange<{ gift: Pick<Gift, "id">; body: string }>(
+    () => registryId,
+    async ({ gift, body }) => {
+      await act("giftThanks.sendGiftThanks", gift.id, registryId, { body });
     }
   );
 }

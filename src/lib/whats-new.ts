@@ -63,6 +63,21 @@ export const UPDATES: Update[] = [
     body: "A co-host can now add guests and manage only the ones they added, or manage the whole guest list without changing the event. The owner picks in the event's Settings.",
   },
   {
+    date: "2026-12-17",
+    size: "big",
+    icon: "friends",
+    title: "Say thanks for a gift",
+    body: "Open Gift Activity on your list and send a ❤️, with a note if you like. Your friend gets it by email and sees it beside their gift under Saved → Given.",
+    app: {
+      body: "Open a gift on your list and send a ❤️, with a note if you like. Your friend gets it by email and sees it beside their gift in Saved, under Given.",
+    },
+  },
+  {
+    date: "2026-12-17",
+    size: "small",
+    title: "Reply to a comment on an invitation, and hear when someone replies to yours",
+  },
+  {
     date: "2026-12-16",
     size: "small",
     title: "The phone app now notifies you about invitations, reminders and messages from an event's hosts",

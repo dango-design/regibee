@@ -6,6 +6,7 @@
 import type { EventBandLook } from "./event-design";
 import type { EventType } from "./events";
 import type { GiftProfile } from "./gift-profile";
+import type { GiftThanks } from "./gift-thanks";
 import type { GiftVisibility } from "./gifts";
 import type { DetailField, ShownSide } from "./item-details";
 import type { LinkSide } from "./link-swaps";
@@ -175,6 +176,8 @@ export interface ListPagePurchase {
   hide_giver?: boolean | null;
   /** A list manager marked the item as gifted and typed this in. Missing from older servers' answers. */
   recorded?: boolean;
+  /** The thank-you a manager sent for it (src/lib/gift-thanks.ts). Missing from older servers' answers. */
+  thanks?: GiftThanks | null;
   item_title: string;
   registry_items: { title: string; registry_id: string; price: number | null; is_parent_purchased?: boolean } | null;
   cash_funds: { title: string; registry_id: string } | null;
