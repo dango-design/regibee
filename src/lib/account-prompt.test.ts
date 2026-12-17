@@ -4,27 +4,43 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   accountLoginHref,
-  accountPromptBenefits,
+  accountOffer,
   accountPromptEmailHint,
   accountSignupHref,
+  rsvpPromptContext,
 } from "./account-prompt.ts";
 
-test("an RSVP's card leads with the Events tab", () => {
-  assert.equal(accountPromptBenefits("rsvp")[0], "Find this event on your Events tab");
+test("an RSVP's offer leads to the guest's own invitation, and still names the Events tab", () => {
+  const offer = accountOffer("rsvp");
+  assert.equal(offer.title, "Planning something too?");
+  assert.equal(offer.startAt, "/dashboard/new?first=events");
+  assert.ok(offer.benefits.includes("Find this event on your Events tab"));
 });
 
-test("a gift's card leads with the gifts given", () => {
-  assert.equal(accountPromptBenefits("gift")[0], "See every gift you've given in one place");
-  assert.ok(!accountPromptBenefits("gift").some((line) => line.includes("Events tab")));
+test("a gift's offer leads to the guest's own wishlist, and never names the Events tab", () => {
+  const offer = accountOffer("gift");
+  assert.equal(offer.startAt, "/dashboard/new");
+  assert.ok(offer.benefits.includes("See every gift you've given in one place"));
+  assert.ok(!offer.benefits.some((line) => line.includes("Events tab")));
+});
+
+test("a meal train, an event with no occasion and an unknown one aren't asked about planning something", () => {
+  for (const type of ["meal_train", "other", null, undefined]) assert.equal(rsvpPromptContext(type), "quiet");
+  for (const type of ["baby_shower", "potluck", "gathering"]) assert.equal(rsvpPromptContext(type), "rsvp");
+  assert.equal(accountOffer("quiet").title, "Keep track of this with a free account");
+  // No line in the email, and signing up comes back to the invitation.
+  assert.equal(accountOffer("quiet").emailLine, null);
+  assert.equal(accountOffer("quiet").startAt, null);
 });
 
 test("the hint names the guest's email, and is left out without one", () => {
-  assert.equal(accountPromptEmailHint(" sam@example.com "), "Sign up or log in with sam@example.com to see it there.");
-  assert.equal(accountPromptEmailHint(""), null);
-  assert.equal(accountPromptEmailHint(null), null);
+  assert.equal(accountPromptEmailHint("rsvp", " sam@example.com "), "Sign up or log in with sam@example.com to find this event there.");
+  assert.equal(accountPromptEmailHint("gift", "sam@example.com"), "Sign up or log in with sam@example.com to find your gifts there.");
+  assert.equal(accountPromptEmailHint("rsvp", ""), null);
+  assert.equal(accountPromptEmailHint("rsvp", null), null);
 });
 
-test("sign-up comes back to the page and fills in the email", () => {
+test("sign-up goes on to the page it was given and fills in the email", () => {
   const href = accountSignupHref("/e/party-abc?g=tok_1", "sam+gifts@example.com");
   const url = new URL(href, "https://example.com");
   assert.equal(url.pathname, "/signup");

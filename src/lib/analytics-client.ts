@@ -7,8 +7,11 @@
 
 import posthog from "posthog-js";
 
-/** Every click the browser sends, with the only properties it may carry. */
+/** Every click the browser sends, with the only properties it may carry. One is a view, not a click. */
 export type ClickEvents = {
+  /** A guest had the offer of an account on screen (src/components/account-prompt.tsx). `context` is which wording. */
+  account_offer_seen: { context: "rsvp" | "quiet" | "gift" };
+  account_offer_clicked: { context: "rsvp" | "quiet" | "gift"; choice: "sign_up" | "log_in" };
   /** Someone copied or shared a list's, an event's or one item's link to send it. */
   link_copied: { page: "list" | "event" | "item" };
 };

@@ -34,6 +34,12 @@ type Story = StoryObj<typeof AccountPrompt>;
 /** Under a guest's RSVP, on the invitation. */
 export const AfterRsvp: Story = {};
 
+/** Under an RSVP to a meal train, or to an event with no occasion: it may be a memorial. */
+export const AfterQuietRsvp: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: { context: "quiet" },
+};
+
 /** On a list's page, once a signed-out guest has given a gift there. */
 export const AfterGift: Story = {
   parameters: { storyScreenshot: { skip: true } },
@@ -62,7 +68,7 @@ export const Closed: Story = {
   parameters: { storyScreenshot: { skip: true } },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Close" }));
-    await expect(canvas.queryByRole("heading", { name: /free account/i })).toBeNull();
+    await expect(canvas.queryByRole("heading", { name: "Planning something too?" })).toBeNull();
     await expect(localStorage.getItem(ACCOUNT_PROMPT_CLOSED_KEY)).toBe("1");
   },
 };

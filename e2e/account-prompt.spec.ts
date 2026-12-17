@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "./test";
 import { createAccount, createRegistryWithItem, db, reserveGift, signIn, uniqueEmail, uniqueId } from "./fixtures";
+import { linkCalled, waitForEmail } from "./mailbox";
 
 test("a gift given signed out shows under Given once the guest signs in with that email", async ({ page }) => {
   const { owner, registry, item } = await createRegistryWithItem();
@@ -16,17 +17,17 @@ test("a gift given signed out shows under Given once the guest signs in with tha
   await dialog.getByRole("button", { name: "I bought it" }).click();
   await dialog.getByRole("button", { name: "Yes, I bought it" }).click();
   await expect(dialog.getByRole("heading", { name: "Thank you!" })).toBeVisible();
-  // The thank-you offers an account, coming back to the list with the name and email filled in.
-  const signUp = dialog.getByRole("link", { name: "Make a free account" });
+  // The thank-you offers an account that starts a wishlist, with the name and email filled in.
+  const signUp = dialog.getByRole("link", { name: "Make your own wishlist" });
   const href = new URL((await signUp.getAttribute("href"))!, "http://localhost");
   expect(href.pathname).toBe("/signup");
-  expect(href.searchParams.get("redirect")).toBe(`/r/${registry.slug}`);
+  expect(href.searchParams.get("redirect")).toBe("/dashboard/new");
   expect(href.searchParams.get("email")).toBe(gil.email.toUpperCase());
   expect(href.searchParams.get("name")).toBe("Gil Giver");
   await dialog.getByRole("button", { name: "Done" }).click();
   // On a later visit to the list, the card stays until it's closed.
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Keep track of this with a free account" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Want a wishlist of your own?" })).toBeVisible();
 
   // A gift to a fund with Gil's email, a gift the owner recorded with it (Gil
   // never gave it to Regibee), and one released, which isn't Gil's anymore.
@@ -74,7 +75,7 @@ test("a gift given signed out shows under Given once the guest signs in with tha
   // Signed in, the list offers no account.
   await page.goto(`/r/${registry.slug}`);
   await expect(page.getByText(item.title).first()).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Keep track of this with a free account" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Want a wishlist of your own?" })).toHaveCount(0);
 });
 
 test("a signed-out guest's RSVP offers an account until they close it", async ({ page }) => {
@@ -84,7 +85,7 @@ test("a signed-out guest's RSVP offers an account until they close it", async ({
   const { data: event, error } = await db
     .from("events")
     .insert({ owner_id: host.id, slug: `e2e-account-${id}`, title: `Game Night ${id}`, event_type: "gathering" })
-    .select("id, slug")
+    .select("id, slug, title")
     .single();
   if (error) throw error;
   const token = randomUUID().replace(/-/g, "");
@@ -96,19 +97,27 @@ test("a signed-out guest's RSVP offers an account until they close it", async ({
   const rsvpPath = `/e/${event.slug}?g=${token}`;
   await page.goto(rsvpPath);
   // Nothing to offer before the guest answers.
-  await expect(page.getByRole("heading", { name: "Keep track of this with a free account" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Planning something too?" })).toHaveCount(0);
   await expect(async () => {
     await page.getByRole("button", { name: "Going" }).click();
     await expect(page.getByRole("button", { name: "Going" })).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
   }).toPass();
   await page.getByRole("button", { name: "Send RSVP" }).click();
 
-  const card = page.getByRole("region", { name: "Keep track of this with a free account" });
+  const card = page.getByRole("region", { name: "Planning something too?" });
   await expect(card).toBeVisible();
   await expect(card.getByText("Find this event on your Events tab")).toBeVisible();
-  await expect(card.getByText(`Sign up or log in with ${guestEmail} to see it there.`)).toBeVisible();
-  const href = new URL((await card.getByRole("link", { name: "Make a free account" }).getAttribute("href"))!, "http://localhost");
-  expect(href.searchParams.get("redirect")).toBe(rsvpPath);
+  await expect(card.getByText(`Sign up or log in with ${guestEmail} to find this event there.`)).toBeVisible();
+  const href = new URL((await card.getByRole("link", { name: "Make your own invitation" }).getAttribute("href"))!, "http://localhost");
+  expect(href.searchParams.get("redirect")).toBe("/dashboard/new?first=events");
+  // Logging in comes back to the guest's own link.
+  const logIn = new URL((await card.getByRole("link", { name: "Log in" }).getAttribute("href"))!, "http://localhost");
+  expect(logIn.searchParams.get("redirect")).toBe(rsvpPath);
+
+  // The confirmation email offers the same.
+  const confirmation = await waitForEmail(guestEmail, `You're going to ${event.title}`);
+  const fromEmail = new URL(linkCalled(confirmation, "Sign up free"));
+  expect(`${fromEmail.pathname}${fromEmail.search}`).toBe(`${href.pathname}${href.search}`);
   expect(href.searchParams.get("name")).toBe("Gwen");
 
   // On a later visit it's still there, until the guest closes it.
@@ -124,4 +133,40 @@ test("a signed-out guest's RSVP offers an account until they close it", async ({
   await page.goto(`${href.pathname}${href.search}`);
   await expect(page.getByRole("textbox", { name: "Your name" })).toHaveValue("Gwen");
   await expect(page.getByRole("textbox", { name: "Email" })).toHaveValue(guestEmail);
+});
+
+test("a guest with an account, and a guest of an event with no occasion, get no offer in the confirmation email", async ({ page }) => {
+  const host = await createAccount("Hana Host");
+  const member = await createAccount("Mia Member");
+  const helperEmail = uniqueEmail("hugo");
+  const id = uniqueId();
+  const { data: events, error } = await db
+    .from("events")
+    .insert([
+      { owner_id: host.id, slug: `e2e-offer-${id}`, title: `Picnic ${id}`, event_type: "gathering" },
+      { owner_id: host.id, slug: `e2e-quiet-${id}`, title: `Remembering Ro ${id}`, event_type: "other" },
+    ])
+    .select("id, slug, title");
+  if (error) throw error;
+
+  for (const { event, name, email } of [
+    { event: events[0], name: "Mia", email: member.email },
+    { event: events[1], name: "Hugo", email: helperEmail },
+  ]) {
+    const token = randomUUID().replace(/-/g, "");
+    const { error: guestError } = await db
+      .from("event_guests")
+      .insert({ event_id: event.id, name, email, token, rsvp_status: "pending" });
+    if (guestError) throw guestError;
+    await page.goto(`/e/${event.slug}?g=${token}`);
+    await expect(async () => {
+      await page.getByRole("button", { name: "Going" }).click();
+      await expect(page.getByRole("button", { name: "Going" })).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+    }).toPass();
+    await page.getByRole("button", { name: "Send RSVP" }).click();
+    const confirmation = await waitForEmail(email, `You're going to ${event.title}`);
+    expect(confirmation.html).not.toContain("Sign up free");
+  }
+  // The card on the page keeps its quieter words for an event with no occasion.
+  await expect(page.getByRole("heading", { name: "Keep track of this with a free account" })).toBeVisible();
 });

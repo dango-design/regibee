@@ -93,6 +93,20 @@ function addressBlock(shippingAddress?: string): string {
     : "";
 }
 
+/** The offer of an account in a guest's confirmation email (src/lib/account-prompt.ts). Null leaves it out. */
+export interface EmailAccountOffer {
+  /** "Planning something too?" */
+  question: string;
+  /** "to make your own invitation.", after the link. */
+  rest: string;
+  signupUrl: string;
+}
+
+function accountOfferLine(offer: EmailAccountOffer | null | undefined): string {
+  if (!offer) return "";
+  return `<p>${escapeHtml(offer.question)} ${emailLink(offer.signupUrl, "Sign up free")} ${escapeHtml(offer.rest)}</p>`;
+}
+
 // ── Buyer Confirmations ──────────────────────────────────────
 
 /** Sent when a guest reserves an item. The item is held for them while they buy it. */
@@ -235,6 +249,7 @@ export function itemGivenBuyerHtml(opts: {
   itemImageUrl?: string | null;
   registryUrl?: string;
   undoUrl?: string;
+  accountOffer?: EmailAccountOffer | null;
 }): string {
   return emailLayout({
     preheader: `${opts.parentName} will see it's from you.`,
@@ -244,7 +259,8 @@ export function itemGivenBuyerHtml(opts: {
       ${emailItemCard({ title: opts.itemTitle, imageUrl: opts.itemImageUrl, details: itemDetails({ quantity: opts.quantity }) })}
       <p>${escapeHtml(opts.parentName)} will see it's from you, and will really appreciate it.</p>
       ${opts.registryUrl ? emailButton(opts.registryUrl, "See the list") : ""}
-      ${emailLinks([{ href: opts.undoUrl, label: "Undo this gift" }])}`,
+      ${emailLinks([{ href: opts.undoUrl, label: "Undo this gift" }])}
+      ${accountOfferLine(opts.accountOffer)}`,
     footer: `You're getting this because you gave a gift on ${escapeHtml(opts.registryTitle)}.`,
   });
 }
@@ -265,6 +281,7 @@ export function itemCoveredBuyerHtml(opts: {
   itemImageUrl?: string | null;
   registryUrl?: string;
   undoUrl?: string;
+  accountOffer?: EmailAccountOffer | null;
 }): string {
   return emailLayout({
     preheader: `${opts.parentName} will see it's from you.`,
@@ -275,7 +292,8 @@ export function itemCoveredBuyerHtml(opts: {
       <p>You covered the cost of the ${escapeHtml(opts.itemTitle)}, which makes this your gift. ${escapeHtml(opts.parentName)} will see it's from you. Thank you!</p>
       ${opts.registryUrl ? emailButton(opts.registryUrl, "See the list") : ""}
       ${emailLinks([{ href: opts.undoUrl, label: "Undo this gift" }])}
-      <p style="${EMAIL_SMALL_STYLE}">Didn't send it after all? Undo the gift, and it goes back on the list.</p>`,
+      <p style="${EMAIL_SMALL_STYLE}">Didn't send it after all? Undo the gift, and it goes back on the list.</p>
+      ${accountOfferLine(opts.accountOffer)}`,
     footer: `You're getting this because you gave a gift on ${escapeHtml(opts.registryTitle)}.`,
   });
 }
@@ -289,6 +307,7 @@ export function cashFundContributionBuyerHtml(opts: {
   registryTitle: string;
   paymentMethods?: { venmo?: string; paypal?: string; zelle?: string };
   registryUrl?: string;
+  accountOffer?: EmailAccountOffer | null;
 }): string {
   return emailLayout({
     preheader: `${opts.parentName} will see it's from you.`,
@@ -297,7 +316,8 @@ export function cashFundContributionBuyerHtml(opts: {
     body: `
       <p>Your gift goes to <strong>${escapeHtml(opts.fundTitle)}</strong>. ${escapeHtml(opts.parentName)} will really appreciate it.</p>
       ${formatPaymentBlock(opts.paymentMethods, { amount: opts.amount, title: opts.fundTitle })}
-      ${opts.registryUrl ? emailButton(opts.registryUrl, "See the list") : ""}`,
+      ${opts.registryUrl ? emailButton(opts.registryUrl, "See the list") : ""}
+      ${accountOfferLine(opts.accountOffer)}`,
     footer: `You're getting this because you gave to a gift fund on ${escapeHtml(opts.registryTitle)}. Regibee never handles the money.`,
   });
 }
@@ -980,6 +1000,7 @@ export function rsvpGuestConfirmationHtml(opts: {
   signups?: string[];
   /** The guest's answers to the host's RSVP questions. */
   answers?: { label: string; value: string }[];
+  accountOffer?: EmailAccountOffer | null;
 }): string {
   const { event } = opts;
   const signups = opts.signups ?? [];
@@ -1026,7 +1047,8 @@ export function rsvpGuestConfirmationHtml(opts: {
       ${calendar}
       ${exchange}
       ${emailButton(opts.rsvpUrl, "See the invitation")}
-      <p style="${EMAIL_SMALL_STYLE}">Plans changed? Use the same link to change your RSVP.</p>`,
+      <p style="${EMAIL_SMALL_STYLE}">Plans changed? Use the same link to change your RSVP.</p>
+      ${accountOfferLine(opts.accountOffer)}`,
     footer: `You're getting this because you replied to an invitation on Regibee.`,
   });
 }

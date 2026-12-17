@@ -57,8 +57,10 @@ import {
   giftRemovedBuyerHtml,
   followApprovedHtml,
   welcomeHtml,
+  type EmailAccountOffer,
   type EventEmailDetails,
 } from "./email-templates";
+import { accountOffer, accountSignupHref, rsvpPromptContext, type AccountPromptContext } from "./account-prompt";
 import { displayName, profilePath } from "./profile-link";
 import { honoreeDisplayName } from "./registry-copy";
 import {
@@ -386,6 +388,27 @@ export async function notifyItemReservationCancelled(
   }
 }
 
+/**
+ * The line in a guest's confirmation that offers a free account. Null for
+ * someone who has one, where the offer says nothing in an email, and when the
+ * check fails.
+ */
+async function accountOfferFor(
+  context: AccountPromptContext,
+  email: string,
+  name: string | null,
+): Promise<EmailAccountOffer | null> {
+  const offer = accountOffer(context);
+  if (!offer.emailLine || !offer.startAt) return null;
+  const { data: accountId, error } = await supabaseAdmin.rpc("account_id_for_email", { p_email: email });
+  if (error || accountId) return null;
+  return {
+    question: offer.title,
+    rest: offer.emailLine,
+    signupUrl: `${siteUrl()}${accountSignupHref(offer.startAt, email, name)}`,
+  };
+}
+
 /** Thanks a guest once they say they bought the item. */
 export async function confirmItemGiven(
   opts: Parameters<typeof itemGivenBuyerHtml>[0] & { buyerEmail: string } & Limited
@@ -396,7 +419,7 @@ export async function confirmItemGiven(
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.buyerEmail,
       subject: `Your gift is confirmed — "${opts.itemTitle}"`,
-      html: itemGivenBuyerHtml(opts),
+      html: itemGivenBuyerHtml({ ...opts, accountOffer: await accountOfferFor("gift", opts.buyerEmail, opts.buyerName) }),
     });
   } catch (err) {
     console.error("[email] Failed to send buyer gift confirmation:", err);
@@ -413,7 +436,7 @@ export async function confirmItemCovered(
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.buyerEmail,
       subject: `Your gift is confirmed — "${opts.itemTitle}"`,
-      html: itemCoveredBuyerHtml(opts),
+      html: itemCoveredBuyerHtml({ ...opts, accountOffer: await accountOfferFor("gift", opts.buyerEmail, opts.buyerName) }),
     });
   } catch (err) {
     console.error("[email] Failed to send buyer item covered confirmation:", err);
@@ -436,7 +459,7 @@ export async function confirmCashFundContribution(opts: {
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.buyerEmail,
       subject: `Your contribution is confirmed — "${opts.fundTitle}"`,
-      html: cashFundContributionBuyerHtml(opts),
+      html: cashFundContributionBuyerHtml({ ...opts, accountOffer: await accountOfferFor("gift", opts.buyerEmail, opts.buyerName) }),
     });
   } catch (err) {
     console.error("[email] Failed to send buyer cash fund confirmation:", err);
@@ -1445,7 +1468,8 @@ export async function confirmRsvpToGuest(opts: {
   inExchange?: boolean;
   /** When everyone gives everyone: whether the guest has added a wishlist or gift ideas. */
   hasWishlist?: boolean;
-  guest: { name: string; email: string; token: string };
+  /** `unnamed` is someone a guest added without a name ("Maria's guest"). */
+  guest: { name: string; email: string; token: string; unnamed?: boolean | null };
   /** "waitlist" for a yes that didn't fit under the event's limit. */
   status: "yes" | "no" | "maybe" | "waitlist";
   partySize: number;
@@ -1489,6 +1513,7 @@ export async function confirmRsvpToGuest(opts: {
           hasWishlist: opts.hasWishlist,
           signups: opts.signups?.claims ?? [],
           answers: opts.answers,
+          accountOffer: await accountOfferFor(rsvpPromptContext(opts.event.event_type), to, opts.guest.unnamed ? null : opts.guest.name),
         }),
         tags: guestEmailTags(opts.event.id),
         // The event as a calendar file: one tap adds it in Apple Mail and Outlook.

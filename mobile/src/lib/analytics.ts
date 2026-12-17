@@ -2,7 +2,8 @@
 //
 // What people create and give is counted on the website's server
 // (src/lib/analytics-server.ts), since the app runs the website's server
-// actions. This only adds how people move around the app. See "Analytics" in
+// actions. This only adds how people move around the app, and whether guests
+// take up the offer of an account. See "Analytics" in
 // the root CLAUDE.md.
 //
 // - Screens are named by their path, cleaned by @shared/analytics-urls, so
@@ -22,6 +23,7 @@ import PostHog from "posthog-react-native";
 import { useEffect } from "react";
 import { Platform } from "react-native";
 
+import type { AccountPromptContext } from "@shared/account-prompt";
 import { isUntrackedPath, scrubEventProperties, scrubPath } from "@shared/analytics-urls";
 import { SITE_URL } from "@/lib/supabase";
 
@@ -51,6 +53,20 @@ export const analytics: PostHog | null =
         },
       })
     : null;
+
+/**
+ * Counts the offer of an account that a signed-out guest sees after replying
+ * or giving a gift (src/components/account-prompt.tsx), as the website does.
+ * It goes under the phone's random id, never with anything about the guest.
+ */
+export function trackOffer(event: "account_offer_seen", properties: { context: AccountPromptContext }): void;
+export function trackOffer(
+  event: "account_offer_clicked",
+  properties: { context: AccountPromptContext; choice: "sign_up" | "log_in" },
+): void;
+export function trackOffer(event: string, properties: Record<string, string>): void {
+  analytics?.capture(event, properties);
+}
 
 /** Sends a screen view each time the app's route changes. */
 export function useScreenViews(): void {

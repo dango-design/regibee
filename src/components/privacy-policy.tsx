@@ -580,7 +580,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>
                 <strong className="font-semibold text-primary">Usage counts.</strong> The app tells PostHog which
                 screens you open and when it opens or closes, with your phone&apos;s model, system version and
-                language and the app&apos;s version, and, once you sign in, your account&apos;s ID. Screen names
+                language and the app&apos;s version, whether you saw or tapped the offer of an account while signed out,
+                and, once you sign in, your account&apos;s ID. Screen names
                 never say which registry, item or event, and the gift idea screen isn&apos;t counted. The app keeps a
                 random ID for your phone and any counts it hasn&apos;t sent yet. Signing out starts a new ID.
               </li>
@@ -828,7 +829,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 messages, what a registry holds, the words of a comment, the private part of a registry&apos;s or
                 invitation&apos;s link, or anything about your gift ideas. Guests&apos; gifts and RSVPs are counted
                 without any ID that ties them to each other or to a person. On the website, PostHog also gets where
-                people click and scroll on each page, and records some visits: the page as it looked, how it changed,
+                people click and scroll on each page and whether the offer of an account was seen or tapped, and
+                records some visits: the page as it looked, how it changed,
                 and where the mouse moved and clicked. A recording shows the words and pictures on the page, so it
                 can show the names of registries, items and people, and messages and comments that were on the
                 screen. It never shows what you type into a field, your gift ideas or the support team&apos;s pages,

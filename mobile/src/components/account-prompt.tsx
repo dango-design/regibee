@@ -12,8 +12,7 @@ import { View, type StyleProp, type ViewStyle } from "react-native";
 
 import {
   ACCOUNT_PROMPT_CLOSED_KEY,
-  ACCOUNT_PROMPT_TITLE,
-  accountPromptBenefits,
+  accountOffer,
   accountPromptEmailHint,
   type AccountPromptContext,
 } from "@shared/account-prompt";
@@ -21,6 +20,7 @@ import {
 import { Icon } from "@/components/icon";
 import { Button, IconButton, Text } from "@/components/ui";
 import { rememberReturn } from "@/lib/account-return";
+import { trackOffer } from "@/lib/analytics";
 import { useSession } from "@/lib/auth";
 import { kvStorage } from "@/lib/kv-storage";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -66,7 +66,7 @@ function closeForGood() {
 
 export interface AccountPromptProps {
   context: AccountPromptContext;
-  /** The website path to come back to after signing up or logging in, such as "/e/<slug>?g=<token>". */
+  /** The page the guest is on, as a website path such as "/e/<slug>?g=<token>". Logging in comes back to it. */
   returnTo: string;
   /** The email the guest gave, filled in on the sign-up screen. */
   email?: string | null;
@@ -85,16 +85,22 @@ export function AccountPrompt({ context, returnTo, email, name, variant = "card"
   const theme = useTheme();
   const { session, demo } = useSession();
   const isClosed = useClosed();
-  if (session || demo || isClosed) return null;
+  const hidden = Boolean(session) || demo || isClosed;
+  // Counted when it's drawn: the phone doesn't say whether it has been scrolled to.
+  useEffect(() => {
+    if (!hidden) trackOffer("account_offer_seen", { context });
+  }, [context, hidden]);
+  if (hidden) return null;
 
   const compact = variant === "compact";
-  const hint = accountPromptEmailHint(email);
+  const offer = accountOffer(context);
+  const hint = accountPromptEmailHint(context, email);
   const trimmedEmail = email?.trim() || "";
   const trimmedName = name?.trim() || "";
 
   return (
     <View
-      accessibilityLabel={compact ? ACCOUNT_PROMPT_TITLE : undefined}
+      accessibilityLabel={compact ? offer.title : undefined}
       style={[
         { gap: spacing.md, borderRadius: radius.lg, padding: spacing.lg },
         compact
@@ -105,14 +111,14 @@ export function AccountPrompt({ context, returnTo, email, name, variant = "card"
     >
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.sm }}>
         <Text variant={compact ? "subhead" : "headline"} accessibilityRole="header" style={{ flex: 1, fontWeight: "600" }}>
-          {ACCOUNT_PROMPT_TITLE}
+          {offer.title}
         </Text>
         {!compact ? (
           <IconButton icon="close" size={18} color={theme.textTertiary} accessibilityLabel="Close" onPress={closeForGood} />
         ) : null}
       </View>
       <View style={{ gap: 6 }}>
-        {accountPromptBenefits(context).map((line) => (
+        {offer.benefits.map((line) => (
           <View key={line} style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.sm }}>
             <Icon name="check" size={15} color={theme.tint} />
             <Text variant={compact ? "footnote" : "callout"} tone="secondary" style={{ flex: 1 }}>
@@ -123,12 +129,14 @@ export function AccountPrompt({ context, returnTo, email, name, variant = "card"
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm }}>
         <Button
-          title="Make a free account"
+          title={offer.action}
           size="medium"
           variant={compact ? "secondary" : "primary"}
           onPress={() => {
-            rememberReturn(returnTo);
-            router.push({ pathname: "/sign-up", params: { email: trimmedEmail, name: trimmedName, returnTo } });
+            const next = offer.startAt ?? returnTo;
+            trackOffer("account_offer_clicked", { context, choice: "sign_up" });
+            rememberReturn(next);
+            router.push({ pathname: "/sign-up", params: { email: trimmedEmail, name: trimmedName, returnTo: next } });
           }}
         />
         <Button
@@ -136,6 +144,7 @@ export function AccountPrompt({ context, returnTo, email, name, variant = "card"
           size="medium"
           variant="ghost"
           onPress={() => {
+            trackOffer("account_offer_clicked", { context, choice: "log_in" });
             rememberReturn(returnTo);
             // Back to the sign-in screen under this page, or in its place.
             router.dismissTo({ pathname: "/sign-in", params: { email: trimmedEmail } });
