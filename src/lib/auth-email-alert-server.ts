@@ -8,6 +8,7 @@ import {
   supabaseRateLimitsUrl,
   type AuthEmailAlertKind,
 } from "./auth-email-alert";
+import { alertRecipients } from "./site-alerts";
 
 const FROM = "Regibee <notifications@regibee.com>";
 const HOUR_MS = 60 * 60 * 1000;
@@ -51,8 +52,8 @@ export async function checkAuthEmails(now = new Date()) {
   const result = { emails: emails as number, limit, warnAt: authEmailWarnAt(limit), alert: kind, sent: false };
   if (!kind) return result;
 
-  const to = process.env.ALERT_EMAIL;
-  if (!to) {
+  const to = alertRecipients(process.env.ALERT_EMAIL);
+  if (to.length === 0) {
     console.warn(`[auth-emails] ${emails} of ${limit} account emails sent this hour, and ALERT_EMAIL isn't set`);
     return result;
   }

@@ -2,7 +2,21 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { commentPush, EXPO_PUSH_BATCH, expoMessages, isExpoPushToken, pushPath, rsvpPushBody, unregisteredTokens } from "./push.ts";
+import {
+  commentPush,
+  dayBeforePush,
+  eventCancelledPush,
+  eventChangePush,
+  eventSendPush,
+  EXPO_PUSH_BATCH,
+  expoMessages,
+  guestMessagePush,
+  isExpoPushToken,
+  ownInvitationPath,
+  pushPath,
+  rsvpPushBody,
+  unregisteredTokens,
+} from "./push.ts";
 
 const token = (n: number) => `ExponentPushToken[token-${n}]`;
 
@@ -65,6 +79,40 @@ test("pushPath prefers `opens`, which may name a tab, and falls back to `path`",
   for (const opens of ["https://example.com", "//example.com", "/events/e1?next=/x", "/events/e1?tab=a&next=b", 3]) {
     assert.equal(pushPath({ path: "/events/e1", opens }), "/events/e1");
   }
+});
+
+test("a guest's push opens their own invitation, without their RSVP token", () => {
+  const event = { slug: "garden-party-ab12", title: "Garden party" };
+  const own = { path: "/", opens: "/e/garden-party-ab12?mine=1" };
+  assert.equal(pushPath(own), ownInvitationPath(event.slug));
+  for (const opens of ["/e/garden-party-ab12?g=token", "/e/garden-party-ab12?mine=1&g=token", "/e/garden-party-ab12?mine=2"]) {
+    assert.equal(pushPath({ path: "/", opens }), "/");
+  }
+  assert.deepEqual(eventSendPush(event, "You're invited: Garden party", "Glinda"), {
+    title: "You're invited: Garden party",
+    body: "From Glinda",
+    ...own,
+  });
+  assert.deepEqual(dayBeforePush(event, "2 PM"), { title: "Tomorrow: Garden party", body: "2 PM", ...own });
+  assert.deepEqual(dayBeforePush(event, null), { title: "Tomorrow: Garden party", ...own });
+  assert.deepEqual(guestMessagePush(event, "Glinda", "Parking", "Behind the house."), {
+    title: "Glinda: Parking",
+    body: "Behind the house.",
+    ...own,
+  });
+  assert.deepEqual(eventChangePush(event, "New place: Garden party", null), { title: "New place: Garden party", ...own });
+});
+
+test("a cancelled event's push opens its page, unless the event was deleted", () => {
+  const event = { slug: "garden-party-ab12" };
+  const subject = "Cancelled: Garden party";
+  assert.deepEqual(eventCancelledPush(event, subject, "Rain.", true), {
+    title: subject,
+    body: "Rain.",
+    path: "/",
+    opens: "/e/garden-party-ab12?mine=1",
+  });
+  assert.deepEqual(eventCancelledPush(event, subject, null, false), { title: subject, path: "/" });
 });
 
 test("rsvpPushBody says how many people, and the guest's message", () => {

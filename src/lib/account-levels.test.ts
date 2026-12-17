@@ -23,9 +23,9 @@ test("star accounts can send more test emails than basic ones", () => {
   assert.ok(DAILY_TEST_EMAILS.star > DAILY_TEST_EMAILS.basic);
 });
 
-test("basic accounts together stay under Resend's free 100 a day", () => {
-  assert.ok(BASIC_SITE_DAILY_EMAILS < 100);
-  assert.ok(BASIC_SITE_DAILY_EMAILS >= DAILY_EMAILS.basic);
+test("basic accounts can send 60 emails a day each, and 500 together", () => {
+  assert.equal(DAILY_EMAILS.basic, 60);
+  assert.equal(BASIC_SITE_DAILY_EMAILS, 500);
 });
 
 test("star owners' pages can send more visitors' emails than basic owners' pages", () => {
@@ -33,10 +33,10 @@ test("star owners' pages can send more visitors' emails than basic owners' pages
   assert.ok(BASIC_SITE_DAILY_VISITOR_EMAILS >= DAILY_VISITOR_EMAILS.basic);
 });
 
-test("basic accounts and basic owners' pages together leave room for sign-up emails", () => {
-  // Resend's free plan sends 100 a day. Sign-up and password emails, and the
-  // daily reminders, need the rest.
-  assert.ok(BASIC_SITE_DAILY_EMAILS + BASIC_SITE_DAILY_VISITOR_EMAILS <= 90);
+test("basic accounts and basic owners' pages together stay under half of Resend's month", () => {
+  // Resend's Pro plan sends 50,000 a month. Star accounts, sign-up and password
+  // emails, and the daily reminders need the rest.
+  assert.ok((BASIC_SITE_DAILY_EMAILS + BASIC_SITE_DAILY_VISITOR_EMAILS) * 31 <= 25_000);
 });
 
 test("no message when every invitation went out", () => {

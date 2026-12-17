@@ -90,10 +90,10 @@ export async function processEventReminders(now: Date = new Date()): Promise<Rem
 async function remindDayBefore(event: EventDetails, only?: Set<string>): Promise<ReminderJobResult> {
   const { data: guestRows } = await supabaseAdmin
     .from("event_guests")
-    .select("id, name, email, token, household_id, unnamed, rsvp_status")
+    .select("id, name, email, token, profile_id, household_id, unnamed, rsvp_status")
     .eq("event_id", event.id)
     .not("rsvp_status", "in", "(requested,declined)");
-  const all = (guestRows || []) as Pick<EventGuest, "id" | "name" | "email" | "token" | "household_id" | "unnamed" | "rsvp_status">[];
+  const all = (guestRows || []) as Pick<EventGuest, "id" | "name" | "email" | "token" | "profile_id" | "household_id" | "unnamed" | "rsvp_status">[];
   // Everyone going, a kid with no address through their family (src/lib/households.ts).
   const going = familyEmails(
     all.filter((g) => g.rsvp_status === "yes"),
@@ -115,6 +115,7 @@ async function remindDayBefore(event: EventDetails, only?: Set<string>): Promise
       name: g.greeting,
       email: g.email,
       token: g.token,
+      profile_id: g.profile_id,
       signups: g.covers.flatMap((c) => (claims.get(c.id) ?? []).map(describeClaim)),
     })),
   });

@@ -17,8 +17,9 @@ export interface PushNotice {
   path: string;
   /**
    * Where a tap goes instead, when that's a tab of a screen
-   * ("/events/<id>?tab=comments") or a page of the website the app shows
-   * ("/address-request/<id>"). App builds from before it open `path`, so
+   * ("/events/<id>?tab=comments"), a page of the website the app shows
+   * ("/address-request/<id>") or a guest's own invitation
+   * (ownInvitationPath). App builds that don't know it open `path`, so
    * `path` must work alone.
    */
   opens?: string;
@@ -94,8 +95,9 @@ export function unregisteredTokens(batch: ExpoPushMessage[], tickets: ExpoPushTi
 export function pushPath(data: unknown): string | null {
   if (!data || typeof data !== "object") return null;
   const { path, opens } = data as { path?: unknown; opens?: unknown };
-  // The only query a push may carry is a tab's name.
-  if (typeof opens === "string" && /^\/(?!\/)[A-Za-z0-9/_-]*(\?tab=[a-z]+)?$/.test(opens)) return opens;
+  // The only query a push may carry is a tab's name, or `mine`. Never a
+  // guest's RSVP token: anyone who has it can answer as them.
+  if (typeof opens === "string" && /^\/(?!\/)[A-Za-z0-9/_-]*(\?(tab=[a-z]+|mine=1))?$/.test(opens)) return opens;
   return typeof path === "string" && /^\/(?!\/)[A-Za-z0-9/_-]*$/.test(path) ? path : null;
 }
 
@@ -117,4 +119,53 @@ export function commentPush(event: { id: string; title: string }, guestName: str
     path: `/events/${event.id}`,
     opens: `/events/${event.id}?tab=comments`,
   };
+}
+
+// ── To an event's guests ─────────────────────────────────────
+// Each goes next to an email (src/lib/email.ts), to the guests with an
+// account (src/lib/guest-push-server.ts). A push shows on a lock screen, so
+// none of them adds the event's address.
+
+/**
+ * A guest's own invitation, with no RSVP token in the path. The app asks the
+ * website for the invitation of whoever is signed in (`mine` on the
+ * invitationPage loader in src/lib/app-loaders.ts).
+ */
+export function ownInvitationPath(slug: string): string {
+  return `/e/${slug}?mine=1`;
+}
+
+/** App builds from before `mine` open Home, which lists the invitation. */
+function guestPush(slug: string, title: string, body?: string | null): PushNotice {
+  return { title, ...(body ? { body } : {}), path: "/", opens: ownInvitationPath(slug) };
+}
+
+/** An invitation, a save the date or a reminder to reply, with its email's subject and From name. */
+export function eventSendPush(event: { slug: string }, subject: string, fromName: string): PushNotice {
+  return guestPush(event.slug, subject, `From ${fromName}`);
+}
+
+/** The reminder the day before. `time` is "2 – 5 PM". */
+export function dayBeforePush(event: { slug: string; title: string }, time: string | null): PushNotice {
+  return guestPush(event.slug, `Tomorrow: ${event.title}`, time);
+}
+
+/** A message the host wrote. */
+export function guestMessagePush(event: { slug: string }, hostName: string, subject: string, body: string): PushNotice {
+  return guestPush(event.slug, `${hostName}: ${subject}`, body);
+}
+
+/** A new date, time or place. `when` is the new date and time, when either changed. */
+export function eventChangePush(event: { slug: string }, subject: string, when: string | null): PushNotice {
+  return guestPush(event.slug, subject, when);
+}
+
+/** The event is cancelled, with the host's note. A deleted event has no page left to open. */
+export function eventCancelledPush(
+  event: { slug: string },
+  subject: string,
+  note: string | null,
+  pageStaysUp: boolean,
+): PushNotice {
+  return pageStaysUp ? guestPush(event.slug, subject, note) : { title: subject, ...(note ? { body: note } : {}), path: "/" };
 }

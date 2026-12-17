@@ -1,6 +1,7 @@
 // Push notifications on this phone: follow requests, RSVPs to and comments on
-// your events, and gifts, suggestions and address requests on your lists. The
-// website's server sends them through Expo's push service
+// your events, gifts, suggestions and address requests on your lists, and
+// invitations, reminders, messages and changes for events you're a guest of.
+// The website's server sends them through Expo's push service
 // (src/lib/push-server.ts) to the tokens saved in push_tokens.
 //
 // - After sign-in, the app asks once for permission, gets this phone's Expo
