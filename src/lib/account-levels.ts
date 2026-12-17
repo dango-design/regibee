@@ -16,15 +16,15 @@
  * co-host and list-manager invites, list requests, invites to follow, an
  * address sent to a guest who asked for it, and test emails to anyone else.
  */
-export const DAILY_EMAILS = { basic: 50, star: 500 } as const;
+export const DAILY_EMAILS = { basic: 60, star: 500 } as const;
 
 /**
  * How many of those emails all basic accounts together can send in 24 hours.
- * Resend's free plan sends 100 emails a day for the whole site, and account
- * emails and gift and RSVP confirmations need some of them. Raise this if
- * Resend moves to a paid plan, which has no daily cap.
+ * Resend's Pro plan has no daily limit, and sends 50,000 a month for the whole
+ * site. This keeps many new accounts from sending a flood of emails between
+ * them. ALERT_EMAIL hears about it well before then (basic-email-alert.ts).
  */
-export const BASIC_SITE_DAILY_EMAILS = 60;
+export const BASIC_SITE_DAILY_EMAILS = 500;
 
 /**
  * How many emails one list, event or group gift can send in 24 hours because
@@ -39,9 +39,7 @@ export const DAILY_VISITOR_EMAILS = { basic: 20, star: 200 } as const;
 
 /**
  * How many of those emails the pages of all basic owners together can send
- * in 24 hours. With BASIC_SITE_DAILY_EMAILS, that leaves at least 10 of
- * Resend's free 100 a day for sign-up emails and the daily reminders. Raise
- * both if Resend moves to a paid plan.
+ * in 24 hours.
  */
 export const BASIC_SITE_DAILY_VISITOR_EMAILS = 30;
 

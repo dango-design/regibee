@@ -13,7 +13,8 @@ export interface EmailAttachment {
 
 export interface Email {
   from: string;
-  to: string;
+  /** One address, or several that all get the same email and see each other's address. */
+  to: string | string[];
   subject: string;
   html: string;
   replyTo?: string | string[];
@@ -78,7 +79,7 @@ function mailpitMailer(baseUrl: string): Mailer {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         From: mailpitAddress(email.from),
-        To: [mailpitAddress(email.to)],
+        To: [email.to].flat().map(mailpitAddress),
         ...(email.replyTo ? { ReplyTo: [email.replyTo].flat().map(mailpitAddress) } : {}),
         Subject: email.subject,
         HTML: email.html,
