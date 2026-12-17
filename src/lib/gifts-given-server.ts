@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getViewer } from "@/lib/viewer";
+import { loadGiftThanks } from "@/lib/gift-thanks-server";
 import { itemSharePath } from "@/lib/item-share";
 import {
   emailLikePattern,
@@ -22,6 +23,7 @@ export type { GiftsGivenData };
 interface PurchaseRow extends GivenPurchaseRow {
   quantity: number;
   amount: number | string | null;
+  message: string | null;
   created_at: string;
   registry_item_id: string | null;
   cash_fund_id: string | null;
@@ -59,7 +61,7 @@ export async function loadGiftsGiven(): Promise<GiftsGivenData | null> {
   const [purchasesRead, organizedRead, pledgesByAccount, pledgesByEmail] = await Promise.all([
     supabaseAdmin
       .from("purchases")
-      .select("id, buyer_email, status, reserved_until, recorded_by, quantity, amount, created_at, registry_item_id, cash_fund_id")
+      .select("id, buyer_email, status, reserved_until, recorded_by, quantity, amount, message, created_at, registry_item_id, cash_fund_id")
       .ilike("buyer_email", pattern)
       .is("recorded_by", null)
       .neq("status", "cancelled")
@@ -127,13 +129,14 @@ export async function loadGiftsGiven(): Promise<GiftsGivenData | null> {
   ];
   const fundIds = [...new Set(ownPurchases.map((p) => p.cash_fund_id).filter((id): id is string => Boolean(id)))];
 
-  const [itemsRead, fundsRead] = await Promise.all([
+  const [itemsRead, fundsRead, thanks] = await Promise.all([
     itemIds.length
       ? supabaseAdmin.from("registry_items").select("id, title, image_url, registry_id, is_parent_purchased").in("id", itemIds)
       : Promise.resolve({ data: [], error: null }),
     fundIds.length
       ? supabaseAdmin.from("cash_funds").select("id, title, registry_id").in("id", fundIds)
       : Promise.resolve({ data: [], error: null }),
+    loadGiftThanks([...ownPurchases.map((p) => p.id), ...liveGroupGifts.map((g) => g.purchase_id!)], viewer.id),
   ]);
   if (itemsRead.error) throw itemsRead.error;
   if (fundsRead.error) throw fundsRead.error;
@@ -164,6 +167,8 @@ export async function loadGiftsGiven(): Promise<GiftsGivenData | null> {
           groupRole: null,
           href: null,
           createdAt: p.created_at,
+          message: p.message,
+          thanks: thanks.get(p.id) ?? null,
         },
       });
       continue;
@@ -184,6 +189,8 @@ export async function loadGiftsGiven(): Promise<GiftsGivenData | null> {
           groupRole: null,
           href: null,
           createdAt: p.created_at,
+          message: p.message,
+          thanks: thanks.get(p.id) ?? null,
         },
       });
     }
@@ -210,6 +217,7 @@ export async function loadGiftsGiven(): Promise<GiftsGivenData | null> {
         groupRole: organizer ? "organizer" : "pledger",
         href,
         createdAt: organizer ? g.created_at : (pledge?.created_at ?? g.created_at),
+        thanks: thanks.get(g.purchase_id!) ?? null,
       },
     });
   }

@@ -752,6 +752,7 @@ const sampleComments: InvitationComments = {
   canPost: true,
   canModerate: false,
   canReact: true,
+  canReply: true,
 };
 
 const sampleGuestList = {
@@ -896,6 +897,7 @@ export const GuestListAfterRsvpAndNoTimes: Story = {
             canPost: true,
             canModerate: false,
             canReact: true,
+            canReply: true,
           }}
           timeZone="America/Los_Angeles"
           postAction={fn(async () => ({ error: "This is a story, so nothing was posted." }))}

@@ -143,6 +143,7 @@ export function sampleComments(opts: {
     showTimes,
     canPost: true,
     canReact: true,
+    canReply: true,
     canModerate: false,
   };
 }

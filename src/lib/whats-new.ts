@@ -56,6 +56,21 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-17",
+    size: "big",
+    icon: "friends",
+    title: "Say thanks for a gift",
+    body: "Open Gift Activity on your list and send a ❤️, with a note if you like. Your friend gets it by email and sees it beside their gift under Saved → Given.",
+    app: {
+      body: "Open a gift on your list and send a ❤️, with a note if you like. Your friend gets it by email and sees it beside their gift in Saved, under Given.",
+    },
+  },
+  {
+    date: "2026-12-17",
+    size: "small",
+    title: "Reply to a comment on an invitation, and hear when someone replies to yours",
+  },
+  {
     date: "2026-12-16",
     size: "small",
     title: "The phone app now notifies you about invitations, reminders and messages from an event's hosts",

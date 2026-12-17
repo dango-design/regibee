@@ -438,6 +438,10 @@ export interface InvitationComment {
   rsvp?: ShownAnswer | null;
   /** Its emoji reactions, in COMMENT_REACTIONS order. Older servers send none. */
   reactions?: CommentReaction[];
+  /** For a reply, the comment at the top of its thread. Older servers send none. */
+  threadId?: string | null;
+  /** Who a reply answers, when that isn't the thread's first comment. "You" for the viewer. */
+  answering?: string | null;
 }
 
 /** One guest's answer, as a line in the comments shows it. */
@@ -469,6 +473,8 @@ export interface InvitationComments {
   canModerate: boolean;
   /** The viewer can react to comments. Older servers send none. */
   canReact?: boolean;
+  /** The viewer can reply to comments. Older servers send none. */
+  canReply?: boolean;
 }
 
 /** A comment's text as typed, cleaned up, or an error to show. */
@@ -520,6 +526,59 @@ export function buildFeed(
     }
   }
   return feed;
+}
+
+/** A thread as the page shows it: a comment with the replies under it, oldest first. */
+export type ThreadedFeedItem =
+  | { kind: "comment"; comment: InvitationComment; replies: InvitationComment[] }
+  | Extract<FeedItem, { kind: "rsvps" }>;
+
+/**
+ * The feed with each reply under its thread's first comment. The server sends
+ * replies among the other comments, so app builds from before replies still
+ * show them. A reply whose first comment is gone stands on its own. Taking
+ * replies out can leave two lines of answers side by side, which become one.
+ */
+export function threadFeed(feed: FeedItem[]): ThreadedFeedItem[] {
+  const comments = feed.flatMap((item) => (item.kind === "comment" ? [item.comment] : []));
+  const ids = new Set(comments.map((comment) => comment.id));
+  const parentOf = (comment: InvitationComment) =>
+    comment.threadId && comment.threadId !== comment.id && ids.has(comment.threadId) ? comment.threadId : null;
+  const replies = new Map<string, InvitationComment[]>();
+  for (const comment of comments) {
+    const parent = parentOf(comment);
+    // The feed is newest first, and a thread reads oldest first.
+    if (parent) replies.set(parent, [comment, ...(replies.get(parent) ?? [])]);
+  }
+  const threaded: ThreadedFeedItem[] = [];
+  for (const item of feed) {
+    if (item.kind === "comment") {
+      if (!parentOf(item.comment)) {
+        threaded.push({ kind: "comment", comment: item.comment, replies: replies.get(item.comment.id) ?? [] });
+      }
+      continue;
+    }
+    const last = threaded[threaded.length - 1];
+    if (last?.kind === "rsvps") threaded[threaded.length - 1] = { ...last, rsvps: [...last.rsvps, ...item.rsvps] };
+    else threaded.push(item);
+  }
+  return threaded;
+}
+
+// ── Telling a guest about replies ────────────────────────────
+
+/** A guest gets at most one email about replies in this time, per event. */
+export const REPLY_EMAIL_EVERY_MS = 24 * 60 * 60 * 1000;
+
+/** Whether a guest who was last emailed about replies at `last` can get another email now. */
+export function replyEmailDue(last: string | null, now = Date.now()): boolean {
+  return !last || Date.parse(last) <= now - REPLY_EMAIL_EVERY_MS;
+}
+
+/** The subject of the email about new replies: "Maya replied to your comment on Remi's Shower". */
+export function replySubject(replies: { name: string }[], eventTitle: string): string {
+  const names = [...new Set(replies.map((reply) => reply.name))];
+  return `${nameList(names)} replied to your ${replies.length > 1 ? "comments" : "comment"} on ${eventTitle}`;
 }
 
 const ANSWER_WORDS: Record<ShownAnswer, { one: string; many: string; you: string }> = {

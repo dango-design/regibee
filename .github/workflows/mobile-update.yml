@@ -62,6 +62,7 @@ on:
       - src/lib/gift-emails.ts
       - src/lib/gift-ideas.ts
       - src/lib/gifts-given.ts
+      - src/lib/gift-thanks.ts
       - src/lib/gift-note-presets.ts
       - src/lib/gift-profile.ts
       - src/lib/gifts.ts

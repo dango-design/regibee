@@ -32,7 +32,11 @@ const lists: GivenList[] = [
     href: "/r/remi-and-max-abc123",
     gifts: [
       gift("20", "Hatch Rest+ Sound Machine", { reservedUntil: RESERVED_UNTIL }),
-      gift("18", "Burp cloths, 6 pack", { quantity: 2 }),
+      gift("18", "Burp cloths, 6 pack", {
+        quantity: 2,
+        message: "So excited for you both!",
+        thanks: { name: "Remi", body: "Thank you! We went through all twelve this week.", created_at: "2026-11-25T18:00:00Z", mine: false },
+      }),
       gift("16", "Diapers & wipes", { kind: "fund", amount: 50, href: "/r/remi-and-max-abc123" }),
       gift("14", "UPPAbaby Vista stroller", {
         kind: "group",
@@ -47,7 +51,9 @@ const lists: GivenList[] = [
     title: "Sam's Birthday Wishlist",
     href: "/r/sam-abc123",
     gifts: [
-      gift("09", "Climbing chalk bag"),
+      gift("09", "Climbing chalk bag", {
+        thanks: { name: "Sam", body: null, created_at: "2026-11-12T18:00:00Z", mine: false },
+      }),
       gift("05", "Cast iron skillet, 12 inch", { covered: true }),
     ],
   },
@@ -72,7 +78,7 @@ const meta: Meta<typeof GiftsGiven> = {
 export default meta;
 type Story = StoryObj<typeof GiftsGiven>;
 
-/** Gifts on three lists, the list with the newest gift first. */
+/** Gifts on three lists, the list with the newest gift first. Two were thanked, one with only a heart. */
 export const Default: Story = {};
 
 /** No gifts given with the account's email yet. */

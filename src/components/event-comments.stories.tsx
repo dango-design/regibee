@@ -43,6 +43,7 @@ const wall: InvitationComments = {
   canPost: true,
   canModerate: false,
   canReact: true,
+  canReply: true,
 };
 
 const meta: Meta<typeof EventComments> = {
@@ -101,5 +102,75 @@ export const AddAReaction: Story = {
     const ownComment = canvas.getByText("I'll bring the cake!").parentElement!;
     await expect(within(ownComment).getByRole("button", { name: "Nessa reacted with 😂" })).toBeVisible();
     await expect(within(ownComment).getByRole("button", { name: "Add a reaction" })).toBeVisible();
+  },
+};
+
+const threadComments: (InvitationComment & { created_at: string })[] = [
+  {
+    id: "t4",
+    name: "Nessa",
+    body: "I can take two more.",
+    created_at: "2026-03-09T17:10:00Z",
+    fromHost: false,
+    mine: false,
+    threadId: "t1",
+    answering: "You",
+  },
+  {
+    id: "t3",
+    name: "Glinda",
+    body: "Me please!",
+    created_at: "2026-03-09T16:30:00Z",
+    fromHost: false,
+    mine: true,
+    threadId: "t1",
+  },
+  {
+    id: "t2",
+    name: "Aunt Linda",
+    body: "There's parking for five cars, so please do.",
+    created_at: "2026-03-08T18:30:00Z",
+    fromHost: true,
+    mine: false,
+    threadId: "t1",
+    reactions: [{ emoji: "👍", count: 2, mine: true, names: ["Fiyero"] }],
+  },
+  {
+    id: "t1",
+    name: "Elphaba",
+    body: "Can't wait! Anyone want to carpool from downtown?",
+    created_at: "2026-03-07T21:05:00Z",
+    fromHost: false,
+    mine: false,
+    rsvp: "yes",
+  },
+];
+
+/** Replies sit under the comment that started the thread. A reply to another reply says who it answers. */
+export const WithReplies: Story = {
+  args: {
+    wall: { ...wall, comments: threadComments, feed: buildFeed(threadComments, [], { showTimes: true }) },
+  },
+};
+
+/** The guest replies to a comment in the box that opens under it. */
+export const Replying: Story = {
+  args: {
+    postAction: fn(async () => ({ error: null, id: "new-reply" })),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Reply to Elphaba" }));
+    await userEvent.type(canvas.getByRole("textbox", { name: "Reply to Elphaba" }), "I have room for two.");
+    await userEvent.click(canvas.getByRole("button", { name: "Post reply" }));
+    await expect(args.postAction).toHaveBeenCalledWith({
+      slug: "max-turns-30",
+      token: "token-glinda",
+      body: "I have room for two.",
+      replyTo: "c1",
+    });
+    const replies = await canvas.findByRole("list", { name: "Replies to Elphaba" });
+    await expect(within(replies).getByText("I have room for two.")).toBeVisible();
+    await expect(canvas.queryByRole("textbox", { name: "Reply to Elphaba" })).toBeNull();
   },
 };
