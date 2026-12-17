@@ -338,7 +338,8 @@ test("event hosting flow", async ({ page, browser }) => {
     note: "Counts at the top, then each guest with their answer and note. Cara still hasn't replied.",
   });
 
-  const dialog = page.getByRole("dialog");
+  // Named: the dialog that asks first is a dialog too while it closes.
+  const dialog = page.getByRole("dialog", { name: "Message guests" });
   await expect(async () => {
     await page.getByRole("button", { name: "Message guests" }).click();
     await expect(dialog).toBeVisible({ timeout: 1000 });

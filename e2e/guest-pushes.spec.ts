@@ -102,7 +102,8 @@ test("a guest gets a push for a message, a new time and a deleted event", async 
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
-  const messageDialog = page.getByRole("dialog");
+  // Named: the dialog that asks first is a dialog too while it closes.
+  const messageDialog = page.getByRole("dialog", { name: "Message guests" });
   await expect(async () => {
     await page.getByRole("button", { name: "Message guests" }).click();
     await expect(messageDialog).toBeVisible({ timeout: 1000 });
@@ -110,6 +111,7 @@ test("a guest gets a push for a message, a new time and a deleted event", async 
   await messageDialog.getByLabel("Subject").fill("Where to park");
   await messageDialog.getByRole("textbox", { name: "Message" }).fill("Parking is behind the building.");
   await messageDialog.getByRole("button", { name: /^Send/ }).click();
+  await confirmSend(page);
   const message = await waitForPush(phone, "Hal Host: Where to park");
   expect(message.body).toBe("Parking is behind the building.");
   expect(message.data).toEqual(opens);

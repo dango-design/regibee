@@ -344,7 +344,8 @@ test("the host messages everyone going, and replies go to the host", async ({ pa
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
-  const dialog = page.getByRole("dialog");
+  // Named: the dialog that asks first is a dialog too while it closes.
+  const dialog = page.getByRole("dialog", { name: "Message guests" });
   await expect(async () => {
     await page.getByRole("button", { name: "Message guests" }).click();
     await expect(dialog).toBeVisible({ timeout: 1000 });
@@ -379,7 +380,8 @@ test("with nobody to email, the host's message is posted on the invitation", asy
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
-  const dialog = page.getByRole("dialog");
+  // Named: the dialog that asks first is a dialog too while it closes.
+  const dialog = page.getByRole("dialog", { name: "Message guests" });
   await expect(async () => {
     await page.getByRole("button", { name: "Message guests" }).click();
     await expect(dialog).toBeVisible({ timeout: 1000 });
@@ -693,7 +695,8 @@ test("the hourly job sends a refused reminder again, only to the guests who miss
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 
 async function openMessageDialog(page: Page) {
-  const dialog = page.getByRole("dialog");
+  // Named: the dialog that asks first is a dialog too while it closes.
+  const dialog = page.getByRole("dialog", { name: "Message guests" });
   await expect(async () => {
     await page.getByRole("button", { name: "Message guests" }).click();
     await expect(dialog).toBeVisible({ timeout: 1000 });
