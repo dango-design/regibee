@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { sendEmail } from "@/lib/mailer";
 import { mainTestsAlert, startMainTests } from "@/lib/main-tests";
+import { alertRecipients } from "@/lib/site-alerts";
 
 export const dynamic = "force-dynamic";
 
@@ -29,8 +30,8 @@ export async function GET(request: NextRequest) {
   // Nothing else shows that the token expired, so this emails every day until
   // it's replaced.
   console.error(`[test-main] The tests on main didn't start: ${problem}`);
-  const to = process.env.ALERT_EMAIL;
-  if (to) {
+  const to = alertRecipients(process.env.ALERT_EMAIL);
+  if (to.length > 0) {
     await sendEmail({ from: "Regibee <notifications@regibee.com>", to, ...mainTestsAlert(problem) });
   }
   return NextResponse.json({ started: false, error: problem }, { status: 502 });
