@@ -60,9 +60,9 @@ export interface EventScene {
    */
   phone?: { height: number; stands: number; sky: string };
   /**
-   * For the same scenes, the part of the wide picture a card shows
+   * For the same scenes, the part of the wide picture a list's card shows
    * (sceneOnCard): from the left and the top, 0 to 100. The moon or the stork
-   * stays in view, below the countdown on an event's card.
+   * stays in view.
    */
   card?: { x: number; y: number };
   motion: SceneMotion | null;
@@ -130,11 +130,13 @@ export function eventScene(id: string | null | undefined): EventScene | null {
 }
 
 /**
- * The part of a scene's wide picture to show on a list's or an event's card,
+ * The part of a scene's picture to show on a list's or an event's card,
  * as percentages from the left and the top. It's low in most pictures, where
- * what they show is: their top is kept empty for words, and a card has none.
+ * what they show is: their top is kept empty for words, and a list's card has
+ * none. An event's picture has its name on it (`words`), so it shows the middle.
  */
-export function sceneOnCard(scene: Pick<EventScene, "card">): { left: `${number}%`; top: `${number}%` } {
+export function sceneOnCard(scene: Pick<EventScene, "card">, words = false): { left: `${number}%`; top: `${number}%` } {
+  if (words) return { left: "50%", top: "50%" };
   const { x, y } = scene.card ?? { x: 50, y: 75 };
   return { left: `${x}%`, top: `${y}%` };
 }

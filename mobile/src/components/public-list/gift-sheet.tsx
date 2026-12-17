@@ -94,10 +94,11 @@ export function GiftSheet({
   const ask = useAskForAddress();
 
   // A guest from an event invitation starts with the name and email they
-  // gave the host. Anyone else starts with their account's.
+  // gave the host. Anyone else starts with their account's: the server sends
+  // the profile's name (withAccountPrefill), since the session's
+  // user_metadata keeps the name from sign-up and never follows a rename.
   const prefill = page.guestPrefill;
-  const accountName = typeof session?.user.user_metadata?.full_name === "string" ? session.user.user_metadata.full_name : "";
-  const [name, setName] = useState(prefill?.name || accountName);
+  const [name, setName] = useState(prefill?.name ?? "");
   const [email, setEmail] = useState(prefill?.email || session?.user.email || "");
   const [quantity, setQuantity] = useState(1);
   const [message, setMessage] = useState("");

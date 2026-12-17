@@ -47,17 +47,41 @@ export function EmailPane({ email, className, fill = false }: { email: Previewed
   );
 }
 
+/** Takes the same room as EmailPane, while the email loads or when it couldn't. */
+function EmailPanePlaceholder({ state }: { state: "loading" | "failed" }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      {/* Two lines of text high, like the sender and subject. */}
+      <div aria-hidden="true" className="rounded-xl bg-secondary px-3 py-2 text-sm">
+        <p>&nbsp;</p>
+        <p>&nbsp;</p>
+      </div>
+      <div className="flex h-[26rem] items-center justify-center rounded-xl border border-secondary p-4 text-sm text-tertiary">
+        <p role="status" className="inline-flex items-center gap-2">
+          {state === "loading" && <Loader2 aria-hidden="true" className="size-4 animate-spin" />}
+          {state === "loading" ? "Loading preview…" : "The preview didn't load."}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 /**
  * A form with its email beside it, for a "wide" dialog. On a smaller screen,
  * Edit and Preview switch between the two. With no email to show, it's only
  * the form. Put the send button after this, so it shows with either one.
+ *
+ * When the email comes from the server, pass "loading" until it arrives and
+ * "failed" if it doesn't. Both keep the email's room. With null instead, the
+ * dialog grows when the email arrives and moves the buttons, and a click at
+ * that moment is lost.
  */
 export function WithEmailPreview({
   email,
   children,
   className,
 }: {
-  email: PreviewedEmail | null;
+  email: PreviewedEmail | "loading" | "failed" | null;
   children: ReactNode;
   /** For the column with the form. */
   className?: string;
@@ -83,7 +107,7 @@ export function WithEmailPreview({
         <div className={cx("flex min-w-0 flex-col gap-4", preview && "max-lg:hidden", className)}>{children}</div>
         {email && (
           <div className={cx("min-w-0", !preview && "max-lg:hidden")}>
-            <EmailPane email={email} />
+            {typeof email === "string" ? <EmailPanePlaceholder state={email} /> : <EmailPane email={email} />}
           </div>
         )}
       </div>

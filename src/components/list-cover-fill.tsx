@@ -37,10 +37,21 @@ export function coverPaint({ color, pattern }: { color: string; pattern: string 
 
 /**
  * A scene filling a list's or an event's card, whose box needs `relative` and
- * `overflow-hidden`. `small` is for a small box.
+ * `overflow-hidden`. `small` is for a small box. `words` is for an event's,
+ * which has its name on it.
  */
-export function SceneFill({ scene, small = false, className }: { scene: EventScene; small?: boolean; className?: string }) {
-  const { left, top } = sceneOnCard(scene);
+export function SceneFill({
+  scene,
+  small = false,
+  words = false,
+  className,
+}: {
+  scene: EventScene;
+  small?: boolean;
+  words?: boolean;
+  className?: string;
+}) {
+  const { left, top } = sceneOnCard(scene, words);
   return (
     // eslint-disable-next-line @next/next/no-img-element -- already the right size and format
     <img

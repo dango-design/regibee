@@ -12,7 +12,7 @@ import {
   listGroupsForOwner,
   listRegistryGroupIds,
 } from "@/lib/groups-server";
-import { MAX_FAMILY, householdKey, planCombine, type MemberInput } from "@/lib/households";
+import { MAX_FAMILY, cleanPersonName, householdKey, planCombine, type MemberInput } from "@/lib/households";
 import { isEmail } from "@/lib/events";
 import { readGroupName, type GroupSummary, type Person } from "@/lib/groups";
 
@@ -47,11 +47,12 @@ type TypedPerson = Person & { members?: MemberInput[] };
 function typedPeople(people: TypedPerson[]): { people: Person[] } | { error: string } {
   const out: Person[] = [];
   for (const [index, person] of (Array.isArray(people) ? people : []).entries()) {
-    const name = typeof person?.name === "string" ? person.name : "";
+    // Not cut to length here: checkPeople says when it's too long.
+    const name = typeof person?.name === "string" ? person.name.replace(/\s+/g, " ").trim() : "";
     const email = typeof person?.email === "string" && person.email.trim() ? person.email.trim().toLowerCase() : null;
     const members = (Array.isArray(person?.members) ? person.members : [])
       .map((m) => ({
-        name: typeof m?.name === "string" ? m.name.trim().slice(0, 100) : "",
+        name: cleanPersonName(m?.name),
         email: typeof m?.email === "string" && m.email.trim() ? m.email.trim().toLowerCase() : null,
         kid: m?.kid === true,
       }))
@@ -145,7 +146,8 @@ export async function updateGroupMember(
   const member = members.find((m) => m.id === memberId);
   if (!member) return { error: "That person isn't in this group anymore." };
 
-  const name = typeof input?.name === "string" ? input.name.trim() : "";
+  // Not cut to length here: checkPeople says when it's too long.
+  const name = typeof input?.name === "string" ? input.name.replace(/\s+/g, " ").trim() : "";
   const keepEmail = input?.email === undefined;
   const email = keepEmail
     ? member.email
@@ -190,7 +192,7 @@ export async function addToGroupFamily(
   const householdId = member.household_id ?? member.id;
   const typed = (Array.isArray(people) ? people : [])
     .map((p) => ({
-      name: typeof p?.name === "string" ? p.name.trim().slice(0, 100) : "",
+      name: cleanPersonName(p?.name),
       email: typeof p?.email === "string" && p.email.trim() ? p.email.trim().toLowerCase() : null,
       kid: p?.kid === true,
     }))

@@ -167,8 +167,9 @@ export interface EventGuest {
   /** 1 while the guest is coming or hasn't answered, 0 after a no. Every person is their own guest. */
   party_size: number;
   /**
-   * How many people the guest's family can grow to on the RSVP form, when the
-   * host gave it its own limit. The same on every person in a family. Null
+   * How many people the guest's family can grow to on the RSVP form: a limit
+   * the host gave it, or the event's, saved by an RSVP that added someone
+   * (submitRsvp). The same on every person in a family. Null
    * uses the family's size, or the event's max_party_size for a guest on
    * their own. Read with familyLimit (src/lib/households.ts).
    */

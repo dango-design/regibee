@@ -152,7 +152,7 @@ export function GuestRow({
   const profile = guest.follow?.path;
   const details = guest.unnamed
     ? `Added by their family · ${onOpen ? "add their details" : "no details yet"}`
-    : [emailLabel(guest), guest.phone ? formatPhone(guest.phone) : "", guestPartyLimitNote(guest.max_party_size) ?? ""]
+    : [emailLabel(guest), guest.phone ? formatPhone(guest.phone) : "", guestPartyLimitNote(guest.max_party_size, inFamily) ?? ""]
         .filter(Boolean)
         .join(" · ");
 

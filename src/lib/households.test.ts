@@ -12,6 +12,7 @@ import {
   householdName,
   defaultHouseholdName,
   cleanHouseholdName,
+  cleanPersonName,
   inFamilyOrder,
   familyPositions,
   inFamily,
@@ -189,4 +190,13 @@ test("the send button names how many people the RSVP is for", () => {
   assert.equal(sendRsvpLabel(0), "Send RSVP");
   assert.equal(sendRsvpLabel(2), "Send RSVPs for 2 people");
   assert.equal(sendRsvpLabel(4), "Send RSVPs for 4 people");
+});
+
+test("a person's name is kept on one line, with one space between words", () => {
+  // A tab from spreadsheet columns, a line break, a run of spaces.
+  assert.equal(cleanPersonName("Glinda\tUpland"), "Glinda Upland");
+  assert.equal(cleanPersonName("  Glinda \n Upland  "), "Glinda Upland");
+  assert.equal(cleanPersonName("Glinda\u00a0Upland"), "Glinda Upland");
+  assert.equal(cleanPersonName(undefined), "");
+  assert.equal(cleanPersonName("x".repeat(120)).length, 100);
 });

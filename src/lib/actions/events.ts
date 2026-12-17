@@ -103,6 +103,7 @@ import { newGuestIds, newHouseholdIds, newPeople, personKey, type GroupMember, t
 import {
   MAX_FAMILY,
   cleanHouseholdName,
+  cleanPersonName,
   defaultHouseholdName,
   familyLimit,
   familyOf,
@@ -1229,14 +1230,14 @@ export async function addEventGuests(
   const cleaned: NewGuest[] = [];
   let families = 0;
   for (const guest of guests.slice(0, MAX_GUESTS_PER_EVENT)) {
-    const name = typeof guest.name === "string" ? guest.name.trim().slice(0, 100) : "";
+    const name = cleanPersonName(guest.name);
     const email = typeof guest.email === "string" && guest.email.trim() ? guest.email.trim().toLowerCase() : null;
     // For texting the guest their link. Typed, pasted, or from the phone's contacts.
     const phone = cleanPhone(guest.phone);
     if (phone === "invalid") return { error: `${name || "A guest"}'s phone number doesn't look right.` };
     const people = (Array.isArray(guest.members) ? guest.members : [])
       .map((m: MemberInput) => ({
-        name: typeof m?.name === "string" ? m.name.trim().slice(0, 100) : "",
+        name: cleanPersonName(m?.name),
         email: typeof m?.email === "string" && m.email.trim() ? m.email.trim().toLowerCase() : null,
         kid: m?.kid === true,
       }))
@@ -1403,7 +1404,7 @@ export async function updateEventGuest(
   const access = await requireGuestChange(eventId, [guestId]);
   if (access.error !== null) return { error: access.error };
 
-  const name = changes.name.trim().slice(0, 100);
+  const name = cleanPersonName(changes.name);
   const email = changes.email?.trim().toLowerCase() || null;
   if (!name) return { error: "Add a name." };
   // Missing, as from an older phone app, keeps the saved number.
@@ -1477,7 +1478,7 @@ export async function addToFamily(eventId: string, guestId: string, people: Memb
   if (isRequest(found.rsvp_status as string)) return { error: "Approve or decline this request first." };
   const cleaned = (Array.isArray(people) ? people : [])
     .map((p) => ({
-      name: typeof p?.name === "string" ? p.name.trim().slice(0, 100) : "",
+      name: cleanPersonName(p?.name),
       email: typeof p?.email === "string" && p.email.trim() ? p.email.trim().toLowerCase() : null,
       kid: p?.kid === true,
     }))
@@ -1969,7 +1970,7 @@ async function submitJoinRequest(
     if (error || !data) return { error: "Your request wasn't saved. Try again." };
     guest = data;
   } else {
-    const name = input.name?.trim().slice(0, 100) ?? "";
+    const name = cleanPersonName(input.name);
     const email = input.email?.trim().toLowerCase() ?? "";
     if (!name) return { error: "Add your name." };
     if (!isEmail(email)) return { error: "Add your email address, so the host can reach you." };
@@ -2585,7 +2586,7 @@ export async function submitRsvp(
   if (existing?.rsvp_status === "declined") return { error: "The host couldn't add you to this event." };
   const family = existing ? await familyRows(event.id, existing) : [];
   // Someone new from the plain link stands in as themselves until they're saved.
-  const newName = input.name?.trim().slice(0, 100) ?? "";
+  const newName = cleanPersonName(input.name);
   const owner: FamilyRow =
     existing ??
     ({
