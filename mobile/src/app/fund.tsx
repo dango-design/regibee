@@ -14,6 +14,7 @@ import { formatGiftDate, giftActivityTag } from "@shared/gifts";
 
 import { KeyboardFooter, KeyboardScrollView, useKeyboardFooter } from "@/components/keyboard";
 import { HeaderMenu } from "@/components/header-menu";
+import { GiftThanksOrButton } from "@/components/item-gifts";
 import { Button, Divider, EmptyState, Field, haptic, IconButton, Pill, Section, Text } from "@/components/ui";
 import { errorMessage, useDeleteFund, useRegistry, useSaveFund } from "@/lib/data";
 import { formatPrice, parsePrice } from "@/lib/format";
@@ -248,6 +249,7 @@ export default function FundScreen() {
                         </Text>
                       ) : null}
                     </View>
+                    <GiftThanksOrButton gift={gift} registryId={registryId} />
                   </View>
                 </View>
               );

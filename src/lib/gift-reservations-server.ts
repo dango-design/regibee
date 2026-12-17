@@ -88,7 +88,7 @@ function siteUrl() {
 }
 
 /** An item photo's full URL, since mail apps can't load "/hero/x.svg". Null when there's none. */
-function absoluteUrl(url: string | null | undefined): string | null {
+export function absoluteUrl(url: string | null | undefined): string | null {
   if (!url) return null;
   if (/^https?:\/\//i.test(url)) return url;
   return url.startsWith("/") ? `${siteUrl()}${url}` : null;

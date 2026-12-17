@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 16, 2026",
+  effectiveDate: "December 17, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -323,7 +323,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>
                 If you allow comments, guests on their own RSVP link and the event&apos;s hosts can post on the
                 invitation, and they all see each comment with the name of the person who posted it. They can
-                also react to each other&apos;s comments with an emoji, shown with their name. Hosts can delete any
+                also react to each other&apos;s comments with an emoji, and reply to them, shown with their name. Hosts can delete any
                 comment. You choose which answers the guest list shows, whether guests see it before
                 they reply, whether the comments say who replied, and whether they show when each was posted.
               </li>
@@ -408,7 +408,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 day after an event the list is part of. Other guests only see that an item is reserved or given, not
                 by whom. If you give from an event&apos;s invitation, the gift is matched to your RSVP. At an event
                 where everyone gives everyone, that event&apos;s other guests then see your name on what you
-                reserved from the lists on its invitation.
+                reserved from the lists on its invitation. The owner or anyone helping them can send you a
+                thank-you for the gift, which we email to you. You and the people who manage the registry can see
+                it. We keep it until the gift or the account of whoever sent it is deleted.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Asking for an address.</strong> If a registry has no
@@ -450,8 +452,10 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 you share with your RSVP is a comment too, shown with your answer. A private note to the host goes
                 only to the hosts. If the host shows the guest list, the comments can also say that you replied and
                 how, to the guests who can see the guest list. An emoji you add to someone&apos;s comment shows to
-                the same people, with your name, until you take it away. You can delete your own comments, and the
-                hosts can delete any.
+                the same people, with your name, until you take it away. When someone replies to your comment, we
+                send a notification to your phone if you use the app, or an email, at most once a day. You can
+                delete your own comments, and the hosts can delete any. Other people&apos;s replies to a deleted
+                comment stay.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Sign-up sheets.</strong> If an event has one, you can
@@ -564,7 +568,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 asks whether to send you notifications. If you allow them, it saves a token for your phone with your
                 account, so we can tell you when someone asks to follow you, replies to your event&apos;s
                 invitation or comments on it, gives a gift on your registry, suggests an item for it, or asks for
-                your address, and when a host invites you to an event, reminds you about it, writes to its guests,
+                your address, when someone replies to your comment on an invitation or thanks you for a gift, and
+                when a host invites you to an event, reminds you about it, writes to its guests,
                 changes it or cancels it. A notification can include what they wrote. A gift you hid from yourself stays hidden. We send them
                 through Expo, which passes them to Apple or Google to deliver. A notification shows on your lock
                 screen unless you change that in your phone&apos;s settings. Turn them off on the Account tab or in
@@ -664,7 +669,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>
                 to guests, to send an address they asked for, to confirm a gift or an RSVP, to remind them before a reservation ends, to invite them to
                 an event, with the host&apos;s messages and any changes to it, to remind them before the reply-by
-                date and the day before, if the event is cancelled, if an item they gave or reserved is taken off a
+                date and the day before, if the event is cancelled, when someone replies to a comment they wrote on
+                an invitation, with a thank-you for a gift, if an item they gave or reserved is taken off a
                 list, and if the list&apos;s owner cancels their reservation;
               </li>
               <li>

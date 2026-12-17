@@ -86,6 +86,25 @@ interface CommentRow {
   body: string;
   created_at: string;
   rsvp_status?: string | null;
+  /** The first comment of the thread, for a reply. */
+  thread_id?: string | null;
+  /** The comment a reply answers. */
+  answers_id?: string | null;
+}
+
+/**
+ * The comments these replies belong to and answer that aren't among them: a
+ * new reply can be to a comment older than the ones loaded.
+ */
+async function loadAnsweredComments(eventId: string, rows: CommentRow[]): Promise<CommentRow[]> {
+  const have = new Set(rows.map((row) => row.id));
+  const missing = [...new Set(rows.flatMap((row) => [row.thread_id, row.answers_id]))].filter(
+    (id): id is string => Boolean(id) && !have.has(id!),
+  );
+  if (missing.length === 0) return [];
+  const { data, error } = await supabaseAdmin.from("event_comments").select("*").eq("event_id", eventId).in("id", missing);
+  if (error) console.error("[event comments] Failed to load the comments replied to:", error);
+  return (data || []) as CommentRow[];
 }
 
 /**
@@ -165,7 +184,17 @@ export async function loadInvitationComments(
   }
   if (guestRead.error) console.error("[event comments] Failed to load answers:", guestRead.error);
 
-  const rows = (commentRead.data || []) as CommentRow[];
+  const newest = (commentRead.data || []) as CommentRow[];
+  const rows = [...newest, ...(await loadAnsweredComments(event.id, newest))];
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const isMine = (row: CommentRow) =>
+    Boolean((viewer.guestId && row.guest_id === viewer.guestId) || (viewer.hostId && row.author_id === viewer.hostId));
+  // The page shows a thread's first comment right above its replies, so only
+  // a reply to another reply says who it answers.
+  const answering = (row: CommentRow): string | null => {
+    const answered = row.answers_id && row.answers_id !== row.thread_id ? byId.get(row.answers_id) : undefined;
+    return answered ? (isMine(answered) ? "You" : answered.name) : null;
+  };
   const reactions = await loadCommentReactions(
     rows.map((row) => row.id),
     { guestId: viewer.guestId, hostId: viewer.hostId },
@@ -176,11 +205,11 @@ export async function loadInvitationComments(
     body: row.body,
     created_at: row.created_at,
     fromHost: Boolean(row.author_id),
-    mine: Boolean(
-      (viewer.guestId && row.guest_id === viewer.guestId) || (viewer.hostId && row.author_id === viewer.hostId),
-    ),
+    mine: isMine(row),
     rsvp: shown(row.rsvp_status),
     reactions: reactions?.get(row.id) ?? [],
+    threadId: row.thread_id ?? null,
+    answering: answering(row),
   }));
 
   // A guest whose comment already carries their answer gets no line of their own.
@@ -215,6 +244,7 @@ export async function loadInvitationComments(
     canModerate: Boolean(viewer.hostId) && !viewer.readOnly,
     // Whoever can post can react to any comment, once reactions can be saved.
     canReact: canPost && reactions !== null,
+    canReply: canPost,
   };
 }
 

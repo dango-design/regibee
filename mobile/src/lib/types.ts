@@ -2,6 +2,7 @@
 // tables in supabase/migrations. Screens that the website's server loads come
 // with the website's own types (@shared/*-types).
 
+import type { GiftThanks } from "@shared/gift-thanks";
 import type { DashboardCard } from "@shared/dashboard-page-types";
 import type {
   ListPageDetailReview,
@@ -114,7 +115,7 @@ export interface Item {
 
 /** A gift as an item's row reads it. */
 export type ItemGift = Pick<Gift, "id" | "status" | "reserved_until" | "buyer_name" | "quantity"> &
-  Partial<Pick<Gift, "created_at" | "hide_giver" | "message" | "buyer_email" | "amount" | "recorded">>;
+  Partial<Pick<Gift, "created_at" | "hide_giver" | "message" | "buyer_email" | "amount" | "recorded" | "thanks">>;
 
 export interface CashFund {
   id: string;
@@ -160,6 +161,11 @@ export interface Gift {
   hide_giver?: boolean;
   /** A list manager marked the item as gifted and typed this in (@shared/gifts). Missing from older servers' answers. */
   recorded?: boolean;
+  /**
+   * The thank-you a manager sent for it, or null before one. Missing from
+   * older servers' answers and in the demo, where saying thanks isn't offered.
+   */
+  thanks?: GiftThanks | null;
 }
 
 /** The lowest condition an owner will take a hand-me-down in, as the website offers them (src/lib/extension.ts). */

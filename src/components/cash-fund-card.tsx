@@ -248,6 +248,8 @@ export function CashFundCard({
           onOpenChange={setGiftDetailOpen}
           itemTitle={fund.title}
           purchases={purchases}
+          // A contribution can be thanked here, not edited or removed.
+          registryId={readOnly ? undefined : registryId}
           className={readOnly ? "ph-no-capture" : undefined}
         />
       )}
