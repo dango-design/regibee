@@ -1088,14 +1088,18 @@ const thropps = [
 ];
 const withFamily = [...sampleGuests, ...thropps];
 
-/** A family's people each have a row of their own, together under the family's name. */
+/**
+ * A family's people each have a row of their own, together under the family's
+ * name. The family can grow to 6 people, which isn't on anyone's row.
+ */
 export const Families: Story = {
-  args: { guests: withFamily, askKids: true },
+  args: { guests: [...sampleGuests, ...thropps.map((g) => ({ ...g, max_party_size: 6 }))], askKids: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/Frex Thropp & family · 4 people/)).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "See Shell Thropp" })).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "See Nanny" })).toBeInTheDocument();
+    await expect(canvas.queryByText(/per RSVP/)).not.toBeInTheDocument();
   },
 };
 

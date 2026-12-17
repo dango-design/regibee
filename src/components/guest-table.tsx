@@ -544,7 +544,7 @@ export function GuestTable({
     const memberMessage = inFamilyTree && familyFacts?.message ? null : messageOf(guest);
     const details = guest.unnamed
       ? `Added by their family · ${onOpen && !onlyLook ? "add their details" : "no details yet"}`
-      : [emailLabel(guest), guest.phone ? formatPhone(guest.phone) : "", guestPartyLimitNote(guest.max_party_size) ?? ""]
+      : [emailLabel(guest), guest.phone ? formatPhone(guest.phone) : "", guestPartyLimitNote(guest.max_party_size, inFamily) ?? ""]
           .filter(Boolean)
           .join(" · ");
     const isSelected = selected.has(guest.id);

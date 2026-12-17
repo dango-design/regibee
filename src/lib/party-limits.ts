@@ -56,9 +56,14 @@ export function guestPartyLimitOptions(
   ];
 }
 
-/** A guest's own party limit on their row in the guest list, or null when they use the event's. */
-export function guestPartyLimitNote(saved: number | null | undefined): string | null {
-  if (!saved) return null;
+/**
+ * A guest's own party limit on their row in the guest list, or null when they
+ * use the event's. Null for someone in a family too: an RSVP that adds people
+ * saves the event's limit on the family (submitRsvp), so it isn't always one
+ * the host set, and it counts the whole family. Edit family shows it.
+ */
+export function guestPartyLimitNote(saved: number | null | undefined, inFamily: boolean): string | null {
+  if (!saved || inFamily) return null;
   return saved >= MAX_PARTY_SIZE_LIMIT ? "No limit per RSVP" : `${peopleCount(saved)} per RSVP`;
 }
 
