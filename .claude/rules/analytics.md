@@ -42,7 +42,7 @@ paths:
 
 - Claude writes a short brief on Monday mornings, from a scheduled task on Brian's computer. It says how Regibee is growing, what people do, where they stop, and one thing worth building next, with the evidence.
 - The database says how much: accounts, lists, events, RSVPs and gifts. `supabase/reports/growth.sql` counts them by week, for the time before PostHog too. It only reads and returns only counts. Never add a name, an email, an id, a title or a link to what it returns.
-- PostHog says how: active accounts, the pages people open, and where they stop. The "Regibee growth" dashboard there has these.
+- PostHog says how: active accounts, the pages people open, and where they stop. The "Regibee growth" dashboard there has these, and the saved action "Active account" is the one meaning of an active account. Its weeks start on Monday, like the report's.
 - The main number is `hosts_with_response`: people whose list or event got an RSVP or a gift that week. Daily active accounts will always look low, since people come to Regibee around an occasion.
-- The report leaves out the support team (`support_emails`) and testers (`star_emails`). PostHog can't tell who they are by itself, so its project has a cohort of their account ids that the dashboard leaves out. Add a new tester's id there too. Never put an account id in this repo.
+- The report leaves out the support team (`support_emails`) and testers (`star_emails`). PostHog can't tell who they are by itself. Its dashboard leaves out people with the property `$internal_or_test_user` set to true, so set it on a new tester's person there (found by account id). Never put an account id in this repo.
 - Change a count's meaning in the file's comment and here together. When the file changes, check it against rows you know, in a transaction that rolls back.
