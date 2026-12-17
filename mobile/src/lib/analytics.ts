@@ -64,11 +64,26 @@ export function useScreenViews(): void {
 /**
  * Ties this phone's events to the signed-in account, by user id only, and
  * starts a new anonymous id on sign-out. The demo account counts as signed out.
+ *
+ * `isReady` is false until the saved session has been read. Until then, nobody
+ * knows whether someone is signed in, so this does nothing.
+ *
+ * Only a phone that was tied to an account gets a new id. Starting one on every
+ * signed-out launch would count one person as many.
  */
-export function useAnalyticsAccount(userId: string | null): void {
+export function useAnalyticsAccount(userId: string | null, isReady: boolean): void {
   useEffect(() => {
-    if (!analytics) return;
-    if (userId) analytics.identify(userId);
-    else analytics.reset();
-  }, [userId]);
+    if (!analytics || !isReady) return;
+    const posthog = analytics;
+    let current = true;
+    // The saved ids are read from storage, so wait for them.
+    void posthog.ready().then(() => {
+      if (!current) return;
+      if (userId) posthog.identify(userId);
+      else if (posthog.getDistinctId() !== posthog.getAnonymousId()) posthog.reset();
+    });
+    return () => {
+      current = false;
+    };
+  }, [userId, isReady]);
 }

@@ -25,8 +25,10 @@ type NoProperties = Record<string, never>;
 
 /** Every event the server sends, with the only properties it may carry. */
 export type AnalyticsEvents = {
-  /** Someone clicked the link in their sign-up email. */
+  /** A new account's first visit, once its email is confirmed. Once per account (src/lib/new-accounts.ts). */
   account_confirmed: NoProperties;
+  /** A signed-in account opened the website. It never says which page. */
+  account_active: NoProperties;
   list_created: { occasion: string; access: ListVisibility };
   /** `count` is more than 1 when several saved items go on a list at once. */
   item_added: { store: string | null; has_photo: boolean; has_price: boolean; count: number };

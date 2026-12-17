@@ -109,8 +109,15 @@ export async function runReservationJob(page: Page): Promise<{ released: number;
   return response.json();
 }
 
-/** A confirmed account with a password, for tests that sign in. A star unless `star` is false. */
-export async function createAccount(fullName: string, { star = true }: { star?: boolean } = {}) {
+/**
+ * A confirmed account with a password, for tests that sign in. A star unless
+ * `star` is false. It counts as an account that has been here before, so it
+ * gets no welcome email, unless `firstVisit` is true.
+ */
+export async function createAccount(
+  fullName: string,
+  { star = true, firstVisit = false }: { star?: boolean; firstVisit?: boolean } = {},
+) {
   const email = uniqueEmail(fullName.split(" ")[0].toLowerCase());
   const password = `pw-${randomUUID()}`;
   const { data, error } = await db.auth.admin.createUser({
@@ -121,6 +128,13 @@ export async function createAccount(fullName: string, { star = true }: { star?: 
   });
   if (error || !data.user) throw error ?? new Error("No user");
   if (star) await makeStar(email);
+  if (!firstVisit) {
+    const { error: welcomeError } = await db
+      .from("profiles")
+      .update({ welcome_emailed_at: new Date().toISOString() })
+      .eq("id", data.user.id);
+    if (welcomeError) throw welcomeError;
+  }
   return { id: data.user.id, email, password, name: fullName };
 }
 

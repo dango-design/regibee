@@ -2328,6 +2328,7 @@ export async function coverParentPurchasedItem(formData: FormData): Promise<Cove
     p_purchase_id: purchaseId,
   });
   if (confirmError) console.error("[gifts] Failed to mark a cover gift as purchased:", confirmError);
+  track("gift_reserved", { guest: true }, { guest_signed_in: Boolean(user && !user.is_anonymous) });
 
   // The purchase id is what lets this guest see and undo their gift later.
   await addToMyGiftsCookie("items", itemId, purchaseId);
@@ -2363,8 +2364,27 @@ export async function acceptSuggestion(formData: FormData) {
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated" };
 
-  const { error } = await supabase.rpc("accept_suggestion", { p_suggestion_id: suggestionId });
+  // The id of the new item, or null when the suggestion was already added.
+  const { data: itemId, error } = await supabase.rpc("accept_suggestion", { p_suggestion_id: suggestionId });
   if (error) return { error: error.message };
+
+  if (itemId) {
+    const { data: item } = await supabase
+      .from("registry_items")
+      .select("external_url, price")
+      .eq("id", itemId)
+      .maybeSingle();
+    track(
+      "item_added",
+      { userId: user.id },
+      {
+        store: storeDomain(item?.external_url),
+        has_photo: false,
+        has_price: item?.price != null,
+        count: 1,
+      },
+    );
+  }
 
   revalidatePath(`/dashboard/registry/${registryId}`);
   return { success: true };

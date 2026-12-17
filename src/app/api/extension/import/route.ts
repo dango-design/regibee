@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { authenticateExtension, isRegistryManager, jsonError, readJson } from "@/lib/extension-server";
 import { importItemKey, isUuid, MAX_ITEMS_PER_REQUEST, type ImportResponse } from "@/lib/extension";
+import { storeDomain, track } from "@/lib/analytics-server";
 import { LINK_COLUMNS, loadListItems, type LinkRow } from "@/lib/list-items";
 import { parseImportItem, type ImportItem } from "@/lib/wishlist-import";
 import { insertImportItems } from "@/lib/wishlist-import-server";
@@ -66,6 +67,22 @@ export async function POST(request: Request) {
   } catch (err) {
     console.error("[extension] Import failed:", err);
     return jsonError("Couldn't add the items.", 500);
+  }
+
+  if (inserted.length > 0) {
+    // A wishlist can hold products from many stores. Name the store only when it's one.
+    const stores = new Set(toAdd.map((item) => storeDomain(item.url)));
+    track(
+      "item_added",
+      { userId: user.id },
+      {
+        store: stores.size === 1 ? [...stores][0] : null,
+        has_photo: toAdd.some((item) => Boolean(item.imageUrl)),
+        has_price: toAdd.some((item) => item.price !== null && item.price !== undefined),
+        count: inserted.length,
+      },
+      { platform: "extension" },
+    );
   }
 
   revalidatePath(`/dashboard/registry/${registryId}`);
