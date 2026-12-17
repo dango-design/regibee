@@ -341,6 +341,7 @@ export const SendingToGuestsWhoHaventReplied: Story = {
  */
 export const MessagingATag: Story = {
   args: {
+    messageActions: storyHeldActions(going.slice(0, 4)),
     tags: [
       { id: "tag-family", name: "Family" },
       { id: "tag-work", name: "Work" },
@@ -376,6 +377,9 @@ export const MessagingATag: Story = {
     await expect(dialog.getByText("It's emailed only to guests tagged Family. It isn't posted on the invitation.")).toBeInTheDocument();
     await typeInto(dialog.getByRole("textbox", { name: /^Message/ }), "Photo at 3.");
     await userEvent.click(dialog.getByRole("button", { name: "Send to 4 guests" }));
-    await expect(args.messageActions?.check).toHaveBeenCalledWith(sampleEvent.id, expect.objectContaining({ tagId: "tag-family" }));
+    const confirm = within(await screen.findByRole("dialog", { name: "Send this message to 4 guests?" }));
+    await waitForAnimations();
+    await userEvent.click(confirm.getByRole("button", { name: "Send now" }));
+    await expect(args.messageActions?.hold).toHaveBeenCalledWith(sampleEvent.id, expect.objectContaining({ tagId: "tag-family" }));
   },
 };
