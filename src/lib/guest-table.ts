@@ -6,7 +6,7 @@
 // app shares it (mobile/src/components/event/guests-panel.tsx).
 
 import { canEmail } from "./guest-emails.ts";
-import { remindableGuests } from "./event-updates.ts";
+import { guestsToNudge, remindableGuests, type NudgeEvent } from "./event-updates.ts";
 import { seenState, trackingState, type SeenState } from "./guest-opens.ts";
 import { messageOf, type GuestMessage } from "./guest-messages.ts";
 import { answerLines, storedAnswers, type RsvpQuestion } from "./rsvp-questions.ts";
@@ -358,16 +358,19 @@ export interface GuestTodos<G> {
   /** No reply, and Regibee stopped emailing their address or the last email bounced. */
   bounced: G[];
   /**
-   * Invited by email, no reply, and not reminded in the last day: the guests
-   * Remind reaches (remindableGuests). An address that bounced once is still
-   * emailed, so it can be here and under `bounced` too.
+   * Invited by email, no reply, and not reminded in the last day: everyone a
+   * reminder can reach (remindableGuests), for "Remind guests" in the "…"
+   * menu. An address that bounced once is still emailed, so it can be here
+   * and under `bounced` too.
    */
+  remindable: G[];
+  /** Those of `remindable` who are due a nudge now (guestsToNudge): "Needs you" lists only them. */
   remind: G[];
   /** Invited in person or by mail, no reply: the host sets their answer. */
   offline: G[];
 }
 
-export function guestTodos<G extends TableGuest>(guests: readonly G[], now: number = Date.now()): GuestTodos<G> {
+export function guestTodos<G extends TableGuest>(guests: readonly G[], event: NudgeEvent, now: number = Date.now()): GuestTodos<G> {
   const pending = guests.filter((g) => g.rsvp_status === "pending");
   const isBounced = (g: G) => Boolean(g.email_stopped) || (Boolean(g.invited_at) && seenState(g) === "bounced");
   const notSent = pending.filter((g) => !g.invited_at && !method(g) && !g.added_by_guest);
@@ -377,12 +380,14 @@ export function guestTodos<G extends TableGuest>(guests: readonly G[], now: numb
   const emailable = (g: G) =>
     ownAddress(g) ||
     (Boolean(g.household_id) && guests.some((o) => o.id !== g.id && o.household_id === g.household_id && ownAddress(o)));
+  const remindable = remindableGuests(guests as G[], now, emailable);
   return {
     toEmail: notSent.filter(emailable),
     toText: notSent.filter((g) => !emailable(g) && Boolean(g.phone)),
     noWay: notSent.filter((g) => !emailable(g) && !g.phone && !g.email_stopped),
     bounced: pending.filter(isBounced),
-    remind: remindableGuests(guests as G[], now, emailable),
+    remindable,
+    remind: guestsToNudge(remindable, event, now),
     offline: pending.filter((g) => method(g) !== null),
   };
 }

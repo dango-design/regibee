@@ -144,18 +144,7 @@ export const SettingsPhone: Story = {
 
 export const SettingsDark: Story = {
   args: { data: ownerPage },
-  parameters: { theme: "dark", ...onTab("settings") },
-};
-
-/** A co-host who can only view sees each value, with nothing to switch or open. */
-export const SettingsViewOnly: Story = {
-  args: { data: page },
-  parameters: onTab("settings"),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.queryByRole("switch")).not.toBeInTheDocument();
-    await expect(canvas.queryByRole("button", { name: /^Edit / })).not.toBeInTheDocument();
-  },
+  parameters: { theme: "dark", storyScreenshot: { skip: true }, ...onTab("settings") },
 };
 
 /** The event's details and its message open in place too. */
@@ -167,6 +156,60 @@ export const OverviewEditing: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Edit name and occasion" }));
     await expect(canvas.getByRole("textbox", { name: /^Event name/ })).toHaveValue(ownerPage.event.title);
     await expect(canvas.getByRole("textbox", { name: "Message on the invitation" })).toBeInTheDocument();
+  },
+};
+
+const CO_HOST_ID = "00000000-0000-4000-8000-000000000010";
+const threeHosts = [
+  { userId: OWNER_ID, name: "Remi Chen", isOwner: true, role: "owner" },
+  { userId: CO_HOST_ID, name: "Grandma Jo", isOwner: false, role: "edit" },
+  { userId: VENUE_ID, name: "Rose Garden Events", isOwner: false, role: "view" },
+];
+
+/**
+ * Settings for a co-host who can edit: each row changes, and they can invite
+ * co-hosts. Their only "…" menu in the Hosts card is their own, to leave.
+ */
+export const SettingsCanEditCoHost: Story = {
+  args: {
+    data: { ...ownerPage, isOwner: false, role: "edit", viewerId: CO_HOST_ID, hosts: threeHosts } as unknown as EventPageData,
+  },
+  parameters: onTab("settings"),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: /^Edit Guest limit/ })).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "Invite a co-host" })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "More actions for Remi Chen" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "More actions for Rose Garden Events" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "More actions for you" }));
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: "Leave this event" })).toBeVisible());
+    await expect(screen.getAllByRole("menuitem")).toHaveLength(1);
+  },
+};
+
+/** Settings for a co-host who can only view: the same values, with nothing to open and nobody to invite. They can leave. */
+export const SettingsViewOnlyCoHost: Story = {
+  args: {
+    data: {
+      ...page,
+      event: ownerPage.event,
+      hosts: threeHosts,
+      comments: { comments: [], canPost: false, canModerate: false },
+    } as unknown as EventPageData,
+  },
+  parameters: onTab("settings"),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("You can see this event but not change it. Ask the owner if you need to edit.")).toBeVisible();
+    await expect(canvas.getByText("Guest limit")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: /^Edit / })).toBeNull();
+    await expect(canvas.queryByRole("switch")).toBeNull();
+    await expect(canvas.queryByRole("heading", { name: "Invite a co-host" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "More actions for Remi Chen" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "More actions for Grandma Jo" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "More actions for you" }));
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: "Leave this event" })).toBeVisible());
+    await expect(screen.getAllByRole("menuitem")).toHaveLength(1);
   },
 };
 

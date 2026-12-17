@@ -14,6 +14,7 @@ import { EventInvitationThumb, type ThumbEvent } from "@/components/event-invita
 import {
   RSVP_LABELS,
   summarizeRsvps,
+  type EventDetails,
   type EventGuest,
   type GiftExchange,
 } from "@/lib/events";
@@ -25,7 +26,7 @@ import { designerHref, editSectionHref } from "@/lib/edit-event-sections";
 import type { EventFormHost } from "@/lib/events-page-types";
 import { cx } from "@/lib/utils/cx";
 
-type OverviewEvent = ThumbEvent & DetailsEvent;
+type OverviewEvent = ThumbEvent & DetailsEvent & Pick<EventDetails, "auto_rsvp_reminder" | "rsvp_reminded_for">;
 
 function shortDate(date: string): string {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -77,12 +78,19 @@ export function EventOverview({
   registries?: { title: string; slug: string; honoree: string | null }[];
   exchange?: GiftExchange | null;
   mealTrain?: boolean;
-  /** Stories pass a fixed date, for the invitation's countdown. */
+  /** Stories pass a fixed date, for the invitation's countdown and the to-dos. */
   today?: string;
 }) {
   const noun = guestPageNoun(event.event_type);
   const summary = summarizeRsvps(guests);
-  const todos = viewOnly ? [] : hostTodos({ guests, requests, needsGifts, drawStale });
+  const todos = viewOnly ? [] : hostTodos({
+        event,
+        guests,
+        requests,
+        needsGifts,
+        drawStale,
+        now: today ? Date.parse(`${today}T12:00:00Z`) : undefined,
+      });
   const replies = latestReplies(guests);
 
   return (

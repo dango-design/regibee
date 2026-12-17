@@ -9,6 +9,7 @@
 import { useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 
+import { offersHidingGifts } from "@shared/gifts";
 import type { EventPageData, PendingListRequest } from "@shared/events-page-types";
 
 import { ConfirmDelete } from "@/components/confirm-delete";
@@ -112,16 +113,19 @@ export function GiftsPanel({
         )}
       </Card>
 
-      <SettingGroup>
-        <SettingSwitch
-          eventId={event.id}
-          viewOnly={viewOnly}
-          label="Hide gifts from the people they're for"
-          hint="Their wishlists here hide what's been reserved from them until the day after."
-          value={event.hide_gifts !== false}
-          settings={(on) => ({ hideGifts: String(on) })}
-        />
-      </SettingGroup>
+      {/* An event can't hide a registry's gifts, so it isn't offered when that's all there is. */}
+      {offersHidingGifts({ eventType: event.event_type, lists: registries, exchange: data.exchange !== null }) ? (
+        <SettingGroup>
+          <SettingSwitch
+            eventId={event.id}
+            viewOnly={viewOnly}
+            label="Hide gifts from the people they're for"
+            hint="Their wishlists here hide what's been reserved from them until the day after."
+            value={event.hide_gifts !== false}
+            settings={(on) => ({ hideGifts: String(on) })}
+          />
+        </SettingGroup>
+      ) : null}
     </View>
   );
 

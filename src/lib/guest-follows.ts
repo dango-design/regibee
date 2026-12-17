@@ -24,8 +24,9 @@ interface GuestRef {
 const CHUNK = 100;
 
 /**
- * The confirmed accounts behind these email addresses, by address in
- * lowercase. Empty until 20261124023559_guest_account_lookup.sql has run.
+ * The confirmed accounts behind these email addresses, by the address asked
+ * about, in lowercase. A Gmail address finds its account whatever its dots
+ * (20261217213131_match_gmail_addresses.sql). Empty until 20261124023559_guest_account_lookup.sql has run.
  */
 export async function accountsByEmail(emails: string[]): Promise<Map<string, string>> {
   if (emails.length === 0) return new Map();

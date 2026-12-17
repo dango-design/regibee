@@ -48,6 +48,7 @@ import { EventSettingsPanel } from "@/components/event-settings-panel";
 import { EventSettingsProvider } from "@/components/setting-rows";
 import { joinMode, spotsLeft } from "@/lib/event-rsvp-rules";
 import { exchangeKind } from "@/lib/events";
+import { offersHidingGifts } from "@/lib/gifts";
 import { editSectionHref } from "@/lib/edit-event-sections";
 import { eventTabs, type EventTab } from "@/lib/event-tabs";
 import { usuallyHasGifts } from "@/lib/occasions";
@@ -147,6 +148,7 @@ export function EventManageView({
       <EventGuestManager
         eventId={event.id}
         eventSlug={event.slug}
+        event={event}
         guests={guests}
         requests={requests}
         maxPartySize={event.max_party_size}
@@ -224,7 +226,11 @@ export function EventManageView({
         }))}
         listRequests={listRequests}
         giftNote={event.gift_note}
-        hideGifts={event.hide_gifts !== false}
+        hideGifts={
+          offersHidingGifts({ eventType: event.event_type, lists: registries, exchange: exchange !== null })
+            ? event.hide_gifts !== false
+            : null
+        }
         editPath={editPath}
         viewOnly={viewOnly}
         readOnly={readOnly}

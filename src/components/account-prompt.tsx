@@ -1,19 +1,19 @@
 "use client";
 
-import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Check, X } from "lucide-react";
 import { Button as AriaButton } from "react-aria-components";
 import { Button } from "@/components/ui/button";
 import {
   ACCOUNT_PROMPT_CLOSED_KEY,
-  ACCOUNT_PROMPT_TITLE,
   accountLoginHref,
-  accountPromptBenefits,
+  accountOffer,
   accountPromptEmailHint,
   accountSignupHref,
   type AccountPromptContext,
 } from "@/lib/account-prompt";
+import { trackClick } from "@/lib/analytics-client";
 import { cx } from "@/lib/utils/cx";
 
 // Offers a signed-out guest a free account after they RSVP or give a gift.
@@ -60,7 +60,7 @@ function useClosed(): boolean {
 
 export interface AccountPromptProps {
   context: AccountPromptContext;
-  /** Where signing up or logging in comes back to: a path on the website. */
+  /** The page the guest is on, as a path on the website. Logging in comes back to it. */
   returnTo: string;
   /** The email the guest gave, filled in on the sign-up page. */
   email?: string | null;
@@ -74,17 +74,43 @@ export interface AccountPromptProps {
   className?: string;
 }
 
+/**
+ * Counts the card once it has really been on screen, not only drawn further
+ * down the page. Nothing says who the guest is (src/lib/analytics-client.ts).
+ */
+function useCountSeen(context: AccountPromptContext, hidden: boolean) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const card = ref.current;
+    if (hidden || !card || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        observer.disconnect();
+        trackClick("account_offer_seen", { context });
+      },
+      { threshold: 0.5 },
+    );
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [context, hidden]);
+  return ref;
+}
+
 export function AccountPrompt({ context, returnTo, email, name, variant = "card", className }: AccountPromptProps) {
   const closed = useClosed();
+  const ref = useCountSeen(context, closed);
   if (closed) return null;
 
   const compact = variant === "compact";
-  const hint = accountPromptEmailHint(email);
+  const offer = accountOffer(context);
+  const hint = accountPromptEmailHint(context, email);
 
   return (
     <section
+      ref={ref}
       aria-labelledby={compact ? undefined : "account-prompt-heading"}
-      aria-label={compact ? ACCOUNT_PROMPT_TITLE : undefined}
+      aria-label={compact ? offer.title : undefined}
       className={cx(
         "text-left",
         compact ? "w-full rounded-xl bg-secondary p-4" : "rounded-2xl border border-secondary p-5",
@@ -96,7 +122,7 @@ export function AccountPrompt({ context, returnTo, email, name, variant = "card"
           id={compact ? undefined : "account-prompt-heading"}
           className={compact ? "text-sm font-semibold text-primary" : "font-display text-lg font-semibold text-primary"}
         >
-          {ACCOUNT_PROMPT_TITLE}
+          {offer.title}
         </h2>
         {!compact && (
           <AriaButton
@@ -109,7 +135,7 @@ export function AccountPrompt({ context, returnTo, email, name, variant = "card"
         )}
       </div>
       <ul className={cx("space-y-1.5 text-secondary", compact ? "mt-2 text-sm" : "mt-3")}>
-        {accountPromptBenefits(context).map((line) => (
+        {offer.benefits.map((line) => (
           <li key={line} className="flex items-start gap-2">
             <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-tertiary" />
             <span>{line}</span>
@@ -118,10 +144,17 @@ export function AccountPrompt({ context, returnTo, email, name, variant = "card"
       </ul>
       <div className={cx("flex flex-wrap items-center gap-2", compact ? "mt-3" : "mt-4")}>
         <Button variant={compact ? "outline" : "default"} asChild>
-          <Link href={accountSignupHref(returnTo, email, name)}>Make a free account</Link>
+          <Link
+            href={accountSignupHref(offer.startAt ?? returnTo, email, name)}
+            onClick={() => trackClick("account_offer_clicked", { context, choice: "sign_up" })}
+          >
+            {offer.action}
+          </Link>
         </Button>
         <Button variant="ghost" asChild>
-          <Link href={accountLoginHref(returnTo)}>Log in</Link>
+          <Link href={accountLoginHref(returnTo)} onClick={() => trackClick("account_offer_clicked", { context, choice: "log_in" })}>
+            Log in
+          </Link>
         </Button>
       </div>
       {hint && <p className="mt-2 text-sm text-tertiary">{hint}</p>}

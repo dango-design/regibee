@@ -92,6 +92,7 @@ import {
   storedQuestions,
   type RsvpQuestion,
 } from "@shared/rsvp-questions";
+import { offersHidingGifts } from "@shared/gifts";
 import { startingExchange } from "@shared/occasions";
 import { hidesAddressUntilSignup } from "@shared/signups";
 import {
@@ -154,6 +155,8 @@ interface FormRegistry {
   honoree?: string | null;
   /** Set for a registry added by pasting its link, which is how the server checks it. */
   link?: string;
+  /** An event can hide its gifts (eventCanHide in @shared/gifts). Missing from older servers. */
+  eventCanHide?: boolean;
 }
 
 export default function EventFormScreen() {
@@ -410,7 +413,7 @@ function EventForm({
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
     if (editing) return data.linkedRegistries;
     const start = registries.find((r) => r.id === startRegistryId);
-    return start ? [{ id: start.id, title: start.title }] : [];
+    return start ? [{ id: start.id, title: start.title, eventCanHide: start.eventCanHide }] : [];
   });
   const [pasted, setPasted] = useState("");
   const [lookingUp, setLookingUp] = useState(false);
@@ -475,7 +478,9 @@ function EventForm({
     setLookingUp(true);
     setLinkError("");
     try {
-      const { result } = await runAction<{ registry: { id: string; title: string; honoree: string | null } }>(
+      const { result } = await runAction<{
+        registry: { id: string; title: string; honoree: string | null; eventCanHide?: boolean };
+      }>(
         "events.lookupRegistryLink",
         link,
       );
@@ -816,7 +821,7 @@ function EventForm({
                   accessibilityLabel={`Link ${registry.title}`}
                   onPress={() => {
                     haptic();
-                    setLinked([...linked, { id: registry.id, title: registry.title }]);
+                    setLinked([...linked, { id: registry.id, title: registry.title, eventCanHide: registry.eventCanHide }]);
                   }}
                   style={({ pressed }) => ({
                     flexDirection: "row",
@@ -1365,8 +1370,9 @@ function EventForm({
   );
 
   // Wishlists on the event hide what's been reserved from their owners until
-  // the day after, as on the website (src/lib/event-holds-server.ts).
-  const hideGiftsField = (
+  // the day after, as on the website (src/lib/event-holds-server.ts). Left
+  // out when only registries are on the event, since it does nothing for them.
+  const hideGiftsField = offersHidingGifts({ eventType, lists: linked, exchange: exchangeOn }) ? (
     <Section>
       <SwitchRow
         label="Hide gifts from the people they're for"
@@ -1375,7 +1381,7 @@ function EventForm({
         onValueChange={setHideGifts}
       />
     </Section>
-  );
+  ) : null;
 
   const giftNoteField = (
     <View style={{ gap: spacing.sm }}>

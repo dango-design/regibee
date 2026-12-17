@@ -354,7 +354,7 @@ export const ThankYouSignedOut: Story = {
   play: async ({ userEvent }) => {
     await screen.findByRole("dialog");
     await userEvent.click(screen.getByRole("button", { name: "Yes, I bought it" }));
-    await screen.findByRole("link", { name: "Make a free account" });
+    await screen.findByRole("link", { name: "Make your own wishlist" });
   },
 };
 

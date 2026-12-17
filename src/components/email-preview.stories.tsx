@@ -71,6 +71,18 @@ const sampleAddress = "123 Main St\nApt 4B\nSan Francisco, CA 94102";
 
 const sampleGiftLink = "https://regibee.com/r/remi-and-max/gift/6f1c2a4e-8b3d-4c5e-9f70-1a2b3c4d5e6f";
 
+// The offer of an account at the end of a guest's confirmation, for one who has none.
+const sampleGiftOffer = {
+  question: "Want a wishlist of your own?",
+  rest: "to make your own wishlist.",
+  signupUrl: "https://regibee.com/signup?redirect=%2Fdashboard%2Fnew&email=glinda%40example.com&name=Glinda",
+};
+const sampleRsvpOffer = {
+  question: "Planning something too?",
+  rest: "to make your own invitation.",
+  signupUrl: "https://regibee.com/signup?redirect=%2Fdashboard%2Fnew%3Ffirst%3Devents&email=glinda%40example.com&name=Glinda",
+};
+
 // Sent when a guest reserves an item, which holds it for them for as long as the list chose.
 export const BuyerItemReserved: Story = {
   parameters: { chromatic: { disableSnapshot: false }, ...leadsTo(
@@ -195,6 +207,7 @@ export const BuyerItemGiven: Story = {
       registryTitle: "Remi & Max's Baby Registry",
       registryUrl: "https://regibee.com/r/remi-and-max?email=glinda%40example.com&sig=a1b2c3d4e5f6a7b8",
       undoUrl: `${sampleGiftLink}?step=release`,
+      accountOffer: sampleGiftOffer,
     }),
   },
 };
@@ -229,6 +242,7 @@ export const BuyerCashFundContribution: Story = {
       registryTitle: "Remi & Max's Baby Registry",
       paymentMethods: { venmo: "@remi-and-max", zelle: "max@example.com" },
       registryUrl: "https://regibee.com/r/remi-and-max?email=glinda%40example.com&sig=a1b2c3d4e5f6a7b8",
+      accountOffer: sampleGiftOffer,
     }),
   },
 };
@@ -724,6 +738,7 @@ export const RsvpGuestConfirmation: Story = {
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
       calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
       inExchange: true,
+      accountOffer: sampleRsvpOffer,
     }),
   },
 };

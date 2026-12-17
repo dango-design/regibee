@@ -367,6 +367,18 @@ export function listNounFor(registryType: string | null | undefined, eventType: 
   return eventType === "wedding" ? WEDDING_LIST.noun : WISHLIST.noun;
 }
 
+/**
+ * Whether a list is a registry: a baby or wedding registry, or a list for a
+ * new home. Its owner is stocking up, so they need to see what's covered and
+ * who to thank, and it starts out showing them what's been reserved. Any
+ * other list is a wishlist, whose gifts start as a surprise. This decides
+ * only who sees gifts (src/lib/gifts.ts). A home list is still called a
+ * wishlist.
+ */
+export function isRegistry(registryType: string | null | undefined, eventType: string | null | undefined): boolean {
+  return registryType !== "personal" || eventType === "wedding" || eventType === "housewarming";
+}
+
 /** listNounFor, to start a line or stand alone: "Wishlist", "Baby registry". */
 export function listKindLabel(registryType: string | null | undefined, eventType: string | null | undefined): string {
   const noun = listNounFor(registryType, eventType);

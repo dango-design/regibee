@@ -14,6 +14,7 @@ import { EventSettingsPanel } from "@/components/event-settings-panel";
 import { EventSettingsProvider, type SaveSettingsAction } from "@/components/setting-rows";
 import { readEventSettings } from "@/lib/event-form-data";
 import { eventTabs, type EventTab } from "@/lib/event-tabs";
+import { eventCanHide, offersHidingGifts } from "@/lib/gifts";
 import { usuallyHasGifts } from "@/lib/occasions";
 import { planAgainEvent } from "@/lib/plan-again";
 import { answerCounts } from "@/lib/rsvp-questions";
@@ -661,6 +662,7 @@ function HostPage({ event: saved, today }: { event: DemoEvent; today: string }) 
       <EventGuestManager
         eventId={event.id}
         eventSlug={event.slug}
+        event={event}
         guests={shownGuests}
         maxPartySize={event.max_party_size}
         replyToEmail={DEMO_ME.email}
@@ -722,7 +724,11 @@ function HostPage({ event: saved, today }: { event: DemoEvent; today: string }) 
         eventId={event.id}
         listRequests={[]}
         giftNote={event.gift_note}
-        hideGifts={event.hide_gifts !== false}
+        hideGifts={
+          offersHidingGifts({ eventType: event.event_type, lists: registry ? [{ eventCanHide: eventCanHide(registry) }] : [], exchange: Boolean(exchange) })
+            ? event.hide_gifts !== false
+            : null
+        }
         editPath={editPath}
         viewOnly={false}
         offerExchange={!exchange}

@@ -204,7 +204,7 @@ test("event hosting flow", async ({ page, browser }) => {
     lane: "host",
     who: HOST,
     title: "Invitations sent",
-    note: "Each guest with an email is marked as invited. From here Maya can remind the ones who haven't replied.",
+    note: "Each guest with an email is marked as invited. Once they've had time to answer, Needs you lists the ones who haven't replied.",
   });
 
   await flow.email(browser, inviteEmail, {

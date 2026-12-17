@@ -11,6 +11,7 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { formatEventTime, type EventDetails } from "@/lib/events";
 import { eventIdsForRegistry } from "@/lib/events-server";
+import { emailFilter, exactEmailFirst } from "@/lib/email-address";
 import { accountsByEmail } from "@/lib/guest-follows";
 import type { PersonSummary } from "@/lib/people-page-types";
 import {
@@ -51,14 +52,13 @@ function inChunks<T>(values: T[], size: number): T[][] {
  * (listInvitedEventsForUser matches invitations the same way).
  */
 async function partsFor(account: Account): Promise<EventParts> {
-  const fields = "event_id, rsvp_status, token";
-  // Guest emails are stored lowercased.
-  const email = account.email?.trim().toLowerCase() || null;
+  const fields = "event_id, rsvp_status, token, email";
+  const email = account.email?.trim() || null;
   const [byAccount, byEmail, coHosted, owned] = await Promise.all([
     supabaseAdmin.from("event_guests").select(fields).eq("profile_id", account.id),
     email
-      ? supabaseAdmin.from("event_guests").select(fields).eq("email", email).is("profile_id", null)
-      : Promise.resolve({ data: [] as PartGuestRow[], error: null }),
+      ? supabaseAdmin.from("event_guests").select(fields).filter("email", ...emailFilter(email)).is("profile_id", null)
+      : Promise.resolve({ data: [] as (PartGuestRow & { email: string | null })[], error: null }),
     supabaseAdmin.from("event_hosts").select("event_id").eq("user_id", account.id),
     supabaseAdmin.from("events").select("id").eq("owner_id", account.id),
   ]);
@@ -67,8 +67,8 @@ async function partsFor(account: Account): Promise<EventParts> {
 
   return eventParts(
     [...(coHosted.data || []).map((h) => h.event_id as string), ...(owned.data || []).map((e) => e.id as string)],
-    // Rows linked to the account come first and win.
-    [...(byAccount.data || []), ...(byEmail.data || [])] as PartGuestRow[],
+    // Rows linked to the account come first and win, then ones with exactly its address.
+    [...(byAccount.data || []), ...exactEmailFirst(byEmail.data || [], email ?? "")] as PartGuestRow[],
   );
 }
 

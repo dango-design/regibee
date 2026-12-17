@@ -29,6 +29,7 @@ import {
   type GiftExchange,
 } from "@/lib/events";
 import { ADDRESS_AUDIENCES, addressAudience, type AddressAudience } from "@/lib/exchange-addresses";
+import { offersHidingGifts } from "@/lib/gifts";
 import { startingExchange } from "@/lib/occasions";
 import { isJoinMode, JOIN_MODES, joinMode, type JoinMode } from "@/lib/event-rsvp-rules";
 import {
@@ -138,11 +139,16 @@ export interface FormRegistry {
   honoree?: string | null;
   /** Set for a registry added by pasting its link, which is how the server checks it. */
   link?: string;
+  /** An event can hide its gifts (eventCanHide in src/lib/gifts.ts). Missing from older servers. */
+  eventCanHide?: boolean;
 }
 
 type LookupAction = (
   link: string,
-) => Promise<{ error: string } | { error: null; registry: { id: string; title: string; honoree: string | null } }>;
+) => Promise<
+  | { error: string }
+  | { error: null; registry: { id: string; title: string; honoree: string | null; eventCanHide?: boolean } }
+>;
 
 type ActionResult = { error: string | null };
 
@@ -342,7 +348,7 @@ export function EventForm({
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
     if (linkedRegistries) return linkedRegistries;
     const start = registries.find((r) => r.id === startRegistryId);
-    return start ? [{ id: start.id, title: start.title }] : [];
+    return start ? [{ id: start.id, title: start.title, eventCanHide: start.eventCanHide }] : [];
   });
   const [pasted, setPasted] = useState("");
   const [lookingUp, setLookingUp] = useState(false);
@@ -760,7 +766,7 @@ export function EventForm({
           value=""
           onChange={(value) => {
             const picked = registries.find((r) => r.id === value);
-            if (picked) setLinked([...linked, { id: picked.id, title: picked.title }]);
+            if (picked) setLinked([...linked, { id: picked.id, title: picked.title, eventCanHide: picked.eventCanHide }]);
           }}
           placeholder={linked.length > 0 ? "Add another of your registries…" : "Add one of your registries…"}
           options={pickable.map((r) => ({
@@ -1220,8 +1226,10 @@ export function EventForm({
   );
 
   // Wishlists on the event hide what's been reserved from their owners until
-  // the day after (src/lib/event-holds-server.ts).
-  const hideGiftsField = (
+  // the day after (src/lib/event-holds-server.ts). Left out when only
+  // registries are on the event, since it does nothing for them. The saved
+  // choice stays, and shows again once a wishlist is linked.
+  const hideGiftsField = offersHidingGifts({ eventType, lists: linked, exchange: exchangeOn }) && (
     <Checkbox
       isSelected={hideGifts}
       onChange={setHideGifts}

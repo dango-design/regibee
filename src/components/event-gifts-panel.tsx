@@ -32,8 +32,11 @@ export function EventGiftsPanel({
   /** People asked to make a list for the event who haven't yet. */
   listRequests: PendingListRequest[];
   giftNote: string | null;
-  /** Wishlists on the event hide what's been reserved from their owners until the day after. */
-  hideGifts: boolean;
+  /**
+   * Wishlists on the event hide what's been reserved from their owners until
+   * the day after. Null when that would do nothing (offersHidingGifts).
+   */
+  hideGifts: boolean | null;
   editPath: string;
   /** A co-host who can only view: nothing that leads to a change. */
   viewOnly: boolean;
@@ -90,7 +93,7 @@ export function EventGiftsPanel({
         </Card>
 
         <GiftNoteCard giftNote={giftNote} />
-        <HideGiftsRow hideGifts={hideGifts} />
+        {hideGifts !== null && <HideGiftsRow hideGifts={hideGifts} />}
       </div>
 
       {offerExchange && !viewOnly && (

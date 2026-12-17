@@ -475,13 +475,13 @@ async function hideReservationsOnLinkedLists(eventId: string, _userId: string) {
 /** Finds a registry from a pasted link, so the event form can show its name before saving. */
 export async function lookupRegistryLink(
   link: string,
-): Promise<Result<{ registry: { id: string; title: string; honoree: string | null } }>> {
+): Promise<Result<{ registry: { id: string; title: string; honoree: string | null; eventCanHide: boolean } }>> {
   const { user, error } = await requireAccount();
   if (error || !user) return { error: error ?? "You need an account to do this." };
   if (!registrySlugFromLink(link)) return { error: "Paste a registry link, like regibee.com/r/remi-and-max-1a2b." };
   const found = await resolveRegistryLink(link);
   if (!found) return { error: "No registry has that link. Check it and try again." };
-  return { error: null, registry: { id: found.id, title: found.title, honoree: found.honoree } };
+  return { error: null, registry: { id: found.id, title: found.title, honoree: found.honoree, eventCanHide: found.eventCanHide } };
 }
 
 /**
@@ -2669,7 +2669,7 @@ export async function submitRsvp(
           exchange,
           inExchange: fields.in_exchange === true || (person === mine && guest.in_exchange),
           hasWishlist: Boolean(fields.wishlist_url || fields.gift_ideas || (person === mine && (guest.wishlist_url || guest.gift_ideas))),
-          guest: { name: person.name, email: row.email as string, token: row.token },
+          guest: { name: person.name, email: row.email as string, token: row.token, unnamed: person.unnamed },
           status: savedStatusOf(person),
           partySize: 1,
           signups: person === mine && savedSheet ? { title: savedSheet.sheet.title, claims: claims.map(describeClaim) } : null,

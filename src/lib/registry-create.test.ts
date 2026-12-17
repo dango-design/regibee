@@ -43,3 +43,11 @@ test("a new list is saved with its occasion's header, unless one was given", () 
   assert.equal(newListSettings({ registryType: "personal", eventType: null })?.header, undefined);
   assert.equal(newListSettings({ registryType: "baby", eventType: null }), null);
 });
+
+test("a new wishlist hides what's been reserved, and a wedding or home registry shows it", () => {
+  const visibility = (eventType: "birthday" | "wedding" | "housewarming") =>
+    newListSettings({ registryType: "personal", eventType })?.gift_visibility;
+  assert.equal(visibility("birthday"), "hidden");
+  assert.equal(visibility("wedding"), undefined);
+  assert.equal(visibility("housewarming"), undefined);
+});

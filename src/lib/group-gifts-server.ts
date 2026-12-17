@@ -8,6 +8,7 @@ import crypto from "crypto";
 import { cookies } from "next/headers";
 import { inAppRequest } from "@/lib/app-request";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { sameEmail } from "@/lib/email-address";
 import { honoreeDisplayName } from "@/lib/registry-copy";
 import { canManageRegistry } from "@/lib/events-server";
 import { listsForItems } from "@/lib/list-items";
@@ -378,21 +379,21 @@ export async function listsOfViewer(
   for (const r of registries ?? []) managersOf.set(r.id as string, new Set([r.owner_id as string]));
   for (const m of managers ?? []) managersOf.get(m.registry_id as string)?.add(m.user_id as string);
 
-  const guestEmail = opts.guestEmail?.trim().toLowerCase() || null;
+  const guestEmail = opts.guestEmail?.trim() || null;
   const emailById = new Map<string, string | null>();
   if (guestEmail) {
     const ids = [...new Set([...managersOf.values()].flatMap((set) => [...set]))];
     await Promise.all(
       ids.map(async (id) => {
         const { data } = await supabaseAdmin.auth.admin.getUserById(id);
-        emailById.set(id, data?.user?.email?.toLowerCase() ?? null);
+        emailById.set(id, data?.user?.email ?? null);
       }),
     );
   }
 
   return [...managersOf.entries()]
     .filter(([, ids]) =>
-      [...ids].some((id) => id === opts.viewerId || (guestEmail !== null && emailById.get(id) === guestEmail)),
+      [...ids].some((id) => id === opts.viewerId || sameEmail(emailById.get(id), guestEmail)),
     )
     .map(([registryId]) => registryId);
 }
