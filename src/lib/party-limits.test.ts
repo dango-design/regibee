@@ -25,10 +25,16 @@ test("a limit saved before the choices stays one of them", () => {
 });
 
 test("a guest's own limit on their row", () => {
-  assert.equal(guestPartyLimitNote(null), null);
-  assert.equal(guestPartyLimitNote(1), "1 person per RSVP");
-  assert.equal(guestPartyLimitNote(4), "4 people per RSVP");
-  assert.equal(guestPartyLimitNote(MAX_PARTY_SIZE_LIMIT), "No limit per RSVP");
+  assert.equal(guestPartyLimitNote(null, false), null);
+  assert.equal(guestPartyLimitNote(1, false), "1 person per RSVP");
+  assert.equal(guestPartyLimitNote(4, false), "4 people per RSVP");
+  assert.equal(guestPartyLimitNote(MAX_PARTY_SIZE_LIMIT, false), "No limit per RSVP");
+});
+
+test("a family's limit isn't on each person's row", () => {
+  // Saved by an RSVP that added someone, or picked by the host.
+  assert.equal(guestPartyLimitNote(4, true), null);
+  assert.equal(guestPartyLimitNote(MAX_PARTY_SIZE_LIMIT, true), null);
 });
 
 test("the RSVP choices add Waitlist only for a waitlisted guest", () => {
