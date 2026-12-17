@@ -14,11 +14,13 @@ const registries = [
     id: SAMPLE_REGISTRY_ID,
     title: "Remi & Max's Baby Registry",
     look: { header: { color: "mint", pattern: "feet" }, kind: "Baby registry", icon: "baby", photoUrl: null },
+    eventCanHide: false,
   },
   {
     id: "00000000-0000-4000-8000-000000000003",
     title: "Max's Birthday Wishlist",
     look: { header: { color: "peach", pattern: "balloons" }, kind: "Wishlist", icon: "cake", photoUrl: null },
+    eventCanHide: true,
   },
 ];
 
@@ -123,13 +125,22 @@ export const NewEventTimeAndPlace: Story = {
   play: async ({ canvasElement }) => openStep(canvasElement, /Time and place/),
 };
 
-/** "Plan an event" on a registry's page starts with that registry linked. */
+/**
+ * "Plan an event" on a registry's page starts with that registry linked.
+ * Hiding gifts does nothing for a registry, so it's offered only once a
+ * wishlist is linked too.
+ */
 export const NewEventGifts: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: { ...newEvent, startRegistryId: SAMPLE_REGISTRY_ID },
   play: async ({ canvasElement }) => {
     await openStep(canvasElement, /^\d?\s*Gifts(?! among)/);
-    await expect(within(canvasElement).getByText("Remi & Max's Baby Registry")).toBeVisible();
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Remi & Max's Baby Registry")).toBeVisible();
+    await expect(canvas.queryByRole("checkbox", { name: /Hide gifts/ })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: /Add one of your registries/ }));
+    await userEvent.click(await within(document.body).findByRole("option", { name: /Max's Birthday Wishlist/ }));
+    await expect(await canvas.findByRole("checkbox", { name: /Hide gifts/ })).toBeChecked();
   },
 };
 
@@ -256,7 +267,7 @@ export const NewGetTogether: Story = {
 };
 
 // The edit page always passes the event's linked registries.
-const linkedRegistries = [{ id: registries[0].id, title: registries[0].title }];
+const linkedRegistries = [{ id: registries[0].id, title: registries[0].title, eventCanHide: false }];
 
 // The edit page fills the screen, under the top bar.
 const editPage = { layout: "fullscreen" };
@@ -572,7 +583,7 @@ export const EditingWithGiftsAndExchange: Story = {
       gift_note: "Gifts are optional. If you'd like to bring something, here's what Remi & Max still need.",
     },
     linkedRegistries: [
-      { id: registries[0].id, title: registries[0].title },
+      { id: registries[0].id, title: registries[0].title, eventCanHide: false },
       {
         id: sampleLinkedRegistries[1].id,
         title: sampleLinkedRegistries[1].title,

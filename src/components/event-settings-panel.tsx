@@ -9,6 +9,7 @@ import { ChevronRight } from "lucide-react";
 import { eventTypeLabel, exchangeKind, formatEventDate, type EventDetails, type GiftExchange } from "@/lib/events";
 import { joinMode, videoHost, type JoinMode } from "@/lib/event-rsvp-rules";
 import { commentsSummary, guestListSummary } from "@/lib/event-guest-list";
+import { offersHidingGifts } from "@/lib/gifts";
 import { partyLimitText } from "@/lib/party-limits";
 import { designerHref, editSectionHref, type EditEventSection } from "@/lib/edit-event-sections";
 
@@ -68,7 +69,7 @@ export function EventSettingsPanel({
   event,
   time,
   questionCount,
-  registryCount,
+  lists,
   exchange,
   mealTrain,
   editPath,
@@ -78,7 +79,8 @@ export function EventSettingsPanel({
   event: SettingsEvent;
   time: string | null;
   questionCount: number;
-  registryCount: number;
+  /** The lists on the event. */
+  lists: readonly { eventCanHide?: boolean }[];
   exchange: Pick<GiftExchange, "kind"> | null;
   /** A meal train asks for a drop-off address, with no video link. */
   mealTrain: boolean;
@@ -154,11 +156,20 @@ export function EventSettingsPanel({
       rows: [
         {
           label: "Gift lists",
-          value: registryCount === 0 ? "None" : registryCount === 1 ? "1 list" : `${registryCount} lists`,
+          value: lists.length === 0 ? "None" : lists.length === 1 ? "1 list" : `${lists.length} lists`,
           section: "gifts",
         },
         { label: "Gift note", value: event.gift_note ? "Added" : "None", section: "gifts" },
-        { label: "Hide gifts from the people they're for", value: onOff(event.hide_gifts !== false), section: "gifts" },
+        // Only when the edit page offers it: an event can't hide a registry's gifts.
+        ...(offersHidingGifts({ eventType: event.event_type, lists, exchange: exchange !== null })
+          ? [
+              {
+                label: "Hide gifts from the people they're for",
+                value: onOff(event.hide_gifts !== false),
+                section: "gifts" as const,
+              },
+            ]
+          : []),
         {
           label: "Gift exchange",
           value: !exchange ? "None" : exchangeKind(exchange) === "everyone" ? "Everyone gives everyone" : "Name draw",

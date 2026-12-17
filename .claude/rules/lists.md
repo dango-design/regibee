@@ -65,10 +65,10 @@ paths:
 ## List occasions
 
 - There are two kinds of list: registries (baby and wedding) and wishlists. A wishlist can be made for an occasion, such as Christmas or a birthday. The occasion only sets how the list starts: its title and its header (`startingHeader` in `src/lib/list-headers.ts`, saved by `insertRegistry`). After that it's a wishlist like any other, and its managers change its look with Design.
-- So don't show a list's occasion, or change how a list works by it. `registries.event_type` still holds it. Read it only to tell a wedding registry apart, and in `pickBirthdayList` (`src/lib/gift-profile.ts`), which picks the list a birthday links to. Settings has no occasion field, so someone whose list was made for the wrong occasion never has to fix it.
+- So don't show a list's occasion, or change how a list works by it. `registries.event_type` still holds it. Read it only to tell a wedding registry apart, in `isRegistry` (`src/lib/occasions.ts`), which decides who sees gifts and counts a home list as a registry, and in `pickBirthdayList` (`src/lib/gift-profile.ts`), which picks the list a birthday links to. Settings has no occasion field, so someone whose list was made for the wrong occasion never has to fix it.
 - Every wishlist uses the same field names (`copyFor`). Only the title suggested while it's being made follows the occasion.
 - A wishlist's icon follows its header's pattern (`listIcon` in `src/lib/list-look.ts`): trees give a tree, dots give a gift. An icon picked in its design takes its place on its cards. Baby and wedding registries keep their own icons.
-- Only a baby registry works differently: it has the checklist, starting categories and store registries, and it starts out showing what's been reserved. A wedding registry is a wishlist with its own names and icon.
+- Only a baby registry works differently: it has the checklist, starting categories and store registries. A wedding registry is a wishlist with its own names and icon. Baby, wedding and home lists share one more difference: they start out showing what's been reserved, and no event hides it (see "Hiding gifts from a list's owner" in [gifts.md](gifts.md)).
 - The Saved tab puts someone's own wishlists first (`isOwnWishlist` in `src/lib/gifts.ts`), in their order from the Gift lists tab, and saves new things to the first one (`orderSavedLists`).
 
 ## List links
