@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { appCallRefusal } from "@/lib/app-guest-calls";
 import { appError, identifyAppCaller, navigationFromError, runAsAppUser } from "@/lib/app-request";
 import { APP_LOADERS } from "@/lib/app-loaders";
+import { noteNewAccount } from "@/lib/new-accounts";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,7 @@ export async function POST(request: Request) {
   const name = typeof body.loader === "string" ? body.loader : "";
   const refusal = appCallRefusal(who.caller, { loader: name });
   if (refusal) return appError(refusal.error, refusal.status);
+  if (who.user) noteNewAccount(who.user, "app");
   const loader = Object.hasOwn(APP_LOADERS, name) ? APP_LOADERS[name as keyof typeof APP_LOADERS] : undefined;
   if (!loader) return appError("Unknown loader", 404);
   const args = Array.isArray(body.args) ? body.args : [];

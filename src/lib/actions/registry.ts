@@ -2349,6 +2349,7 @@ export async function coverParentPurchasedItem(formData: FormData): Promise<Cove
     p_purchase_id: purchaseId,
   });
   if (confirmError) console.error("[gifts] Failed to mark a cover gift as purchased:", confirmError);
+  track("gift_reserved", { guest: true }, { guest_signed_in: Boolean(user && !user.is_anonymous) });
 
   // The purchase id is what lets this guest see and undo their gift later.
   await addToMyGiftsCookie("items", itemId, purchaseId);
@@ -2402,6 +2403,17 @@ export async function acceptSuggestion(formData: FormData) {
   if (insertError) {
     return { error: insertError.message };
   }
+
+  track(
+    "item_added",
+    { userId: user.id },
+    {
+      store: storeDomain(suggestion.external_url),
+      has_photo: false,
+      has_price: suggestion.price !== null,
+      count: 1,
+    },
+  );
 
   // Update suggestion status
   const { error: updateError } = await supabase

@@ -1052,22 +1052,15 @@ export async function notifyFollowApproved(opts: { followerId: string; followeeI
 }
 
 /**
- * The welcome email, once per account, right after its address is confirmed.
- * welcome_emailed_at is claimed first, so two confirmation clicks send one.
+ * The welcome email. Only noteNewAccount (src/lib/new-accounts.ts) sends it,
+ * which makes sure each account gets one.
  */
-export async function sendWelcomeEmail(userId: string) {
+export async function sendWelcomeEmail({ userId, fullName }: { userId: string; fullName: string | null }) {
   try {
-    const { data: claimed } = await supabaseAdmin
-      .from("profiles")
-      .update({ welcome_emailed_at: new Date().toISOString() })
-      .eq("id", userId)
-      .is("welcome_emailed_at", null)
-      .select("full_name");
-    if (!claimed || claimed.length === 0) return;
     const { data: userData } = await supabaseAdmin.auth.admin.getUserById(userId);
     const email = userData?.user?.email;
     if (!email) return;
-    const firstName = (claimed[0].full_name as string | null)?.trim().split(/\s+/)[0] || null;
+    const firstName = fullName?.trim().split(/\s+/)[0] || null;
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
     await sendEmail({
       from: FROM,

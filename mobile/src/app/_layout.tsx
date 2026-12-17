@@ -57,7 +57,7 @@ function RootNavigator({ ready }: { ready: boolean }) {
   const theme = useTheme();
   const signedIn = Boolean(session) || demo;
   useScreenViews();
-  useAnalyticsAccount(session?.user.id ?? null);
+  useAnalyticsAccount(session?.user.id ?? null, isReady);
   // After signing up or logging in from the account offer on a guest page,
   // opens that page again.
   useReturnAfterSignIn(session?.user.id ?? null, isReady);
