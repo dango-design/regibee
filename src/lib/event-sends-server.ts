@@ -318,6 +318,7 @@ async function runSend(
       name: r.greeting,
       email: r.email,
       token: r.token,
+      rsvp_status: r.rsvp_status,
       profile_id: r.profile_id,
       people: [r, ...r.covers.filter((c) => c.id !== r.id)].map((p) => ({ name: p.name, kid: p.is_kid })),
     })),

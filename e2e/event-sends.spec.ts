@@ -702,3 +702,64 @@ test("the day-before reminder has the host's note", async ({ page }) => {
   const email = await waitForEmail(guests[0].email, `Tomorrow: ${event.title}`);
   expect(email.html).toContain("Wear boots, it&#39;s muddy.");
 });
+
+test("the full address waits for the RSVP, on the invitation, in the email and in the calendar file", async ({ page, browser }) => {
+  const host = await createAccount("Anna Host");
+  const { event, guests } = await createShower(host.id, ["Glinda Upland", "Nessa Thropp"]);
+  const [glinda, nessa] = guests;
+  const street = "1450 Sunnyside Ave";
+  const { error } = await db
+    .from("events")
+    .update({
+      location_name: "Sandra's",
+      location_address: `${street}\nBerkeley, CA 94703`,
+      video_url: "https://zoom.us/j/123456789",
+      hide_address: true,
+      address_after_rsvp: true,
+    })
+    .eq("id", event.id);
+  if (error) throw error;
+  // Nessa already said yes, so her email has all of it.
+  await db.from("event_guests").update({ rsvp_status: "yes", responded_at: new Date().toISOString() }).eq("id", nessa.id);
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=guests`);
+  await pick(page, [glinda.name]);
+  await openComposer(page, "Email 1");
+  await page.getByRole("button", { name: "Send invitation to 1 guest" }).click();
+  await confirmSend(page);
+  const invitation = await waitForEmail(glinda.email, `You're invited: ${event.title}`);
+  expect(invitation.html).toContain("Berkeley, CA");
+  expect(invitation.html).not.toContain(street);
+  expect(invitation.html).not.toContain("94703");
+  expect(invitation.html).not.toContain("zoom.us");
+
+  const calendar = async (token: string) => (await page.request.get(`/e/${event.slug}/calendar?g=${token}`)).text();
+  expect(await calendar(glinda.token)).not.toContain(street);
+  expect(await calendar(nessa.token)).toContain(street);
+
+  const guestPage = await (await browser.newContext()).newPage();
+  await guestPage.goto(`/e/${event.slug}?g=${glinda.token}`);
+  await expect(guestPage.getByText("The full address shows here once you RSVP.")).toBeVisible();
+  await expect(guestPage.getByText("Berkeley, CA", { exact: true })).toBeVisible();
+  // The server doesn't send it either. The page's own source can't show that
+  // here: the dev server adds the database rows to it, for debugging.
+  const data = await page.request.post("/api/app/data", {
+    data: { loader: "invitationPage", args: [event.slug, glinda.token] },
+  });
+  expect(data.ok()).toBe(true);
+  const sent = await data.text();
+  expect(sent).toContain("Berkeley, CA");
+  expect(sent).not.toContain(street);
+  expect(sent).not.toContain("zoom.us");
+
+  await expect(async () => {
+    await guestPage.getByRole("button", { name: "Going" }).click();
+    await expect(guestPage.getByRole("button", { name: "Going" })).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+  }).toPass();
+  await guestPage.getByRole("button", { name: "Send RSVP" }).click();
+  await expect(guestPage.getByText(street)).toBeVisible();
+  await expect(guestPage.getByText("zoom.us")).toBeVisible();
+  const confirmation = await waitForEmail(glinda.email, `You're going to ${event.title}`);
+  expect(confirmation.html).toContain(street);
+});

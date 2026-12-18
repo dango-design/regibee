@@ -77,6 +77,11 @@ export interface EventDetails {
    * who are in (withPrivateDetailsFor in src/lib/event-rsvp-rules.ts).
    */
   hide_address?: boolean;
+  /**
+   * With hide_address on, invited guests see them only once they've answered
+   * (addressViewers in src/lib/event-rsvp-rules.ts).
+   */
+  address_after_rsvp?: boolean;
   email_host_on_rsvp: boolean;
   /**
    * Keep emailing guest addresses that bounced. Off: Regibee stops after

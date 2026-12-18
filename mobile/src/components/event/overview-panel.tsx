@@ -7,7 +7,7 @@ import * as Clipboard from "expo-clipboard";
 import type { ReactNode } from "react";
 import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 
-import { joinMode, joinModeText, spotsLeft as spotsLeftFor, videoHost } from "@shared/event-rsvp-rules";
+import { addressViewers, addressViewersText, joinMode, joinModeText, spotsLeft as spotsLeftFor, videoHost } from "@shared/event-rsvp-rules";
 import type { EventTab } from "@shared/event-tabs";
 import { dateIn } from "@shared/event-updates";
 import { appleMapsUrl, formatEventDate, mapsUrl, RSVP_LABELS, summarizeRsvps } from "@shared/events";
@@ -80,6 +80,7 @@ export function OverviewPanel({
   const directions = Platform.OS === "ios" ? appleMapsUrl(event) : mapsUrl(event);
   const noun = guestPageNoun(event.event_type);
   const when = event.event_date ? `${formatEventDate(event.event_date)}${data.time ? ` · ${data.time}` : ""}` : null;
+  const addressText = addressViewersText(addressViewers(event));
   const where = [event.location_name, event.location_address].filter(Boolean).join("\n");
   const edit = (part: EventFormPart, label: string) => (viewOnly ? undefined : { label, onPress: () => onEdit(part) });
   const goToGuests = () => {
@@ -314,9 +315,9 @@ export function OverviewPanel({
             <Text variant="footnote" tone="tertiary">
               {joinModeText(joinMode(event))}
             </Text>
-            {event.hide_address ? (
+            {addressText ? (
               <Text variant="footnote" tone="tertiary">
-                Only invited guests, and people who RSVP, see the address and video link.
+                {addressText}
               </Text>
             ) : null}
             {event.show_guest_list ? (

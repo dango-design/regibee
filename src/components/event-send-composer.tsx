@@ -398,7 +398,8 @@ export function EventSendComposer({
       eventInvitationHtml({
         guestName: sample?.name ?? "Guest",
         hostName: setup.hostName,
-        event: setup.details,
+        // The host can keep the full address from guests who haven't replied.
+        event: (sample && sample.rsvp_status !== "pending" ? null : setup.detailsBeforeRsvp) ?? setup.details,
         rsvpUrl: "#",
         giftsUrl: "#",
         send: {

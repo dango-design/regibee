@@ -110,3 +110,62 @@ export const ADDRESS_PART_LABELS: Record<keyof AddressParts, string> = {
   state: "State",
   zip: "ZIP code",
 };
+
+// ── City and state ───────────────────────────────────────────
+
+const STATES: Record<string, string> = {
+  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut",
+  DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois",
+  IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland",
+  MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana",
+  NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York",
+  NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania",
+  PR: "Puerto Rico", RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas",
+  UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
+  AB: "Alberta", BC: "British Columbia", MB: "Manitoba", NB: "New Brunswick", NL: "Newfoundland and Labrador",
+  NS: "Nova Scotia", NT: "Northwest Territories", NU: "Nunavut", ON: "Ontario", PE: "Prince Edward Island",
+  QC: "Quebec", SK: "Saskatchewan", YT: "Yukon",
+};
+const STATE_NAMES = new Set(Object.values(STATES).map((name) => name.toLowerCase()));
+const COUNTRY = /^(usa|u\.s\.a\.|us|u\.s\.|united states|united states of america|canada)$/i;
+const TRAILING_ZIP = new RegExp(`(?:^|\\s+)(?:${ZIP})$`);
+/** Words that mean the "city" still holds part of the street, as in "Elm Lane Berkeley". */
+const STREET_WORD =
+  /\b(street|avenue|ave|road|rd|lane|ln|boulevard|blvd|drive|dr|court|ct|way|place|pl|circle|cir|terrace|ter|highway|hwy|parkway|pkwy|apt|apartment|suite|ste|unit|floor|fl|building|bldg|box)\b|\S\s+st\b/i;
+const CITY = /^\p{L}[\p{L} .'’-]{1,39}$/u;
+
+const isState = (text: string) => Object.hasOwn(STATES, text.toUpperCase().replace(/\./g, "")) || STATE_NAMES.has(text.toLowerCase());
+
+/**
+ * The city and state in an address, as "Berkeley, CA", for someone who may
+ * not see the rest of it. People type addresses as free text, so this returns
+ * null whenever it isn't sure: showing no city is better than showing part of
+ * a street. It knows US states and Canadian provinces.
+ */
+export function cityAndState(address: string | null | undefined): string | null {
+  const parts = (address ?? "").split(/[\r\n,]+/).map(oneLine).filter(Boolean);
+  if (parts.length > 1 && COUNTRY.test(parts[parts.length - 1])) parts.pop();
+  if (parts.length === 0) return null;
+
+  // The ZIP ends the last part, or is a part of its own.
+  const last = parts.pop()!.replace(TRAILING_ZIP, "").trim();
+  if (last) parts.push(last);
+  const end = parts.pop();
+  if (!end) return null;
+
+  let city: string | undefined;
+  let state: string;
+  if (isState(end)) {
+    city = parts.pop();
+    state = end;
+  } else {
+    // "San Jose CA", with no comma. Only a code in capitals counts here.
+    const match = end.match(/^(.+)\s([A-Z]{2})$/);
+    if (!match || !isState(match[2])) return null;
+    city = match[1];
+    state = match[2];
+  }
+  if (!city || !CITY.test(city)) return null;
+  if (STREET_WORD.test(city) && city.toLowerCase() !== "federal way") return null;
+  return `${city}, ${state}`;
+}

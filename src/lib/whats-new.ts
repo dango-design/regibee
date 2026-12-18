@@ -65,6 +65,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-18",
     size: "small",
+    title: "Show your event's full address only after guests RSVP. Until then they see the city and state",
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
     title: "An event's Messages tab shows the reminders Regibee will send for you, and when",
   },
   {

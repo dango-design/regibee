@@ -118,7 +118,7 @@ test("the owner makes a co-host the owner, and stays on as a co-host who can edi
   // Hal can still edit, but can't delete it anymore.
   await page.reload();
   // The Settings rows change only for hosts who can edit.
-  await expect(page.getByRole("button", { name: /^Edit Guest limit/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Edit Event guest limit/ })).toBeVisible();
   await expect(page.getByText(`${coHost.name} · Owner`)).toBeVisible();
 
   await waitForEmail(coHost.email, `${owner.name} made you the host of ${event.title}`);

@@ -44,13 +44,18 @@ import {
   type EventDesign,
 } from "@shared/event-design";
 import {
-  ADDRESS_HIDDEN_HINT,
+  ADDRESS_VIEWERS_HINT,
+  GUEST_LIMIT_HINT,
   JOIN_MODES,
   MAX_CAPACITY,
+  MAX_PEOPLE_HINT,
+  RSVP_DEADLINE_HINT,
   addressFieldHint,
   addressViewerChoices,
+  addressViewers,
   joinMode,
   joinModeHint,
+  type AddressViewers,
   type JoinMode,
 } from "@shared/event-rsvp-rules";
 import {
@@ -290,7 +295,7 @@ function ToggleRow({
   );
 }
 
-/** "1 (just the guest)", "4" or "No limit": the website's choices for People per RSVP. */
+/** "1 (just the guest)", "4" or "No limit": the website's choices for Max people per RSVP. */
 function partyLimitLabel(limit: number): string {
   if (limit === 1) return "1 (just the guest)";
   return limit >= MAX_PARTY_SIZE_LIMIT ? "No limit" : String(limit);
@@ -364,7 +369,7 @@ function EventForm({
     joinMode({ open_rsvp: data.event?.open_rsvp ?? true, ask_to_join: data.event?.ask_to_join }),
   );
   const openRsvp = join !== "invited";
-  const [hideAddress, setHideAddress] = useState(data.event?.hide_address ?? false);
+  const [whoSeesAddress, setWhoSeesAddress] = useState<AddressViewers>(addressViewers(data.event ?? {}));
   const [emailHost, setEmailHost] = useState(data.event?.email_host_on_rsvp ?? true);
   const [askKids, setAskKids] = useState(data.event?.ask_kids ?? false);
   const [giftNote, setGiftNote] = useState(data.event?.gift_note ?? "");
@@ -659,7 +664,7 @@ function EventForm({
     maxPartySize: String(maxPartySize),
     openRsvp: String(openRsvp),
     joinMode: join,
-    hideAddress: String(hideAddress),
+    addressViewers: whoSeesAddress,
     emailHostOnRsvp: String(emailHost),
     askKids: String(askKids),
     rsvpQuestions: JSON.stringify(questions),
@@ -1203,9 +1208,9 @@ function EventForm({
   /** How many people one RSVP can count: 1 to 9, or no limit, as on the website. */
   const partySizeField = (
     <View style={{ gap: 6 }}>
-      <ValueRow label="People per RSVP" value={partyLimitLabel(maxPartySize)} onPress={() => setSheet("party")} />
+      <ValueRow label="Max people per RSVP" value={partyLimitLabel(maxPartySize)} onPress={() => setSheet("party")} />
       <Text variant="footnote" tone="tertiary">
-        Including the guest. You can give one guest a different number later.
+        {MAX_PEOPLE_HINT}
       </Text>
     </View>
   );
@@ -1216,30 +1221,28 @@ function EventForm({
 
   const capacityField = (
     <Field
-      label="Guest limit (optional)"
+      label="Event guest limit (optional)"
       value={capacity}
       onChangeText={(value) => setCapacity(value.replace(/[^0-9]/g, ""))}
       keyboardType="number-pad"
       maxLength={4}
       placeholder="No limit"
-      hint="Past it, people who say yes join a waitlist."
+      hint={GUEST_LIMIT_HINT}
       error={capacityWrong ? `Use a number from 1 to ${MAX_CAPACITY}.` : null}
     />
   );
 
   /** Under the address: who sees it. Next to what it hides, not among the RSVP settings. */
-  const hideAddressField = (
+  const addressViewersField = (
     <View style={{ gap: 6 }}>
       <ValueRow
-        label="Who sees the address and video link"
-        value={addressViewerChoices(join).find((choice) => choice.value === (hideAddress ? "guests" : "anyone"))?.label ?? ""}
+        label="Who sees the full address"
+        value={addressViewerChoices(join).find((choice) => choice.value === whoSeesAddress)?.label ?? ""}
         onPress={() => setSheet("address")}
       />
-      {hideAddress ? (
-        <Text variant="footnote" tone="tertiary">
-          {ADDRESS_HIDDEN_HINT}
-        </Text>
-      ) : null}
+      <Text variant="footnote" tone="tertiary">
+        {ADDRESS_VIEWERS_HINT}
+      </Text>
     </View>
   );
 
@@ -1259,7 +1262,12 @@ function EventForm({
   /** The RSVP settings, the same in the new event's step and on the edit form. */
   const rsvpFields = (
     <>
-      <DateField label="RSVP deadline (optional)" value={rsvpBy || null} onChange={(value) => setRsvpBy(value ?? "")} />
+      <DateField
+        label="RSVP deadline (optional)"
+        value={rsvpBy || null}
+        onChange={(value) => setRsvpBy(value ?? "")}
+        hint={RSVP_DEADLINE_HINT}
+      />
       {partySizeField}
       {joinField}
       {capacityField}
@@ -1365,7 +1373,7 @@ function EventForm({
       <ChoiceSheet
         visible={sheet === "party"}
         onClose={() => setSheet(null)}
-        title="People per RSVP, including the guest"
+        title="Max people per RSVP"
         choices={partyLimitChoices(savedPartySize).map((limit) => ({
           key: String(limit),
           label: partyLimitLabel(limit),
@@ -1387,12 +1395,12 @@ function EventForm({
       <ChoiceSheet
         visible={sheet === "address"}
         onClose={() => setSheet(null)}
-        title="Who sees the address and video link"
+        title="Who sees the full address"
         choices={addressViewerChoices(join).map((choice) => ({
           key: choice.value,
           label: choice.label,
-          selected: choice.value === (hideAddress ? "guests" : "anyone"),
-          onPress: () => setHideAddress(choice.value === "guests"),
+          selected: choice.value === whoSeesAddress,
+          onPress: () => setWhoSeesAddress(choice.value),
         }))}
       />
       <ChoiceSheet
@@ -1630,10 +1638,10 @@ function EventForm({
                 value={place}
                 onChange={setPlace}
                 namePlaceholder={`e.g., "Grandma's house"`}
-                addressHint={addressFieldHint(hideAddress)}
+                addressHint={addressFieldHint(whoSeesAddress)}
               />
               {videoField}
-              {hideAddressField}
+              {addressViewersField}
             </>
           )}
           <StepFooter label={footerLabel("when")} onPress={() => finish("when")} primary={stepInfo.when.hasContent} />
@@ -1756,7 +1764,7 @@ function EventForm({
       value={place}
       onChange={setPlace}
       namePlaceholder={`e.g., "Grandma's house" or "The Garden Room"`}
-      addressHint={addressFieldHint(hideAddress)}
+      addressHint={addressFieldHint(whoSeesAddress)}
     />
   );
   const nameField = (
@@ -1799,14 +1807,14 @@ function EventForm({
     replyBy: () => <DateField label="RSVP deadline" value={rsvpBy || null} onChange={(value) => setRsvpBy(value ?? "")} />,
     guestLimit: () => (
       <Field
-        accessibilityLabel="Guest limit"
+        accessibilityLabel="Event guest limit"
         value={capacity}
         onChangeText={(value) => setCapacity(value.replace(/[^0-9]/g, ""))}
         keyboardType="number-pad"
         maxLength={4}
         autoFocus
         placeholder="No limit"
-        hint="Past it, people who say yes join a waitlist. Raising it lets people in from the waitlist and emails them."
+        hint={`${GUEST_LIMIT_HINT} Raising it lets people in from the waitlist and emails them.`}
         error={capacityWrong ? `Use a number from 1 to ${MAX_CAPACITY}.` : null}
       />
     ),
@@ -1849,7 +1857,7 @@ function EventForm({
               <Group title="Where">
                 {placeFields}
                 {videoField}
-                {hideAddressField}
+                {addressViewersField}
               </Group>
             )}
 

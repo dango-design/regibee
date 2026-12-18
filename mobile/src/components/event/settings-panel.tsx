@@ -12,7 +12,17 @@ import type { ReactNode } from "react";
 import { View } from "react-native";
 
 import { GUEST_LIST_HINT, GUEST_LIST_WHEN, guestListGroups, guestListGroupsLabel } from "@shared/event-guest-list";
-import { ADDRESS_HIDDEN_HINT, addressViewerChoices, JOIN_MODES, joinMode, joinModeHint } from "@shared/event-rsvp-rules";
+import {
+  ADDRESS_VIEWERS_HINT,
+  addressViewerChoices,
+  addressViewers,
+  GUEST_LIMIT_HINT,
+  JOIN_MODES,
+  joinMode,
+  joinModeHint,
+  MAX_PEOPLE_HINT,
+  RSVP_DEADLINE_HINT,
+} from "@shared/event-rsvp-rules";
 import { rsvpReminderDays } from "@shared/event-updates";
 import { EXCHANGE_KINDS, exchangeKind } from "@shared/events";
 import type { EventPageData } from "@shared/events-page-types";
@@ -78,24 +88,23 @@ export function SettingsPanel({
         />
         <SettingChoice
           {...row}
-          label="People per RSVP"
-          title="People per RSVP, including the guest"
-          hint="Including the guest. You can give one guest a different number on the Guests tab."
+          label="Max people per RSVP"
+          hint={MAX_PEOPLE_HINT}
           value={String(event.max_party_size)}
           options={partyLimitChoices(event.max_party_size).map((limit) => ({ value: String(limit), label: partyLimitText(limit) }))}
           settings={(value) => ({ maxPartySize: value })}
         />
         <SettingLink
           viewOnly={viewOnly}
-          label="Guest limit"
-          hint="Past it, people who say yes join a waitlist."
+          label="Event guest limit"
+          hint={GUEST_LIMIT_HINT}
           value={event.capacity ? String(event.capacity) : "No limit"}
           onPress={() => onEdit("guestLimit")}
         />
         <SettingLink
           viewOnly={viewOnly}
           label="RSVP deadline"
-          hint="The invitation says “Please reply by” this date. You choose whether each email does."
+          hint={RSVP_DEADLINE_HINT}
           value={event.rsvp_by ? longDate(event.rsvp_by) : "Not set"}
           onPress={() => onEdit("replyBy")}
         />
@@ -189,11 +198,11 @@ export function SettingsPanel({
         {mealTrain ? null : (
           <SettingChoice
             {...row}
-            label="Who sees the address and video link"
-            hint={event.hide_address ? ADDRESS_HIDDEN_HINT : undefined}
-            value={event.hide_address ? "guests" : "anyone"}
+            label="Who sees the full address"
+            hint={ADDRESS_VIEWERS_HINT}
+            value={addressViewers(event)}
             options={addressViewerChoices(join)}
-            settings={(who) => ({ hideAddress: String(who === "guests") })}
+            settings={(value) => ({ addressViewers: value })}
           />
         )}
       </SettingGroup>

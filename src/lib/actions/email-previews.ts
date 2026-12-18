@@ -130,6 +130,7 @@ export async function previewEventChange(
     const email = eventChangeEmail(change, {
       name: guest.greeting,
       token: "preview",
+      rsvp_status: guest.rsvp_status,
       signedUp: guest.covers.some((c) => signedUp.has(c.id)),
     });
     if (email) return { error: null, from: host.from, ...email };

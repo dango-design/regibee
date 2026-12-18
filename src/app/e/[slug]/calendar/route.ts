@@ -1,13 +1,13 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { icsResponse } from "@/lib/event-ics";
 import { findEventBySlug } from "@/lib/event-links";
-import { isRequest, withPrivateDetailsFor } from "@/lib/event-rsvp-rules";
+import { seesFullAddress, withPrivateDetailsFor } from "@/lib/event-rsvp-rules";
 import { withAddressFor } from "@/lib/signups";
 
 // The event as an .ics file. Anyone with the event link can download it, like
 // the page. A meal train's drop-off address, which only people who signed up
 // see, is always left out. An address and video link the host hides
-// (events.hide_address) are in only with the token of a guest who is in
+// (events.hide_address) are in only with the token of a guest who may see them
 // (`?g=`, as the guest's own invitation and their emails link it).
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -15,7 +15,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
   if (!event) return icsResponse(null, `${siteUrl}/e/${slug}`);
 
-  let viewerIsIn = false;
+  let guestStatus: string | null = null;
   const token = new URL(request.url).searchParams.get("g");
   if (event.hide_address && token) {
     const { data: guest } = await supabaseAdmin
@@ -24,7 +24,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
       .eq("event_id", event.id)
       .eq("token", token)
       .maybeSingle();
-    viewerIsIn = Boolean(guest && !isRequest(guest.rsvp_status as string));
+    guestStatus = (guest?.rsvp_status as string | undefined) ?? null;
   }
-  return icsResponse(withPrivateDetailsFor(withAddressFor(event, false), viewerIsIn), `${siteUrl}/e/${event.slug}`);
+  const seesAddress = seesFullAddress(event, { isHost: false, guestStatus });
+  return icsResponse(withPrivateDetailsFor(withAddressFor(event, false), seesAddress), `${siteUrl}/e/${event.slug}`);
 }
