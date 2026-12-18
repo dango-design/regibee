@@ -115,6 +115,8 @@ test("an address that isn't findable offers an invite, the same whether or not i
     // The email asks them to let Sid follow them, from a link anyone can open.
     const invite = await waitForEmail(address, "Sid Inviter wants to follow you on Regibee");
     expect(linkIn(invite, /\/follow-invite\/[\w-]+$/)).toBeTruthy();
+    // Anyone can sign up as "Sid Inviter", so the email has Sid's address too.
+    expect(invite.html).toContain(sid.email);
   }
 
   // Nothing waits on Hal's Account page and no follow exists until he says yes.
@@ -126,6 +128,29 @@ test("an address that isn't findable offers an invite, the same whether or not i
     { kind: "follow_invite", emails: 1 },
     { kind: "follow_invite", emails: 1 },
   ]);
+});
+
+test("someone signed out can see who wants to follow them before they answer", async ({ page, browser }) => {
+  const sid = await createAccount("Sid Inviter");
+  const nobody = uniqueEmail("nobody");
+
+  await signIn(page, sid);
+  await page.goto("/dashboard/following");
+  await lookUp(page, nobody);
+  await expect(page.getByText("They'll see your email address.")).toBeVisible();
+  await page.getByRole("button", { name: "Send invite" }).click();
+  const invite = await waitForEmail(nobody, "Sid Inviter wants to follow you on Regibee");
+
+  const context = await browser.newContext();
+  const guest = await context.newPage();
+  await guest.goto(linkIn(invite, /\/follow-invite\/[\w-]+$/));
+  await expect(guest.getByRole("link", { name: "Create account" })).toBeVisible();
+  await guest.getByRole("link", { name: "See Sid Inviter's profile" }).click();
+  await guest.waitForURL(/\/u\/sid-inviter-/);
+  await expect(guest.getByRole("heading", { name: "Sid Inviter" })).toBeVisible();
+  // The profile never shows the address.
+  await expect(guest.getByText(sid.email)).toHaveCount(0);
+  await context.close();
 });
 
 test("searching your own email shows you, without a Follow button", async ({ page }) => {

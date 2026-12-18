@@ -442,7 +442,7 @@ function PeopleSearch({ autoFocus = false }: { autoFocus?: boolean }) {
                 <Text variant="footnote" style={{ fontWeight: "600" }}>
                   {results.query}
                 </Text>
-                . Invite them to follow each other?
+                . Invite them to follow each other? They'll see your email address.
               </Text>
               <Button
                 title="Send invite"
@@ -518,7 +518,7 @@ function PeopleSearch({ autoFocus = false }: { autoFocus?: boolean }) {
         </Section>
       ) : null}
       <Text variant="caption" tone="tertiary">
-        Only findable accounts show up. Email addresses are never shown.
+        Only findable accounts show up, without their email addresses.
       </Text>
     </View>
   );

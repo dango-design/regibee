@@ -1,7 +1,9 @@
 // The Gifts tab of an event's screen for its hosts: the lists linked to the
-// invitation, the gift note, whether gifts are hidden from the people they're
-// for, and a way to start a gift exchange. The website's EventGiftsPanel
-// (src/components/event-gifts-panel.tsx), in its words.
+// invitation with the note about gifts, and whether gifts are hidden from the
+// people they're for. It's called "Registry" when that's all that's linked,
+// and it offers a gift exchange only where one suits (@shared/event-gifts).
+// The website's EventGiftsPanel (src/components/event-gifts-panel.tsx), in its
+// words.
 //
 // It shows nothing about what's been given: a list's owner may hide what's
 // been reserved, and the lists' managers never see a group gift's pledges.
@@ -9,6 +11,8 @@
 import { useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 
+import { giftNoteExample, giftNoteUse, giftsTabLabel, offersExchangeOnGiftsTab } from "@shared/event-gifts";
+import { exchangeKind } from "@shared/events";
 import { offersHidingGifts } from "@shared/gifts";
 import type { EventPageData, PendingListRequest } from "@shared/events-page-types";
 
@@ -41,6 +45,73 @@ export function GiftsPanel({
   const { registries, listRequests, event } = data;
   const giftNote = event.gift_note;
 
+  const lists = (
+    <>
+      {registries.length === 0 && listRequests.length === 0 ? (
+        <Text variant="footnote" tone="tertiary">
+          No list linked.
+        </Text>
+      ) : null}
+      {registries.map((registry) => (
+        <View key={registry.id} style={[styles.list, { borderColor: theme.border }]}>
+          <View style={[styles.listIcon, { backgroundColor: theme.tintSoft }]}>
+            <Icon name="gift" size={20} color={theme.tint} />
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text variant="subhead" style={{ fontWeight: "600" }}>
+              {registry.title}
+            </Text>
+            {registry.honoree ? (
+              <Text variant="footnote" tone="tertiary">
+                {registry.honoree}
+              </Text>
+            ) : null}
+          </View>
+          <Button title="Open" icon="external" size="small" variant="secondary" onPress={() => openSite(`/r/${registry.slug}`)} />
+        </View>
+      ))}
+      {listRequests.map((request) => (
+        <ListRequestRow key={request.email} eventId={event.id} request={request} viewOnly={viewOnly} />
+      ))}
+    </>
+  );
+
+  const note = (
+    <View style={{ gap: spacing.sm }}>
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.md }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="subhead" style={{ fontWeight: "600" }}>
+            Note about gifts
+          </Text>
+          <Text variant="footnote" tone="tertiary">
+            {!giftNote && !viewOnly ? `${giftNoteExample(registries)} ` : ""}
+            {giftNoteUse({
+              eventType: event.event_type,
+              lists: registries,
+              everyoneGives: exchangeKind(data.exchange) === "everyone",
+            })}
+          </Text>
+        </View>
+        {viewOnly ? null : (
+          <Button
+            title={giftNote ? "Edit" : "Add a note"}
+            icon="edit"
+            size="small"
+            variant="secondary"
+            onPress={() => onEdit("giftNote")}
+          />
+        )}
+      </View>
+      {giftNote ? (
+        <Text variant="subhead">{giftNote}</Text>
+      ) : viewOnly ? (
+        <Text variant="footnote" tone="tertiary">
+          No note yet.
+        </Text>
+      ) : null}
+    </View>
+  );
+
   const main = (
     <View style={{ gap: spacing.lg }}>
       <Card>
@@ -48,7 +119,7 @@ export function GiftsPanel({
           trailing={
             viewOnly ? null : (
               <Button
-                title={registries.length > 0 ? "Change" : "Link a list"}
+                title={registries.length > 0 ? "Change lists" : "Link a list"}
                 size="small"
                 variant="secondary"
                 onPress={() => onEdit("gifts")}
@@ -56,61 +127,12 @@ export function GiftsPanel({
             )
           }
         >
-          Gift lists on the invitation
+          {giftsTabLabel(registries)} on the invitation
         </GroupHeading>
-        {registries.length === 0 && listRequests.length === 0 ? (
-          <Text variant="footnote" tone="tertiary">
-            No list linked.
-          </Text>
-        ) : null}
-        {registries.map((registry) => (
-          <View key={registry.id} style={[styles.list, { borderColor: theme.border }]}>
-            <View style={[styles.listIcon, { backgroundColor: theme.tintSoft }]}>
-              <Icon name="gift" size={20} color={theme.tint} />
-            </View>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text variant="subhead" style={{ fontWeight: "600" }}>
-                {registry.title}
-              </Text>
-              {registry.honoree ? (
-                <Text variant="footnote" tone="tertiary">
-                  {registry.honoree}
-                </Text>
-              ) : null}
-            </View>
-            <Button title="Open" icon="external" size="small" variant="secondary" onPress={() => openSite(`/r/${registry.slug}`)} />
-          </View>
-        ))}
-        {listRequests.map((request) => (
-          <ListRequestRow key={request.email} eventId={event.id} request={request} viewOnly={viewOnly} />
-        ))}
-      </Card>
-
-      <Card>
-        <GroupHeading
-          trailing={
-            viewOnly ? null : (
-              <Button
-                title={giftNote ? "Edit" : "Add a note"}
-                icon="edit"
-                size="small"
-                variant="secondary"
-                onPress={() => onEdit("giftNote")}
-              />
-            )
-          }
-        >
-          Gift note
-        </GroupHeading>
-        {giftNote ? (
-          <Text variant="subhead" tone="secondary">
-            {giftNote}
-          </Text>
-        ) : (
-          <Text variant="footnote" tone="tertiary">
-            No gift note.
-          </Text>
-        )}
+        {/* The note comes first, as guests see it. With none, adding one is under the lists. */}
+        {giftNote ? note : null}
+        {lists}
+        {giftNote ? null : <View style={[styles.noNote, { borderColor: theme.border }]}>{note}</View>}
       </Card>
 
       {/* An event can't hide a registry's gifts, so it isn't offered when that's all there is. */}
@@ -130,7 +152,13 @@ export function GiftsPanel({
   );
 
   const exchange =
-    !data.exchange && !viewOnly ? (
+    !viewOnly &&
+    offersExchangeOnGiftsTab({
+      eventType: event.event_type,
+      lists: registries.length,
+      listRequests: listRequests.length,
+      hasExchange: data.exchange !== null,
+    }) ? (
       <Card style={{ alignItems: "flex-start", gap: spacing.sm }}>
         <View style={[styles.exchangeIcon, { backgroundColor: theme.tintSoft }]}>
           <Icon name="shuffle" size={18} color={theme.tint} />
@@ -251,6 +279,7 @@ function ListRequestRow({ eventId, request, viewOnly }: { eventId: string; reque
 }
 
 const styles = StyleSheet.create({
+  noNote: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: spacing.md },
   list: {
     flexDirection: "row",
     alignItems: "center",

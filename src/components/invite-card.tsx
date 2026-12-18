@@ -28,6 +28,8 @@ import { cx } from "@/lib/utils/cx";
 export interface Inviter {
   name: string;
   photoUrl?: string | null;
+  /** Their profile. With it, their picture and a link under the title open it. */
+  profileHref?: string;
 }
 
 // It grows with its words. The space at the bottom is where the inviter's
@@ -175,6 +177,14 @@ export function InviteCard({
   children?: ReactNode;
   logoHref?: string;
 }) {
+  const avatar = inviter && (
+    <ProfileAvatar
+      name={inviter.name}
+      photoUrl={inviter.photoUrl}
+      className="size-20 ring-4 ring-bg-primary"
+      fallbackClassName={cx("font-display text-2xl font-bold", HEADER_TINT, HEADER_INK)}
+    />
+  );
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-secondary px-4 py-10">
       <Link href={logoHref} className="flex items-center gap-2 font-semibold">
@@ -188,15 +198,23 @@ export function InviteCard({
         <div className="flex flex-col items-center gap-4 px-6 pb-8 text-center">
           {inviter && (
             <span className="relative -mt-10" style={listHeaderVars(inviterHeader)}>
-              <ProfileAvatar
-                name={inviter.name}
-                photoUrl={inviter.photoUrl}
-                className="size-20 ring-4 ring-bg-primary"
-                fallbackClassName={cx("font-display text-2xl font-bold", HEADER_TINT, HEADER_INK)}
-              />
+              {inviter.profileHref ? (
+                // The link under the title opens the same page, so the
+                // keyboard and screen readers skip this one.
+                <Link href={inviter.profileHref} tabIndex={-1} aria-hidden="true" className="block rounded-full">
+                  {avatar}
+                </Link>
+              ) : (
+                avatar
+              )}
             </span>
           )}
           <h1 className={cx("font-display text-2xl font-bold break-words text-primary", !inviter && "pt-6")}>{title}</h1>
+          {inviter?.profileHref && (
+            <Link href={inviter.profileHref} className="-mt-2 font-semibold break-words text-brand-tertiary hover:underline">
+              See {inviter.name}&apos;s profile
+            </Link>
+          )}
           {children}
         </div>
       </main>

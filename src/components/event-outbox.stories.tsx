@@ -3,6 +3,12 @@ import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import { EventOutbox } from "./event-outbox";
 import { sampleEvent, sampleGuests, sampleSendSetup, sampleSends } from "@/lib/event-sample-data";
 
+const manyGuests = Array.from({ length: 30 }, (_, i) => ({
+  ...sampleGuests[i % 4],
+  id: `many-${i}`,
+  name: `${sampleGuests[i % 4].name} ${i + 1}`,
+}));
+
 const meta: Meta<typeof EventOutbox> = {
   title: "Components/EventOutbox",
   component: EventOutbox,
@@ -40,6 +46,32 @@ export const SeeTheEmail: Story = {
     const dialog = within(screen.getByRole("dialog"));
     await expect(dialog.getByText("Elphaba Thropp")).toBeInTheDocument();
     await waitFor(() => expect(email).toBeVisible());
+  },
+};
+
+/** More guests than fit beside the email. The list scrolls, and its bottom edge fades until the last name shows. */
+export const SeeTheEmailToManyGuests: Story = {
+  args: {
+    guests: manyGuests,
+    sends: sampleSends
+      .filter((send) => send.id === "s1")
+      .map((send) => ({
+        ...send,
+        guestIds: manyGuests.map((guest) => guest.id),
+        sentCount: 30,
+        emailCount: 30,
+        delivered: 30,
+        opened: 20,
+        results: Object.fromEntries(manyGuests.map((guest, i) => [guest.id, i % 3 ? ("opened" as const) : ("delivered" as const)])),
+      })),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Save March 14 for Remi!" }));
+    const email = await screen.findByTitle("The email");
+    await waitFor(() => expect(email).toBeVisible());
+    const list = screen.getByRole("list", { name: "Recipients" });
+    await waitFor(() => expect(list).toHaveAttribute("tabindex", "0"));
   },
 };
 
