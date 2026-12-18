@@ -32,6 +32,8 @@ import { copySignupSheet, insertSignupSheet } from "@/lib/signups-server";
 import { track } from "@/lib/analytics-server";
 import { reminderFromInvitation, sendAudience } from "@/lib/event-sends";
 import { latestSendContent, sendRightAway } from "@/lib/event-sends-server";
+import { changeNoticeRecipients, changeSubject, sendChangeNotice } from "@/lib/event-change-server";
+import { holdEmail } from "@/lib/held-emails-server";
 import {
   MAX_CLAIM_NOTE_LENGTH,
   claimsByGuest,
@@ -46,7 +48,6 @@ import {
   eventHasPassed,
   exchangeKind,
   formatEventDate,
-  formatEventTime,
   isEmail,
   isExchangeKind,
   MAX_GUESTS_PER_EVENT,
@@ -75,7 +76,7 @@ import {
 import { parseDropTarget } from "@/lib/manual-order";
 import { MAX_GUEST_ORDER, moveFamilyInOrder, orderGuests } from "@/lib/guest-order";
 import { cleanPhone } from "@/lib/text-invites";
-import { dateIn, emailedGuestIds } from "@/lib/event-updates";
+import { dateIn } from "@/lib/event-updates";
 import { PLAN_PARTS, dateMover, readPlanOptions, yearLater, type PlanAgainOptions, type PlanPart } from "@/lib/plan-again";
 import {
   cleanComment,
@@ -117,7 +118,6 @@ import {
   notifyWaitlistAdmitted,
   rsvpHeadline,
   sendEventCancelledEmails,
-  sendEventChangeEmails,
   stillEmailed,
 } from "@/lib/email";
 import { rsvpPushBody } from "@/lib/push";
@@ -127,9 +127,6 @@ import {
   cancellationRecipients,
   changeAudienceCounts,
   changeAudienceStopped,
-  changeNotice,
-  changeRecipients,
-  changeSummary,
   changedParts,
   cleanReminderNote,
   familyEmails,
@@ -777,7 +774,9 @@ function whenAndWhere(event: EventDetails) {
  * the old date, time and place from that answer. The email goes to the
  * guests in `audience` (changeRecipients), and a line about the change goes
  * on the invitation for everyone with its link, guests with no email
- * included.
+ * included. It sends right away: the website and the app now ask first and
+ * hold it for the undo wait (checkEventChange, holdEventChange). Older app
+ * builds still call this.
  */
 export async function sendEventChange(
   eventId: string,
@@ -786,21 +785,73 @@ export async function sendEventChange(
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
   if (access.event.cancelled_at) return { error: CANCELLED };
-  if (!isChangeAudience(input?.audience)) return { error: "Choose who gets it." };
-  const before = readWhenAndWhere(input?.before);
-  if (!before) return { error: "That didn't come through. Try again." };
-  const parts = changedParts(before, access.event);
-  if (parts.length === 0) return { error: "The date, time and place are the same as before." };
+  const change = readChange(access.event, input);
+  if (change.error !== null) return { error: change.error };
   const result = await sendChangeNotice(
-    { ...access.event, ...before },
+    { ...access.event, ...change.before },
     access.event,
-    parts,
+    change.parts,
     { id: access.user.id, email: access.user.email ?? null },
-    input.audience,
+    change.audience,
     "refuse",
   );
   revalidateEvent(access.event);
   return result;
+}
+
+/** Reads a change notice's input: the old details, what changed since, and the audience. */
+function readChange(event: EventDetails, input: { before: unknown; audience: unknown } | null | undefined) {
+  if (!isChangeAudience(input?.audience)) return { error: "Choose who gets it." } as const;
+  const before = readWhenAndWhere(input?.before);
+  if (!before) return { error: "That didn't come through. Try again." } as const;
+  const parts = changedParts(before, event);
+  if (parts.length === 0) return { error: "The date, time and place are the same as before." } as const;
+  return { error: null, before, parts, audience: input.audience } as const;
+}
+
+/**
+ * Who an email about a change would reach now, for the host's last look
+ * before it goes: the names each email greets, one per email, and its
+ * subject. It sends nothing.
+ */
+export async function checkEventChange(
+  eventId: string,
+  input: { before: unknown; audience: ChangeAudience },
+): Promise<Result<{ names: string[]; emails: number; subject: string }>> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  if (access.event.cancelled_at) return { error: CANCELLED };
+  const change = readChange(access.event, input);
+  if (change.error !== null) return { error: change.error };
+  const recipients = await changeNoticeRecipients(access.event, change.audience);
+  return {
+    error: null,
+    names: recipients.map((r) => r.greeting),
+    emails: recipients.length,
+    subject: changeSubject(change.parts, access.event),
+  };
+}
+
+/**
+ * Saves an email about a change to go once the undo wait is over
+ * (src/lib/held-emails-server.ts). The page then calls deliverHeldEmail or
+ * undoHeldEmail in src/lib/actions/event-messages.ts. Nothing is emailed here.
+ */
+export async function holdEventChange(
+  eventId: string,
+  input: { before: unknown; audience: ChangeAudience },
+): Promise<Result<{ heldId: string; sendAt: string; emails: number }>> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  if (access.event.cancelled_at) return { error: CANCELLED };
+  const change = readChange(access.event, input);
+  if (change.error !== null) return { error: change.error };
+  const [recipients, held] = await Promise.all([
+    changeNoticeRecipients(access.event, change.audience),
+    holdEmail(eventId, "change", { before: change.before, audience: change.audience }, access.user.id),
+  ]);
+  if (held.error !== null) return { error: held.error };
+  return { error: null, heldId: held.heldId, sendAt: held.sendAt, emails: recipients.length };
 }
 
 // ── Waitlists ────────────────────────────────────────────────
@@ -915,91 +966,6 @@ export async function uncancelEvent(eventId: string): Promise<Result> {
 
 /** The error for an action a cancelled event doesn't allow. */
 const CANCELLED = "This event is cancelled. Undo the cancellation first.";
-
-/**
- * Emails the guests in `audience` that the date, time or place changed, and
- * logs it on the event's messages, which puts a line about it on the
- * invitation. Guests with no email address see that line instead (#129).
- *
- * Everyone or no one: a notice to only some guests would leave the rest with
- * the old details. Past today's email limit, "refuse" sends nothing and says
- * why, so the host can try again later. "skip", for an older app build's
- * save, posts the line on the invitation without emailing.
- */
-async function sendChangeNotice(
-  before: EventDetails,
-  nextEvent: EventDetails,
-  parts: ReturnType<typeof changedParts>,
-  sender: { id: string; email: string | null },
-  audience: ChangeAudience,
-  overLimit: "refuse" | "skip",
-): Promise<Result<{ sent: number }>> {
-  const [guests, sheet, hostName] = await Promise.all([
-    getEventGuests(nextEvent.id),
-    getSignupSheet(nextEvent.id),
-    hostNameFor(nextEvent, sender.id),
-  ]);
-  const signedUp = sheet ? claimsByGuest(sheet) : new Map();
-  // A kid with no address hears through their family (familyEmails).
-  let recipients = changeRecipients(withStopped(guests, nextEvent), audience);
-  const emailCount = recipients.length;
-  const reservation = await reserveEmails(sender.id, "change", emailCount, { allOrNothing: true });
-  if (reservation.granted === 0 && recipients.length > 0) {
-    if (overLimit === "refuse") {
-      return {
-        error: reservation.failed
-          ? noEmailsMessage(reservation)
-          : notEnoughLeftMessage(emailCount, reservation.left, "message"),
-      };
-    }
-    console.warn(`[events] Didn't email a change to ${recipients.length} guests: over the email limit or the check failed.`);
-    recipients = [];
-  }
-  const { sent, emails, error } =
-    recipients.length > 0
-      ? await sendEventChangeEmails({
-          before,
-          after: nextEvent,
-          parts,
-          hostName,
-          replyTo: sender.email,
-          guests: recipients.map((g) => ({
-            name: g.greeting,
-            email: g.email,
-            token: g.token,
-            profile_id: g.profile_id,
-            signedUp: g.covers.some((c) => signedUp.has(c.id)),
-          })),
-        })
-      : { sent: 0, emails: 0, error: null };
-  await settleEmails(reservation, emails);
-  // Nothing went out, so the host tries again rather than posting it twice.
-  if (overLimit === "refuse" && sent === 0 && error) return { error };
-  const when = nextEvent.event_date
-    ? [formatEventDate(nextEvent.event_date), formatEventTime(nextEvent)].filter(Boolean).join(", ")
-    : formatEventTime(nextEvent);
-  // A meal train's new place is emailed only to guests who signed up
-  // (eventChangeEmail), so the others aren't named as reached.
-  const helpersOnly = hidesAddressUntilSignup(nextEvent.event_type) && parts.every((part) => part === "place");
-  const reached = helpersOnly ? recipients.filter((g) => g.covers.some((c) => signedUp.has(c.id))) : recipients;
-  const { error: saveError } = await supabaseAdmin.from("event_messages").insert({
-    event_id: nextEvent.id,
-    sent_by: sender.id,
-    kind: "change",
-    audience,
-    subject: `${changeSummary(parts)}: ${nextEvent.title}`.slice(0, 150),
-    body: changeNotice(parts, when),
-    recipients: sent,
-    guest_ids: emailedGuestIds(reached, sent),
-  });
-  if (saveError) {
-    console.error("[events] Failed to save a change notice:", saveError);
-    if (sent > 0) return { error: `Emailed to ${sent}, but it couldn't be posted on the invitation.` };
-    return { error: "It wasn't posted. Try again." };
-  }
-  if (error) return { error: `${error} ${sent} sent.` };
-  return { error: null, sent };
-}
 
 /** Sets or clears the invitation picture. The browser uploads it first. */
 export async function setEventImage(eventId: string, imageUrl: string | null): Promise<Result> {

@@ -425,10 +425,19 @@ export function useEditor() {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const [note, showSaved] = useSavedNote();
+  // The button is only back on the page once the closed row has rendered.
+  // After a save's await, React can render that after the next frame, so
+  // focusing in a requestAnimationFrame sometimes found no button.
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (open || !refocus.current) return;
+    refocus.current = false;
+    button.current?.focus();
+  }, [open]);
   const onDone = (saved: boolean) => {
+    refocus.current = true;
     setOpen(false);
     if (saved) showSaved();
-    requestAnimationFrame(() => button.current?.focus());
   };
   return { open, setOpen, button, onDone, note };
 }

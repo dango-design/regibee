@@ -209,6 +209,10 @@ test("what a co-host who can add guests or manage them may do is a short list; t
 test("messages and comments take managing the guests, and sign-ups take editing", () => {
   const messages = actionSource("event-messages");
   assert.equal((messages.match(/getEventForManager\(/g) ?? []).length, (messages.match(/!canManageGuests\(found\.role\)/g) ?? []).length);
+  // A held message needs that too when it goes, and a held change notice needs editing.
+  assert.match(messages, /heldKind\(eventId, heldId\)\) === "change"/);
+  const held = readFileSync(new URL("./held-emails-server.ts", import.meta.url), "utf8");
+  assert.match(held, /row\.kind === "message" \? canManageGuests : canEditEvent/);
   const signups = actionSource("signups");
   assert.equal((signups.match(/getEventForManager\(/g) ?? []).length, (signups.match(/!found\.canEdit/g) ?? []).length);
   const comments = actionSource("event-comments");

@@ -6,6 +6,10 @@ import { eventChangedHtml } from "@/lib/email-templates";
 import type { PendingChange } from "@/lib/event-updates";
 import { waitForAnimations } from "@/stories/settle";
 import { PHONE_MODES } from "@/stories/viewports";
+import { storyHeldActions } from "@/stories/held-actions";
+
+// Who the email reaches, as the server names them.
+const fourteen = Array.from({ length: 14 }, (_, i) => `Guest ${i + 1}`);
 
 const newTime: PendingChange = {
   parts: ["time"],
@@ -47,8 +51,8 @@ const meta: Meta<typeof ChangeNoticeDialog> = {
     eventId: "demo",
     change: newTime,
     onDone: fn(),
-    // Server actions can't run in Storybook, so this pretends to send.
-    sendAction: fn(async () => ({ error: null, sent: 14 })),
+    // Server actions can't run in Storybook, so these pretend to send.
+    actions: storyHeldActions(fourteen, { subject: "New time: Remi's Baby Shower" }),
     previewAction: async () => previewed,
   },
 };
@@ -112,13 +116,14 @@ export const EveryoneInvited: Story = {
 export const OverTheLimit: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: {
-    sendAction: fn(async () => ({
+    actions: storyHeldActions(fourteen, {
       error: "This message would email 14 people, and you can send 3 more today. Try again tomorrow.",
-    })),
+    }),
   },
   play: async () => {
     const body = within(document.body);
     await userEvent.click(await body.findByRole("button", { name: "Send to 14 guests" }));
+    await userEvent.click(await body.findByRole("button", { name: "Send now" }));
     await expect(await body.findByRole("alert")).toHaveTextContent("Try again tomorrow");
   },
 };

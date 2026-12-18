@@ -110,8 +110,8 @@ import { TextInvitesDialog, type TextableGuest } from "@/components/text-invites
 import { JoinRequests, type JoinRequestActions } from "@/components/join-requests";
 import { EmailChangeRequests, type EmailChangeActions } from "@/components/email-change-requests";
 import { markTextInvited } from "@/lib/actions/events";
-import { sendEventMessage } from "@/lib/actions/event-messages";
-import { MessageGuestsDialog, type SendMessageAction } from "@/components/guest-messages";
+import { MessageGuestsDialog, type MessageActions } from "@/components/guest-messages";
+import { MESSAGE_ACTIONS } from "@/components/held-send";
 import {
   DEFAULT_REMINDER_NOTE,
   MAX_REMINDER_NOTE_LENGTH,
@@ -145,8 +145,8 @@ export interface GuestManagerActions {
   sendInvites: (eventId: string, guestIds?: string[]) => Promise<ActionResult & { sent?: number }>;
   /** Reminds invited guests who haven't replied, with the host's note. */
   sendReminders: (eventId: string, input?: { note?: string | null }) => Promise<ActionResult & { sent?: number }>;
-  /** Emails one guest, from their row (sendEventMessage with a guestId). */
-  sendMessage: SendMessageAction;
+  /** Emails one guest, from their row: asks first, then waits for Undo (src/components/held-send.ts). */
+  message: MessageActions;
   /** One person's answer. Each person in a family is their own guest. */
   setRsvp: (eventId: string, guestId: string, status: RsvpStatus) => Promise<ActionResult>;
   updateGuest: (
@@ -211,7 +211,7 @@ const DEFAULT_ACTIONS: GuestManagerActions = {
   addGuests: addEventGuests,
   sendInvites: sendEventInvites,
   sendReminders: sendEventReminders,
-  sendMessage: sendEventMessage,
+  message: MESSAGE_ACTIONS,
   setRsvp: setGuestRsvp,
   updateGuest: updateEventGuest,
   combineGuests,
@@ -1382,7 +1382,7 @@ export function EventGuestManager({
           eventTitle={eventTitle}
           guest={messaging}
           hostName={sendSetup?.hostName ?? hostedBy}
-          sendAction={actions.sendMessage}
+          actions={actions.message}
         />
       )}
 

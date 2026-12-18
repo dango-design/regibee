@@ -12,6 +12,8 @@ import { eventInvitationHtml } from "@/lib/email-templates";
 import { withAddressFor } from "@/lib/signups";
 import { SEND_UNDO_SECONDS } from "@/lib/send-undo";
 import {
+  OLD_UNDO_SECONDS,
+  UNDO_SECONDS,
   cleanSendContent,
   greetingName,
   isSendKind,
@@ -176,8 +178,10 @@ export async function deliverEventSend(
   if (!send) return { error: "That email was undone or deleted." };
   if (!mayChangeSend(access, send)) return { error: NOT_YOUR_SEND };
 
-  // The page waits UNDO_SECONDS on its own clock; allow it to run a little ahead.
-  const result = await deliverSend(sendId, new Date(Date.now() + 2000));
+  // The page waits UNDO_SECONDS on its own clock; allow it to run a little
+  // ahead. A page or app build from before the wait went up waits only
+  // OLD_UNDO_SECONDS, and its send goes then, as it said it would.
+  const result = await deliverSend(sendId, new Date(Date.now() + (UNDO_SECONDS - OLD_UNDO_SECONDS) * 1000 + 2000));
   revalidateEvent(access.event);
   if (result) {
     if (result.sent === 0 && result.error) return { error: result.error };

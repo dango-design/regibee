@@ -4,7 +4,7 @@
 
 import { randomUUID } from "node:crypto";
 import { expect, test } from "./test";
-import { chooseOption, createAccount, db, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { chooseOption, confirmSend, createAccount, db, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
 import { waitForEmail } from "./mailbox";
 
 async function createBirthday(hostId: string) {
@@ -159,6 +159,7 @@ test("the Overview changes the event's details and message in place", async ({ p
   await page.getByRole("button", { name: "Save", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Tell guests about the new time?" });
   await dialog.getByRole("button", { name: /^Send to/ }).click();
+  await confirmSend(page);
   await expect(dialog).toHaveCount(0);
   await waitForEmail(guestEmail, "New time: Max turns 31");
   // The place and the rest stayed as they were.

@@ -56,17 +56,22 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
-    date: "2026-12-17",
-    size: "small",
-    title: "Change an event's date, place, message or settings right on its page, one at a time",
-    app: { title: "Change an event's date, place, message or settings one at a time, without the long form" },
-  },
-  {
-    date: "2026-12-17",
+    date: "2026-12-18",
     size: "big",
     icon: "friends",
     title: "Choose what each co-host can do",
     body: "A co-host can now add guests and manage only the ones they added, or manage the whole guest list without changing the event. The owner picks in the event's Settings.",
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
+    title: "Before an email goes to your guests, you see who gets it, and you have 15 seconds to undo it",
+  },
+  {
+    date: "2026-12-17",
+    size: "small",
+    title: "Change an event's date, place, message or settings right on its page, one at a time",
+    app: { title: "Change an event's date, place, message or settings one at a time, without the long form" },
   },
   {
     date: "2026-12-17",

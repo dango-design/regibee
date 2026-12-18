@@ -225,6 +225,26 @@ test("a co-host who can manage guests changes them all, but not the event", asyn
   ] as [string, unknown[]][]) {
     expect((await runAction(request, token, action, args)).error, action).toContain("You can manage the guests but not change the event");
   }
+
+  // They can message guests, and the message goes once its undo wait is over.
+  const held = (await runAction(request, token, "eventMessages.holdEventMessage", [
+    event.id,
+    { audience: "going", subject: "Parking", body: "Park behind the barn." },
+  ])) as { error: string | null; heldId?: string };
+  expect(held.error).toBeNull();
+  await expect(async () => {
+    expect(await runAction(request, token, "eventMessages.deliverHeldEmail", [event.id, held.heldId])).toMatchObject({ error: null, posted: true });
+  }).toPass();
+  const { data: messages } = await db.from("event_messages").select("subject, sent_by").eq("event_id", event.id);
+  expect(messages).toEqual([{ subject: "Parking", sent_by: coHost.id }]);
+  // An editor's held email about a new date isn't theirs to stop.
+  const { data: change, error: changeError } = await db
+    .from("held_guest_emails")
+    .insert({ event_id: event.id, kind: "change", input: {}, send_at: new Date(Date.now() + 3_600_000).toISOString(), created_by: coHost.id })
+    .select("id")
+    .single();
+  if (changeError) throw changeError;
+  expect((await runAction(request, token, "eventMessages.undoHeldEmail", [event.id, change.id])).error).toContain("not change the event");
   const { error: uploadError } = await client.storage
     .from("event-images")
     .upload(`${event.id}/${uniqueId()}.png`, new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }));

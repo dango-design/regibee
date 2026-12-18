@@ -5,7 +5,7 @@
 
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
-import { CRON_SECRET, chooseOption, createAccount, createWishlist, db, openComposer, sendFromComposer, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { CRON_SECRET, chooseOption, confirmSend, createAccount, createWishlist, db, openComposer, sendFromComposer, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
 import { emailsTo, linkCalled, waitForEmail } from "./mailbox";
 import { DAILY_TEST_EMAILS, NO_TESTS_LEFT } from "../src/lib/account-levels";
 
@@ -76,6 +76,11 @@ test("a host sends a save the date to some guests, then the invitation", async (
   await composer.getByRole("textbox", { name: "Subject" }).fill("Save March 14 for Priya!");
   await expect(composer.getByText(`"Please reply by`)).toHaveCount(0);
   await composer.getByRole("button", { name: "Send save the date to 2 guests" }).click();
+  // It asks first, naming who gets it.
+  const confirm = page.getByRole("dialog", { name: "Send this save the date to 2 guests?" });
+  await expect(confirm).toContainText(glinda.name);
+  await expect(confirm).toContainText(nessa.name);
+  await confirmSend(page);
   await expect(composer).toBeHidden();
 
   const saveTheDate = await waitForEmail(glinda.email, "Save March 14 for Priya!");
@@ -429,6 +434,7 @@ test("a scheduled send waits, can become a draft, and goes when it's due", async
   const composer = await openComposer(page, "Send invitations");
   await composer.getByRole("radio", { name: "Later" }).click();
   await composer.getByRole("button", { name: "Schedule" }).click();
+  await confirmSend(page);
   await expect(composer).toBeHidden();
   await expect(page.getByText(/Scheduled for/)).toBeVisible();
 
