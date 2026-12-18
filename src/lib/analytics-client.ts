@@ -20,8 +20,8 @@ export type ClickEvents = {
    * `source` is the kind of page or email that led there, never which one.
    */
   signup_opened: { source: SignupSource };
-  /** Someone copied or shared a list's, an event's or one item's link to send it. */
-  link_copied: { page: "list" | "event" | "item" };
+  /** Someone copied or shared a list's, an event's, a profile's or one item's link to send it. */
+  link_copied: { page: "list" | "event" | "item" | "profile" };
 };
 
 export function trackClick<E extends keyof ClickEvents>(event: E, properties: ClickEvents[E]): void {

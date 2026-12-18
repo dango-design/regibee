@@ -58,6 +58,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-18",
     size: "small",
+    title: "Share your profile from the Friends tab, so people can ask to follow you",
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
     title: "An event with a registry now has a Registry tab. Start a gift exchange from the event's Settings",
   },
   {

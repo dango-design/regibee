@@ -39,6 +39,14 @@ export const WithResults: Story = {
   },
 };
 
+// A name that finds nobody says why, and what to do instead.
+export const NobodyFound: Story = {
+  play: async ({ canvas }) => {
+    await typeInto(canvas.getByRole("searchbox", { name: /find people/i }), "glinda");
+    await canvas.findByText(/^No one found\./);
+  },
+};
+
 // Someone without a photo is asked for one on the row they just followed.
 export const FollowedWithoutPhoto: Story = {
   args: {
