@@ -73,11 +73,12 @@ interface PasswordAuth {
 /**
  * Changes the password. Returns what to tell the person, or null when it worked.
  *
- * Supabase checks the current password only when the project's "Require
- * current password" setting is on. So this signs in with it first, on
+ * Supabase refuses a change without the current password
+ * (require_current_password in supabase/config.toml, and a setting on
+ * production), so it's sent with the change. This also signs in with it
+ * first, so the check doesn't depend on that setting. It does so on
  * `checker`: a second client that saves nothing, which keeps the person's own
- * session as it is. The current password is also sent with the change, so it
- * works with that setting on too.
+ * session as it is.
  */
 export async function changePassword(
   auth: PasswordAuth,
