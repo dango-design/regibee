@@ -7,13 +7,15 @@
 // asking first if anything changed. The website's InvitationStudio
 // (src/components/invitation-studio.tsx) works the same way.
 //
-// It's a Modal inside the event form, not a screen of its own, so its
-// controls are the form's own fields and change the form's values directly.
-// A registry's or a wishlist's Design screen uses it too
-// (src/components/list-designer.tsx), where Done saves.
+// In the event form it's a Modal over the form. "Edit design" on an event's
+// screen opens it with no form behind it: the route is the designer (`screen`),
+// and Done saves. Either way its controls are the form's own fields and change
+// the form's values directly. A registry's or a wishlist's Design screen uses
+// it too (src/components/list-designer.tsx), where Done saves.
 
+import { useFocusEffect } from "expo-router";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
-import { Modal, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance, type ViewInstance } from "react-native";
+import { BackHandler, Modal, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance, type ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
@@ -39,8 +41,57 @@ export function useStudioScrollToTop() {
   return useContext(ScrollToTopContext);
 }
 
+/** The bar across the top: the X, the title, then what's passed in. */
+function StudioHeader({
+  heading,
+  onClose,
+  closeLabel,
+  closeDisabled = false,
+  children,
+}: {
+  heading: string;
+  /** Without it there's no X. */
+  onClose?: () => void;
+  closeLabel: string;
+  closeDisabled?: boolean;
+  children?: ReactNode;
+}) {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      style={[
+        styles.header,
+        { paddingTop: insets.top + spacing.sm, borderBottomColor: theme.border, backgroundColor: theme.surface },
+      ]}
+    >
+      {onClose ? (
+        <View pointerEvents={closeDisabled ? "none" : "auto"} style={{ opacity: closeDisabled ? 0.4 : 1 }}>
+          <IconButton icon="close" accessibilityLabel={closeLabel} onPress={onClose} />
+        </View>
+      ) : null}
+      <Text variant="headline" accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 1 }}>
+        {heading}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
+/** The designer's screen before the designer can show: while the event loads, or with what went wrong. */
+export function StudioPlaceholder({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.background }}>
+      <StudioHeader heading="Invitation" onClose={onClose} closeLabel="Close" />
+      <View style={{ flex: 1 }}>{children}</View>
+    </View>
+  );
+}
+
 export function InvitationStudio({
-  visible,
+  visible = true,
+  screen = false,
   onClose,
   onDiscard,
   hasChanges = false,
@@ -49,10 +100,14 @@ export function InvitationStudio({
   previewTools,
   ownWindow = false,
   saving = false,
+  error = null,
   controls,
   preview,
 }: {
-  visible: boolean;
+  /** Not used with `screen`. */
+  visible?: boolean;
+  /** The designer is the route's whole screen, not a Modal over one. */
+  screen?: boolean;
   onClose: () => void;
   /**
    * Closes the designer and puts back what was there when it opened. Without
@@ -68,8 +123,10 @@ export function InvitationStudio({
   previewTools?: ReactNode;
   /** The preview scrolls by itself and fills the pane, like a screen, so what's behind it stays put. */
   ownWindow?: boolean;
-  /** Done is saving. */
+  /** Done is saving. The X waits for it. */
   saving?: boolean;
+  /** Why Done couldn't save. */
+  error?: string | null;
   /** The invitation's fields. */
   controls: ReactNode;
   /** The invitation as guests see it. Drawn only while it shows. */
@@ -111,28 +168,31 @@ export function InvitationStudio({
     else onDiscard();
   };
 
-  return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="fullScreen"
-      onRequestClose={() => {
+  const back = () => {
+    if (!saving) onClose();
+  };
+
+  // Android's back does the same as Done. A Modal hears it as onRequestClose.
+  useFocusEffect(
+    useCallback(() => {
+      if (!screen) return;
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
         if (!saving) onClose();
-      }}
-      statusBarTranslucent
-      navigationBarTranslucent
-    >
+        return true;
+      });
+      return () => subscription.remove();
+    }, [screen, saving, onClose]),
+  );
+
+  const content = (
+    <>
       <View style={{ flex: 1, backgroundColor: theme.background }}>
-        <View
-          style={[
-            styles.header,
-            { paddingTop: insets.top + spacing.sm, borderBottomColor: theme.border, backgroundColor: theme.surface },
-          ]}
+        <StudioHeader
+          heading={heading}
+          onClose={onDiscard ? exit : undefined}
+          closeLabel="Close without saving"
+          closeDisabled={saving}
         >
-          {onDiscard ? <IconButton icon="close" accessibilityLabel="Close without saving" onPress={exit} /> : null}
-          <Text variant="headline" accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 1 }}>
-            {heading}
-          </Text>
           <View style={{ flex: 1, alignItems: "center" }}>
             {sideBySide ? null : (
               <SegmentedControl
@@ -149,7 +209,17 @@ export function InvitationStudio({
             )}
           </View>
           <Button title="Done" size="small" loading={saving} onPress={onClose} />
-        </View>
+        </StudioHeader>
+        {error ? (
+          <Text
+            variant="footnote"
+            tone="danger"
+            accessibilityRole="alert"
+            style={{ textAlign: "center", paddingHorizontal: spacing.lg, paddingVertical: spacing.sm }}
+          >
+            {error}
+          </Text>
+        ) : null}
 
         <View style={{ flex: 1, flexDirection: "row" }}>
           {/* Hidden, not removed, while the preview shows, so the controls keep their state and scroll. */}
@@ -219,6 +289,20 @@ export function InvitationStudio({
         cancelLabel="Keep editing"
         choices={[{ label: "Leave", destructive: true, onPress: () => onDiscard?.() }]}
       />
+    </>
+  );
+
+  if (screen) return content;
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="fullScreen"
+      onRequestClose={back}
+      statusBarTranslucent
+      navigationBarTranslucent
+    >
+      {content}
     </Modal>
   );
 }
