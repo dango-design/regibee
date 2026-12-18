@@ -183,6 +183,72 @@ test("the Overview changes the event's details and message in place", async ({ p
   expect(await saved(event.id)).toMatchObject({ location_name: "The park", time_zone: "America/Los_Angeles", hosted_by: "Hal" });
 });
 
+test("Back asks before it leaves an open editor, but not between the event's tabs", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const event = await createBirthday(host.id);
+  await signIn(page, host);
+  // Open the event from a link: after page.goto, Back would load the whole
+  // page again, and the browser itself asks about that.
+  await page.goto("/dashboard/events");
+  const card = page.locator(`a[href="/dashboard/events/${event.id}"]`).first();
+  await waitForReact(card);
+  await card.click();
+  const overview = new RegExp(`/dashboard/events/${event.id}$`);
+  await page.waitForURL(overview);
+
+  const editMessage = page.getByRole("button", { name: "Edit message" });
+  await waitForReact(editMessage);
+  await editMessage.click();
+  const message = page.getByRole("textbox", { name: "Message on the invitation" });
+  await message.fill("Bring a scarf.");
+  const tabs = page.getByRole("navigation", { name: "Event", exact: true });
+  await tabs.getByRole("link", { name: "Settings" }).click();
+  await page.waitForURL("**?tab=settings");
+
+  // Back to the Overview is still the same page, with the text kept.
+  const leaving = page.getByRole("dialog", { name: "Leave without saving?" });
+  await page.goBack();
+  await page.waitForURL(overview);
+  await expect(message).toHaveValue("Bring a scarf.");
+  await expect(leaving).toBeHidden();
+
+  // The next Back would leave the event, so it asks, every time.
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(() => window.history.back());
+    await leaving.getByRole("button", { name: "Keep editing" }).click();
+    await expect(leaving).toBeHidden();
+    await expect(page).toHaveURL(overview);
+    await expect(message).toHaveValue("Bring a scarf.");
+  }
+
+  // Two steps at once, as from the Back button's menu, return to the tab they left.
+  await page.goForward();
+  await page.waitForURL("**?tab=settings");
+  await page.evaluate(() => window.history.go(-2));
+  await leaving.getByRole("button", { name: "Keep editing" }).click();
+  await expect(page).toHaveURL(/\?tab=settings$/);
+  await expect(tabs.getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
+
+  // Leave goes where Back was going.
+  await page.evaluate(() => window.history.go(-2));
+  await leaving.getByRole("button", { name: "Leave" }).click();
+  await page.waitForURL(/\/dashboard\/events$/);
+  await expect(card).toBeVisible();
+  expect((await saved(event.id)).message).toBe("Bring a hat.");
+
+  // After a save, one Back leaves without asking.
+  await card.click();
+  await page.waitForURL(overview);
+  await editMessage.click();
+  await message.fill("Bring a scarf.");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(message).toHaveCount(0);
+  await page.goBack();
+  await page.waitForURL(/\/dashboard\/events$/);
+  await expect(card).toBeVisible();
+  await expect(leaving).toBeHidden();
+});
+
 test("the note about gifts and hiding gifts change on the Gifts tab", async ({ page }) => {
   const host = await createAccount("Hal Host");
   const event = await createBirthday(host.id);
