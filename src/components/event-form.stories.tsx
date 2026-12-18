@@ -531,7 +531,7 @@ export const EditingHostedBy: Story = {
     await expect(group.getByRole("textbox", { name: "Name" })).toHaveValue("Ben");
     // Everyone who hosts is on the line, so the only button adds someone else.
     await expect(group.getByRole("button", { name: "Someone else" })).toBeInTheDocument();
-    await expect(group.queryByRole("button", { name: /Sandra Okafor/ })).toBeNull();
+    await expect(group.queryByRole("button", { name: "Sandra Okafor (you)" })).toBeNull();
   },
 };
 

@@ -171,8 +171,9 @@ export function HostedByField({
                   maxLength={MAX_HOST_NAME}
                   placeholder={host?.name ?? "Name"}
                 />
-                <div className="flex items-center gap-1">
-                  <div className="mr-auto min-w-0">
+                {/* On a narrow phone the buttons wrap under the profile's name instead of cutting it off. */}
+                <div className="flex flex-wrap items-center">
+                  <div className="mr-auto max-w-full min-w-0">
                     {choices.length > 0 && (
                       <ProfileLinkSelect
                         name={label}
@@ -182,32 +183,34 @@ export function HostedByField({
                       />
                     )}
                   </div>
-                  <button
-                    type="button"
-                    aria-label={`Move ${label} up`}
-                    disabled={index === 0}
-                    onClick={() => move(index, -1)}
-                    className={ICON_BUTTON}
-                  >
-                    <ArrowUp aria-hidden="true" className="size-4.5" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Move ${label} down`}
-                    disabled={index === value.length - 1}
-                    onClick={() => move(index, 1)}
-                    className={ICON_BUTTON}
-                  >
-                    <ArrowDown aria-hidden="true" className="size-4.5" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Take ${label} off`}
-                    onClick={() => onChange(value.filter((_, i) => i !== index))}
-                    className={ICON_BUTTON}
-                  >
-                    <X aria-hidden="true" className="size-4.5" />
-                  </button>
+                  <div className="ml-auto flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label={`Move ${label} up`}
+                      disabled={index === 0}
+                      onClick={() => move(index, -1)}
+                      className={ICON_BUTTON}
+                    >
+                      <ArrowUp aria-hidden="true" className="size-4.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Move ${label} down`}
+                      disabled={index === value.length - 1}
+                      onClick={() => move(index, 1)}
+                      className={ICON_BUTTON}
+                    >
+                      <ArrowDown aria-hidden="true" className="size-4.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Take ${label} off`}
+                      onClick={() => onChange(value.filter((_, i) => i !== index))}
+                      className={ICON_BUTTON}
+                    >
+                      <X aria-hidden="true" className="size-4.5" />
+                    </button>
+                  </div>
                 </div>
               </li>
             );
