@@ -14,9 +14,8 @@ import {
   familyEmails,
 } from "@/lib/event-updates";
 import { SUGGESTIONS, isSuggestion } from "@/lib/message-timeline";
-import { eventEmailDetails, sendTestInvitation } from "@/lib/email";
+import { eventEmailDetails, eventForGuest, sendTestInvitation } from "@/lib/email";
 import { eventInvitationHtml } from "@/lib/email-templates";
-import { withAddressFor } from "@/lib/signups";
 import { SEND_UNDO_SECONDS } from "@/lib/send-undo";
 import {
   OLD_UNDO_SECONDS,
@@ -373,7 +372,7 @@ export async function previewEventSend(
   const html = eventInvitationHtml({
     guestName: guest?.name ?? "Guest",
     hostName,
-    event: eventEmailDetails(withAddressFor(event, false), exchange, signupTitle),
+    event: eventEmailDetails(eventForGuest(event, guest ?? { rsvp_status: "pending" }), exchange, signupTitle),
     rsvpUrl: `${site}/e/${event.slug}`,
     giftsUrl: `${site}${sendGiftsPath(event.slug, null, gifts, content.giftsVia)}`,
     send: {

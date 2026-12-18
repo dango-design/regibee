@@ -271,11 +271,13 @@ export interface InvitationPageData {
   /** A meal train's drop-off address, held back until the guest signs up. */
   addressHidden: boolean;
   /**
-   * The host hides the address and the link for joining online from anyone
-   * who isn't in, and this viewer isn't: both are left out of `event`.
+   * The host hides the full address and the link for joining online from this
+   * viewer (seesFullAddress): `event` has only the address's city and state.
    * Missing from older servers.
    */
   detailsHidden?: boolean;
+  /** With detailsHidden: answering is all it takes to see them (addressWaitText). Missing from older servers. */
+  addressAfterRsvp?: boolean;
   /** The host's messages and changes to the date, time or place, newest first. */
   updates: InvitationUpdate[];
   /**

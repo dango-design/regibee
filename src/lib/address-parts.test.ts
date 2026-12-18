@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ADDRESS_PART_LIMITS, joinAddress, splitAddress, withPickedAddress, type AddressParts } from "./address-parts.ts";
+import { ADDRESS_PART_LIMITS, cityAndState, joinAddress, splitAddress, withPickedAddress, type AddressParts } from "./address-parts.ts";
 import { MAX_ADDRESS_LENGTH, cleanAddress } from "./address-requests.ts";
 
 const parts = (over: Partial<AddressParts>): AddressParts => ({
@@ -87,4 +87,41 @@ test("picking a suggestion keeps the name and apartment", () => {
     state: "CA",
     zip: "95131",
   });
+});
+
+test("finds the city and state in an address", () => {
+  const found: [string, string][] = [
+    ["1450 Sunnyside Ave\nBerkeley, CA 94703", "Berkeley, CA"],
+    ["12 Yellow Brick Rd, Apt 3\nSan Francisco, CA 94110", "San Francisco, CA"],
+    ["123 Main St, Apt B, San Jose, CA 95131-1234, USA", "San Jose, CA"],
+    ["123 Main St, San Jose CA 95131", "San Jose, CA"],
+    ["123 Main St, Portland, Oregon", "Portland, Oregon"],
+    ["350 5th Ave, New York, NY 10118", "New York, NY"],
+    ["350 5th Ave, New York, New York, 10118", "New York, New York"],
+    ["1 Elm St\nSt. Louis, MO 63101", "St. Louis, MO"],
+    ["1 Elm St\nWinston-Salem, NC", "Winston-Salem, NC"],
+    ["1 Elm St\nFederal Way, WA 98003", "Federal Way, WA"],
+    ["290 Bremner Blvd\nToronto, ON M5V 3L9, Canada", "Toronto, ON"],
+    ["1600 Pennsylvania Ave NW\nWashington, DC 20500", "Washington, DC"],
+    ["Berkeley, CA", "Berkeley, CA"],
+  ];
+  for (const [address, area] of found) assert.equal(cityAndState(address), area, address);
+});
+
+test("shows no city when it could be part of the street", () => {
+  const unsure = [
+    "",
+    null,
+    "1450 Sunnyside Ave",
+    "1450 Sunnyside Ave Berkeley, CA 94703",
+    "1450 Sunnyside Ave, CA 94703",
+    "Rose Cottage\nElm Lane Berkeley, CA 94703",
+    "Rose Cottage\nElm St Berkeley CA 94703",
+    "Elm Lane, CA 94703",
+    "CA 94703",
+    "94703",
+    "10 Downing St\nLondon SW1A 2AA, UK",
+    "Behind the old barn, ask for Sam",
+  ];
+  for (const address of unsure) assert.equal(cityAndState(address), null, String(address));
 });

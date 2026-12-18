@@ -8,7 +8,7 @@
 import { designCardUrl } from "@/lib/share-links-server";
 import { eventEmailColors } from "@/lib/event-email-colors";
 import { getEventSends, senderName, sendContextFor, sendGifts } from "@/lib/event-sends-server";
-import { eventEmailDetails } from "@/lib/email";
+import { eventEmailDetails, eventForGuest } from "@/lib/email";
 import { emailStopped, withStopped } from "@/lib/email-bounces";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getViewer } from "@/lib/viewer";
@@ -399,6 +399,11 @@ async function buildEventPage(
       context: sendContext,
       // Nobody has signed up from an invitation yet, so a meal train's address stays out.
       details: eventEmailDetails(withAddressFor(event, false), exchange, signupSheet?.sheet.title ?? null),
+      detailsBeforeRsvp: eventEmailDetails(
+        eventForGuest(event, { rsvp_status: "pending" }),
+        exchange,
+        signupSheet?.sheet.title ?? null,
+      ),
       hostName,
       designUrl: designCardUrl(event),
       gifts: sendGifts(event, registries),

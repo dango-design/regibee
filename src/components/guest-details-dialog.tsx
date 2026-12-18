@@ -934,7 +934,7 @@ function GuestEditForm(props: GuestDetailsDialogProps & { family: EventGuest[]; 
           busy={busy !== null}
           footer={
             <SelectField
-              label="People per RSVP"
+              label="Max people per RSVP"
               value={partyLimit}
               onChange={setPartyLimit}
               options={guestPartyLimitOptions(maxPartySize, guest.max_party_size).map((option) => ({

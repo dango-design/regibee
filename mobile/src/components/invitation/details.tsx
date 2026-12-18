@@ -19,7 +19,7 @@ import {
   playedCoverMotion,
 } from "@shared/event-design";
 import { accentColors, type AccentColors } from "@shared/event-colors";
-import { videoHost } from "@shared/event-rsvp-rules";
+import { addressWaitText, videoHost } from "@shared/event-rsvp-rules";
 import { appleMapsUrl, formatEventDate, formatEventTime, mapsUrl } from "@shared/events";
 import { invitationGiftPath, type InvitationEvent, type InvitationPageData } from "@shared/invitation-page-types";
 import { joinedParts } from "@shared/shown-hosts";
@@ -536,7 +536,7 @@ export function DetailsCard({ page }: { page: InvitationPageData }) {
           {page.detailsHidden && !page.addressHidden ? (
             <DetailRow icon="location">
               <Text variant="callout" tone="secondary">
-                The address shows here once you&apos;re on the guest list.
+                {addressWaitText(Boolean(page.addressAfterRsvp))}
               </Text>
             </DetailRow>
           ) : null}

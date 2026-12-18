@@ -70,7 +70,8 @@ test("someone asks to join, the host approves, and they see the address", async 
 
   // On the plain link, the address and the video link stay on the server.
   await page.goto(`/e/${event.slug}`);
-  await expect(page.getByText("The address shows here once you're on the guest list.")).toBeVisible();
+  await expect(page.getByText("The full address shows here once you're on the guest list.")).toBeVisible();
+  await expect(page.getByText("Berkeley, CA", { exact: true })).toBeVisible();
   await expect(page.getByText(ADDRESS)).toHaveCount(0);
   await expect(page.getByText("zoom.us")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Can't go" })).toHaveCount(0);

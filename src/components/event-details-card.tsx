@@ -20,7 +20,7 @@ import { EventTabLink } from "@/components/event-tabs";
 import { useEditor, useEventSettings } from "@/components/setting-rows";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { joinMode, joinModeText, videoHost } from "@/lib/event-rsvp-rules";
+import { addressViewers, addressViewersText, joinMode, joinModeText, videoHost } from "@/lib/event-rsvp-rules";
 import { eventTypeLabel, formatEventDate, formatEventTime, type EventDetails } from "@/lib/events";
 import type { EventFormHost } from "@/lib/events-page-types";
 import type { LinkablePerson } from "@/lib/shown-hosts";
@@ -43,6 +43,7 @@ export type DetailsEvent = Pick<
   | "open_rsvp"
   | "ask_to_join"
   | "hide_address"
+  | "address_after_rsvp"
   | "show_guest_list"
   | "close_at_rsvp_by"
 >;
@@ -64,6 +65,7 @@ export function EventDetailsCard({
   const event = shown(saved);
   const time = formatEventTime(event);
   const when = event.event_date ? `${formatEventDate(event.event_date)}${time ? ` · ${time}` : ""}` : null;
+  const addressText = addressViewersText(addressViewers(event));
   const where = [event.location_name, event.location_address].filter(Boolean).join("\n");
   return (
     <Card className="py-0">
@@ -135,7 +137,7 @@ export function EventDetailsCard({
         <div className="flex flex-col items-start gap-2 border-t border-secondary pt-3">
           <ul className="flex flex-col gap-1 text-tertiary">
             <li>{joinModeText(joinMode(event))}</li>
-            {event.hide_address && <li>Only invited guests, and people who RSVP, see the address and video link.</li>}
+            {addressText && <li>{addressText}</li>}
             {event.show_guest_list && <li>Guests see the guest list.</li>}
             {event.close_at_rsvp_by && event.rsvp_by && <li>RSVPs close after {formatEventDate(event.rsvp_by)}.</li>}
           </ul>

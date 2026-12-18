@@ -17,7 +17,7 @@ import { PlaceFields, type PlaceValue } from "@/components/place-fields";
 import { RsvpQuestionsEditor } from "@/components/rsvp-questions-editor";
 import { SettingForm } from "@/components/setting-rows";
 import { GUEST_LIST_GROUPS, guestListGroups, type GuestListGroup } from "@/lib/event-guest-list";
-import { addressFieldHint } from "@/lib/event-rsvp-rules";
+import { addressFieldHint, addressViewers } from "@/lib/event-rsvp-rules";
 import { EVENT_TYPE_OPTIONS, timeZoneOptions, type EventDetails } from "@/lib/events";
 import type { EventFormHost } from "@/lib/events-page-types";
 import type { RsvpQuestion } from "@/lib/rsvp-questions";
@@ -84,7 +84,10 @@ export function PlaceEditor({
   mealTrain,
   onDone,
 }: Done & {
-  event: Pick<EventDetails, "location_name" | "location_address" | "location_place_id" | "hide_address" | "video_url">;
+  event: Pick<
+    EventDetails,
+    "location_name" | "location_address" | "location_place_id" | "hide_address" | "address_after_rsvp" | "video_url"
+  >;
   /** Only the drop-off address, which waits until someone signs up. */
   mealTrain: boolean;
 }) {
@@ -120,7 +123,7 @@ export function PlaceEditor({
           value={place}
           onChange={setPlace}
           namePlaceholder={`e.g., "Grandma's house" or "The Garden Room"`}
-          addressHint={addressFieldHint(Boolean(event.hide_address))}
+          addressHint={addressFieldHint(addressViewers(event))}
         />
       )}
       {offersVideo && <VideoLinkInput label="Link to join online (optional)" value={videoUrl} onChange={setVideoUrl} />}
@@ -202,7 +205,7 @@ export function GuestLimitEditor({ capacity, onDone }: Done & { capacity: number
       onDone={onDone}
     >
       <Input
-        aria-label="Guest limit"
+        aria-label="Event guest limit"
         type="number"
         inputMode="numeric"
         value={limit}

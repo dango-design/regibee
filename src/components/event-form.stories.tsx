@@ -180,12 +180,12 @@ export const NewEventRsvps: Story = {
   play: async ({ canvasElement }) => openStep(canvasElement, /RSVPs/),
 };
 
-/** People per RSVP offers 1 to 9, then No limit. */
+/** Max people per RSVP offers 1 to 9, then No limit. */
 export const NewEventPeoplePerRsvp: Story = {
   args: newEvent,
   play: async ({ canvasElement }) => {
     await openStep(canvasElement, /RSVPs/);
-    await userEvent.click(within(canvasElement).getByRole("button", { name: /People per RSVP/ }));
+    await userEvent.click(within(canvasElement).getByRole("button", { name: /Max people per RSVP/ }));
     const list = within(document.body);
     // The list fades in, so an option is in the page a moment before it's visible.
     await waitFor(() => expect(list.getByRole("option", { name: "No limit" })).toBeVisible());

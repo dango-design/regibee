@@ -32,13 +32,19 @@ import { giftNoteUse } from "@/lib/event-gifts";
 import { offersHidingGifts } from "@/lib/gifts";
 import { startingExchange } from "@/lib/occasions";
 import {
-  ADDRESS_HIDDEN_HINT,
+  ADDRESS_VIEWERS_HINT,
   addressFieldHint,
   addressViewerChoices,
+  addressViewers,
+  GUEST_LIMIT_HINT,
+  isAddressViewers,
   isJoinMode,
   JOIN_MODES,
   joinMode,
   joinModeHint,
+  MAX_PEOPLE_HINT,
+  RSVP_DEADLINE_HINT,
+  type AddressViewers,
   type JoinMode,
 } from "@/lib/event-rsvp-rules";
 import {
@@ -117,6 +123,7 @@ type Values = Pick<
   | "open_rsvp"
   | "ask_to_join"
   | "hide_address"
+  | "address_after_rsvp"
   | "email_host_on_rsvp"
   | "retry_bounced_emails"
   | "gift_note"
@@ -300,7 +307,7 @@ export function EventForm({
   // Who can RSVP from the plain link (src/lib/event-rsvp-rules.ts).
   const [join, setJoin] = useState<JoinMode>(joinMode({ open_rsvp: initial.open_rsvp ?? true, ask_to_join: initial.ask_to_join }));
   const openRsvp = join !== "invited";
-  const [hideAddress, setHideAddress] = useState(initial.hide_address ?? false);
+  const [whoSeesAddress, setWhoSeesAddress] = useState<AddressViewers>(addressViewers(initial));
   const [emailHost, setEmailHost] = useState(initial.email_host_on_rsvp ?? true);
   const [askKids, setAskKids] = useState(initial.ask_kids ?? false);
   const [giftNote, setGiftNote] = useState(initial.gift_note ?? "");
@@ -568,7 +575,7 @@ export function EventForm({
     data.set("maxPartySize", maxPartySize);
     data.set("openRsvp", String(openRsvp));
     data.set("joinMode", join);
-    data.set("hideAddress", String(hideAddress));
+    data.set("addressViewers", whoSeesAddress);
     data.set("emailHostOnRsvp", String(emailHost));
     data.set("askKids", String(askKids));
     data.set("rsvpQuestions", JSON.stringify(questions));
@@ -1097,13 +1104,13 @@ export function EventForm({
    * Under the address: who sees it. Next to what it hides, not
    * among the RSVP settings.
    */
-  const hideAddressField = (
+  const addressViewersField = (
     <SelectField
-      label="Who sees the address and video link"
-      value={hideAddress ? "guests" : "anyone"}
-      onChange={(value) => setHideAddress(value === "guests")}
+      label="Who sees the full address"
+      value={whoSeesAddress}
+      onChange={(value) => setWhoSeesAddress(isAddressViewers(value) ? value : "anyone")}
       options={addressViewerChoices(join)}
-      hint={hideAddress ? ADDRESS_HIDDEN_HINT : undefined}
+      hint={ADDRESS_VIEWERS_HINT}
       className="sm:col-span-2"
     />
   );
@@ -1117,24 +1124,24 @@ export function EventForm({
           type="date"
           value={rsvpBy}
           onChange={setRsvpBy}
-          hint="The invitation asks guests to reply by this date."
+          hint={RSVP_DEADLINE_HINT}
         />
         {/* A dropdown, not a number field: it also offers No limit. */}
         <SelectField
-          label="People per RSVP"
-          hint="Including the guest. You can give one guest a different number later."
+          label="Max people per RSVP"
+          hint={MAX_PEOPLE_HINT}
           value={maxPartySize}
           onChange={setMaxPartySize}
           options={partySizeOptions}
         />
         <Input
-          label="Guest limit (optional)"
+          label="Event guest limit (optional)"
           type="number"
           inputMode="numeric"
           value={capacity}
           onChange={setCapacity}
           placeholder="No limit"
-          hint="Past it, people who say yes join a waitlist."
+          hint={GUEST_LIMIT_HINT}
         />
         {/* Who can RSVP from the plain link. */}
         <SelectField
@@ -1447,11 +1454,11 @@ export function EventForm({
                 value={place}
                 onChange={setPlace}
                 namePlaceholder={`e.g., "Grandma's house"`}
-                addressHint={addressFieldHint(hideAddress)}
+                addressHint={addressFieldHint(whoSeesAddress)}
                 fieldClassName="sm:col-span-2"
               />
               {videoField}
-              {hideAddressField}
+              {addressViewersField}
             </>
           )}
         </div>
@@ -1638,10 +1645,10 @@ export function EventForm({
               value={place}
               onChange={setPlace}
               namePlaceholder={`e.g., "Grandma's house" or "The Garden Room"`}
-              addressHint={addressFieldHint(hideAddress)}
+              addressHint={addressFieldHint(whoSeesAddress)}
             />
             {videoField}
-            {hideAddressField}
+            {addressViewersField}
           </Section>
         )}
 

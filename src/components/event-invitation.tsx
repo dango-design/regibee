@@ -64,7 +64,7 @@ import type { SceneShape } from "@/lib/event-scenes";
 import { PageBackdrop } from "@/components/page-backdrop";
 import { OpeningPuff, ReplyEffectProvider, SnowOnCard, TiltOnHover } from "@/components/invitation-motion";
 import { eventPatternStyle } from "@/lib/event-band-style";
-import { videoHost } from "@/lib/event-rsvp-rules";
+import { addressWaitText, videoHost } from "@/lib/event-rsvp-rules";
 import type { InvitationGuestList } from "@/lib/event-guest-list";
 import { bodyFontStyle, titleFontStyle } from "@/app/invitation-fonts";
 import { EventGuestList } from "@/components/event-guest-list";
@@ -109,6 +109,8 @@ export interface EventInvitationProps {
    * guests, and this viewer isn't one yet. The event passed in has neither.
    */
   detailsHidden?: boolean;
+  /** With detailsHidden: answering is all it takes to see them. */
+  addressAfterRsvp?: boolean;
   /**
    * The host's messages, and changes to the date, time or place for a guest
    * who answered before them, newest first. Ones marked `earlier` fold away.
@@ -379,6 +381,7 @@ export function EventInvitation({
   signup = null,
   addressHidden = false,
   detailsHidden = false,
+  addressAfterRsvp = false,
   updates = [],
   reply,
   replyCta = null,
@@ -507,7 +510,7 @@ export function EventInvitation({
         )}
         {detailsHidden && !addressHidden && (
           <DetailRow icon={MapPin}>
-            <p>The address shows here once you&apos;re on the guest list.</p>
+            <p>{addressWaitText(addressAfterRsvp)}</p>
           </DetailRow>
         )}
         {event.rsvp_by && (

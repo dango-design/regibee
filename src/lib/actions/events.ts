@@ -3350,6 +3350,7 @@ async function copyEvent(
         location_place_id: old.location_place_id ?? null,
         video_url: old.video_url ?? null,
         ...(old.hide_address && { hide_address: true }),
+        ...(old.address_after_rsvp && { address_after_rsvp: true }),
       }),
       ...(bring.has("message") && { message: old.message }),
       ...(bring.has("design") && {

@@ -6,7 +6,7 @@
 import { normalizeThemeColor } from "@/lib/event-colors";
 import { readEventDesign, readEventPattern, readTitleFont } from "@/lib/event-design";
 import { cleanGuestListGroups, groupsFromShows, isGuestListShows, legacyGuestListShows } from "@/lib/event-guest-list";
-import { cleanVideoUrl, isJoinMode, joinModeColumns, readCapacity } from "@/lib/event-rsvp-rules";
+import { addressViewersColumns, cleanVideoUrl, isAddressViewers, isJoinMode, joinModeColumns, readCapacity } from "@/lib/event-rsvp-rules";
 import { SETTING_COLUMNS, settingFieldsIn } from "@/lib/event-setting-fields";
 import { isEventType, isTimeZone, MAX_GIFT_NOTE_LENGTH, MAX_PARTY_SIZE_LIMIT, type EventDetails } from "@/lib/events";
 import { cleanPlaceId } from "@/lib/place-search";
@@ -111,7 +111,17 @@ export function readEventForm(
     return raw === null ? undefined : raw === "true";
   };
   const closeAtRsvpBy = flag("closeAtRsvpBy");
+  // Who sees the full address. Older app builds send only hideAddress, as a
+  // boolean. Turning it on keeps what's saved for waiting until guests RSVP.
+  const rawViewers = formData.get("addressViewers");
   const hideAddress = flag("hideAddress");
+  const addressColumns = isAddressViewers(rawViewers)
+    ? addressViewersColumns(rawViewers)
+    : hideAddress === undefined
+      ? {}
+      : hideAddress
+        ? { hide_address: true }
+        : addressViewersColumns("anyone");
   // Who can RSVP from the plain link. Older app builds send only openRsvp, as
   // a boolean, and keep what's saved for asking to join.
   const rawJoin = formData.get("joinMode");
@@ -168,7 +178,7 @@ export function readEventForm(
       rsvp_by: rsvpBy,
       max_party_size: maxPartySize,
       ...(join ?? { open_rsvp: formData.get("openRsvp") !== "false" }),
-      ...(hideAddress !== undefined && { hide_address: hideAddress }),
+      ...addressColumns,
       email_host_on_rsvp: formData.get("emailHostOnRsvp") !== "false",
       // Missing, as from an older app build, keeps what's saved.
       ...(rawRetryBounced !== null && { retry_bounced_emails: rawRetryBounced === "true" }),

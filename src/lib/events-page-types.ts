@@ -231,6 +231,8 @@ export interface SendSetup {
   context: SendContext;
   /** What every email says about the event (eventEmailDetails in src/lib/email.ts). */
   details: EventEmailDetails;
+  /** The same for a guest who hasn't replied, who may not see the full address. Missing from older servers. */
+  detailsBeforeRsvp?: EventEmailDetails;
   /** The name the emails come from. */
   hostName: string;
   /** The invitation's design as a picture (src/app/api/event-card). */
