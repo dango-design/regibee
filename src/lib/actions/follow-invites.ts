@@ -117,7 +117,8 @@ export async function sendFollowInvite(rawEmail: string) {
   }
 
   if (send) {
-    after(() => sendFollowInviteEmail({ toEmail: email, inviterName, token }));
+    const inviterEmail = user.email_confirmed_at ? (user.email ?? null) : null;
+    after(() => sendFollowInviteEmail({ toEmail: email, inviterName, inviterEmail, token }));
   }
   return { success: true, ...(await photoAskFor(user.id)) };
 }
