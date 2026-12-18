@@ -494,12 +494,14 @@ function Timeline({
     if (!send || !context.setup) return null;
     return () => setViewing(emailFromSend(context, send, messages.find((m) => m.send_id === id) ?? null, guest));
   };
+  const rows = steps.map((step) => ({ step, onOpen: openerFor(step) }));
+  const anyOpens = rows.some((row) => row.onOpen);
   return (
     <section aria-label="Timeline" className="flex flex-col gap-1">
       <h3 className="text-sm font-semibold text-primary">Timeline</h3>
       <ol className="flex flex-col">
-        {steps.map((step) => (
-          <TimelineRow key={step.key} step={step} color={stepColor(step, guest)} onOpen={openerFor(step)} />
+        {rows.map(({ step, onOpen }) => (
+          <TimelineRow key={step.key} step={step} color={stepColor(step, guest)} onOpen={onOpen} arrowRoom={anyOpens} />
         ))}
       </ol>
       {seenState(guest) === "email_opened" && <p className="text-xs text-tertiary">{EMAIL_OPEN_HINT}</p>}
@@ -509,7 +511,18 @@ function Timeline({
 }
 
 /** One step. An email says how it went under its name, and is a button that opens it. */
-function TimelineRow({ step, color, onOpen }: { step: DetailStep; color: string; onOpen: (() => void) | null }) {
+function TimelineRow({
+  step,
+  color,
+  onOpen,
+  arrowRoom,
+}: {
+  step: DetailStep;
+  color: string;
+  onOpen: (() => void) | null;
+  /** Another row opens, so this one leaves room for its arrow and the dates line up. */
+  arrowRoom: boolean;
+}) {
   const Icon = STEP_ICONS[step.icon];
   const { result } = step;
   const row = (
@@ -537,10 +550,11 @@ function TimelineRow({ step, color, onOpen }: { step: DetailStep; color: string;
       <time dateTime={step.at} title={fullTime(step.at)} className="shrink-0 text-[13px] text-tertiary">
         {shortDay(step.at)}
       </time>
-      {/* Every row keeps the arrow's room, so the dates line up. */}
-      <span aria-hidden="true" className="flex w-4 shrink-0 justify-center text-fg-quaternary">
-        {onOpen && <ChevronRight className="size-4" />}
-      </span>
+      {arrowRoom && (
+        <span aria-hidden="true" className="flex w-4 shrink-0 justify-center text-fg-quaternary">
+          {onOpen && <ChevronRight className="size-4" />}
+        </span>
+      )}
     </>
   );
   if (!onOpen) return <li className="flex min-h-10 items-center gap-3 py-1 text-sm">{row}</li>;

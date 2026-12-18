@@ -410,6 +410,7 @@ function Timeline({ data, guest }: { data: EventPageData; guest: EventGuest }) {
   const emails = data.sendSetup ? emailsToGuest(guest, data.guests, allSends(data), data.messages) : [];
   const steps = detailTimeline(guest, guest.gifts ?? [], RSVP_LABELS, emails);
   if (steps.length === 0) return null;
+  const anyOpens = steps.some((step) => step.email);
   return (
     <View style={{ gap: spacing.xs }}>
       <PartHeading>Timeline</PartHeading>
@@ -419,6 +420,7 @@ function Timeline({ data, guest }: { data: EventPageData; guest: EventGuest }) {
             key={step.key}
             step={step}
             status={(step.status as RsvpStatus | undefined) ?? guest.rsvp_status}
+            arrowRoom={anyOpens}
             onOpen={
               step.email &&
               (({ type, id }) => {
@@ -445,10 +447,13 @@ function Timeline({ data, guest }: { data: EventPageData; guest: EventGuest }) {
 function TimelineStep({
   step,
   status,
+  arrowRoom,
   onOpen,
 }: {
   step: DetailStep;
   status: RsvpStatus;
+  /** Another step opens, so this one leaves room for its arrow and the dates line up. */
+  arrowRoom: boolean;
   onOpen?: (email: NonNullable<DetailStep["email"]>) => void;
 }) {
   const theme = useTheme();
@@ -486,8 +491,9 @@ function TimelineStep({
       <Text variant="footnote" tone="secondary">
         {shortDay(step.at)}
       </Text>
-      {/* Every row keeps the arrow's room, so the dates line up. */}
-      <View style={styles.stepArrow}>{email ? <Icon name="chevronRight" size={12} color={theme.textTertiary} /> : null}</View>
+      {arrowRoom ? (
+        <View style={styles.stepArrow}>{email ? <Icon name="chevronRight" size={12} color={theme.textTertiary} /> : null}</View>
+      ) : null}
     </Pressable>
   );
 }
