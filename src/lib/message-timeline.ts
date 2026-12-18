@@ -21,7 +21,7 @@ import {
   type SendKind,
   type SendTo,
 } from "./event-sends.ts";
-import { addDays, dateIn, rsvpReminderDays, type EventMessage } from "./event-updates.ts";
+import { addDays, dateIn, dayBeforeReminderDate, rsvpReminderDays, type EventMessage } from "./event-updates.ts";
 
 export type Suggestion = "invitation" | "reply_reminder" | "signup";
 export const SUGGESTIONS: Suggestion[] = ["invitation", "reply_reminder", "signup"];
@@ -167,18 +167,16 @@ function automaticItems(event: TimelineEvent, guests: readonly TimelineGuest[], 
       });
     }
   }
-  // A mailed gift exchange has no get-together to remind anyone about.
-  if (event.event_date && event.reminded_for !== event.event_date && !mailedExchange) {
-    const date = addDays(event.event_date, -1);
-    if (date >= today) {
-      items.push({
-        type: "automatic",
-        id: "day_before",
-        date,
-        on: event.remind_day_before !== false,
-        count: guests.filter((g) => g.rsvp_status === "yes").length,
-      });
-    }
+  // One the host turned off stays in its place, to turn on again.
+  const dayBefore = dayBeforeReminderDate({ ...event, remind_day_before: true }, { mailed: mailedExchange }, today);
+  if (dayBefore) {
+    items.push({
+      type: "automatic",
+      id: "day_before",
+      date: dayBefore,
+      on: event.remind_day_before !== false,
+      count: guests.filter((g) => g.rsvp_status === "yes").length,
+    });
   }
   return items;
 }
@@ -338,7 +336,7 @@ export function automaticWords(
   return {
     title: "Reminder to reply",
     who: `Guests who haven't replied, ${item.count} now`,
-    why: `${days === 1 ? "The day" : `${days} days`} before your reply-by date`,
+    why: `${days === 1 ? "The day" : `${days} days`} before the RSVP deadline`,
   };
 }
 

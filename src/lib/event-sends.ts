@@ -951,7 +951,7 @@ export function sendWordFields(
       maxLength: MAX_SEND_BUTTON_LENGTH,
       shown: true,
     },
-    ...(invites && defaults.replyBy ? [field("replyBy", "Reply-by line", "[date] is your reply-by date.")] : []),
+    ...(invites && defaults.replyBy ? [field("replyBy", "Reply-by line", "[date] is the RSVP deadline.")] : []),
     ...(invites && opts.context.hasGifts && defaults.gifts ? [giftField] : []),
     ...(invites && defaults.signup ? [field("signup", "Sign-up line")] : []),
     ...(invites && defaults.exchange ? [field("exchange", "Gift exchange line")] : []),

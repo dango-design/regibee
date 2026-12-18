@@ -303,7 +303,7 @@ export const AutomaticReminder: Story = {
     const dialog = within(await screen.findByRole("dialog", { name: "Reminder to reply" }));
     await waitForAnimations();
     await userEvent.click(dialog.getByRole("button", { name: /When$/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "Sat, Feb 28, 7 days before your reply-by date" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Sat, Feb 28, 7 days before the RSVP deadline" }));
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await expect(args.actions!.saveReminder).toHaveBeenCalledWith(sampleEvent.id, { days: 7, content: null });
   },

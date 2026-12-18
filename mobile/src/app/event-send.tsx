@@ -172,7 +172,7 @@ export default function EventSendScreen() {
   } else if (params.draftId && !draft) {
     body = <EmptyState icon="error" title="This email is gone" message="It may have been sent or deleted on another device." />;
   } else if (params.automatic && !data.event.rsvp_by) {
-    body = <EmptyState icon="bellOff" title="No reminder to change" message="Regibee sends it before the reply-by date, and this event has none." />;
+    body = <EmptyState icon="bellOff" title="No reminder to change" message="Regibee sends it before the RSVP deadline, and this event has none." />;
   } else {
     const { event } = data;
     body = (
@@ -536,7 +536,7 @@ function Composer({ data, setup, start: opened }: { data: EventPageData; setup: 
     // The waitlist only matters on an event with one.
     .filter(({ group, size }) => group !== "waitlist" || size > 0 || to?.group === group);
   const pickGroup = (value: string) => setTo(value === PICKED ? null : { group: value as SendGroup, tagId: to?.tagId ?? null });
-  const dayLabel = (n: number) => `${plural(n, "The day", "# days")} before your reply-by date`;
+  const dayLabel = (n: number) => `${plural(n, "The day", "# days")} before the RSVP deadline`;
   const dayChoices = automatic ? reminderDayChoices({ ...automatic }) : [];
   const reminderDay = dayChoices.find((choice) => choice.days === days);
   const kindOptions = SEND_KIND_OPTIONS.filter((option) => composes || option.value !== "message");

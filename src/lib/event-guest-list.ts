@@ -41,6 +41,9 @@ export const GUEST_LIST_GROUPS: { value: GuestListGroup; label: string }[] = [
 /** What a new event's guest list shows. */
 export const DEFAULT_GUEST_LIST_GROUPS: GuestListGroup[] = ["yes", "maybe", "invited"];
 
+/** Who sees what, under "Guests see the guest list" on the website and in the app. */
+export const GUEST_LIST_HINT = "Guests see each other's names. Others with the event link see only how many.";
+
 export const GUEST_LIST_WHEN: { value: "before" | "after"; label: string }[] = [
   { value: "before", label: "Before and after they RSVP" },
   { value: "after", label: "Only after they RSVP" },

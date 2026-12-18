@@ -664,7 +664,7 @@ test("the host changes the reminder Regibee sends, and it goes on the new day in
   await composer.getByRole("textbox", { name: "Message" }).fill("We need a headcount for chairs.");
   await composer.getByRole("button", { name: "Save" }).click();
   await expect(composer).toBeHidden();
-  await expect(page.getByText("7 days before your reply-by date")).toBeVisible();
+  await expect(page.getByText("7 days before the RSVP deadline")).toBeVisible();
 
   // Two days on, it's that day. The daily job reads the dates, so move them instead of the clock.
   const { error } = await db.from("events").update({ rsvp_by: day(7) }).eq("id", event.id);

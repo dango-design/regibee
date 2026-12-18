@@ -15,7 +15,6 @@ import { RowActionsMenu } from "@/components/row-actions-menu";
 import { EventTabLink } from "@/components/event-tabs";
 import { ReadOnly } from "@/components/read-only";
 import { WithEmailPreview } from "@/components/email-pane";
-import { EmailRow, SentEmailDialog, type SentEmail } from "@/components/sent-email-dialog";
 import { SITE_UPDATED_COPY, answerFrom } from "@/lib/action-answer";
 import { dayBeforeReminderHtml, guestMessageHtml } from "@/lib/email-templates";
 import type { EventEmailDetails } from "@/lib/event-sends";

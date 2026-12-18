@@ -251,7 +251,7 @@ export function MessageTimeline({ data, viewOnly }: { data: EventPageData; viewO
         send.kind !== "message" && send.content.subject ? subject : null,
         sendWho(send, data),
         waiting && send.sendAt ? `Goes ${formatSendTime(send.sendAt)}` : null,
-        send.automatic ? "Sent by Regibee before your reply-by date" : null,
+        send.automatic ? "Sent by Regibee before the RSVP deadline" : null,
         [sent && send.sentCount > 0 ? sendOutcome(send) : "", reach ? updateReachText(reach) : ""].filter(Boolean).join(" · "),
       ],
       error: sent ? send.error : null,

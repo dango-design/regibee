@@ -65,6 +65,16 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-18",
     size: "small",
+    title: "An event's Messages tab shows the reminders Regibee will send for you, and when",
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
+    title: "Share your profile from the Friends tab, so people can ask to follow you",
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
     title: "An event with a registry now has a Registry tab. Start a gift exchange from the event's Settings",
   },
   {

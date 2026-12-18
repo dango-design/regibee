@@ -1,4 +1,5 @@
-// Changing an event in place on its host page: the rows on Settings, the
+// Changing an event in place on its host page: the rows on Settings, its
+// gift exchange, the
 // details and message on the Overview, and the note about gifts. Each saves by
 // itself, without the edit page (updateEventSettings).
 
@@ -55,6 +56,10 @@ test("each row on Settings saves by itself", async ({ page }) => {
   await chooseOption(page, /Who can RSVP/, "Ask to join");
   await expect.poll(async () => (await saved(event.id)).ask_to_join).toBe(true);
 
+  // Who sees the address names the invited guests, who see it before they RSVP.
+  await chooseOption(page, /Who sees the address and video link/, "Invited guests, and others once you approve them");
+  await expect.poll(async () => (await saved(event.id)).hide_address).toBe(true);
+
   // Another host renames the event while this page is open. Saving a row
   // here leaves the new name alone.
   await db.from("events").update({ title: "Max turns thirty", message: "Bring two hats." }).eq("id", event.id);
@@ -65,14 +70,14 @@ test("each row on Settings saves by itself", async ({ page }) => {
   expect(await saved(event.id)).toMatchObject({ capacity: 12, title: "Max turns thirty", message: "Bring two hats." });
 
   // Closing RSVPs needs a date, so it goes off with it.
-  await page.getByRole("button", { name: /^Edit Reply by/ }).click();
-  await page.getByLabel("Reply by", { exact: true }).fill("2027-03-07");
+  await page.getByRole("button", { name: /^Edit RSVP deadline/ }).click();
+  await page.getByLabel("RSVP deadline", { exact: true }).fill("2027-03-07");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  const close = page.getByRole("switch", { name: "Close RSVPs after this date" });
+  const close = page.getByRole("switch", { name: "Stop taking RSVPs after the deadline" });
   await close.click({ force: true });
   await expect.poll(async () => (await saved(event.id)).close_at_rsvp_by).toBe(true);
-  await page.getByRole("button", { name: /^Edit Reply by/ }).click();
-  await page.getByLabel("Reply by", { exact: true }).fill("");
+  await page.getByRole("button", { name: /^Edit RSVP deadline/ }).click();
+  await page.getByLabel("RSVP deadline", { exact: true }).fill("");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(close).toHaveCount(0);
   expect(await saved(event.id)).toMatchObject({ rsvp_by: null, close_at_rsvp_by: false });
@@ -209,14 +214,26 @@ test("with only a registry linked the tab is Registry, and Settings starts a gif
   await expect(page.getByText("above the registry, and in invitation emails.")).toBeVisible();
 
   await page.goto(`/dashboard/events/${event.id}?tab=settings`);
-  await page.getByRole("link", { name: "Edit Gift exchange: Off" }).click();
-  const turnOn = page.getByRole("checkbox", { name: "Guests give gifts to each other" });
-  await waitForReact(turnOn);
-  await turnOn.click({ force: true });
-  await page.getByRole("button", { name: "Save changes" }).click();
-  // It opens the exchange's own tab, and the row is gone from Settings.
-  await page.waitForURL("**?tab=exchange");
-  await tabs.getByRole("link", { name: "Settings" }).click();
-  await expect(page.getByText("Email the hosts when someone RSVPs")).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Edit Gift exchange/ })).toHaveCount(0);
+  const exchange = page.getByRole("switch", { name: "Gift exchange" });
+  await waitForReact(exchange);
+  await exchange.click({ force: true });
+  const savedExchange = async () =>
+    (await db.from("gift_exchanges").select("kind, budget, draw_by, mailed").eq("event_id", event.id).maybeSingle()).data;
+  await expect.poll(savedExchange).toEqual({ kind: "draw", budget: null, draw_by: null, mailed: false });
+  // It has its own tab now, and its settings stay here, each saved by itself.
+  await expect(tabs.getByRole("link", { name: "Gift exchange" })).toBeVisible();
+  await page.getByRole("button", { name: "Edit Budget: Not set" }).click();
+  await page.getByRole("textbox", { name: "Budget" }).fill("$25");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Edit Budget: $25" })).toBeVisible();
+  await chooseOption(page, /How it works/, "Everyone gives everyone");
+  await expect.poll(savedExchange).toEqual({ kind: "everyone", budget: "$25", draw_by: null, mailed: false });
+  // The exchange's tab leads back here.
+  await tabs.getByRole("link", { name: "Gift exchange" }).click();
+  await page.getByRole("link", { name: "Change settings" }).click();
+  // Turning it off asks first, and takes its tab away.
+  await exchange.click({ force: true });
+  await page.getByRole("dialog", { name: "Turn off the gift exchange?" }).getByRole("button", { name: "Turn off" }).click();
+  await expect(tabs.getByRole("link", { name: "Gift exchange" })).toHaveCount(0);
+  expect(await savedExchange()).toBeNull();
 });

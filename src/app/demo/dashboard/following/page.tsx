@@ -2,7 +2,7 @@
 
 import { FollowingFeed } from "@/components/following-feed";
 import { demoFriendEvents, demoFriendsPosts } from "@/lib/demo-friends";
-import { DEMO_FOLLOWS, demoOk, demoSearchPeople, demoUpcomingBirthdays } from "@/lib/demo-people";
+import { DEMO_FOLLOWS, DEMO_ME, demoOk, demoProfilePath, demoSearchPeople, demoUpcomingBirthdays } from "@/lib/demo-people";
 import { demoFeedRegistries } from "@/lib/demo-registries";
 import { useDemoToday } from "../../demo-today";
 import { DemoOwnerShell } from "../../_components/demo-shell";
@@ -26,6 +26,7 @@ export default function DemoFollowingPage() {
         birthdays={demoUpcomingBirthdays(today)}
         posts={demoFriendsPosts(today)}
         eventsTogether={demoFriendEvents(today)}
+        profilePath={demoProfilePath(DEMO_ME)}
         today={today}
         now={`${today}T18:00:00Z`}
         searchAction={demoSearchPeople}

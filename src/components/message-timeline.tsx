@@ -479,7 +479,7 @@ export function MessageTimeline({
           send.kind !== "message" && send.content.subject ? subject : null,
           sent && label ? `${label}: ${who}` : who,
           waiting && send.sendAt ? `Goes ${formatSendTime(send.sendAt)}` : null,
-          send.automatic ? "Sent by Regibee before your reply-by date" : null,
+          send.automatic ? "Sent by Regibee before the RSVP deadline" : null,
           [sent && send.sentCount > 0 ? sendOutcome(send) : "", reach ? updateReachText(reach) : ""].filter(Boolean).join(" · "),
         ]}
         error={sent ? send.error : null}

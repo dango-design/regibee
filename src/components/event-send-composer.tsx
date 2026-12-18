@@ -733,7 +733,7 @@ export function EventSendComposer({
                         onChange={(value) => setDays(Number(value))}
                         options={reminderDayChoices(automatic).map(({ days: n, date: day }) => ({
                           value: String(n),
-                          label: `${formatShortEventDate(day)}, ${plural(n, "the day", "# days")} before your reply-by date`,
+                          label: `${formatShortEventDate(day)}, ${plural(n, "the day", "# days")} before the RSVP deadline`,
                         }))}
                       />
                     </>

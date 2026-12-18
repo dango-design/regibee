@@ -726,6 +726,34 @@ export function addDays(date: string, days: number): string {
   return moved.toISOString().slice(0, 10);
 }
 
+/**
+ * The day Regibee emails everyone going a reminder (processEventReminders), as
+ * YYYY-MM-DD. Null when it won't: no date, the host turned it off, the event
+ * is cancelled, its gifts are mailed so there's no get-together, it went
+ * already, or its day has passed.
+ */
+export function dayBeforeReminderDate(
+  event: {
+    event_date: string | null;
+    time_zone: string | null;
+    remind_day_before?: boolean | null;
+    cancelled_at?: string | null;
+    reminded_for?: string | null;
+  },
+  exchange: { mailed: boolean } | null = null,
+  today: string = dateIn(event.time_zone, new Date()),
+): string | null {
+  if (!event.event_date || event.remind_day_before === false || event.cancelled_at || exchange?.mailed) return null;
+  if (event.reminded_for === event.event_date) return null;
+  const day = addDays(event.event_date, -1);
+  return day >= today ? day : null;
+}
+
+/** The reminder's subject (sendDayBeforeReminders). */
+export function dayBeforeSubject(title: string): string {
+  return `Tomorrow: ${title}`;
+}
+
 /** Days before the reply-by date that guests who haven't replied get a reminder, unless the host picks another day. */
 export const RSVP_REMINDER_DAYS = 3;
 

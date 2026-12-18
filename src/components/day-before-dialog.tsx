@@ -14,7 +14,7 @@ import { TextArea } from "@/components/base/textarea/textarea";
 import { WithEmailPreview } from "@/components/email-pane";
 import { SITE_UPDATED_COPY, answerFrom } from "@/lib/action-answer";
 import { dayBeforeReminderHtml } from "@/lib/email-templates";
-import { MAX_DAY_BEFORE_NOTE_LENGTH } from "@/lib/event-updates";
+import { MAX_DAY_BEFORE_NOTE_LENGTH, dayBeforeSubject } from "@/lib/event-updates";
 import type { EventEmailDetails } from "@/lib/event-sends";
 import { saveDayBeforeReminder } from "@/lib/actions/event-sends";
 
@@ -68,7 +68,7 @@ export function DayBeforeDialog({
         <form onSubmit={submit} className="flex flex-col gap-4">
           <WithEmailPreview
             email={{
-              subject: `Tomorrow: ${details.title}`,
+              subject: dayBeforeSubject(details.title),
               html: dayBeforeReminderHtml({ guestName: "Guest", hostName, event: details, rsvpUrl: "#", note }),
               from: `${hostName} via Regibee`,
               to: "everyone going",

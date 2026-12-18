@@ -433,7 +433,7 @@ export async function saveReplyReminder(
   if (typeof input?.on === "boolean") columns.auto_rsvp_reminder = input.on;
   if (input?.days !== undefined) {
     const days = Number(input.days);
-    if (!Number.isInteger(days) || days < 1 || days > MAX_RSVP_REMINDER_DAYS) return { error: "Pick a day before your reply-by date." };
+    if (!Number.isInteger(days) || days < 1 || days > MAX_RSVP_REMINDER_DAYS) return { error: "Pick a day before the RSVP deadline." };
     // Moving it to a day that has passed would turn it off without saying so.
     if (!autoReminderDate({ ...event, auto_rsvp_reminder: true, rsvp_reminder_days: days })) {
       return { error: "That day has passed. Pick a later one." };

@@ -11,7 +11,7 @@ const ROW_BUTTON = cx(
 // The buttons show when the pointer is over the row, or the keyboard is in it,
 // so the details read as plain text the rest of the time. A touch screen has
 // no pointer to hover with, so there they stay.
-const ON_HOVER = cx(
+export const ON_HOVER = cx(
   "opacity-0 transition-opacity duration-100",
   "group-has-focus-visible/row:opacity-100 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100",
 );

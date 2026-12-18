@@ -12,8 +12,9 @@ import { EventTabs } from "@/components/event-tabs";
 import { EventOverview } from "@/components/event-overview";
 import { EventGiftsPanel } from "@/components/event-gifts-panel";
 import { EventSettingsPanel } from "@/components/event-settings-panel";
-import { EventSettingsProvider, type SaveSettingsAction } from "@/components/setting-rows";
+import { EventSettingsProvider, type SaveExchangeAction, type SaveSettingsAction } from "@/components/setting-rows";
 import { readEventSettings } from "@/lib/event-form-data";
+import { readExchangeSettings } from "@/lib/exchange-settings";
 import { giftsTabLabel } from "@/lib/event-gifts";
 import { eventTabs, type EventTab } from "@/lib/event-tabs";
 import { eventCanHide, offersHidingGifts } from "@/lib/gifts";
@@ -67,7 +68,7 @@ import {
   type GiftExchange,
 } from "@/lib/events";
 import { drawNames, orderedPair, type Pair } from "@/lib/gift-exchange";
-import { editSectionHref } from "@/lib/edit-event-sections";
+import { designerHref } from "@/lib/edit-event-sections";
 import {
   claimsByGuest,
   describeClaim,
@@ -508,6 +509,21 @@ function HostPage({ event: saved, today }: { event: DemoEvent; today: string }) 
   const [guests, setGuests] = useState(event.guests);
   const [tags, setTags] = useState<GuestTag[]>([]);
   const [exchange, setExchange] = useState(event.exchange);
+  const saveExchange: SaveExchangeAction = async (_eventId, formData) => {
+    const read = readExchangeSettings(formData, exchange);
+    if (read && "error" in read) return { error: read.error };
+    if (!read) return ok;
+    if (!read.enabled) {
+      setExchange(null);
+      return ok;
+    }
+    const { enabled: _on, ...settings } = read;
+    setExchange((current) => ({
+      ...(current ?? { event_id: event.id, drawn_at: null, created_at: now(), updated_at: now() }),
+      ...settings,
+    }));
+    return ok;
+  };
   const [exclusions, setExclusions] = useState(event.exclusions);
   const [sheet, setSheet] = useState(event.signup);
   const [messages, setMessages] = useState(event.messages);
@@ -791,7 +807,6 @@ function HostPage({ event: saved, today }: { event: DemoEvent; today: string }) 
         status={status}
         guests={shownGuests}
         exclusions={exclusions}
-        editHref={editSectionHref(editPath, "exchange", "exchange")}
         emailAbout={emailAbout}
         actions={exchangeActions(guests, setGuests, exclusions, setExclusions, setExchange)}
       />
@@ -802,7 +817,9 @@ function HostPage({ event: saved, today }: { event: DemoEvent; today: string }) 
         event={event}
         answerCounts={answerCounts(guests.map((g) => g.answers))}
         mealTrain={hidesAddressUntilSignup(event.event_type)}
-        exchangeHref={exchange || hidesAddressUntilSignup(event.event_type) ? null : editSectionHref(editPath, "exchange", "settings")}
+        exchange={exchange}
+        saveExchangeAction={saveExchange}
+        designHref={designerHref(editPath, "settings")}
         hosts={
           <EventCoHosts eventId={event.id} hosts={hosts} invites={invites} viewerId={DEMO_ME_ID} emailAbout={emailAbout} actions={coHostActions} />
         }

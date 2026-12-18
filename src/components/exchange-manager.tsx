@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, Loader2, Shuffle, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { EventTabLink } from "@/components/event-tabs";
 import { PreviewEmailButton, type EventEmailAbout } from "@/components/email-pane";
 import { SelectField } from "@/components/base/select/select-field";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
@@ -25,6 +25,7 @@ import {
   type ExchangeStatus,
   type GiftExchange,
 } from "@/lib/events";
+import { SETTINGS_PART } from "@/lib/event-tabs";
 import { exchangeAssignmentHtml, exchangeDrawSubject } from "@/lib/event-email-templates";
 import { addressAudience, addressSummary } from "@/lib/exchange-addresses";
 
@@ -56,8 +57,6 @@ export interface ExchangeManagerProps {
    */
   guests: (Pick<EventGuest, "id" | "name" | "rsvp_status" | "in_exchange"> & Partial<Pick<EventGuest, "wishlist_url" | "shipping_address">>)[];
   exclusions: { guest_a: string; guest_b: string }[];
-  /** Where Edit goes. The demo passes its own. */
-  editHref: string;
   /** What the email with each person's name says, for its preview. Without it, there's no preview. */
   emailAbout?: EventEmailAbout;
   actions?: Partial<ExchangeActions>;
@@ -70,12 +69,11 @@ export function ExchangeManager({
   status,
   guests,
   exclusions,
-  editHref,
   emailAbout,
   actions: overrides,
 }: ExchangeManagerProps) {
   if (exchangeKind(exchange) === "everyone") {
-    return <EveryoneGivesManager exchange={exchange} guests={guests} editHref={editHref} />;
+    return <EveryoneGivesManager exchange={exchange} guests={guests} />;
   }
   return (
     <DrawManager
@@ -84,7 +82,6 @@ export function ExchangeManager({
       status={status}
       guests={guests}
       exclusions={exclusions}
-      editHref={editHref}
       emailAbout={emailAbout}
       actions={overrides}
     />
@@ -99,8 +96,7 @@ export function ExchangeManager({
 function EveryoneGivesManager({
   exchange,
   guests,
-  editHref,
-}: Pick<ExchangeManagerProps, "exchange" | "guests" | "editHref">) {
+}: Pick<ExchangeManagerProps, "exchange" | "guests">) {
   const taking = guests.filter((g) => g.in_exchange);
   const withList = taking.filter((g) => g.wishlist_url);
   const waiting = guests.filter((g) => g.rsvp_status === "pending").length;
@@ -126,9 +122,13 @@ function EveryoneGivesManager({
             {summary && <p className="text-sm text-tertiary">{summary}</p>}
           </div>
         </div>
-        <Link href={editHref} className="text-sm font-medium text-brand-tertiary hover:underline max-sm:min-h-11">
+        <EventTabLink
+          tab="settings"
+          part={SETTINGS_PART.exchange}
+          className="text-sm font-medium text-brand-tertiary hover:underline max-sm:min-h-11"
+        >
           Change settings
-        </Link>
+        </EventTabLink>
       </div>
 
       <p className="text-primary">
@@ -185,7 +185,6 @@ function DrawManager({
   status,
   guests,
   exclusions,
-  editHref,
   emailAbout,
   actions: overrides,
 }: ExchangeManagerProps) {
@@ -262,9 +261,13 @@ function DrawManager({
             <p className="text-sm text-tertiary">{summary}</p>
           </div>
         </div>
-        <Link href={editHref} className="text-sm font-medium text-brand-tertiary hover:underline max-sm:min-h-11">
+        <EventTabLink
+          tab="settings"
+          part={SETTINGS_PART.exchange}
+          className="text-sm font-medium text-brand-tertiary hover:underline max-sm:min-h-11"
+        >
           Change settings
-        </Link>
+        </EventTabLink>
       </div>
 
       {drawn ? (
