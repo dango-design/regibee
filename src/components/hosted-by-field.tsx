@@ -29,7 +29,7 @@ export function HostedByField({
   value: ShownHost[];
   onChange: (next: ShownHost[]) => void;
   /** The event's owner and co-hosts, who can be on the line as accounts. */
-  hosts: EventFormHost[];
+  hosts: Omit<EventFormHost, "path">[];
   hint?: string;
 }) {
   const listRef = useRef<HTMLUListElement>(null);

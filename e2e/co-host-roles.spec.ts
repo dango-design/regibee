@@ -67,10 +67,11 @@ test("a co-host who can only view sees the guest list but is refused every edit"
   await expect(page.getByRole("button", { name: "See Gail Guest" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Add guests" })).toHaveCount(0);
   await expect(page.getByLabel("Invite a co-host")).toHaveCount(0);
-  // Settings shows the values, with no links to the edit page.
+  // Settings shows the values, with nothing to switch or open.
   await page.goto(`/dashboard/events/${event.id}?tab=settings`);
   await expect(page.getByText("Who can RSVP")).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Occasion/ })).toHaveCount(0);
+  await expect(page.getByRole("switch")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Edit / })).toHaveCount(0);
   // The edit form isn't theirs to open. The page has a loading screen, so
   // the not-found page streams in after a 200.
   await page.goto(`/dashboard/events/${event.id}/edit`);
@@ -85,6 +86,7 @@ test("a co-host who can only view sees the guest list but is refused every edit"
     ["events.inviteCoHost", [event.id, "someone@example.com", "edit"]],
     ["events.createCoHostLink", [event.id, "view"]],
     ["events.planEventAgain", [event.id]],
+    ["events.updateEventSettings", [event.id, { $form: { title: "Not theirs to name" } }]],
     ["eventMessages.sendEventMessage", [event.id, { audience: "going", subject: "Hi", body: "Hello" }]],
     ["signups.startSignupSheet", [event.id, "potluck"]],
   ];
@@ -129,8 +131,8 @@ test("the owner makes a co-host the owner, and stays on as a co-host who can edi
 
   // Hal can still edit, but can't delete it anymore.
   await page.reload();
-  // The Settings rows open the edit page only for hosts who can edit.
-  await expect(page.getByRole("link", { name: /^Occasion/ })).toBeVisible();
+  // The Settings rows change only for hosts who can edit.
+  await expect(page.getByRole("button", { name: /^Edit Guest limit/ })).toBeVisible();
   await expect(page.getByText(`${coHost.name} · Owner`)).toBeVisible();
 
   await waitForEmail(coHost.email, `${owner.name} made you the host of ${event.title}`);

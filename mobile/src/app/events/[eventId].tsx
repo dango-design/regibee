@@ -3,9 +3,9 @@
 // (src/lib/events-page.ts). Like the website, it's a band in the
 // invitation's color and pattern, then tabs that scroll sideways
 // (@shared/event-tabs): Overview, Guests, Messages, Gifts, Comments and
-// Settings, plus Sign-ups and Gift exchange once the host adds one. Settings
-// lists every setting with its value, and each row opens the event form at
-// its part. A `tab` param opens one tab, as the website's ?tab= does.
+// Settings, plus Sign-ups and Gift exchange once the host adds one. Switches
+// and choices change in place, and anything typed opens the event form with
+// only that part on it (src/lib/event-form-parts.ts). A `tab` param opens one tab, as the website's ?tab= does.
 
 import * as Clipboard from "expo-clipboard";
 import { cancellationNotice, cancellationRecipients, skippedForBounces } from "@shared/event-updates";
@@ -27,7 +27,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { deletePhrase } from "@shared/delete-confirmation";
 import { eventBandLook } from "@shared/event-design";
 import { canAddGuests, canEditEvent, canManageGuests, pageRole, roleNotice } from "@shared/event-host-roles";
-import type { EditEventSection } from "@shared/edit-event-sections";
 import { eventTabs, readEventTab, type EventTab } from "@shared/event-tabs";
 import { usuallyHasGifts } from "@shared/occasions";
 import { hostedByText } from "@shared/shown-hosts";
@@ -53,6 +52,7 @@ import { KeyboardScrollView } from "@/components/keyboard";
 import { ReadOnlyView } from "@/components/read-only-view";
 import { Card, ErrorState, haptic, IconButton, LoadingState, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
+import type { EventFormPart } from "@/lib/event-form-parts";
 import { useEventPage, useRunEventAction } from "@/lib/events-data";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
@@ -129,9 +129,8 @@ function EventHostScreen({
   // On a wide screen the Overview, Gifts and Settings put a column beside the rest.
   const pageWidth = wide ? WIDE_PAGE_WIDTH : PAGE_WIDTH;
   const publicUrl = `${SITE_URL}/e/${event.slug}`;
-  // Links to a part of the event open the edit form at that part, like the website's.
-  const edit = (section?: EditEventSection) =>
-    router.push({ pathname: "/event-form", params: section ? { eventId: event.id, section } : { eventId: event.id } });
+  // Opens the event form with one part of it.
+  const edit = (part: EventFormPart) => router.push({ pathname: "/event-form", params: { eventId: event.id, part } });
 
   function share() {
     Share.share(Platform.OS === "ios" ? { url: publicUrl, message: event.title } : { message: `${event.title}\n${publicUrl}` });
@@ -230,7 +229,7 @@ function EventHostScreen({
         {/* Invitations and reminders sent to picked guests. Older websites don't send them.
             It isn't read-only for a co-host who can only view: they can still see the sent emails. */}
         {data.sendSetup ? <SendsPanel data={data} viewOnly={!canAddGuests(role)} /> : null}
-        <MessagesPanel data={data} viewOnly={!canManageGuests(role)} onChangeReminder={viewOnly ? undefined : () => edit("rsvps")} />
+        <MessagesPanel data={data} viewOnly={!canManageGuests(role)} onChangeReminder={viewOnly ? undefined : () => openTab("settings")} />
       </View>
     ),
     signups: data.signupSheet ? (

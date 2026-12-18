@@ -8,7 +8,7 @@
 // for screen readers. The open tab is kept in the address as ?tab=<id>: a
 // link can open one, a reload keeps it, and Back returns to the tab before.
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { EVENT_TAB_LABELS, readEventTab, type EventTab } from "@/lib/event-tabs";
 import { cx } from "@/lib/utils/cx";
@@ -52,6 +52,21 @@ export function EventTabs({ panels, top }: { panels: EventTabPanel[]; /** Shown 
     if (part) document.getElementById(part.id)?.scrollIntoView();
   }, [part]);
 
+  // On a phone the row scrolls sideways, and a link can open a tab that's out
+  // of sight, like "Change settings" on the Overview. Bring it into view.
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const show = () => {
+      const link = row.current?.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+      const box = row.current?.getBoundingClientRect();
+      if (!row.current || !link || !box || (link.left >= box.left && link.right <= box.right)) return;
+      row.current.scrollLeft += link.left - box.left - 16;
+    };
+    show();
+    // The names get wider once their font has loaded.
+    void document.fonts?.ready.then(show);
+  }, [tab]);
+
   const open = (next: EventTab, partId?: string) => {
     show(next);
     const url = new URL(window.location.href);
@@ -73,7 +88,7 @@ export function EventTabs({ panels, top }: { panels: EventTabPanel[]; /** Shown 
   return (
     <OpenTab.Provider value={open}>
       <nav id="event-tabs" aria-label="Event" className="scroll-mt-0 border-b border-secondary bg-primary">
-        <div className="scrollbar-hide container mx-auto flex gap-6 overflow-x-auto px-4 sm:gap-8">
+        <div ref={row} className="scrollbar-hide container mx-auto flex gap-6 overflow-x-auto px-4 sm:gap-8">
           {panels.map((panel) => (
             <a
               key={panel.id}

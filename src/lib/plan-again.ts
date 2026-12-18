@@ -54,7 +54,7 @@ export function planChoices(source: PlanAgainSource): PlanChoice[] {
     },
     source.coHosts > 0 && { id: "co_hosts", label: source.coHosts === 1 ? "Co-host" : "Co-hosts" },
     { id: "design", label: "Invitation design" },
-    source.hasMessage && { id: "message", label: "Message to guests" },
+    source.hasMessage && { id: "message", label: "Message on the invitation" },
     source.hasPlace && { id: "place", label: "Place" },
     { id: "rsvps", label: "RSVP settings and questions" },
     source.hasGifts && { id: "gifts", label: "Gift lists and note" },

@@ -6,8 +6,10 @@
 // The page is the band in the invitation's color (EventHostBand), then tabs
 // (EventTabs, src/lib/event-tabs.ts): Overview, Guests, Messages, Gifts,
 // Comments and Settings, plus Sign-ups and Gift exchange once the host adds
-// one. Settings lists every setting with its value, and each row opens its
-// section of the edit page.
+// one. The event's details change in place on the Overview, its gift note on
+// Gifts, and how guests RSVP on Settings (EventSettingsProvider,
+// src/components/setting-rows.tsx). The design, the linked lists and the gift
+// exchange open their section of the edit page.
 //
 // With `readOnly`, everything is shown and the support team can look through
 // all of it, but nothing that changes the event can be clicked
@@ -20,10 +22,10 @@
 // gets the same page read-only too (`viewOnly`), with a few differences: the
 // guest list keeps its filters and CSV, the Hosts card lets them leave, Copy
 // link works, and the buttons that only lead to changes (More actions, Edit
-// invitation, adding gifts or a sign-up sheet, the Settings rows' links) are
-// left out instead of turned off. One who can manage guests still has all of
-// the Guests, Messages and Comments tabs, and one who can add guests has what
-// they need for the ones they added.
+// design, adding gifts or a sign-up sheet) are left out instead of turned off.
+// Neither can change a setting: the rows show their values. One who can manage
+// guests still has all of the Guests, Messages and Comments tabs, and one who
+// can add guests has what they need for the ones they added.
 
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -45,12 +47,15 @@ import { EventTabs } from "@/components/event-tabs";
 import { EventOverview } from "@/components/event-overview";
 import { EventGiftsPanel } from "@/components/event-gifts-panel";
 import { EventSettingsPanel } from "@/components/event-settings-panel";
+import { EventSettingsProvider } from "@/components/setting-rows";
 import { joinMode, spotsLeft } from "@/lib/event-rsvp-rules";
 import { exchangeKind } from "@/lib/events";
+import { offersHidingGifts } from "@/lib/gifts";
 import { editSectionHref } from "@/lib/edit-event-sections";
 import { eventTabs, type EventTab } from "@/lib/event-tabs";
 import { usuallyHasGifts } from "@/lib/occasions";
 import { planAgainEvent } from "@/lib/plan-again";
+import { answerCounts } from "@/lib/rsvp-questions";
 import { hostedByText } from "@/lib/shown-hosts";
 import { ReadOnly } from "@/components/read-only";
 import { canAddGuests, canChangeGuest, canEditEvent, canManageGuests, pageRole, roleNotice } from "@/lib/event-host-roles";
@@ -124,7 +129,6 @@ export function EventManageView({
     overview: (
       <EventOverview
         event={event}
-        time={time}
         guests={guests}
         requests={requests}
         capacity={event.capacity ?? null}
@@ -138,6 +142,7 @@ export function EventManageView({
         viewOnly={viewOnly}
         role={role}
         signupStarter={!signupSheet && !viewOnly && !readOnly ? <SignupSheetStarter eventId={event.id} /> : undefined}
+        hostChoices={hosts.map((h) => ({ userId: h.userId, name: h.name, isOwner: h.isOwner, isYou: h.userId === data.viewerId }))}
         registries={registries}
         exchange={exchange}
         mealTrain={mealTrain}
@@ -208,7 +213,7 @@ export function EventManageView({
           guestsOnly={joinMode(event) === "ask" || Boolean(event.hide_address)}
           details={data.sendSetup?.details}
           remindDayBefore={event.remind_day_before ?? true}
-          editHref={viewOnly ? null : editSectionHref(editPath, "rsvps")}
+          canChangeReminder={!viewOnly && !readOnly}
         />
       </div>
     ),
@@ -229,6 +234,11 @@ export function EventManageView({
         }))}
         listRequests={listRequests}
         giftNote={event.gift_note}
+        hideGifts={
+          offersHidingGifts({ eventType: event.event_type, lists: registries, exchange: exchange !== null })
+            ? event.hide_gifts !== false
+            : null
+        }
         editPath={editPath}
         viewOnly={viewOnly}
         readOnly={readOnly}
@@ -243,7 +253,7 @@ export function EventManageView({
           status={status}
           guests={guests}
           exclusions={exclusions}
-          editHref={editSectionHref(editPath, "exchange")}
+          editHref={editSectionHref(editPath, "exchange", "exchange")}
           emailAbout={emailAbout}
         />
       </ReadOnly>
@@ -262,13 +272,8 @@ export function EventManageView({
     settings: (
       <EventSettingsPanel
         event={event}
-        time={time}
-        questionCount={questions.length}
-        lists={registries}
-        exchange={exchange}
+        answerCounts={answerCounts(guests.map((g) => g.answers))}
         mealTrain={mealTrain}
-        editPath={editPath}
-        viewOnly={viewOnly}
         hosts={
           <ReadOnly on={readOnly}>
             <EventCoHosts eventId={event.id} hosts={hosts} invites={invites} viewerId={data.viewerId} emailAbout={emailAbout} />
@@ -292,7 +297,7 @@ export function EventManageView({
     image === "failed" && !viewOnly && (
       <p key="image" role="alert" className="rounded-xl bg-error-secondary p-4 text-sm text-error-primary">
         The invitation picture didn&apos;t upload.{" "}
-        <Link href={editSectionHref(editPath, "invitation")} className="font-medium underline">
+        <Link href={editSectionHref(editPath, "invitation", "overview")} className="font-medium underline">
           Add it again
         </Link>
         .
@@ -301,7 +306,7 @@ export function EventManageView({
   ].filter(Boolean);
 
   return (
-    <div>
+    <EventSettingsProvider event={event} canEdit={!viewOnly && !readOnly}>
       <EventHostBand
         event={event}
         time={time}
@@ -351,6 +356,6 @@ export function EventManageView({
           content: content[id],
         }))}
       />
-    </div>
+    </EventSettingsProvider>
   );
 }

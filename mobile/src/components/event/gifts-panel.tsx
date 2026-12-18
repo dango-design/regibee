@@ -1,6 +1,6 @@
 // The Gifts tab of an event's screen for its hosts: the lists linked to the
-// invitation, the gift note, and a way to start a gift exchange. Changes
-// happen in the event form's Gifts part. The website's EventGiftsPanel
+// invitation, the gift note, whether gifts are hidden from the people they're
+// for, and a way to start a gift exchange. The website's EventGiftsPanel
 // (src/components/event-gifts-panel.tsx), in its words.
 //
 // It shows nothing about what's been given: a list's owner may hide what's
@@ -9,15 +9,17 @@
 import { useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 
-import type { EditEventSection } from "@shared/edit-event-sections";
+import { offersHidingGifts } from "@shared/gifts";
 import type { EventPageData, PendingListRequest } from "@shared/events-page-types";
 
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { PreviewEmailToggle } from "@/components/event/email-preview";
+import { SettingGroup, SettingSwitch } from "@/components/event/setting-rows";
 import { HeaderMenu } from "@/components/header-menu";
 import { Icon } from "@/components/icon";
 import { Button, Card, GroupHeading, haptic, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
+import type { EventFormPart } from "@/lib/event-form-parts";
 import { useRunEventAction } from "@/lib/events-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
@@ -33,7 +35,7 @@ export function GiftsPanel({
   viewOnly: boolean;
   /** Room for the gift exchange card in a column beside the rest. */
   wide: boolean;
-  onEdit: (section: EditEventSection) => void;
+  onEdit: (part: EventFormPart) => void;
 }) {
   const theme = useTheme();
   const { registries, listRequests, event } = data;
@@ -93,7 +95,7 @@ export function GiftsPanel({
                 icon="edit"
                 size="small"
                 variant="secondary"
-                onPress={() => onEdit("gifts")}
+                onPress={() => onEdit("giftNote")}
               />
             )
           }
@@ -110,6 +112,20 @@ export function GiftsPanel({
           </Text>
         )}
       </Card>
+
+      {/* An event can't hide a registry's gifts, so it isn't offered when that's all there is. */}
+      {offersHidingGifts({ eventType: event.event_type, lists: registries, exchange: data.exchange !== null }) ? (
+        <SettingGroup>
+          <SettingSwitch
+            eventId={event.id}
+            viewOnly={viewOnly}
+            label="Hide gifts from the people they're for"
+            hint="Their wishlists here hide what's been reserved from them until the day after."
+            value={event.hide_gifts !== false}
+            settings={(on) => ({ hideGifts: String(on) })}
+          />
+        </SettingGroup>
+      ) : null}
     </View>
   );
 
