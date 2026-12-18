@@ -25,6 +25,7 @@ import { sendExchangeAssignments } from "@/lib/event-email";
 import { dayBeforeSubject, emailedGuestIds, familyEmails } from "@/lib/event-updates";
 import { MAX_RSVP_REMINDER_DAYS, addDays, isDaysBefore, isTomorrowFor, rsvpReminderDays } from "@/lib/event-updates";
 import { daysUntil, retryStillUseful, type ReminderKind } from "@/lib/event-reminder-retries";
+import { RECENT_REMINDER_DAYS, skippedIds } from "@/lib/message-timeline";
 import { claimsByGuest, describeClaim } from "@/lib/signups";
 import type { EventDetails, EventGuest, GiftExchange } from "@/lib/events";
 
@@ -94,11 +95,13 @@ async function remindDayBefore(event: EventDetails, only?: Set<string>): Promise
     .eq("event_id", event.id)
     .not("rsvp_status", "in", "(requested,declined)");
   const all = (guestRows || []) as Pick<EventGuest, "id" | "name" | "email" | "token" | "profile_id" | "household_id" | "unnamed" | "rsvp_status">[];
-  // Everyone going, a kid with no address through their family (src/lib/households.ts).
+  // Everyone going, a kid with no address through their family (src/lib/households.ts),
+  // but for the emails the host turned off. The Messages tab shows the same list (automaticGuests).
+  const skip = new Set(skippedIds("day_before", event));
   const going = familyEmails(
     all.filter((g) => g.rsvp_status === "yes"),
     all,
-  ).filter((g) => !only || only.has(g.id));
+  ).filter((g) => !skip.has(g.id) && (!only || only.has(g.id)));
   if (going.length === 0) return NONE;
 
   const [sheet, hostName, owner] = await Promise.all([
@@ -141,7 +144,7 @@ async function hostNameOf(event: EventDetails): Promise<string> {
 }
 
 /** A host's manual reminder within this long means the automatic one skips that guest. */
-const RECENT_REMINDER_MS = 2 * 24 * 60 * 60 * 1000;
+const RECENT_REMINDER_MS = RECENT_REMINDER_DAYS * 24 * 60 * 60 * 1000;
 
 /**
  * One reminder, rsvpReminderDays before the reply-by date, to the invited
@@ -186,8 +189,11 @@ async function remindToReply(event: EventDetails, now: Date, only?: Set<string>)
     .is("invite_method", null)
     .not("invited_at", "is", null)
     .not("email", "is", null);
+  // The guests the host left out. The Messages tab shows the same list (automaticGuests).
+  const skip = new Set(skippedIds("reply_reminder", event));
   const guests = ((guestRows || []) as { id: string; reminded_at: string | null }[]).filter(
     (g) =>
+      !skip.has(g.id) &&
       (!only || only.has(g.id)) &&
       (!g.reminded_at || now.getTime() - Date.parse(g.reminded_at) >= RECENT_REMINDER_MS),
   );

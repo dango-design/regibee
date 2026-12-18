@@ -100,19 +100,66 @@ export const NothingSentYet: Story = {
   args: { sends: [], messages: [], guests: sampleGuests.map((g) => ({ ...g, invited_at: null, save_the_date_at: null, rsvp_status: "pending" as const })) },
 };
 
-/** Invitations sent a few at a time are one row, each opening its own email. */
+// Thirty guests: three sendings of ten, ten and four, and six invited another way.
+const NAMES =
+  "Glinda Upland,Elphaba Thropp,Nessa Thropp,Boq Woodsman,Fiyero Tigelaar,Madame Morrible,Doctor Dillamond,Avaric Tenmeadows,Crope Larkspur,Tibbett Marsh,Pfannee Hill,Shenshen Brook,Milla Fields,Liir Ko,Nor Tigelaar,Sarima Vale,Candle Osqa,Trism Bonn,Iskinaary Gray,Dorothy Gale,Ama Clutch,Frexspar Godly,Melena Thropp,Turtle Heart,Yackle Snarling,Chistery Wing,Oscar Diggs,Ozma Regent,Mombey Gilli,Rain Ko".split(",");
+const crowd = NAMES.map((name, i) => ({
+  ...sampleGuests[0],
+  id: `c${i}`,
+  name,
+  household_id: null,
+  invite_method: null,
+  invited_at: i < 10 || i > 23 ? "2026-02-03T18:00:00Z" : "2026-02-10T18:00:00Z",
+  first_opened_at: null,
+  rsvp_status: (i % 3 === 0 ? "pending" : "yes") as "pending" | "yes",
+}));
+const batch = (id: string, sentAt: string, from: number, to: number) => {
+  const ids = crowd.slice(from, to).map((g) => g.id);
+  return {
+    ...sampleSends[2],
+    id,
+    sentAt,
+    guestIds: ids,
+    sentCount: ids.length,
+    results: Object.fromEntries(ids.map((g, i) => [g, i === 3 ? ("bounced" as const) : i % 4 === 2 ? ("delivered" as const) : ("opened" as const)])),
+  };
+};
+
+/** Invitations sent a few at a time are one card, with a row for each sending that opens its email. */
 export const InvitedInBatches: Story = {
-  parameters: { storyScreenshot: { skip: true } },
   args: {
     messages: [],
+    guests: crowd,
     sends: [
-      { ...sampleSends[2], guestIds: ["g1", "g2"], sentCount: 2, results: { g1: "opened", g2: "opened" } },
-      { ...sampleSends[2], id: "s7", sentAt: "2026-02-10T18:00:00Z", guestIds: ["g3", "g4"], sentCount: 2, results: { g3: "opened", g4: "delivered" } },
+      batch("b1", "2026-02-03T18:00:00Z", 0, 10),
+      batch("b2", "2026-02-10T18:00:00Z", 10, 20),
+      batch("b3", "2026-02-10T20:00:00Z", 20, 24),
     ],
   },
+};
+
+/** Pointing at a sending shows everyone in it, so there's no need to open the email. */
+export const WhoWasInABatch: Story = {
+  args: InvitedInBatches.args,
   play: async ({ canvasElement }) => {
-    const batches = within(within(canvasElement).getByRole("list", { name: "Invitations sent" }));
-    await userEvent.click(batches.getByRole("button", { name: "Feb 10 to 2 guests" }));
+    const batches = within(within(canvasElement).getByRole("list", { name: "Invitations" }));
+    // The keyboard shows it too. A test's pretend mouse doesn't count as one.
+    const row = batches.getByRole("button", { name: "Emailed 10 guests on Feb 10" });
+    while (document.activeElement !== row) await userEvent.tab();
+    const names = within(await screen.findByRole("tooltip"));
+    await expect(names.getByText("Dorothy Gale")).toBeInTheDocument();
+    await waitForAnimations();
+  },
+};
+
+export const OpeningABatch: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: InvitedInBatches.args,
+  play: async ({ canvasElement }) => {
+    const batches = within(within(canvasElement).getByRole("list", { name: "Invitations" }));
+    await userEvent.click(batches.getByRole("button", { name: "6 guests invited another way" }));
+    await expect(batches.getByText(/Rain Ko/)).toBeInTheDocument();
+    await userEvent.click(batches.getByRole("button", { name: "Emailed 4 guests on Feb 10" }));
     await expect(await screen.findByTitle("The email")).toBeInTheDocument();
   },
 };
@@ -168,6 +215,19 @@ export const SavingTheDayBeforeNote: Story = {
   },
 };
 
+/** A click anywhere on one of Regibee's reminders opens it, with who it would go to now. */
+export const OpeningTheAutomaticReminder: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: InvitedInBatches.args,
+  play: async ({ canvasElement }) => {
+    const next = within(within(canvasElement).getByRole("list", { name: "Coming up" }));
+    await userEvent.click(next.getByRole("button", { name: "Reminder to reply" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Reminder to reply" }));
+    await expect(dialog.getByText(/^Glinda Upland, Boq Woodsman/)).toBeInTheDocument();
+    await expect(dialog.getByRole("switch", { name: "Send this reminder" })).toBeChecked();
+  },
+};
+
 /** A reminder the host turned off stays in its place, to turn on again. */
 export const ReminderOff: Story = {
   parameters: { storyScreenshot: { skip: true } },
@@ -210,6 +270,11 @@ export const ViewOnly: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("button", { name: /^(New message|More actions|Edit|Write)/ })).toBeNull();
     await expect(canvas.getByRole("button", { name: "Bring a sweater" })).toBeInTheDocument();
+    // They can see what Regibee will send, with nothing to change.
+    await userEvent.click(canvas.getByRole("button", { name: "Day-before reminder" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByTitle("The email")).toBeInTheDocument();
+    await expect(dialog.queryByRole("button", { name: "Save" })).toBeNull();
   },
 };
 

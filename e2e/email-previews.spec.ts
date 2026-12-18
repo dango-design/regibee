@@ -6,7 +6,7 @@
 import { createClient } from "@supabase/supabase-js";
 import type { APIRequestContext } from "@playwright/test";
 import { expect, test } from "./test";
-import { createAccount, createWishlist, db, uniqueId } from "./fixtures";
+import { createAccount, createWishlist, db, uniqueEmail, uniqueId } from "./fixtures";
 import { localSupabase } from "./local-supabase";
 import { MAX_DAY_BEFORE_NOTE_LENGTH } from "../src/lib/event-updates";
 
@@ -137,6 +137,24 @@ test("a host sees the day-before reminder with the note they're typing, and noth
   expect(meal.html).toContain("Ring the bell");
   expect(meal.html).not.toContain("Yellow Brick Road");
   expect(meal.html).not.toContain("Emerald Park");
+  // As the guest who signed up gets it: what they bring, and where to.
+  const { data: cook } = await db
+    .from("event_guests")
+    .insert({ event_id: meals.id, name: "Boq Woodsman", email: uniqueEmail("boq"), token: uniqueId(), rsvp_status: "yes" })
+    .select("id")
+    .single()
+    .throwOnError();
+  await db.from("signup_sheets").insert({ event_id: meals.id, title: "Meals" }).throwOnError();
+  const { data: item } = await db
+    .from("signup_items")
+    .insert({ event_id: meals.id, label: "Dinner", needed: 1, sort_order: 0 })
+    .select("id")
+    .single()
+    .throwOnError();
+  await db.from("signup_claims").insert({ item_id: item.id, guest_id: cook.id }).throwOnError();
+  const cooks = await host("previewDayBeforeReminder", meals.id, { note: "Ring the bell", guestIds: [cook.id] });
+  expect(cooks.html).toContain("Dinner");
+  expect(cooks.html).toContain("12 Yellow Brick Road");
 
   for (const account of [viewer, stranger]) {
     const call = await appAs(request, account);

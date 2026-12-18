@@ -12,16 +12,16 @@
 // waits (startUndoableSend). Later saves it for the website's hourly job.
 
 import { router, Stack, useLocalSearchParams, usePreventRemove } from "expo-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Platform, Pressable, View } from "react-native";
 
 import { canAddGuests, canChangeGuest, canEditEvent, canManageGuests, pageRole } from "@shared/event-host-roles";
 import type { EventPageData, SendSetup } from "@shared/events-page-types";
-import { dateIn, familyEmails, rsvpReminderDays } from "@shared/event-updates";
+import { addDays, dateIn, familyEmails, rsvpReminderDays } from "@shared/event-updates";
 import { formatShortEventDate } from "@shared/events";
 import { sortTags } from "@shared/guest-tags";
 import { namesList } from "@shared/households";
-import { reminderDayChoices } from "@shared/message-timeline";
+import { automaticGuests, reminderDayChoices, skippedIds } from "@shared/message-timeline";
 import { composerConfirm, messageConfirm } from "@shared/send-confirm";
 import {
   cleanSendContent,
@@ -70,6 +70,7 @@ import {
 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { DateField } from "@/components/date-field";
+import { AutomaticGuests, sameSkip } from "@/components/event/automatic-guests";
 import { EmailPreview } from "@/components/event/email-preview";
 import { SendGuestPicker } from "@/components/event/send-guest-picker";
 import { Icon } from "@/components/icon";
@@ -83,6 +84,7 @@ import {
   allSends,
   askToSend,
   canComposeMessages,
+  canLeaveOutGuests,
   formatSendTime,
   groupFromParams,
   groupLabel,
@@ -137,7 +139,7 @@ interface ComposerStart {
   /** The day to suggest, as YYYY-MM-DD. Without it, the email goes now. */
   sendOn: string | null;
   /** The reminder Regibee sends before the reply-by date, instead of a send of the host's. */
-  automatic: { rsvpBy: string; today: string; days: number; content: unknown } | null;
+  automatic: { rsvpBy: string; today: string; days: number; content: unknown; on: boolean; skip: string[] } | null;
 }
 
 export default function EventSendScreen() {
@@ -198,6 +200,8 @@ export default function EventSendScreen() {
                   today: dateIn(event.time_zone),
                   days: rsvpReminderDays(event),
                   content: event.rsvp_reminder_content ?? null,
+                  on: event.auto_rsvp_reminder !== false,
+                  skip: skippedIds("reply_reminder", event),
                 }
               : null,
         }}
@@ -252,7 +256,7 @@ function Composer({ data, setup, start: opened }: { data: EventPageData; setup: 
 
   const [kind, setKind] = useState<SendKind>(start.kind);
   // Each kind's email as it is now, and as it opened. Picking another kind
-  // keeps this one's changes, and closing saves every kind that changed.
+  // keeps this one's changes, and saving on the way out saves every kind that changed.
   const [written, setWritten] = useState<Partial<Record<SendKind, Written>>>(() => {
     if (automatic) {
       const reminder = automatic.content ? openSendContent(automatic.content, "reminder", context) : usualReminder(sends, context);
@@ -272,6 +276,10 @@ function Composer({ data, setup, start: opened }: { data: EventPageData; setup: 
   const setTo = (next: SendTo | null) => setGroups((all) => ({ ...all, [kind]: next }));
   // How many days before the reply-by date Regibee's reminder goes.
   const [days, setDays] = useState(automatic?.days ?? 0);
+  // Whether it goes at all, and the guests the host left out.
+  const [on, setOn] = useState(automatic?.on ?? true);
+  const [firstSkip] = useState<ReadonlySet<string>>(() => new Set(automatic?.skip));
+  const [skip, setSkip] = useState(firstSkip);
   // Choosing what else goes in a plain message.
   const [showLook, setShowLook] = useState(false);
   const [showWords, setShowWords] = useState(false);
@@ -296,7 +304,14 @@ function Composer({ data, setup, start: opened }: { data: EventPageData; setup: 
   const setLine = (line: SendLine, on: boolean) => setContent((c) => setSendLine(c, line, on));
 
   // The guests as the list has them now. One removed since is left out.
-  const included = to ? groupNow(to, data) : data.guests.filter((g) => chosen.has(g.id));
+  // Regibee's own reminder has its own list.
+  const reminderList = automatic && automaticGuests("reply_reminder", data.guests, skip, addDays(automatic.rsvpBy, -days));
+  const getsReminder = new Set(reminderList?.emailed.filter((g) => !g.off).map((g) => g.id));
+  const included = automatic
+    ? data.guests.filter((g) => getsReminder.has(g.id))
+    : to
+      ? groupNow(to, data)
+      : data.guests.filter((g) => chosen.has(g.id));
   const audience = sendAudience(kind, included, undefined, data.guests);
   const count = audience.send.length;
   // One email per address: someone with none, like a kid, hears through
@@ -380,40 +395,53 @@ function Composer({ data, setup, start: opened }: { data: EventPageData; setup: 
     }
   }
 
-  // Closing the screen any way, a swipe down included, saves what the host
-  // changed first. If that fails, it asks before leaving without it. Regibee's
-  // reminder and a scheduled send go by themselves, so closing doesn't change
-  // what goes out: it asks first instead.
+  // Closing the screen any way, a swipe down included, asks first once
+  // something changed. A new email or a draft can be kept as a draft. Regibee's
+  // reminder and a scheduled send go by themselves, so saving changes those.
   const goesByItself = Boolean(automatic || start.sendAt);
   const [leaving, setLeaving] = useState(false);
   // For a scheduled send, when it goes and who gets it would be lost too.
   const moved = planned !== null && (when === "now" || date !== planned.date || hour !== planned.hour || JSON.stringify(to) !== JSON.stringify(start.to));
-  const unsaved = changed.length > 0 || days !== (automatic?.days ?? 0) || moved;
-  const letGo = usePreventRemove(unsaved && !leaving, async ({ repeat }) => {
+  const sameGuests = kind !== start.kind || (JSON.stringify(to) === JSON.stringify(start.to) && (to !== null || sameSkip(chosen, new Set(start.guestIds))));
+  const reminderChanged = automatic !== null && (days !== automatic.days || on !== automatic.on || !sameSkip(skip, firstSkip));
+  // A message with no words yet isn't worth a draft, whoever it's for.
+  const blank = ownMessage && !content.message.trim() && !content.subject.trim();
+  const unsaved = changed.length > 0 || moved || reminderChanged || (!automatic && !sameGuests && !blank);
+  // Set below, once the saves it picks from are there.
+  const saveOnTheWayOut = useRef<() => void>(() => undefined);
+  const letGo = usePreventRemove(unsaved && !leaving, ({ repeat }) => {
     if (busy) return;
     const leave = () => {
       setLeaving(true);
       repeat();
     };
-    const askToLeave = (message: string) =>
-      Alert.alert("Leave without saving?", message, [
+    Alert.alert(
+      goesByItself ? "Save your changes?" : "Save this as a draft?",
+      goesByItself ? "Without saving, it goes out as it was before." : "You can finish it later from Messages. Nothing is sent.",
+      [
         { text: "Keep editing", style: "cancel" },
-        { text: "Leave", style: "destructive", onPress: leave },
-      ]);
-    if (goesByItself) {
-      askToLeave("Your changes will be lost.");
-      return;
-    }
+        { text: "Don't save", style: "destructive", onPress: leave },
+        { text: goesByItself ? "Save changes" : "Save draft", onPress: () => saveOnTheWayOut.current() },
+      ],
+    );
+  });
+
+  /** Only a kind that isn't on screen changed. */
+  async function saveOtherKinds() {
     setBusy("draft");
+    setError(null);
     try {
       await keepChanges(changed);
-      showToast("Your changes are saved for next time");
-      leave();
+      haptic("success");
+      showToast("Saved as a draft, in Messages");
+      setLeaving(true);
+      letGo();
+      router.back();
     } catch (e) {
+      setError(errorMessage(e));
       setBusy(null);
-      askToLeave(`${errorMessage(e)} Your changes will be lost.`);
     }
-  });
+  }
 
   /** Closes once the email is sent or saved. Changes to another kind stay for next time. */
   async function closeAfterSaving() {
@@ -502,9 +530,14 @@ function Composer({ data, setup, start: opened }: { data: EventPageData; setup: 
     setError(null);
     try {
       const same = sameSendContent(content, usual);
-      await run("eventSends.saveReplyReminder", eventId, { days, content: same ? null : content });
+      await run("eventSends.saveReplyReminder", eventId, {
+        days,
+        content: same ? null : content,
+        ...(on !== automatic?.on && { on }),
+        ...(!sameSkip(skip, firstSkip) && { skip: [...skip] }),
+      });
       haptic("success");
-      showToast("Reminder saved");
+      showToast(on || on === automatic?.on ? "Reminder saved" : "Reminder turned off");
       setLeaving(true);
       letGo();
       router.back();
@@ -513,6 +546,16 @@ function Composer({ data, setup, start: opened }: { data: EventPageData; setup: 
       setBusy(null);
     }
   }
+
+  useEffect(() => {
+    saveOnTheWayOut.current = () => {
+      if (automatic) void saveReminder();
+      // It still emails guests, so it asks who and when, like any change to it.
+      else if (start.sendAt) void send();
+      else if (changed.includes(kind) || !sameGuests) void saveDraft();
+      else void saveOtherKinds();
+    };
+  });
 
   async function sendTest() {
     setBusy("test");
@@ -581,12 +624,15 @@ function Composer({ data, setup, start: opened }: { data: EventPageData; setup: 
         contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.lg, paddingBottom: 80 })}
       >
         <Text variant="footnote" tone="secondary">
-          {automatic
-            ? "Guests who haven't replied when it goes get this."
-            : `${count === 0 ? "No one gets this yet" : `${plural(count, "1 guest gets", "# guests get")} this`}${
+          {[
+            !automatic &&
+              `${count === 0 ? "No one gets this yet" : `${plural(count, "1 guest gets", "# guests get")} this`}${
                 emails !== count ? ` (${plural(emails, "1 email", "# emails")})` : ""
-              }.`}
-          {replyTo ? ` ${replyTo}` : ""}
+              }.`,
+            replyTo,
+          ]
+            .filter(Boolean)
+            .join(" ")}
         </Text>
 
         {automatic ? errorLine : null}
@@ -620,6 +666,7 @@ function Composer({ data, setup, start: opened }: { data: EventPageData; setup: 
               </View>
             )}
 
+            {automatic ? <SwitchRow label="Send this reminder" value={on} onValueChange={setOn} /> : null}
             {automatic ? (
               <View style={{ gap: spacing.sm }}>
                 <ValueRow label="When" value={reminderDay ? formatShortEventDate(reminderDay.date) : ""} onPress={() => setChoosing("days")} />
@@ -627,6 +674,14 @@ function Composer({ data, setup, start: opened }: { data: EventPageData; setup: 
                   {dayLabel(days)}.
                 </Text>
               </View>
+            ) : null}
+            {reminderList ? (
+              <AutomaticGuests
+                group="Guests who haven't replied"
+                guests={reminderList}
+                skip={skip}
+                onChange={canLeaveOutGuests(data) ? setSkip : undefined}
+              />
             ) : null}
 
             {composes && managesAll && !automatic && (ownMessage || kind === "reminder") && data.guests.length > 0 ? (
