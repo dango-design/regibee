@@ -63,6 +63,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-18",
     size: "small",
+    title: "Start typing a shipping address and pick yours from the suggestions",
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
     title: "Before an email goes to your guests, you see who gets it, and you have 15 seconds to undo it",
   },
   {

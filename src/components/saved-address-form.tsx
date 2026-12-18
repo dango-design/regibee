@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { TextArea } from "@/components/base/textarea/textarea";
+import { AddressFields } from "@/components/address-fields";
 import { SavedStatus, useSavedFlash } from "@/components/saved-status";
 import { Button } from "@/components/ui/button";
 import { answerFrom } from "@/lib/action-answer";
 import { saveShippingAddress } from "@/lib/actions/address-requests";
-import { MAX_ADDRESS_LENGTH, SAVED_ADDRESS_HINT, cleanAddress } from "@/lib/address-requests";
+import { SAVED_ADDRESS_HINT, cleanAddress } from "@/lib/address-requests";
 
 /** The Account page's saved address, which fills in the answer when a guest asks for it. */
 export function SavedAddressForm({
@@ -50,13 +50,10 @@ export function SavedAddressForm({
       }}
       className="space-y-4"
     >
-      <TextArea
-        label="Address"
-        name="savedAddress"
+      <AddressFields
+        label="Shipping address"
+        hideLabel
         hint={SAVED_ADDRESS_HINT}
-        placeholder={"Remi & Max Porter\n123 Main Street, Apt 4B\nNew York, NY 10001"}
-        rows={3}
-        maxLength={MAX_ADDRESS_LENGTH}
         value={address}
         onChange={(value) => {
           setAddress(value);

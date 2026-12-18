@@ -1,5 +1,5 @@
 // Google's Places API (New), for the place suggestions on the event form
-// (src/lib/place-search.ts). Only the server calls it, so the key never
+// and in mailing addresses (src/lib/place-search.ts). Only the server calls it, so the key never
 // reaches a browser or the phone app.
 //
 // GOOGLE_PLACES_API_KEY needs the "Places API (New)" turned on in its Google

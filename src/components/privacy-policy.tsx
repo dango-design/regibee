@@ -816,10 +816,10 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 token, and holds the words you see.
               </li>
               <li>
-                <strong className="font-semibold text-primary">Google Maps</strong> suggests places when you type
-                in an event&apos;s Place or Address field. It gets what you type there and your rough location,
-                worked out from your IP address, so nearby places come first. It doesn&apos;t get your name, your
-                email or anything else about the event. When you pick a place, we save Google&apos;s ID for it with the
+                <strong className="font-semibold text-primary">Google Maps</strong> suggests places when you&apos;re
+                signed in and type in an event&apos;s Place or Address field, or the street of a shipping address. It
+                gets what you type in that field and your rough location, worked out from your IP address, so nearby
+                places come first. It doesn&apos;t get your name, your email or anything else you typed. When you pick a place for an event, we save Google&apos;s ID for it with the
                 event, so the maps link opens that place.
               </li>
               <li>
