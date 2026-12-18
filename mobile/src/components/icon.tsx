@@ -71,6 +71,7 @@ const ICONS = {
   home: { ios: "house", android: "home" },
   cart: { ios: "cart", android: "shopping_cart" },
   info: { ios: "info.circle", android: "info" },
+  question: { ios: "questionmark", android: "question_mark" },
   paintbrush: { ios: "paintbrush", android: "brush" },
   checkbox: { ios: "checkmark.square.fill", android: "check_box" },
   checkboxEmpty: { ios: "square", android: "check_box_outline_blank" },

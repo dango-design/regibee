@@ -297,7 +297,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 maybe, and how many come with each. Anyone else with the event&apos;s link sees only how many are
                 going. You can invite co-hosts by email or with a link, and choose whether they can see the event,
                 add guests, manage all the guests or change the event too. We keep which host added each guest, so a
-                co-host who can only add guests can change the ones they added and nobody else&apos;s.
+                co-host who can only add guests can change the ones they added and nobody else&apos;s. When a host
+                changes a guest&apos;s RSVP, we keep who did it and the answer before, and only the event&apos;s hosts
+                and our support team see it.
               </li>
               <li>
                 You can add a guest&apos;s phone number to text them their invitation from your own phone. Regibee

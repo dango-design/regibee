@@ -277,6 +277,19 @@ export const TextingInvitationsSent: Story = {
   },
 };
 
+// Glinda said she was going, and the host changed it the next week.
+const hostChanged = sampleGuests.map((g) =>
+  g.id === "g1"
+    ? {
+        ...g,
+        rsvp_status: "no" as const,
+        party_size: 0,
+        responded_at: "2026-02-12T17:00:00Z",
+        rsvp_changes: [{ at: "2026-02-12T17:00:00Z", from: "yes", fromAt: g.responded_at, to: "no", you: true, by: "Remi" }],
+      }
+    : g,
+);
+
 /**
  * Clicking a guest shows their details to read: their answer, gifts and
  * timeline, with their link to copy. Changing anything waits behind Edit.
@@ -297,6 +310,54 @@ export const GuestDetails: Story = {
     await expect(within(dialog.getByRole("region", { name: "Gifts" })).getByText("Stroller rain cover")).toBeInTheDocument();
     await expect(dialog.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
     await expect(dialog.queryByRole("radiogroup", { name: "RSVP" })).not.toBeInTheDocument();
+  },
+};
+
+/**
+ * A host set this RSVP, so the details say so, with the guest's own reply under
+ * it. The timeline is newest first. Each email on the timeline opens as they got it.
+ */
+export const GuestDetailsChangedByHost: Story = {
+  args: {
+    guests: hostChanged,
+    sentEmails: {
+      sends: sampleSends,
+      messages: [],
+      context: {
+        event: sampleEvent,
+        guests: hostChanged,
+        setup: sampleSendSetup,
+        details: sampleSendSetup.details,
+        hostName: sampleSendSetup.hostName,
+        tags: [],
+        signedUp: new Set(),
+        guestsOnly: false,
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = await openGuest(within(canvasElement), "Glinda Upland");
+    const rsvp = dialog.getByRole("region", { name: "RSVP" });
+    await expect(within(rsvp).getByText(/^Changed by you/)).toBeInTheDocument();
+    await expect(rsvp).toHaveTextContent(/Glinda replied Going/);
+    await expect(within(rsvp).queryByRole("button")).not.toBeInTheDocument();
+    const timeline = within(dialog.getByRole("region", { name: "Timeline" }));
+    await expect(timeline.getAllByRole("listitem")[0]).toHaveTextContent("You changed RSVP to Can't go");
+    await expect(timeline.getByText("Glinda replied Going")).toBeInTheDocument();
+    await expect(timeline.getByRole("button", { name: /Invitation sent/ })).toBeInTheDocument();
+  },
+};
+
+/** An email on the timeline opens over the details, for that guest alone. */
+export const GuestDetailsOpenEmail: Story = {
+  ...GuestDetailsChangedByHost,
+  parameters: { storyScreenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const dialog = await openGuest(within(canvasElement), "Glinda Upland");
+    await userEvent.click(dialog.getByRole("button", { name: /Invitation sent/ }));
+    const recipients = within(await screen.findByRole("list", { name: "Recipients" }));
+    await expect(recipients.getAllByRole("listitem")).toHaveLength(1);
+    await expect(recipients.getByText("Glinda Upland")).toBeInTheDocument();
   },
 };
 
@@ -323,7 +384,7 @@ export const GiftsHiddenFromHost: Story = {
   },
 };
 
-/** Edit opens the guest's form. Their RSVP stays as it is until the host chooses Change. */
+/** Edit opens the guest's form. Their RSVP stays as it is until the host opens its row. */
 export const EditingGuest: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await openEdit(within(canvasElement), "Glinda Upland");
@@ -333,12 +394,12 @@ export const EditingGuest: Story = {
   },
 };
 
-/** Change shows the answers, and says the guest isn't emailed. Save sends it. */
+/** The RSVP's row shows the answers, and says the guest isn't emailed. Save sends it. */
 export const ChangingAnRsvp: Story = {
   args: { actions: { setRsvp: fn(async () => ({ error: null })) } },
   play: async ({ canvasElement, args }) => {
     const dialog = await openEdit(within(canvasElement), "Glinda Upland");
-    await userEvent.click(dialog.getByRole("button", { name: "Change" }));
+    await userEvent.click(dialog.getByRole("button", { name: /^RSVP/ }));
     await userEvent.click(dialog.getByRole("radio", { name: "Maybe" }));
     await expect(dialog.getByText("Replaces Glinda’s own answer. They aren’t emailed.")).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
@@ -402,7 +463,7 @@ export const Phone: Story = {
 };
 
 /**
- * A guest's form on a phone: Change shows their RSVP as a row of choices,
+ * A guest's form on a phone: the RSVP's row opens as a row of choices,
  * with Max people per RSVP under it, then their tags and how they were invited.
  */
 export const EditingGuestOnPhone: Story = {
@@ -410,7 +471,7 @@ export const EditingGuestOnPhone: Story = {
   globals: { viewport: { value: "mobile1" } },
   play: async ({ canvasElement }) => {
     const dialog = await openEdit(within(canvasElement), "Glinda Upland");
-    await userEvent.click(dialog.getByRole("button", { name: "Change" }));
+    await userEvent.click(dialog.getByRole("button", { name: /^RSVP/ }));
     const rsvp = dialog.getByRole("radiogroup", { name: "RSVP" });
     await expect(within(rsvp).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Going", "Maybe", "Can't go", "No reply"]);
     await expect(dialog.getByRole("button", { name: /Max people per RSVP/ })).toBeInTheDocument();
@@ -1314,7 +1375,7 @@ export const FamilyPersonOpened: Story = {
     await expect(dialog.getByRole("button", { name: /^Melena Thropp/ })).toHaveAttribute("aria-expanded", "true");
     await expect(dialog.getByRole("button", { name: "Edit Melena" })).toBeInTheDocument();
     await expect(dialog.getByText("Gave $50 on Feb 10")).toBeInTheDocument();
-    await expect(within(dialog.getByRole("region", { name: "Timeline" })).getByText("Replied Going")).toBeInTheDocument();
+    await expect(within(dialog.getByRole("region", { name: "Timeline" })).getByText("Melena replied Going")).toBeInTheDocument();
   },
 };
 
@@ -1388,14 +1449,14 @@ export const OrderingAFamilySaved: Story = {
 };
 
 /**
- * Everyone's RSVP stays as it is until the host chooses Change all, which
+ * Everyone's RSVP stays as it is until the host opens its row, which
  * says it replaces each person's own answer.
  */
 export const SettingEveryonesRsvp: Story = {
   args: { guests: withFamily, askKids: true },
   play: async ({ canvasElement }) => {
     const dialog = await openEdit(within(canvasElement), "Frex Thropp", "Edit family");
-    await userEvent.click(dialog.getByRole("button", { name: "Change all" }));
+    await userEvent.click(dialog.getByRole("button", { name: /^Everyone’s RSVP/ }));
     await userEvent.click(dialog.getByRole("radio", { name: "Can't go" }));
     await expect(dialog.getByText("Gives all 4 the same answer, in place of their own. They aren’t emailed.")).toBeInTheDocument();
   },
@@ -1407,7 +1468,7 @@ export const SettingEveryonesRsvpSaved: Story = {
   args: { guests: withFamily, askKids: true, actions: { setRsvp: fn(async () => ({ error: null })) } },
   play: async ({ canvasElement, args }) => {
     const dialog = await openEdit(within(canvasElement), "Frex Thropp", "Edit family");
-    await userEvent.click(dialog.getByRole("button", { name: "Change all" }));
+    await userEvent.click(dialog.getByRole("button", { name: /^Everyone’s RSVP/ }));
     await userEvent.click(dialog.getByRole("radio", { name: "Going" }));
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await expect(args.actions?.setRsvp).toHaveBeenCalledWith(sampleEvent.id, "g11", "yes");

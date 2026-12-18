@@ -1,16 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { Eye, MailOpen, MessageCircle, Reply } from "lucide-react";
+import { Eye, MailOpen, MessageCircle, Reply, UserPen } from "lucide-react";
 import { SegmentedControl } from "@/components/segmented-control";
 import { RSVP_LABELS, type RsvpStatus } from "@/lib/events";
 import { RSVP_STATUS_STYLES } from "@/lib/rsvp-status-styles";
-import { ACTIVITY_ID, ACTIVITY_LABELS, activityTime, type GuestActivity as Activity, type GuestActivityKind } from "@/lib/guest-activity";
+import { ACTIVITY_ID, activityLabel, activityTime, isAnswer, type GuestActivity as Activity, type GuestActivityKind } from "@/lib/guest-activity";
 import { EMAIL_OPEN_HINT } from "@/lib/guest-opens";
 import { cx } from "@/lib/utils/cx";
 
 const ICONS: Record<GuestActivityKind, typeof Eye> = {
   replied: Reply,
+  // A host did this one, not the guest.
+  changed: UserPen,
   viewed: Eye,
   opened_email: MailOpen,
   commented: MessageCircle,
@@ -38,7 +40,7 @@ export function GuestActivity({
   const [show, setShow] = useState<Show>("all");
   const [all, setAll] = useState(false);
   if (activity.length === 0) return null;
-  const replies = activity.filter((a) => a.kind === "replied");
+  const replies = activity.filter(isAnswer);
   const matching = show === "replies" ? replies : activity;
   const shown = all ? matching : matching.slice(0, SHORT_LIST);
 
@@ -108,7 +110,7 @@ function ActivityLine({ item, timeZone }: { item: Activity; timeZone: string | n
           <span>
             <span className="font-medium text-primary">{item.name}</span>{" "}
             <span className="text-tertiary" title={item.kind === "opened_email" ? EMAIL_OPEN_HINT : undefined}>
-              {ACTIVITY_LABELS[item.kind]}
+              {activityLabel(item)}
             </span>
           </span>
           {status && (

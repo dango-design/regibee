@@ -30,9 +30,10 @@ export function dayBeforePreview(opts: {
   note: string | null | undefined;
   /** What that guest signed up for. */
   signups?: string[];
+  guestName?: string;
 }) {
   return dayBeforeReminderHtml({
-    guestName: "Guest",
+    guestName: opts.guestName ?? "Guest",
     hostName: opts.hostName,
     event: opts.details,
     rsvpUrl: "#",

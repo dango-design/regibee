@@ -1,19 +1,21 @@
-// An RSVP on a host's form that stays as it is until the host taps Change, so
-// it can't be changed by accident: the website's RsvpChange
-// (src/components/guest-details-dialog.tsx). "Keep" closes it again.
+// An RSVP on a host's form that stays as it is until the host opens its
+// row, so it can't be changed by accident: the website's RsvpChange
+// (src/components/guest-details-dialog.tsx). Closing the row keeps the answer.
 
 import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { RSVP_LABELS, type RsvpStatus } from "@shared/events";
 
+import { Icon } from "@/components/icon";
 import { SegmentedControl } from "@/components/segmented-control";
-import { Button, Text } from "@/components/ui";
+import { haptic, Text } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
 export function RsvpChange({
   label,
   summary,
+  spoken,
   note,
   open,
   onOpen,
@@ -23,10 +25,12 @@ export function RsvpChange({
   options,
   hint,
 }: {
-  /** The button's words: "Change", or "Change all" for a family. */
+  /** "RSVP", or "Everyone's RSVP" for a family. */
   label: string;
   /** The answer as it is now. */
   summary: ReactNode;
+  /** The same, for a screen reader. */
+  spoken: string;
   /** Under the answer, such as the guest's note. */
   note?: ReactNode;
   open: boolean;
@@ -41,17 +45,23 @@ export function RsvpChange({
   const theme = useTheme();
   return (
     <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-      <View style={styles.top}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${label}, ${spoken}`}
+        onPress={() => {
+          haptic();
+          if (open) onKeep();
+          else onOpen();
+        }}
+        style={({ pressed }) => [styles.top, pressed ? { opacity: 0.6 } : null]}
+      >
         <Text variant="callout" style={{ fontWeight: "500" }}>
-          RSVP
+          {label}
         </Text>
         <View style={styles.summary}>{summary}</View>
-        {open ? (
-          <Button title="Keep" size="small" variant="ghost" accessibilityLabel="Keep the RSVP as it is" onPress={onKeep} />
-        ) : (
-          <Button title={label} size="small" variant="secondary" accessibilityLabel={`${label}, RSVP`} onPress={onOpen} />
-        )}
-      </View>
+        <Icon name={open ? "chevronUp" : "chevronDown"} size={14} color={theme.textTertiary} />
+      </Pressable>
       {note}
       {open ? (
         <View style={{ gap: spacing.sm }}>
@@ -72,6 +82,6 @@ export function RsvpChange({
 
 const styles = StyleSheet.create({
   card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, padding: spacing.md, gap: spacing.sm },
-  top: { flexDirection: "row", alignItems: "center", gap: spacing.md, minHeight: 36 },
-  summary: { flex: 1, flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: spacing.sm },
+  top: { flexDirection: "row", alignItems: "center", gap: spacing.md, minHeight: 28 },
+  summary: { flex: 1, flexDirection: "row", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", gap: spacing.sm },
 });
