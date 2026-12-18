@@ -21,6 +21,10 @@
 //   Some email apps load the image by themselves as the email arrives. Loads
 //   that are clearly one of those don't count (isAutomaticLoad, isTooSoon).
 //
+// - An email about replies to a comment (src/lib/comment-replies-server.ts)
+//   has its own image and tag, which name its row in comment_reply_emails, so
+//   its delivery and first open are saved there. Those emails go to hosts too.
+//
 // This file has no imports, so tests can use it.
 
 /** The Resend tag that marks an email as a guest's invitation or reminder. */
@@ -54,6 +58,27 @@ export function guestEmailTags(eventId: string): { name: string; value: string }
     { name: "kind", value: GUEST_KIND },
     { name: "event_id", value: eventId },
   ];
+}
+
+/**
+ * The Resend tags for an email about replies to a comment. One to a guest
+ * also has the tags every guest email has, so its bounces count.
+ */
+export function replyEmailTags(replyEmailId: string, guestEventId: string | null): { name: string; value: string }[] {
+  return [
+    ...(guestEventId ? guestEmailTags(guestEventId) : [{ name: "kind", value: "host_reply" }]),
+    { name: "reply_email_id", value: replyEmailId },
+  ];
+}
+
+/** The image that records an open of an email about replies. `k` tells it from an invitation's. */
+export function replyPixelUrl(siteUrl: string, replyEmailId: string): string {
+  return `${openPixelUrl(siteUrl, replyEmailId)}?k=reply`;
+}
+
+/** Whether the image is from an email about replies, so its id names that email and not a guest. */
+export function isReplyPixel(url: string): boolean {
+  return new URL(url, "https://regibee.invalid").searchParams.get("k") === "reply";
 }
 
 /**
@@ -154,17 +179,10 @@ export function deliveryChange(event: unknown): DeliveryChange | null {
   const { tags, to, email_id } = data as { tags?: unknown; to?: unknown; email_id?: unknown };
   const tagList = readTags(tags);
 
-  const status =
-    type === "email.delivered"
-      ? "delivered"
-      : type === "email.bounced" || type === "email.failed" || type === "email.suppressed"
-        ? "bounced"
-        : type === "email.opened"
-          ? "opened"
-          : null;
+  const status = eventStatus(type);
   if (!status) return null;
 
-  const at = typeof created_at === "string" && Number.isFinite(Date.parse(created_at)) ? created_at : new Date().toISOString();
+  const at = eventTime(created_at);
   const addresses = (Array.isArray(to) ? to : typeof to === "string" ? [to] : [])
     .filter((a): a is string => typeof a === "string")
     .map(bareAddress);
@@ -189,6 +207,28 @@ export function deliveryChange(event: unknown): DeliveryChange | null {
     return { kind: "guest", eventId: tagList.event_id.toLowerCase(), to: addresses, status, at, emailId };
   }
   return null;
+}
+
+function eventStatus(type: unknown): DeliveryChange["status"] | null {
+  if (type === "email.delivered") return "delivered";
+  if (type === "email.bounced" || type === "email.failed" || type === "email.suppressed") return "bounced";
+  return type === "email.opened" ? "opened" : null;
+}
+
+function eventTime(createdAt: unknown): string {
+  return typeof createdAt === "string" && Number.isFinite(Date.parse(createdAt)) ? createdAt : new Date().toISOString();
+}
+
+/** What one of Resend's webhook events says about an email about replies, or null for any other email. */
+export function replyEmailChange(
+  event: unknown,
+): { replyEmailId: string; status: DeliveryChange["status"]; at: string } | null {
+  if (!event || typeof event !== "object") return null;
+  const { type, created_at, data } = event as { type?: unknown; created_at?: unknown; data?: unknown };
+  const id = data && typeof data === "object" ? readTags((data as { tags?: unknown }).tags).reply_email_id : null;
+  const status = eventStatus(type);
+  if (!status || !isGuestId(id)) return null;
+  return { replyEmailId: id.toLowerCase(), status, at: eventTime(created_at) };
 }
 
 /** Resend sends tags as { name: value }. Older payloads sent [{ name, value }]. */

@@ -7,11 +7,13 @@
 // A row says which account got which kind of push, and what Expo answered.
 // It never holds the push's text, which can name a guest or a gift. It holds
 // the phones' tokens only until the receipts are checked, at most a day, so
-// the check can remove a token Expo says is gone. Rows go after 30 days
+// the check can remove a token Expo says is gone. It also has a random id that
+// the push carries (`ref`). When someone taps the push, the app sends it back
+// (recordPushOpen in src/lib/actions/pushes.ts). Rows go after 30 days
 // (supabase/migrations/20261207081433_push_sends.sql).
 //
 // A new kind also needs a migration that adds it to the table's check, like
-// 20261217085451_push_exchange_and_signups.sql. Until that runs, the push still goes but leaves no row.
+// 20261218225743_push_exchange_and_signups.sql. Until that runs, the push still goes but leaves no row.
 
 import type { ExpoPushMessage, ExpoPushTicket } from "./push";
 
@@ -39,6 +41,9 @@ export const PUSH_KINDS = [
   "exchange_reminder",
   "exchange_wishlist",
   "signup_removed",
+  // To whoever wrote the comment someone replied to, and whoever gave a gift.
+  "comment_reply",
+  "gift_thanks",
 ] as const;
 
 export type PushKind = (typeof PUSH_KINDS)[number];

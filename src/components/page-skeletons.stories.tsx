@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import {
   AccountSkeleton,
+  DesignerSkeleton,
   EventPageSkeleton,
   FormPageSkeleton,
   GroupSkeleton,
@@ -40,6 +41,11 @@ export const Event: Story = {
 
 export const EditEvent: Story = {
   render: () => <FormPageSkeleton title="Edit event" message="Loading your event" wide />,
+};
+
+/** "Edit design" on an event's page, while the designer loads. */
+export const Designer: Story = {
+  render: () => <DesignerSkeleton />,
 };
 
 export const NewEvent: Story = {

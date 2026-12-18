@@ -11,11 +11,16 @@
 // loaders with no token, and the actions with a guest's anonymous session.
 
 import { isGuestAction, isGuestLoader } from "@shared/app-guest-calls";
+import { SIGNUP_SOURCE_HEADER } from "@shared/signup-source";
 
+import { currentSignupSource } from "@/lib/signup-source";
 import { guestSupabase, SITE_URL, supabase } from "@/lib/supabase";
 
 /** An error to show people as it is: the server's own words. */
 export class ApiError extends Error {}
+
+/** The website is older than this app and doesn't have the action yet. */
+export class UnknownActionError extends ApiError {}
 
 const SIGNED_OUT = "You're signed out. Sign in again.";
 
@@ -54,7 +59,13 @@ async function post(path: string, body: unknown, token: string | null): Promise<
   try {
     response = await fetch(`${SITE_URL}${path}`, {
       method: "POST",
-      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), "Content-Type": "application/json" },
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        "Content-Type": "application/json",
+        // The website counts a new account on its first request. One made with
+        // Google or Apple can't carry where it came from any other way.
+        [SIGNUP_SOURCE_HEADER]: currentSignupSource(),
+      },
       body: JSON.stringify(body),
     });
   } catch {
@@ -62,6 +73,8 @@ async function post(path: string, body: unknown, token: string | null): Promise<
   }
   const json = (await response.json().catch(() => null)) as Record<string, unknown> | null;
   if (!response.ok || !json) {
+    // The words src/app/api/app/action/route.ts uses for an action it doesn't have.
+    if (response.status === 404 && json?.error === "Unknown action") throw new UnknownActionError("Something went wrong. Try again.");
     throw new ApiError(typeof json?.error === "string" ? json.error : "Something went wrong. Try again.");
   }
   return json;

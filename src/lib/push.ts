@@ -9,6 +9,8 @@
 // hid from themselves. The senders in email.ts and push-server.ts use the
 // same rules as the emails.
 
+import { thanksSubject } from "./gift-thanks.ts";
+
 /** What a person sees, and the app screen a tap opens. */
 export interface PushNotice {
   title: string;
@@ -30,7 +32,8 @@ export interface ExpoPushMessage {
   to: string;
   title: string;
   body?: string;
-  data: { path: string; opens?: string };
+  /** `ref` names the push's row in push_sends, so the app can say it was tapped. */
+  data: { path: string; opens?: string; ref?: string };
   sound: "default";
   /** The app's Android channel (mobile/src/lib/push.ts). */
   channelId: "default";
@@ -99,6 +102,14 @@ export function pushPath(data: unknown): string | null {
   // guest's RSVP token: anyone who has it can answer as them.
   if (typeof opens === "string" && /^\/(?!\/)[A-Za-z0-9/_-]*(\?(tab=[a-z]+|mine=1))?$/.test(opens)) return opens;
   return typeof path === "string" && /^\/(?!\/)[A-Za-z0-9/_-]*$/.test(path) ? path : null;
+}
+
+const REF = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The push's id in push_sends, from a tapped notification or what the app sent back. Null when there's none. */
+export function pushRef(value: unknown): string | null {
+  const ref = value && typeof value === "object" ? (value as { ref?: unknown }).ref : value;
+  return typeof ref === "string" && REF.test(ref) ? ref.toLowerCase() : null;
 }
 
 /**
@@ -203,4 +214,32 @@ export function signupRemovedPush(
     subject,
     sheetGone ? `${hostName} removed the sign-up sheet.` : `${hostName} removed something you signed up for.`,
   );
+}
+
+// ── Replies ──────────────────────────────────────────────────
+
+/**
+ * Someone replied to a comment. A host opens the event's Comments tab. A
+ * guest opens their own invitation.
+ */
+export function commentReplyPush(
+  event: { id: string; slug: string; title: string },
+  name: string,
+  body: string,
+  to: "host" | "guest",
+): PushNotice {
+  const title = `${name} replied to your comment on ${event.title}`;
+  return to === "host"
+    ? { title, body, path: `/events/${event.id}`, opens: `/events/${event.id}?tab=comments` }
+    : guestPush(event.slug, title, body);
+}
+
+/** A list's manager thanks someone for a gift. It opens Saved → Given; older app builds open Saved. */
+export function giftThanksPush(name: string, giftTitle: string, body: string | null): PushNotice {
+  return {
+    title: `❤️ ${thanksSubject(name, giftTitle)}`,
+    ...(body ? { body } : {}),
+    path: "/saved",
+    opens: "/saved?tab=given",
+  };
 }

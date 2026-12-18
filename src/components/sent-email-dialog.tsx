@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cx } from "@/lib/utils/cx";
 
@@ -31,6 +31,53 @@ export interface SentEmail {
   html: string | null;
   /** Its words, when there's no email to show. */
   body?: string | null;
+}
+
+/**
+ * Who got the email, and how it went for each. The list is as tall as the
+ * room its column has, and scrolls past that. The bottom fades while there are
+ * more names below, since some browsers hide the scrollbar.
+ */
+function RecipientList({ recipients }: { recipients: EmailRecipient[] }) {
+  const list = useRef<HTMLUListElement>(null);
+  const [scrolls, setScrolls] = useState(false);
+  const [moreBelow, setMoreBelow] = useState(false);
+
+  const measure = () => {
+    const el = list.current;
+    if (!el) return;
+    setScrolls(el.scrollHeight > el.clientHeight + 1);
+    setMoreBelow(el.scrollHeight - el.scrollTop - el.clientHeight > 1);
+  };
+  useEffect(() => {
+    measure();
+    const watcher = new ResizeObserver(measure);
+    if (list.current) watcher.observe(list.current);
+    return () => watcher.disconnect();
+  }, [recipients.length]);
+
+  return (
+    <ul
+      ref={list}
+      onScroll={measure}
+      aria-label="Recipients"
+      // Lets the arrow keys scroll it.
+      tabIndex={scrolls ? 0 : undefined}
+      className={cx(
+        "min-h-0 divide-y divide-secondary overflow-y-auto rounded-sm outline-focus-ring focus-visible:outline-2 max-lg:max-h-40",
+        moreBelow && "mask-b-from-[calc(100%-3rem)]",
+      )}
+    >
+      {recipients.map((person) => (
+        <li key={person.id} className="flex items-baseline justify-between gap-3 py-1.5">
+          <span className="min-w-0 font-medium break-words text-primary">{person.name}</span>
+          {person.result && (
+            <span className={cx("shrink-0", person.bad ? "text-error-primary" : "text-tertiary")}>{person.result}</span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /**
@@ -68,28 +115,18 @@ export function SentEmailDialog({
               ) : (
                 <p className="rounded-xl bg-secondary p-4 whitespace-pre-line text-primary max-lg:order-2">{email.body}</p>
               )}
-              <dl className="flex flex-col gap-4 text-sm">
+              {/* No taller than the email beside it, so a long guest list scrolls in here. */}
+              <dl className="flex flex-col gap-4 text-sm lg:max-h-[70dvh]">
                 <div>
                   <dt className="text-tertiary">From</dt>
                   <dd className="mt-0.5 font-medium text-primary">{email.from}</dd>
                 </div>
-                <div>
+                <div className="flex min-h-0 flex-col">
                   <dt className="text-tertiary">To</dt>
                   {email.recipientsNote && <dd className="mt-0.5 font-medium text-primary">{email.recipientsNote}</dd>}
                   {email.recipients.length > 0 && (
-                    <dd className="mt-1">
-                      <ul className="max-h-[24rem] divide-y divide-secondary overflow-y-auto max-lg:max-h-40">
-                        {email.recipients.map((person) => (
-                          <li key={person.id} className="flex items-baseline justify-between gap-3 py-1.5">
-                            <span className="min-w-0 font-medium break-words text-primary">{person.name}</span>
-                            {person.result && (
-                              <span className={cx("shrink-0", person.bad ? "text-error-primary" : "text-tertiary")}>
-                                {person.result}
-                              </span>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
+                    <dd className="mt-1 flex min-h-0 flex-col">
+                      <RecipientList recipients={email.recipients} />
                     </dd>
                   )}
                 </div>
@@ -105,67 +142,5 @@ export function SentEmailDialog({
         )}
       </DialogContent>
     </Dialog>
-  );
-}
-
-/**
- * A row in the Messages tab's lists. A click anywhere on it opens the email.
- * Its "…" menu needs `card-action` to stay on top of that.
- */
-export function EmailRow({
-  title,
-  icon,
-  to,
-  detail,
-  outcome,
-  error,
-  menu,
-  onOpen,
-}: {
-  title: string;
-  icon?: ReactNode;
-  /** "Maria, Luis and 3 others" */
-  to: string;
-  /** "Invitation · Sent Dec 6" */
-  detail: string;
-  /** How it went: "3 of 4 opened". */
-  outcome?: ReactNode;
-  error?: string | null;
-  menu?: ReactNode;
-  /** Opens the email. Left out, the row is only text. */
-  onOpen?: () => void;
-}) {
-  return (
-    <li
-      className={cx(
-        "relative flex items-center gap-3 px-5 py-3.5",
-        onOpen &&
-          "cursor-pointer hover:bg-primary_hover has-[.card-link:focus-visible]:outline-2 has-[.card-link:focus-visible]:-outline-offset-2 has-[.card-link:focus-visible]:outline-focus-ring",
-      )}
-    >
-      <div className="grid min-w-0 flex-1 gap-x-6 gap-y-1 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_11rem] md:items-center">
-        <div className="min-w-0">
-          <p className="flex items-center gap-1.5 font-medium text-primary">
-            {icon}
-            {onOpen ? (
-              <button type="button" onClick={onOpen} className="card-link min-w-0 cursor-pointer text-left break-words">
-                {title}
-              </button>
-            ) : (
-              <span className="min-w-0 break-words">{title}</span>
-            )}
-          </p>
-          <p className="mt-0.5 text-sm text-tertiary">{detail}</p>
-        </div>
-        <p className="min-w-0 text-sm break-words text-secondary">
-          <span className="text-tertiary">To </span>
-          {to}
-        </p>
-        <div className="text-sm text-tertiary md:text-right">{outcome}</div>
-        {error && <p className="text-sm text-error-primary md:col-span-3">{error}</p>}
-      </div>
-      {/* Keeps its width with no menu, so the columns line up. */}
-      <div className="card-action flex w-8 shrink-0 justify-end max-sm:w-11">{menu}</div>
-    </li>
   );
 }

@@ -9,7 +9,7 @@ import { photoAskFor } from "@/lib/photo-ask-server";
 import { getFollowInvite, newInviteToken, sha256 } from "@/lib/follow-invites";
 import { sendFollowInviteEmail } from "@/lib/email";
 import { noEmailsMessage, reserveEmails, settleEmails } from "@/lib/email-budget";
-import { looksLikeEmail, normalizeEmail } from "@/lib/email-address";
+import { looksLikeEmail, normalizeEmail, sameEmail } from "@/lib/email-address";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_INVITES_PER_DAY = 10;
@@ -50,7 +50,7 @@ export async function sendFollowInvite(rawEmail: string) {
 
   const email = normalizeEmail(rawEmail || "");
   if (!looksLikeEmail(email)) return { error: "Enter a whole email address." };
-  if (user.email && normalizeEmail(user.email) === email) {
+  if (sameEmail(user.email, email)) {
     return { error: "That's your own email address." };
   }
 
@@ -117,7 +117,8 @@ export async function sendFollowInvite(rawEmail: string) {
   }
 
   if (send) {
-    after(() => sendFollowInviteEmail({ toEmail: email, inviterName, token }));
+    const inviterEmail = user.email_confirmed_at ? (user.email ?? null) : null;
+    after(() => sendFollowInviteEmail({ toEmail: email, inviterName, inviterEmail, token }));
   }
   return { success: true, ...(await photoAskFor(user.id)) };
 }

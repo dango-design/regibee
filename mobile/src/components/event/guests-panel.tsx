@@ -9,7 +9,7 @@ import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { Alert, Pressable, Share, StyleSheet, View } from "react-native";
 
-import { canEditEvent, pageRole } from "@shared/event-host-roles";
+import { canAddGuests, canChangeGuest, canManageGuests, pageRole } from "@shared/event-host-roles";
 import type { EventPageData } from "@shared/events-page-types";
 import {
   parseGuestList,
@@ -29,6 +29,7 @@ import { formatPhone, textQueue } from "@shared/text-invites";
 import {
   DEFAULT_REMINDER_NOTE,
   MAX_REMINDER_NOTE_LENGTH,
+  guestsToNudge,
   remindableGuests,
   unremindableGuests,
 } from "@shared/event-updates";
@@ -73,7 +74,7 @@ import { SegmentedControl } from "@/components/segmented-control";
 import { Button, Card, Chip, Divider, Field, GroupHeading, haptic, Text } from "@/components/ui";
 import { useCompactGuests } from "@/lib/compact-guests";
 import { errorMessage } from "@/lib/data";
-import { openComposer } from "@/lib/event-sends-data";
+import { canComposeMessages, openComposer } from "@/lib/event-sends-data";
 import { useRunEventAction } from "@/lib/events-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
@@ -153,7 +154,14 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   // A co-host who can only view sees the counts, filters, guests and answers,
   // with nothing to add, send, text or edit, like the website. They see tags
   // too, but can't change them.
-  const viewOnly = !canEditEvent(pageRole(data));
+  const role = pageRole(data);
+  const viewOnly = !canAddGuests(role);
+  // What's for the whole list: its order, its tags, saving it as a group and
+  // requests to join. A co-host who can only add guests has none of it, and
+  // opens, picks, invites and reminds only the ones they added.
+  const managesAll = canManageGuests(role);
+  const canChange = (guest: EventGuest) => canChangeGuest(role, guest);
+  const yours = guests.filter(canChange);
   // Guest tags (src/lib/guest-tags.ts). Builds of the website before tags send none.
   const tags = data.tags ?? [];
   const [chosenTag, setTagFilter] = useState<TagFilter>(ALL_TAGS);
@@ -217,13 +225,13 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   const [now] = useState(() => Date.now());
   // Matches sendEventReminders (src/lib/event-updates.ts), for older servers without the composer.
   const emailable = (g: (typeof guests)[number]) => canEmail(g) && !g.email_stopped;
-  const remindStopped = remindableGuests(guests, now, canEmail).length - remindableGuests(guests, now, emailable).length;
-  const unremindable = unremindableGuests(guests, canEmail).length;
-  const textable = textQueue(guests);
+  const remindStopped = remindableGuests(yours, now, canEmail).length - remindableGuests(yours, now, emailable).length;
+  const unremindable = unremindableGuests(yours, canEmail).length;
+  const textable = textQueue(yours);
   // What needs the host, above the list (guestTodos in src/lib/guest-table.ts).
-  const todos = guestTodos(guests, now);
+  const todos = guestTodos(yours, event, now);
   // Not sent anything that counts as an invitation, among the guests the tag filter shows.
-  const taggedTodos = guestTodos(tagged, now);
+  const taggedTodos = guestTodos(tagged, event, now);
   const notSentIds = new Set([...taggedTodos.toEmail, ...taggedTodos.toText, ...taggedTodos.noWay].map((g) => g.id));
   // The Emails view: each email sent or waiting to go, oldest first. Older servers send no sends.
   const columns = gridSends(data.sends ?? []);
@@ -322,6 +330,18 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
         },
       ]
     );
+  }
+
+  // Reminds the guests "Needs you" lists, or everyone it can from the "…" menu.
+  // Stopped addresses go in too, so the composer says why they're skipped.
+  function remind(due: (list: EventGuest[]) => EventGuest[]) {
+    setMessage(null);
+    if (sendSetup) {
+      const list = remindableGuests(yours, now, (g) => canEmail(g) || todos.remindable.includes(g));
+      openComposer(event.id, "reminder", due(list).map((g) => g.id));
+    } else {
+      setReminderNote(DEFAULT_REMINDER_NOTE);
+    }
   }
 
   /** "Remind everyone who hasn't replied": the invitation again, with the host's note. */
@@ -672,7 +692,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                 openComposer(
                   event.id,
                   "invitation",
-                  guests
+                  yours
                     .filter((g) => (canEmail(g) || todos.toEmail.includes(g)) && !g.invited_at && g.rsvp_status === "pending")
                     .map((g) => g.id)
                 )
@@ -682,26 +702,15 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             setMessage(null);
             setTexting(textable);
           }}
-          onRemind={() => {
-            setMessage(null);
-            if (sendSetup) {
-              openComposer(
-                event.id,
-                "reminder",
-                remindableGuests(guests, now, (g) => canEmail(g) || todos.remind.includes(g)).map((g) => g.id)
-              );
-            } else {
-              setReminderNote(DEFAULT_REMINDER_NOTE);
-            }
-          }}
+          onRemind={() => remind((list) => guestsToNudge(list, event, now))}
           onOpen={openGuest}
         />
       ) : null}
-      {!viewOnly && !texting && reminderNote !== null && todos.remind.length > 0 ? (
+      {!viewOnly && !texting && reminderNote !== null && todos.remindable.length > 0 ? (
         <Card>
           <Text variant="headline">Remind everyone who hasn&apos;t replied</Text>
           <Text variant="footnote" tone="secondary">
-            {todos.remind.length === 1 ? "1 guest gets" : `${todos.remind.length} guests get`} the invitation again, with your
+            {todos.remindable.length === 1 ? "1 guest gets" : `${todos.remindable.length} guests get`} the invitation again, with your
             note.{data.replyToEmail ? ` Replies go to ${data.replyToEmail}.` : ""}
           </Text>
           <Field
@@ -725,7 +734,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           <View style={{ flexDirection: "row", gap: spacing.sm, justifyContent: "flex-end", flexWrap: "wrap" }}>
             <Button title="Cancel" size="small" variant="ghost" disabled={busy === "remind"} onPress={() => setReminderNote(null)} />
             <Button
-              title={`Send ${todos.remind.length === 1 ? "1 reminder" : `${todos.remind.length} reminders`}`}
+              title={`Send ${todos.remindable.length === 1 ? "1 reminder" : `${todos.remindable.length} reminders`}`}
               icon="send"
               size="small"
               loading={busy === "remind"}
@@ -740,7 +749,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
 
       {noticeByAdd ? null : notice}
 
-      <JoinRequests data={data} viewOnly={viewOnly} />
+      <JoinRequests data={data} viewOnly={!managesAll} />
       <EmailChangeRequests data={data} viewOnly={viewOnly} />
 
       <View style={{ gap: spacing.md }}>
@@ -750,7 +759,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
           <Text variant="title" style={{ fontSize: 20, flex: 1 }} accessibilityRole="header" numberOfLines={1}>
             Guest list
           </Text>
-          {guests.length > 0 && !viewOnly ? (
+          {yours.length > 0 && !viewOnly ? (
             <Button
               title={selecting ? "Done" : "Select"}
               size="small"
@@ -767,7 +776,10 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
               accessibilityLabel="More guest list actions"
               title="Guest list"
               choices={[
-                ...(viewOnly || guests.length < 2
+                ...(viewOnly || todos.remindable.length === 0
+                  ? []
+                  : [{ label: "Remind guests", icon: "bell" as const, onPress: () => remind((list) => list) }]),
+                ...(!managesAll || guests.length < 2
                   ? []
                   : [
                       {
@@ -776,7 +788,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                         onPress: () => router.push({ pathname: "/event-guests-reorder", params: { eventId: event.id } }),
                       },
                     ]),
-                ...(viewOnly
+                ...(!managesAll
                   ? []
                   : [{ label: "Save as a group", icon: "people" as const, onPress: () => setGroupDraft(filteringTag?.name ?? event.title) }]),
                 {
@@ -904,7 +916,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                   accessibilityLabel="Tag"
                   onPress={() => setChoosing("tag")}
                 />
-                {viewOnly ? null : (
+                {!managesAll ? null : (
                   <Button title="Edit tags" size="small" variant="ghost" onPress={() => setManagingTags(!managingTags)} />
                 )}
               </>
@@ -920,7 +932,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             <Chip icon="list" label="Compact" selected={compact} onPress={() => setCompact(!compact)} />
           </View>
         ) : null}
-        {managingTags && !viewOnly && tags.length > 0 ? (
+        {managingTags && managesAll && tags.length > 0 ? (
           <ManageTags
             tags={tags}
             guests={guests}
@@ -944,11 +956,11 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
         {selecting ? (
           <SelectionCard
             tags={tags}
-            shown={shown}
+            shown={shown.filter(canChange)}
             everyone={guests}
             selected={selectedGuests}
             busy={busy === "tag" || busy === "family"}
-            onSelectAll={() => setSelected(new Set(shown.map((g) => g.id)))}
+            onSelectAll={() => setSelected(new Set(shown.filter(canChange).map((g) => g.id)))}
             onClear={() => setSelected(new Set())}
             onCombine={() => setCombining(true)}
             onTakeOut={confirmTakeOut}
@@ -956,8 +968,10 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             onEmail={
               sendSetup
                 ? () => {
-                    // Opens as an invitation. The host can pick another kind in the composer.
-                    openComposer(event.id, "invitation", selectedGuests.map((g) => g.id));
+                    // The invitation while anyone picked needs it. Once they all have it, it's about something else.
+                    // A co-host who can only add guests writes no messages.
+                    const invited = selectedGuests.every((g) => g.invited_at || g.invite_method || g.rsvp_status !== "pending");
+                    openComposer(event.id, managesAll && invited && canComposeMessages(data) ? "message" : "invitation", selectedGuests.map((g) => g.id));
                     setSelecting(false);
                     setSelected(new Set());
                   }
@@ -1020,8 +1034,9 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
                     sends={columns}
                     inFamily={guestInFamily}
                     familyLabel={!groupFamilies && guestInFamily ? householdName(family) : undefined}
-                    onOpen={openGuest ? () => openGuest(guest.id) : undefined}
-                    selecting={selecting}
+                    onOpen={openGuest && canChange(guest) ? () => openGuest(guest.id) : undefined}
+                    // A guest they can't change stays in the list with nothing to tick.
+                    selecting={selecting && canChange(guest)}
                     selected={selected.has(guest.id)}
                     onSelect={() =>
                       setSelected((current) => {
@@ -1040,12 +1055,12 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       </View>
 
       {/* Below the list, as on the website: how guests answered each question. */}
-      <ResponsesCard questions={data.questions} guests={guests} onOpenGuest={openGuest} />
+      <ResponsesCard questions={data.questions} guests={guests} onOpenGuest={managesAll ? openGuest : undefined} />
 
       {activity.length > 0 ? (
         <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
           <GroupHeading style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xs }}>Activity</GroupHeading>
-          <ActivityList activity={activity.slice(0, ACTIVITY_SHOWN)} timeZone={event.time_zone} onOpenGuest={openGuest} />
+          <ActivityList activity={activity.slice(0, ACTIVITY_SHOWN)} timeZone={event.time_zone} onOpenGuest={managesAll ? openGuest : undefined} />
           {activity.length > ACTIVITY_SHOWN ? (
             <Button
               title="See all activity"

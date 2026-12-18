@@ -49,7 +49,7 @@ export async function loadChecklistPage(registryId: string): Promise<ChecklistPa
 
   const { data: registry } = await supabaseAdmin
     .from("registries")
-    .select("id, title, owner_id, registry_type, settings")
+    .select("id, title, slug, owner_id, registry_type, settings")
     .eq("id", registryId)
     .maybeSingle();
   if (!registry || registry.registry_type !== "baby") return null;
@@ -71,7 +71,7 @@ export async function loadChecklistPageForSupport(
   if (!(await getSupportViewer())) return null;
   const { data: registry } = await supabaseAdmin
     .from("registries")
-    .select("id, title, owner_id, registry_type, settings")
+    .select("id, title, slug, owner_id, registry_type, settings")
     .eq("id", registryId)
     .maybeSingle();
   if (!registry || registry.registry_type !== "baby") return null;
@@ -82,6 +82,7 @@ export async function loadChecklistPageForSupport(
 async function buildChecklistPage(registry: {
   id: string;
   title: string;
+  slug: string;
   settings: unknown;
 }): Promise<ChecklistPageData> {
   const registryId = registry.id;
@@ -129,7 +130,7 @@ async function buildChecklistPage(registry: {
   });
 
   return {
-    registry: { id: registry.id as string, title: registry.title as string },
+    registry: { id: registry.id, title: registry.title, slug: registry.slug },
     categories: (categories ?? []) as { id: string; name: string }[],
     paymentMethods: (settings.payment_methods as PaymentMethods | undefined) ?? null,
     zipCode: settings.tax_enabled !== false ? (settings.zip_code as string | undefined) : undefined,

@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { itemsHiddenFromOwner, loadItemsForLists } from "@/lib/list-items";
-import { hidesGiftStatus, isOwnWishlist, itemAsUnreserved, readReservationPrivacy } from "@/lib/gifts";
+import { hidesGiftStatus, isOwnWishlist, itemAsRevealed, readReservationPrivacy } from "@/lib/gifts";
+import { revealedGiftsOnItems } from "@/lib/events-server";
 import { listLook } from "@/lib/list-look";
 import { orderSavedLists } from "@/lib/list-order";
 import { listKindLabel } from "@/lib/occasions";
@@ -112,9 +113,14 @@ export async function loadSavedItems(userId: string): Promise<SavedItemsData> {
   );
 
   // Gifts belong to the item, so an item on a list that hides what's been
-  // reserved looks still wanted, however many lists it's on.
-  const allItemIds = [...new Set([...itemsByList.values()].flat().map((item) => item.id))];
-  const hidden = await itemsHiddenFromOwner(allItemIds, userId, "status");
+  // reserved looks still wanted, however many lists it's on, until its gifts
+  // are revealed to the owner.
+  const allItems = [...itemsByList.values()].flat();
+  const hidden = await itemsHiddenFromOwner([...new Set(allItems.map((item) => item.id))], userId, "status");
+  const maybeGifted = allItems.filter(
+    (item) => hidden.has(item.id) && !item.is_parent_purchased && item.quantity_fulfilled > 0,
+  );
+  const revealed = await revealedGiftsOnItems(maybeGifted.map((item) => item.id), userId);
 
   const items = new Map<string, SavedItem>();
   for (const list of lists) {
@@ -126,7 +132,7 @@ export async function loadSavedItems(userId: string): Promise<SavedItemsData> {
         else existing.listIds.push(list.id);
         continue;
       }
-      const item = hidden.has(row.id) ? itemAsUnreserved(row) : row;
+      const item = hidden.has(row.id) ? itemAsRevealed(row, revealed.get(row.id) ?? []) : row;
       items.set(row.id, {
         id: row.id,
         title: row.title,

@@ -11,6 +11,7 @@ import type { GuestHistoryEntry } from "./guest-history";
 import type { GuestGift } from "./guest-gifts";
 import type { AddressAudience } from "./exchange-addresses";
 import type { GuestMessage } from "./guest-messages";
+import type { RsvpChange } from "./rsvp-changes";
 
 /** Every event type: the occasions in src/lib/occasions.ts, in order. */
 export const EVENT_TYPES = OCCASION_IDS;
@@ -77,6 +78,11 @@ export interface EventDetails {
    * who are in (withPrivateDetailsFor in src/lib/event-rsvp-rules.ts).
    */
   hide_address?: boolean;
+  /**
+   * With hide_address on, invited guests see them only once they've answered
+   * (addressViewers in src/lib/event-rsvp-rules.ts).
+   */
+  address_after_rsvp?: boolean;
   email_host_on_rsvp: boolean;
   /**
    * Keep emailing guest addresses that bounced. Off: Regibee stops after
@@ -98,8 +104,21 @@ export interface EventDetails {
   rsvp_questions?: RsvpQuestion[];
   /** Email everyone going a reminder the day before. */
   remind_day_before?: boolean;
-  /** Remind guests who haven't replied, 3 days before rsvp_by (src/lib/event-reminders-server.ts). */
+  /** What the day-before reminder says from the host, such as where to park. */
+  day_before_note?: string | null;
+  /** Remind guests who haven't replied, before rsvp_by (src/lib/event-reminders-server.ts). */
   auto_rsvp_reminder?: boolean;
+  /** How many days before. Read it with rsvpReminderDays (src/lib/event-updates.ts). */
+  rsvp_reminder_days?: number | null;
+  /** The host's own words for that reminder (SendContent), or null for the latest invitation's look. */
+  rsvp_reminder_content?: unknown;
+  /** Ids of the guests the host left out of that reminder, and of the day-before one (automaticGuests in src/lib/message-timeline.ts). */
+  rsvp_reminder_skip?: string[] | null;
+  day_before_skip?: string[] | null;
+  /** The timeline's suggestions the host turned down (src/lib/message-timeline.ts). */
+  dismissed_suggestions?: string[] | null;
+  /** The reply-by date that reminder last went out for. */
+  rsvp_reminded_for?: string | null;
   /**
    * The invitation's color, like "#f9b8b9", or null for the occasion's
    * colors. Turn it into colors with themeColors (src/lib/event-colors.ts).
@@ -196,6 +215,11 @@ export interface EventGuest {
    */
   message?: GuestMessage | null;
   responded_at: string | null;
+  /**
+   * On the host's page only: each time a host set this guest's RSVP, oldest
+   * first (src/lib/rsvp-changes.ts). Missing from older servers.
+   */
+  rsvp_changes?: RsvpChange[];
   invited_at: string | null;
   reminded_at: string | null;
   /** When the guest was last sent a save the date (src/lib/event-sends.ts). Missing from older servers. */
@@ -221,6 +245,14 @@ export interface EventGuest {
   /** Set by the host's page loader: Regibee has stopped emailing this guest's address. */
   email_stopped?: boolean;
   added_by_guest: boolean;
+  /**
+   * The host who added the guest, or whoever added the guest who brought them
+   * (src/lib/event-host-roles.ts). An account id, so it never leaves the
+   * server: pages get `can_change`.
+   */
+  invited_by?: string | null;
+  /** Set by the host's page loader: the viewer can change this guest. Missing from older servers. */
+  can_change?: boolean;
   /** Joined the gift exchange. */
   in_exchange: boolean;
   wishlist_url: string | null;
@@ -822,11 +854,13 @@ export { COMMON_TIME_ZONES, timeZoneLabel, timeZoneOptions } from "./time-zones"
  * whom, and guests are told only their Secret Santa sees their wishlist,
  * ideas and address. So those are blanked before the page gets the guest.
  * The wishlist and ideas become "added" when the guest gave them, so the
- * host can see who still needs to.
+ * host can see who still needs to. Who added the guest is an account id, so
+ * it stays on the server.
  */
 export function guestForHost(guest: EventGuest): EventGuest {
+  const { invited_by: _invitedBy, ...shown } = guest;
   return {
-    ...guest,
+    ...shown,
     giftee_id: null,
     shipping_address: guest.shipping_address ? "added" : null,
     wishlist_url: guest.wishlist_url ? "added" : null,

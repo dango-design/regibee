@@ -29,7 +29,7 @@ export interface SavedList {
 /**
  * As the owner may see it. "have" is an item they marked as bought
  * themselves. On a list that hides what's been reserved, a gifted item is
- * still "wanted".
+ * still "wanted" until its gifts are revealed.
  */
 export type SavedItemStatus = "wanted" | "gifted" | "have";
 

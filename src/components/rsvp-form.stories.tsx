@@ -104,10 +104,15 @@ export const EveryoneGivesEveryoneMailed: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("button", { name: "Going" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "I'm in" }));
-    const address = canvas.getByRole("textbox", { name: /Shipping address/ });
+    const address = within(canvas.getByRole("group", { name: "Shipping address" }));
+    const street = address.getByRole("combobox", { name: /Street address/ });
     await expect(canvas.getByText("Only people who reserve a gift from your list see it.")).toBeVisible();
-    await expect(address).toBeRequired();
-    await typeInto(address, "Fiyero Tigelaar{enter}12 Vinkus Rd{enter}Kiamo Ko, OZ 10001");
+    await expect(street).toBeRequired();
+    await typeInto(address.getByRole("textbox", { name: /^Name/ }), "Fiyero Tigelaar");
+    await typeInto(street, "12 Vinkus Rd");
+    await typeInto(address.getByRole("textbox", { name: /^City/ }), "Kiamo Ko");
+    await typeInto(address.getByRole("textbox", { name: "State" }), "OZ");
+    await typeInto(address.getByRole("textbox", { name: "ZIP code" }), "10001");
     await userEvent.click(canvas.getByRole("button", { name: "Send" }));
     await waitFor(() =>
       expect(args.submitAction).toHaveBeenCalledWith(
@@ -153,7 +158,7 @@ export const MailedExchange: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "I'm in" }));
-    await expect(canvas.getByLabelText(/Shipping address/)).toBeVisible();
+    await expect(canvas.getByRole("group", { name: "Shipping address" })).toBeVisible();
   },
 };
 
@@ -671,7 +676,7 @@ export const FamilyAnswered: Story = {
 export const AnsweredSignedOut: Story = {
   args: {
     guest: { name: "Fiyero", email: "fiyero@example.com", status: "yes", partySize: 1, note: null },
-    offerAccount: true,
+    offerAccount: "rsvp",
   },
   // On the invitation, the RSVP and the card sit apart like the other sections.
   decorators: [
@@ -687,9 +692,9 @@ export const AnsweredSignedOut: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("link", { name: "Make a free account" })).toHaveAttribute(
+    await expect(await canvas.findByRole("link", { name: "Make your own invitation" })).toHaveAttribute(
       "href",
-      accountSignupHref(`/e/${sampleExchangeEvent.slug}?g=token-g4`, "fiyero@example.com", "Fiyero"),
+      accountSignupHref("/dashboard/new?first=events", "offer_rsvp", "fiyero@example.com", "Fiyero"),
     );
   },
 };

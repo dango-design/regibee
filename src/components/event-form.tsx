@@ -2,7 +2,6 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { toast } from "sonner";
 import { Eye, Gift, Loader2, Palette, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
@@ -20,10 +19,6 @@ import {
   EVENT_TYPE_OPTIONS,
   EXCHANGE_KINDS,
   exchangeKind,
-  GIFT_NOTE_PRESETS,
-  giftNoteAfterPreset,
-  giftNotePresetChosen,
-  MAX_GIFT_NOTE_LENGTH,
   MAX_PARTY_SIZE_LIMIT,
   partyLimitChoices,
   timeZoneOptions,
@@ -33,11 +28,29 @@ import {
   type GiftExchange,
 } from "@/lib/events";
 import { ADDRESS_AUDIENCES, addressAudience, type AddressAudience } from "@/lib/exchange-addresses";
+import { giftNoteUse } from "@/lib/event-gifts";
+import { offersHidingGifts } from "@/lib/gifts";
 import { startingExchange } from "@/lib/occasions";
-import { isJoinMode, JOIN_MODES, joinMode, type JoinMode } from "@/lib/event-rsvp-rules";
+import {
+  ADDRESS_VIEWERS_HINT,
+  addressFieldHint,
+  addressViewerChoices,
+  addressViewers,
+  GUEST_LIMIT_HINT,
+  isAddressViewers,
+  isJoinMode,
+  JOIN_MODES,
+  joinMode,
+  joinModeHint,
+  MAX_PEOPLE_HINT,
+  RSVP_DEADLINE_HINT,
+  type AddressViewers,
+  type JoinMode,
+} from "@/lib/event-rsvp-rules";
 import {
   DEFAULT_GUEST_LIST_GROUPS,
   GUEST_LIST_GROUPS,
+  GUEST_LIST_HINT,
   GUEST_LIST_WHEN,
   guestListGroups,
   type GuestListGroup,
@@ -61,10 +74,12 @@ import {
   type EventDesign,
 } from "@/lib/event-design";
 import { InvitationStudio, Segmented } from "@/components/invitation-studio";
+import { DesignerSkeleton } from "@/components/page-skeletons";
 import { InvitationPreview, type PreviewPlay } from "@/components/invitation-preview";
 import { InvitationSectionsField } from "@/components/invitation-sections-field";
+import { GiftNoteField } from "@/components/gift-note-field";
 import { HostedByField } from "@/components/hosted-by-field";
-import { hostedByPeople, hostedByText, readShownHosts, startingShownHosts, type ShownHost } from "@/lib/shown-hosts";
+import { hostedByPeople, hostedByText, linkPaths, readShownHosts, startingShownHosts, type LinkablePerson, type ShownHost } from "@/lib/shown-hosts";
 import type { EventFormHost } from "@/lib/events-page-types";
 import type { InvitationSignup } from "@/lib/invitation-page-types";
 import { PREVIEW_GUESTS, previewGuestChoice, type PreviewGuest } from "@/lib/invitation-samples";
@@ -79,7 +94,7 @@ import {
 } from "@/lib/event-steps";
 import { isFinishedDate } from "@/lib/step-nav";
 import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
-import type { EditEventSection } from "@/lib/edit-event-sections";
+import { type EditEventSection } from "@/lib/edit-event-sections";
 import {
   SECTION_NAV_GRID,
   SECTION_SCROLL_MARGIN,
@@ -109,6 +124,7 @@ type Values = Pick<
   | "open_rsvp"
   | "ask_to_join"
   | "hide_address"
+  | "address_after_rsvp"
   | "email_host_on_rsvp"
   | "retry_bounced_emails"
   | "gift_note"
@@ -141,11 +157,18 @@ export interface FormRegistry {
   honoree?: string | null;
   /** Set for a registry added by pasting its link, which is how the server checks it. */
   link?: string;
+  /** An event can hide its gifts (eventCanHide in src/lib/gifts.ts). Missing from older servers. */
+  eventCanHide?: boolean;
+  /** A registry, not a wishlist (isRegistry in src/lib/occasions.ts). Missing from older servers. */
+  isRegistry?: boolean;
 }
 
 type LookupAction = (
   link: string,
-) => Promise<{ error: string } | { error: null; registry: { id: string; title: string; honoree: string | null } }>;
+) => Promise<
+  | { error: string }
+  | { error: null; registry: { id: string; title: string; honoree: string | null; eventCanHide?: boolean; isRegistry?: boolean } }
+>;
 
 type ActionResult = { error: string | null };
 
@@ -172,13 +195,15 @@ export interface EventFormProps {
    * the demo, "Hosted by" is a text box.
    */
   hosts?: EventFormHost[];
+  /** Who else a name on "Hosted by" can link to. */
+  linkable?: LinkablePerson[];
   /** How many guests answered each RSVP question, for the warning before one is removed. */
   answerCounts?: Record<string, number>;
   createAction?: (formData: FormData) => Promise<ActionResult & { id?: string }>;
   lookupAction?: LookupAction;
   updateAction?: (eventId: string, formData: FormData) => Promise<ActionResult & { change?: PendingChange | null }>;
   /** Sends the email about a new date, time or place, from the prompt after saving. */
-  sendChangeAction?: React.ComponentProps<typeof ChangeNoticeDialog>["sendAction"];
+  changeActions?: React.ComponentProps<typeof ChangeNoticeDialog>["actions"];
   setImageAction?: (eventId: string, url: string | null) => Promise<ActionResult>;
   uploadImage?: (eventId: string, file: File) => Promise<PhotoUploadResult>;
   /**
@@ -188,10 +213,16 @@ export interface EventFormProps {
   readOnly?: boolean;
   /** Today's date (YYYY-MM-DD), for the countdown in the invitation designer's preview. Stories pass a fixed date. */
   today?: string;
-  /** Open the invitation designer straight away: the event page's "Edit invitation" (designerHref). */
-  openDesigner?: boolean;
+  /**
+   * Editing: the invitation designer alone, with no form around it, for the
+   * event page's "Edit design" (designerHref). Done saves, and Done and the X
+   * both go back to `backHref`.
+   */
+  designerOnly?: boolean;
   /** Where saving and Cancel go when editing: the tab the edit started on. The Settings tab unless given. */
   backHref?: string;
+  /** Editing: show this section alone, with no section navigation. Save still saves the whole form. */
+  only?: EditEventSection;
 }
 
 /** One section of the edit page. Its id is its #fragment, which the page's navigation and other pages link to. */
@@ -233,17 +264,19 @@ export function EventForm({
   exchange = null,
   signup = null,
   hosts,
+  linkable = [],
   answerCounts,
   createAction = createEvent,
   lookupAction = lookupRegistryLink,
   updateAction = updateEvent,
-  sendChangeAction,
+  changeActions,
   setImageAction = setEventImage,
   uploadImage = uploadEventImage,
   readOnly,
   today,
-  openDesigner = false,
+  designerOnly = false,
   backHref,
+  only,
 }: EventFormProps) {
   const editing = Boolean(eventId);
   const [eventType, setEventType] = useState<EventType>(initial.event_type ?? "baby_shower");
@@ -253,7 +286,7 @@ export function EventForm({
   // making it.
   const [typedHostedBy, setHostedBy] = useState(initial.hosted_by ?? "");
   const [shownHosts, setShownHosts] = useState<ShownHost[]>(() => {
-    const start = startingShownHosts(initial, new Set((hosts ?? []).map((h) => h.userId)));
+    const start = startingShownHosts(initial, hosts ?? [], linkable);
     if (start.length > 0 || editing) return start;
     const you = hosts?.find((h) => h.isYou);
     return you ? [{ user_id: you.userId, name: you.name, link: true }] : [];
@@ -279,7 +312,7 @@ export function EventForm({
   // Who can RSVP from the plain link (src/lib/event-rsvp-rules.ts).
   const [join, setJoin] = useState<JoinMode>(joinMode({ open_rsvp: initial.open_rsvp ?? true, ask_to_join: initial.ask_to_join }));
   const openRsvp = join !== "invited";
-  const [hideAddress, setHideAddress] = useState(initial.hide_address ?? false);
+  const [whoSeesAddress, setWhoSeesAddress] = useState<AddressViewers>(addressViewers(initial));
   const [emailHost, setEmailHost] = useState(initial.email_host_on_rsvp ?? true);
   const [askKids, setAskKids] = useState(initial.ask_kids ?? false);
   const [giftNote, setGiftNote] = useState(initial.gift_note ?? "");
@@ -330,7 +363,7 @@ export function EventForm({
   });
   // The invitation designer, which fills the screen (InvitationStudio).
   const backTo = backHref ?? `/dashboard/events/${eventId}?tab=settings`;
-  const [studioOpen, setStudioOpen] = useState(openDesigner);
+  const [studioOpen, setStudioOpen] = useState(designerOnly);
   // The part of the invitation open in the designer, which its preview outlines.
   const [designPart, setDesignPart] = useState<InvitationPart | null>(null);
   // Each goes up to play the opening or the reply effect in the preview.
@@ -342,7 +375,7 @@ export function EventForm({
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
     if (linkedRegistries) return linkedRegistries;
     const start = registries.find((r) => r.id === startRegistryId);
-    return start ? [{ id: start.id, title: start.title }] : [];
+    return start ? [{ id: start.id, title: start.title, eventCanHide: start.eventCanHide, isRegistry: start.isRegistry }] : [];
   });
   const [pasted, setPasted] = useState("");
   const [lookingUp, setLookingUp] = useState(false);
@@ -547,7 +580,7 @@ export function EventForm({
     data.set("maxPartySize", maxPartySize);
     data.set("openRsvp", String(openRsvp));
     data.set("joinMode", join);
-    data.set("hideAddress", String(hideAddress));
+    data.set("addressViewers", whoSeesAddress);
     data.set("emailHostOnRsvp", String(emailHost));
     data.set("askKids", String(askKids));
     data.set("rsvpQuestions", JSON.stringify(questions));
@@ -583,6 +616,7 @@ export function EventForm({
     return data;
   };
 
+
   // ── Unsaved changes ──────────────────────────────────────────
 
   // Everything a save would send, as one string. The edit page compares it
@@ -616,10 +650,17 @@ export function EventForm({
   const unsaved = !readOnly && current !== baseline;
   // Leaving with unsaved changes, by a link, Back, a reload or closing the
   // tab, asks first. `leave` moves on after saving or creating (see the hook).
-  const { warning: leaveWarning, leave } = useUnsavedChangesWarning(unsaved && !saving);
+  const { warning: leaveWarning, leave, close } = useUnsavedChangesWarning(unsaved && !saving);
+  // Once an edit is saved. The designer's page doesn't stay in the history:
+  // Back from the event would open the designer again.
+  const leaveSaved = () => (designerOnly ? close(backTo) : leave(backTo));
 
-  const handleSubmit = async (event: React.FormEvent) => {
+  const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    void save();
+  };
+
+  const save = async () => {
     if (!title.trim()) {
       if (editing) {
         setError("Give your event a name.");
@@ -662,8 +703,7 @@ export function EventForm({
         setPendingChange(result.change);
         return;
       }
-      // Back to the tab where the edit started.
-      leave(backTo);
+      leaveSaved();
       return;
     }
 
@@ -760,7 +800,9 @@ export function EventForm({
           value=""
           onChange={(value) => {
             const picked = registries.find((r) => r.id === value);
-            if (picked) setLinked([...linked, { id: picked.id, title: picked.title }]);
+            if (!picked) return;
+            const { id, title, eventCanHide, isRegistry } = picked;
+            setLinked([...linked, { id, title, eventCanHide, isRegistry }]);
           }}
           placeholder={linked.length > 0 ? "Add another of your registries…" : "Add one of your registries…"}
           options={pickable.map((r) => ({
@@ -839,7 +881,7 @@ export function EventForm({
   // invitation looks. The preview beside them shows each change as it's made.
   const hostedByField = (hint?: string) =>
     hosts ? (
-      <HostedByField value={shownHosts} onChange={setShownHosts} hosts={hosts} hint={hint} />
+      <HostedByField value={shownHosts} onChange={setShownHosts} hosts={hosts} linkable={linkable} hint={hint} />
     ) : (
       <Input
         label="Hosted by (optional)"
@@ -887,7 +929,7 @@ export function EventForm({
           <>
             {hostedByField()}
             <TextArea
-              label="Message to guests (optional)"
+              label="Message (optional)"
               value={message}
               onChange={setMessage}
               maxLength={2000}
@@ -912,7 +954,7 @@ export function EventForm({
     event_type: eventType,
     title,
     hosted_by: hostedBy.trim() || null,
-    hosted_by_people: hosts ? hostedByPeople(cleanHosts, new Map(hosts.map((h) => [h.userId, h.path]))) : null,
+    hosted_by_people: hosts ? hostedByPeople(cleanHosts, linkPaths(hosts, linkable)) : null,
     event_date: eventDate || null,
     start_time: startTime || null,
     end_time: endTime || null,
@@ -946,7 +988,7 @@ export function EventForm({
     showGuestList,
     allowComments,
   });
-  const [designerStart, setDesignerStart] = useState(() => (openDesigner ? designerFields() : null));
+  const [designerStart, setDesignerStart] = useState(() => (designerOnly ? designerFields() : null));
   const designerKey = (fields: ReturnType<typeof designerFields>) =>
     JSON.stringify({ ...fields, imageFile: fields.imageFile && [fields.imageFile.name, fields.imageFile.size, fields.imageFile.lastModified] });
   const designerChanged = designerStart !== null && designerKey(designerStart) !== designerKey(designerFields());
@@ -958,6 +1000,10 @@ export function EventForm({
   };
 
   const discardDesign = () => {
+    if (designerOnly) {
+      close(backTo);
+      return;
+    }
     if (designerStart) {
       setThemeColor(designerStart.themeColor);
       setDesign(designerStart.design);
@@ -977,9 +1023,16 @@ export function EventForm({
   const studio = (
     <InvitationStudio
       isOpen={studioOpen}
-      onClose={() => setStudioOpen(false)}
+      onClose={() => {
+        if (!designerOnly) setStudioOpen(false);
+        else if (unsaved) void save();
+        else close(backTo);
+      }}
       onDiscard={discardDesign}
       hasChanges={designerChanged}
+      // In the form, its own buttons save and its own line shows the error.
+      saving={designerOnly && saving}
+      error={designerOnly && error ? error : null}
       readOnly={readOnly}
       controls={invitationControls}
       previewTools={
@@ -1071,14 +1124,16 @@ export function EventForm({
   );
 
   /**
-   * Under the address: whether only guests see it. Next to what it hides, not
+   * Under the address: who sees it. Next to what it hides, not
    * among the RSVP settings.
    */
-  const hideAddressField = (
-    <Checkbox
-      isSelected={hideAddress}
-      onChange={setHideAddress}
-      label={<span className="font-normal">Show the address and video link only to guests</span>}
+  const addressViewersField = (
+    <SelectField
+      label="Who sees the full address"
+      value={whoSeesAddress}
+      onChange={(value) => setWhoSeesAddress(isAddressViewers(value) ? value : "anyone")}
+      options={addressViewerChoices(join)}
+      hint={ADDRESS_VIEWERS_HINT}
       className="sm:col-span-2"
     />
   );
@@ -1087,23 +1142,29 @@ export function EventForm({
   const rsvpFields = (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Input label="Reply by (optional)" type="date" value={rsvpBy} onChange={setRsvpBy} />
+        <Input
+          label="RSVP deadline (optional)"
+          type="date"
+          value={rsvpBy}
+          onChange={setRsvpBy}
+          hint={RSVP_DEADLINE_HINT}
+        />
         {/* A dropdown, not a number field: it also offers No limit. */}
         <SelectField
-          label="People per RSVP"
-          hint="Including the guest."
+          label="Max people per RSVP"
+          hint={MAX_PEOPLE_HINT}
           value={maxPartySize}
           onChange={setMaxPartySize}
           options={partySizeOptions}
         />
         <Input
-          label="Guest limit (optional)"
+          label="Event guest limit (optional)"
           type="number"
           inputMode="numeric"
           value={capacity}
           onChange={setCapacity}
           placeholder="No limit"
-          hint="Past it, people who say yes join a waitlist."
+          hint={GUEST_LIMIT_HINT}
         />
         {/* Who can RSVP from the plain link. */}
         <SelectField
@@ -1111,7 +1172,7 @@ export function EventForm({
           value={join}
           onChange={(value) => setJoin(isJoinMode(value) ? value : "open")}
           options={JOIN_MODES.map((mode) => ({ value: mode.value, label: mode.label }))}
-          hint={join === "ask" ? "You approve each person. Guests you invite with their own link don't ask." : undefined}
+          hint={joinModeHint(join)}
         />
       </div>
       <Checkbox
@@ -1123,7 +1184,8 @@ export function EventForm({
         <Checkbox
           isSelected={closeAtRsvpBy}
           onChange={setCloseAtRsvpBy}
-          label={<span className="font-normal">Close RSVPs after the reply-by date</span>}
+          label={<span className="font-normal">Stop taking RSVPs after the deadline</span>}
+          hint="If it's off, guests can still reply or change their answer until the event."
         />
       )}
       <fieldset>
@@ -1133,7 +1195,7 @@ export function EventForm({
             isSelected={showGuestList}
             onChange={setShowGuestList}
             label={<span className="font-normal">Guests see the guest list</span>}
-            hint="Their names, to other guests on the list."
+            hint={GUEST_LIST_HINT}
           />
           {showGuestList && (
             <div className="flex flex-col gap-4 pl-7">
@@ -1156,7 +1218,7 @@ export function EventForm({
               </fieldset>
               <div className="sm:w-1/2 sm:pr-2">
                 <SelectField
-                  label="When"
+                  label="When guests see it"
                   value={afterRsvp ? "after" : "before"}
                   onChange={(value) => setAfterRsvp(value === "after")}
                   options={GUEST_LIST_WHEN}
@@ -1204,7 +1266,7 @@ export function EventForm({
             <Checkbox
               isSelected={autoRsvpReminder}
               onChange={setAutoRsvpReminder}
-              label={<span className="font-normal">Remind guests who haven&apos;t replied, 3 days before the reply-by date</span>}
+              label={<span className="font-normal">Email guests who haven&apos;t replied, before the deadline</span>}
             />
           )}
           <Checkbox
@@ -1220,8 +1282,10 @@ export function EventForm({
   );
 
   // Wishlists on the event hide what's been reserved from their owners until
-  // the day after (src/lib/event-holds-server.ts).
-  const hideGiftsField = (
+  // the day after (src/lib/event-holds-server.ts). Left out when only
+  // registries are on the event, since it does nothing for them. The saved
+  // choice stays, and shows again once a wishlist is linked.
+  const hideGiftsField = offersHidingGifts({ eventType, lists: linked, exchange: exchangeOn }) && (
     <Checkbox
       isSelected={hideGifts}
       onChange={setHideGifts}
@@ -1232,37 +1296,13 @@ export function EventForm({
 
   const giftNoteField = (
     <div className="flex flex-col gap-2">
-      <p className="text-sm font-medium text-secondary">Gift note (optional)</p>
-      <div role="group" aria-label="Ready-made gift notes" className="flex flex-wrap gap-2">
-        {GIFT_NOTE_PRESETS.map((preset) => {
-          const chosen = giftNotePresetChosen(giftNote, preset.text);
-          return (
-            <button
-              key={preset.label}
-              type="button"
-              aria-pressed={chosen}
-              // Tapping the chosen note again clears it.
-              onClick={() => setGiftNote(giftNoteAfterPreset(giftNote, preset.text))}
-              className={cx(
-                "cursor-pointer rounded-full border px-3 py-1 text-sm transition max-sm:min-h-11",
-                chosen
-                  ? "border-brand-solid bg-brand-solid text-primary_on-brand"
-                  : "border-secondary text-secondary hover:border-primary",
-              )}
-            >
-              {preset.label}
-            </button>
-          );
-        })}
+      <div>
+        <p className="text-sm font-medium text-secondary">Note about gifts (optional)</p>
+        <p className="text-sm text-tertiary">
+          {giftNoteUse({ eventType, lists: linked, everyoneGives: exchangeOn && kind === "everyone" })}
+        </p>
       </div>
-      <TextArea
-        aria-label="Gift note"
-        value={giftNote}
-        onChange={setGiftNote}
-        maxLength={MAX_GIFT_NOTE_LENGTH}
-        rows={2}
-        placeholder="Instead of a card, bring a favorite children's book with a note inside."
-      />
+      <GiftNoteField value={giftNote} onChange={setGiftNote} />
     </div>
   );
 
@@ -1437,11 +1477,11 @@ export function EventForm({
                 value={place}
                 onChange={setPlace}
                 namePlaceholder={`e.g., "Grandma's house"`}
-                addressHint={hideAddress ? "Only guests see it." : "Only people with the event link see it."}
+                addressHint={addressFieldHint(whoSeesAddress)}
                 fieldClassName="sm:col-span-2"
               />
               {videoField}
-              {hideAddressField}
+              {addressViewersField}
             </>
           )}
         </div>
@@ -1522,13 +1562,29 @@ export function EventForm({
     );
   }
 
+  const changeNotice = eventId && (
+    <ChangeNoticeDialog eventId={eventId} change={pendingChange} actions={changeActions} onDone={leaveSaved} />
+  );
+
+  if (designerOnly) {
+    return (
+      <>
+        {/* The designer draws only in the browser, so this shows until it does. */}
+        <DesignerSkeleton />
+        {studio}
+        {leaveWarning}
+        {changeNotice}
+      </>
+    );
+  }
+
   // The edit page's sections, in the order below, for its navigation.
   const editSections: (PageSection & { id: EditEventSection })[] = [
     { id: "details", label: "Occasion and name" },
     { id: "invitation", label: "Invitation" },
     { id: "when", label: "When" },
     { id: "where", label: hidesAddress ? "Where to drop off" : "Where" },
-    { id: "message", label: "Message to guests" },
+    { id: "message", label: "Message on the invitation" },
     { id: "rsvps", label: "RSVPs" },
     { id: "gifts", label: "Gifts" },
     { id: "exchange", label: "Gifts among the guests" },
@@ -1537,73 +1593,82 @@ export function EventForm({
   // Laid out like the Account page: the sections in a column on the left from
   // lg, and a row of links under the top bar below that. The page around it
   // is max-w-2xl, and lg:max-w-5xl.
+  const shows = (id: EditEventSection) => !only || only === id;
   return (
-    <div className={SECTION_NAV_GRID}>
+    <div className={only ? undefined : SECTION_NAV_GRID}>
       {/* From lg, the left column stays in view, and a Save button shows in it
           under the sections once something changed. Below lg the wrapper
           drops out of the layout, so the row of links still sticks. */}
-      <div className="contents lg:sticky lg:top-24 lg:block">
-        <SectionNav sections={editSections} label="Event sections" />
-        {unsaved && (
-          <section
-            aria-labelledby="unsaved-changes"
-            className="mt-6 hidden rounded-xl border border-secondary bg-primary p-4 shadow-xs lg:block"
-          >
-            <p id="unsaved-changes" className="text-sm font-medium text-primary">
-              Unsaved changes
-            </p>
-            <Button className="mt-3 w-full" disabled={saving} onClick={() => formRef.current?.requestSubmit()}>
-              <span className="inline-flex items-center gap-1.5">
-                {saving && <Loader2 className="size-4 animate-spin" />}
-                {saving ? "Saving…" : "Save changes"}
-              </span>
-            </Button>
-            {/* The form's own error, at its end, is the one screen readers hear. */}
-            {error && (
-              <p className="mt-2 text-sm text-error-primary" aria-hidden="true">
-                {error}
+      {!only && (
+        <div className="contents lg:sticky lg:top-24 lg:block">
+          <SectionNav sections={editSections} label="Event sections" />
+          {unsaved && (
+            <section
+              aria-labelledby="unsaved-changes"
+              className="mt-6 hidden rounded-xl border border-secondary bg-primary p-4 shadow-xs lg:block"
+            >
+              <p id="unsaved-changes" className="text-sm font-medium text-primary">
+                Unsaved changes
               </p>
-            )}
-          </section>
-        )}
-      </div>
+              <Button className="mt-3 w-full" disabled={saving} onClick={() => formRef.current?.requestSubmit()}>
+                <span className="inline-flex items-center gap-1.5">
+                  {saving && <Loader2 className="size-4 animate-spin" />}
+                  {saving ? "Saving…" : "Save changes"}
+                </span>
+              </Button>
+              {/* The form's own error, at its end, is the one screen readers hear. */}
+              {error && (
+                <p className="mt-2 text-sm text-error-primary" aria-hidden="true">
+                  {error}
+                </p>
+              )}
+            </section>
+          )}
+        </div>
+      )}
       {/* On the support pages, every section but the invitation is inert.
           The invitation's button stays, to look at it in the designer. */}
       <form ref={formRef} onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-5" noValidate>
-        <Section id="details" title="What are you celebrating?" readOnly={readOnly}>
-          <OccasionField value={eventType} onChange={chooseType} />
-          <Input
-            label="Event name"
-            value={title}
-            onChange={setTitle}
-            isRequired
-            maxLength={120}
-            placeholder={typeOption.titlePlaceholder}
-          />
-          {hostedByField(hosts ? "Emails to guests come from these names." : "Emails to guests come from this name.")}
-        </Section>
+        {shows("details") && (
+          <Section id="details" title="What are you celebrating?" readOnly={readOnly}>
+            <OccasionField value={eventType} onChange={chooseType} />
+            <Input
+              label="Event name"
+              value={title}
+              onChange={setTitle}
+              isRequired
+              maxLength={120}
+              placeholder={typeOption.titlePlaceholder}
+            />
+            {hostedByField(hosts ? "Emails to guests come from these names." : "Emails to guests come from this name.")}
+          </Section>
+        )}
 
-        <Section id="invitation" title="Invitation">
-          {invitationSummary}
-        </Section>
+        {shows("invitation") && (
+          <Section id="invitation" title="Invitation">
+            {invitationSummary}
+          </Section>
+        )}
         {studio}
 
-        <Section id="when" title="When" readOnly={readOnly}>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input label="Date" type="date" value={eventDate} onChange={setEventDate} className="sm:col-span-2" />
-            <Input label="Starts" type="time" value={startTime} onChange={setStartTime} />
-            <Input label="Ends (optional)" type="time" value={endTime} onChange={setEndTime} />
-            <SelectField
-              label="Time zone"
-              value={timeZone}
-              onChange={setTimeZone}
-              options={zoneOptions}
-              className="sm:col-span-2"
-            />
-          </div>
-        </Section>
+        {shows("when") && (
+          <Section id="when" title="When" readOnly={readOnly}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input label="Date" type="date" value={eventDate} onChange={setEventDate} className="sm:col-span-2" />
+              <Input label="Starts" type="time" value={startTime} onChange={setStartTime} />
+              <Input label="Ends (optional)" type="time" value={endTime} onChange={setEndTime} />
+              <SelectField
+                label="Time zone"
+                value={timeZone}
+                onChange={setTimeZone}
+                options={zoneOptions}
+                className="sm:col-span-2"
+              />
+            </div>
+          </Section>
+        )}
 
-        {hidesAddress ? (
+        {!shows("where") ? null : hidesAddress ? (
           <Section id="where" title="Where to drop off" readOnly={readOnly}>
             <PlaceFields
               value={place}
@@ -1619,46 +1684,54 @@ export function EventForm({
               value={place}
               onChange={setPlace}
               namePlaceholder={`e.g., "Grandma's house" or "The Garden Room"`}
-              addressHint={hideAddress ? "Only guests see it." : "Only people with the event link see it."}
+              addressHint={addressFieldHint(whoSeesAddress)}
             />
             {videoField}
-            {hideAddressField}
+            {addressViewersField}
           </Section>
         )}
 
-        <Section id="message" title="Message to guests" readOnly={readOnly}>
-          <TextArea
-            aria-label="Message to guests"
-            value={message}
-            onChange={setMessage}
-            maxLength={2000}
-            rows={4}
-            placeholder="Join us for brunch and games as we celebrate Remi! Street parking is easiest."
-          />
-        </Section>
+        {shows("message") && (
+          <Section id="message" title="Message on the invitation" readOnly={readOnly}>
+            <TextArea
+              aria-label="Message on the invitation"
+              value={message}
+              onChange={setMessage}
+              maxLength={2000}
+              rows={4}
+              placeholder="Join us for brunch and games as we celebrate Remi! Street parking is easiest."
+            />
+          </Section>
+        )}
 
-        <Section id="rsvps" title="RSVPs" readOnly={readOnly}>
-          {rsvpFields}
-        </Section>
+        {shows("rsvps") && (
+          <Section id="rsvps" title="RSVPs" readOnly={readOnly}>
+            {rsvpFields}
+          </Section>
+        )}
 
-        <Section id="gifts" title="Gifts" readOnly={readOnly}>
-          <div className="flex flex-col gap-3">
-            <div>
-              <p className="text-sm font-medium text-secondary">Registries and wishlists</p>
-              <p className="text-sm text-tertiary">
-                Linking someone else&apos;s list emails them.
-              </p>
+        {shows("gifts") && (
+          <Section id="gifts" title="Gifts" readOnly={readOnly}>
+            <div className="flex flex-col gap-3">
+              <div>
+                <p className="text-sm font-medium text-secondary">Registries and wishlists</p>
+                <p className="text-sm text-tertiary">
+                  Linking someone else&apos;s list emails them.
+                </p>
+              </div>
+              {registryFields(false)}
             </div>
-            {registryFields(false)}
-          </div>
 
-          {hideGiftsField}
-          {giftNoteField}
-        </Section>
+            {hideGiftsField}
+            {giftNoteField}
+          </Section>
+        )}
 
-        <Section id="exchange" title="Gifts among the guests" readOnly={readOnly}>
-          {exchangeFields(false)}
-        </Section>
+        {shows("exchange") && (
+          <Section id="exchange" title="Gifts among the guests" readOnly={readOnly}>
+            {exchangeFields(false)}
+          </Section>
+        )}
 
         {error && (
           <p role="alert" className="text-sm text-error-primary">
@@ -1692,17 +1765,7 @@ export function EventForm({
 
       {leaveWarning}
 
-      {eventId && (
-        <ChangeNoticeDialog
-          eventId={eventId}
-          change={pendingChange}
-          sendAction={sendChangeAction}
-          onDone={(sent) => {
-            if (sent) toast.success(sent === 1 ? "Emailed 1 guest" : `Emailed ${sent} guests`);
-            leave(backTo);
-          }}
-        />
-      )}
+      {changeNotice}
     </div>
   );
 }

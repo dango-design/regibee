@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  addressViewerChoices,
+  addressViewers,
+  addressViewersColumns,
   admitFamily,
   admitRsvp,
   approvedStatus,
@@ -10,8 +13,10 @@ import {
   joinMode,
   joinModeColumns,
   privateDetailsHidden,
+  seesFullAddress,
   requestedAnswer,
   withPrivateDetailsFor,
+  type AddressViewers,
   cleanVideoUrl,
   goingCount,
   partyLimitFor,
@@ -149,26 +154,58 @@ test("approving a request saves its answer under the limit", () => {
   assert.equal(requestedAnswer("no"), "yes");
 });
 
-test("a hidden address and video link show only to people who are in", () => {
+test("without the full address, only the city and state are left", () => {
   const event = {
     hide_address: true,
     location_name: "Sandra's",
-    location_address: "1 Main St",
+    location_address: "1 Main St\nBerkeley, CA 94703",
     location_place_id: "abc",
     video_url: "https://zoom.us/j/1",
   };
   assert.deepEqual(withPrivateDetailsFor(event, false), {
     ...event,
-    location_address: null,
+    location_address: "Berkeley, CA",
     location_place_id: null,
     video_url: null,
   });
+  // An address with no city it can be sure of shows nothing.
+  assert.equal(withPrivateDetailsFor({ ...event, location_address: "1 Main St" }, false).location_address, null);
   assert.equal(withPrivateDetailsFor(event, true), event);
   assert.equal(privateDetailsHidden(event, false), true);
   assert.equal(privateDetailsHidden(event, true), false);
   const shown = { ...event, hide_address: false };
   assert.equal(withPrivateDetailsFor(shown, false), shown);
   assert.equal(privateDetailsHidden({ hide_address: true, location_address: null, video_url: null }, false), false);
+  // Nothing is held back when the city and state are all there is.
+  assert.equal(privateDetailsHidden({ hide_address: true, location_address: "Berkeley, CA", video_url: null }, false), false);
+});
+
+test("who sees the full address, for each choice", () => {
+  const sees = (viewers: AddressViewers, guestStatus: string | null, isHost = false) =>
+    seesFullAddress(addressViewersColumns(viewers), { isHost, guestStatus });
+  for (const status of [null, "pending", "requested", "yes"]) assert.equal(sees("anyone", status), true);
+
+  assert.equal(sees("guests", null), false);
+  assert.equal(sees("guests", "requested"), false);
+  assert.equal(sees("guests", "pending"), true);
+  assert.equal(sees("guests", "no"), true);
+
+  assert.equal(sees("replied", null), false);
+  assert.equal(sees("replied", "requested"), false);
+  assert.equal(sees("replied", "declined"), false);
+  assert.equal(sees("replied", "pending"), false);
+  for (const status of ["yes", "maybe", "no", "waitlist"]) assert.equal(sees("replied", status), true);
+  assert.equal(sees("replied", null, true), true);
+});
+
+test("the choice of who sees the address is kept in two columns", () => {
+  for (const viewers of ["anyone", "guests", "replied"] as const) {
+    assert.equal(addressViewers(addressViewersColumns(viewers)), viewers);
+  }
+  // An event from before the third choice.
+  assert.equal(addressViewers({ hide_address: true }), "guests");
+  // Waiting for the RSVP only counts while the address is hidden.
+  assert.equal(addressViewers({ hide_address: false, address_after_rsvp: true }), "anyone");
 });
 
 test("a guest's own party limit wins over the event's", () => {
@@ -199,4 +236,22 @@ test("a waiting family gets in together", () => {
   ];
   assert.deepEqual(waitlistToAdmit(2, guests).map((g) => g.id), ["c"]);
   assert.deepEqual(waitlistToAdmit(3, guests).map((g) => g.id), ["a", "b"]);
+});
+
+test("the choices for the address say who sees it, for each way to RSVP", () => {
+  const labels = (mode: "open" | "ask" | "invited") => addressViewerChoices(mode).map((c) => c.label);
+  assert.deepEqual(labels("open"), [
+    "Anyone with the link, before they RSVP",
+    "Invited guests before they RSVP, and others after",
+    "Anyone with the link, only after they RSVP",
+  ]);
+  assert.deepEqual(labels("ask").slice(1), [
+    "Invited guests before they RSVP, and others once you approve them",
+    "Invited guests after they RSVP, and others once you approve them",
+  ]);
+  // Nobody else can RSVP.
+  assert.deepEqual(labels("invited").slice(1), ["Invited guests, before they RSVP", "Invited guests, only after they RSVP"]);
+  // What the labels promise: an invited guest who hasn't answered sees it.
+  assert.equal(isIn({ isHost: false, guestStatus: "pending" }), true);
+  assert.equal(isIn({ isHost: false, guestStatus: null }), false);
 });

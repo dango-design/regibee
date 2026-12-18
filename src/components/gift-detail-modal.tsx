@@ -17,7 +17,7 @@ interface GiftDetailModalProps {
   onOpenChange: (open: boolean) => void;
   itemTitle: string;
   purchases: Purchase[];
-  /** The list, so a manager can fix or remove a gift. Without it, as for a gift fund, nothing can change. */
+  /** The list, so a manager can say thanks for a gift, fix it or remove it. Without it, the gifts only show. */
   registryId?: string;
   /** How many of the item are left to give (leftToMarkGifted). */
   left?: number;

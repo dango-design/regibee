@@ -7,7 +7,7 @@
 
 import { Stack } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Alert, RefreshControl, ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
+import { Alert, Platform, RefreshControl, ScrollView, Share, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { looksLikeEmail } from "@shared/email-address";
 import {
@@ -42,6 +42,7 @@ import { Icon } from "@/components/icon";
 import { errorMessage } from "@/lib/data";
 import { searchPeople, useFollowingTab, useRunPeopleAction, type SearchResult } from "@/lib/people-data";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
+import { SITE_URL } from "@/lib/supabase";
 import { spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
 import { OpenLinkCard } from "@/components/open-link-card";
@@ -62,6 +63,11 @@ export default function FollowingScreen() {
 
   const data = tab.data;
   const followsNobody = data?.people.length === 0;
+
+  const shareProfile = (path: string) => {
+    const url = `${SITE_URL}${path}`;
+    Share.share(Platform.OS === "ios" ? { url } : { message: url }).catch(() => {});
+  };
 
   return (
     <KeyboardScrollView
@@ -102,6 +108,15 @@ export default function FollowingScreen() {
           {finding || followsNobody ? (
             <>
               <PeopleSearch autoFocus={finding} />
+              {data.profilePath ? (
+                <Button
+                  title="Share your profile"
+                  icon="share"
+                  size="medium"
+                  variant="secondary"
+                  onPress={() => shareProfile(data.profilePath!)}
+                />
+              ) : null}
               <OpenLinkCard />
             </>
           ) : null}
@@ -346,10 +361,8 @@ function PeopleSearch({ autoFocus = false }: { autoFocus?: boolean }) {
     return () => clearTimeout(timer);
   }, [query, isEmailQuery]);
 
-  let hint = "Type a name, or a whole email address.";
-  if (isEmailQuery) {
-    hint = looksLikeEmail(query) ? "Tap Look up." : "Type the whole email address.";
-  }
+  // Nothing shows under the box until someone types.
+  const hint = !isEmailQuery ? null : looksLikeEmail(query) ? "Tap Look up." : "Type the whole email address.";
   const showEmpty = results && results.list.length === 0 && !searching;
 
   async function follow(person: SearchResult) {
@@ -408,9 +421,11 @@ function PeopleSearch({ autoFocus = false }: { autoFocus?: boolean }) {
           <Button title="Look up" size="medium" variant="secondary" disabled={!looksLikeEmail(query) || searching} onPress={() => search(query)} />
         ) : null}
       </View>
-      <Text variant="footnote" tone="tertiary">
-        {hint}
-      </Text>
+      {hint ? (
+        <Text variant="footnote" tone="tertiary">
+          {hint}
+        </Text>
+      ) : null}
       {searching ? (
         <Text variant="footnote" tone="tertiary">
           Searching...
@@ -419,11 +434,6 @@ function PeopleSearch({ autoFocus = false }: { autoFocus?: boolean }) {
       {error ? (
         <Text variant="footnote" tone="danger">
           {error}
-        </Text>
-      ) : null}
-      {showEmpty && results.kind !== "email" ? (
-        <Text variant="footnote" tone="tertiary">
-          No one found. Try their email address.
         </Text>
       ) : null}
       {showEmpty && results.kind === "email" ? (
@@ -442,7 +452,7 @@ function PeopleSearch({ autoFocus = false }: { autoFocus?: boolean }) {
                 <Text variant="footnote" style={{ fontWeight: "600" }}>
                   {results.query}
                 </Text>
-                . Invite them to follow each other?
+                . Invite them to follow each other? They'll see your email address.
               </Text>
               <Button
                 title="Send invite"
@@ -517,9 +527,12 @@ function PeopleSearch({ autoFocus = false }: { autoFocus?: boolean }) {
           ))}
         </Section>
       ) : null}
-      <Text variant="caption" tone="tertiary">
-        Only findable accounts show up. Email addresses are never shown.
-      </Text>
+      {/* An email address that finds nobody has its own answer, the invite above. */}
+      {results && results.kind !== "email" && !searching && !error ? (
+        <Text variant="footnote" tone="tertiary">
+          {showEmpty ? "No one found." : "Can't find someone?"} They may be hidden from search. Enter their email to invite them, or ask for their profile link.
+        </Text>
+      ) : null}
     </View>
   );
 }

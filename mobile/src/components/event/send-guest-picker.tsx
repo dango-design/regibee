@@ -119,7 +119,7 @@ export function SendGuestPicker({
             {PICK_FILTERS.map(({ id, label }) => {
               const count = filtered(id, chosen).length;
               // An answer nobody gave, and "Selected" with nobody in it, take room for nothing.
-              if (count === 0 && filter !== id && id !== "not_sent" && id !== "all") return null;
+              if (count === 0 && filter !== id && (id !== "not_sent" || kind === "message") && id !== "all") return null;
               return (
                 <Chip
                   key={id}
@@ -178,7 +178,8 @@ export function SendGuestPicker({
           {rows.map((guest) => {
             const problem = problems.get(guest.id) ?? null;
             const on = chosen.has(guest.id) && !problem;
-            const sent = sentSoFar(kind, guest, sends, guests);
+            // A message is about something new each time, so whether someone had one before says nothing.
+            const sent = kind === "message" ? null : sentSoFar(kind, guest, sends, guests);
             const others = otherEmails(guest.id, messages);
             const about = [RSVP_LABELS[guest.rsvp_status], problem, others > 0 && `${others} other ${others === 1 ? "email" : "emails"}`]
               .filter(Boolean)
@@ -187,14 +188,14 @@ export function SendGuestPicker({
               const had = sentSoFar(id, guest, sends, guests);
               return had ? [`${sendKindLabel(id)}: ${sentText(had)}`] : [];
             });
-            const status = sent ? sentText(sent) : "Not sent";
+            const status = sent ? sentText(sent) : kind === "message" ? null : "Not sent";
             return (
               <View key={guest.id} style={{ gap: spacing.sm }}>
                 <Divider />
                 <Pressable
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: on, disabled: problem !== null }}
-                  accessibilityLabel={[guest.name, about, `${sendKindLabel(kind)}: ${status}`, ...history].join(", ")}
+                  accessibilityLabel={[guest.name, about, ...(status ? [`${sendKindLabel(kind)}: ${status}`] : []), ...history].join(", ")}
                   disabled={problem !== null}
                   onPress={() => pick([guest.id], !on)}
                   style={({ pressed }) => ({
@@ -221,13 +222,15 @@ export function SendGuestPicker({
                       </Text>
                     ))}
                   </View>
-                  <Text
-                    variant="footnote"
-                    tone={sent?.cell === "bounced" ? "danger" : sent ? "secondary" : "tertiary"}
-                    style={{ maxWidth: "40%", textAlign: "right", fontWeight: sent ? "600" : "400" }}
-                  >
-                    {status}
-                  </Text>
+                  {status ? (
+                    <Text
+                      variant="footnote"
+                      tone={sent?.cell === "bounced" ? "danger" : sent ? "secondary" : "tertiary"}
+                      style={{ maxWidth: "40%", textAlign: "right", fontWeight: sent ? "600" : "400" }}
+                    >
+                      {status}
+                    </Text>
+                  ) : null}
                 </Pressable>
               </View>
             );

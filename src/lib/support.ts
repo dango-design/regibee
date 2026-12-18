@@ -10,6 +10,7 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { emailFilter, sameEmail } from "@/lib/email-address";
 import { getViewer } from "@/lib/viewer";
 import { DAILY_EMAILS } from "@/lib/account-levels";
 import { listEventsForUser, listInvitedEventsForUser } from "@/lib/events-server";
@@ -306,14 +307,16 @@ async function groupGiftsForAccount(userId: string, email: string | null) {
     email
       ? supabaseAdmin
           .from("group_gift_pledges")
-          .select("group_gifts!inner(token)")
+          .select("email, group_gifts!inner(token)")
           .is("user_id", null)
-          .in("email", [...new Set([email, email.toLowerCase()])])
+          .filter("email", ...emailFilter(email, "as typed"))
           .limit(MAX_GROUP_GIFTS)
       : Promise.resolve({ data: [] as unknown[] }),
   ]);
-  type PledgeRow = { group_gifts: { token: string } | { token: string }[] | null };
-  const pledgedTokens = ([...(byAccount ?? []), ...(byEmail ?? [])] as PledgeRow[]).flatMap((row) =>
+  type PledgeRow = { email?: string | null; group_gifts: { token: string } | { token: string }[] | null };
+  // The filter can match a little more than the email (emailFilter).
+  const pledgedByEmail = ((byEmail ?? []) as PledgeRow[]).filter((row) => sameEmail(row.email, email));
+  const pledgedTokens = ([...(byAccount ?? []), ...pledgedByEmail] as PledgeRow[]).flatMap((row) =>
     row.group_gifts ? (Array.isArray(row.group_gifts) ? row.group_gifts : [row.group_gifts]).map((g) => g.token) : [],
   );
   const [organizedGroupGifts, pledgedGroupGifts] = await Promise.all([

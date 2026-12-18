@@ -12,14 +12,22 @@
 import { usePathname } from "expo-router";
 import { useEffect, useRef } from "react";
 
+import { signupSource, type SignupSource } from "@shared/signup-source";
+
 import { kvStorage } from "@/lib/kv-storage";
+import { setSignupSource } from "@/lib/signup-source";
 import { nativeScreenKey, openSite, sitePath } from "@/lib/web";
 
 const KEY = "regibee.account-return";
 const KEEP_FOR_MS = 24 * 60 * 60 * 1000;
 
-/** Saves the website path to open after the next sign-in, such as "/e/<slug>?g=<token>". */
-export function rememberReturn(path: string) {
+/**
+ * Saves the website path to open after the next sign-in, such as
+ * "/e/<slug>?g=<token>". The kind of page is also the source of an account made
+ * next, unless `from` names a closer one, such as the offer of an account.
+ */
+export function rememberReturn(path: string, from?: SignupSource) {
+  setSignupSource(signupSource(from, sitePath(path)));
   kvStorage.setItem(KEY, JSON.stringify({ path: sitePath(path), at: Date.now() })).catch(() => {});
 }
 

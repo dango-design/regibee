@@ -6,8 +6,9 @@
 // Only relative imports of files with no imports, so the phone app can share it.
 
 import type { EventTab } from "./event-tabs";
+import { canAddGuests, canChangeGuest, canEditEvent, canManageGuests, type EventHostRole } from "./event-host-roles.ts";
 import { canEmail } from "./guest-emails.ts";
-import { remindableGuests } from "./event-updates.ts";
+import { guestsToNudge, remindableGuests, type NudgeEvent } from "./event-updates.ts";
 import { emailChangeRequests, emailChangeTodo } from "./guest-email-change.ts";
 
 export interface HostTodo {
@@ -28,6 +29,8 @@ interface TodoGuest {
   /** A new email the guest asked for, waiting for a host (src/lib/guest-email-change.ts). */
   requested_email?: string | null;
   email_requested_at?: string | null;
+  /** The viewer can change this guest (src/lib/event-host-roles.ts). Missing from older servers. */
+  can_change?: boolean;
 }
 
 function guests(count: number): string {
@@ -35,6 +38,8 @@ function guests(count: number): string {
 }
 
 export function hostTodos(input: {
+  /** For when guests who haven't replied are due a nudge (guestsToNudge). */
+  event: NudgeEvent;
   guests: TodoGuest[];
   /** Requests to join: rows with rsvp_status 'requested' count, declined ones don't. */
   requests: { name: string; rsvp_status: string }[];
@@ -77,14 +82,14 @@ export function hostTodos(input: {
     });
   }
 
-  const remindable = remindableGuests(input.guests, input.now, canEmail);
-  if (remindable.length > 0) {
+  const toNudge = guestsToNudge(remindableGuests(input.guests, input.now, canEmail), input.event, input.now);
+  if (toNudge.length > 0) {
     todos.push({
       id: "remind",
       text:
-        remindable.length === 1
-          ? `${remindable[0].name} hasn't replied`
-          : `${guests(remindable.length)} haven't replied`,
+        toNudge.length === 1
+          ? `${toNudge[0].name} hasn't replied`
+          : `${guests(toNudge.length)} haven't replied`,
       tab: "guests",
     });
   }
@@ -94,10 +99,28 @@ export function hostTodos(input: {
   }
 
   if (input.needsGifts) {
-    todos.push({ id: "gifts", text: "Link a gift list or add a gift note", tab: "gifts" });
+    todos.push({ id: "gifts", text: "Link a gift list or add a note about gifts", tab: "gifts" });
   }
 
   return todos;
+}
+
+/**
+ * The to-dos this host can do something about, by their role
+ * (src/lib/event-host-roles.ts): a co-host who can only add guests hears
+ * about the ones they added, and one who can't edit the event isn't asked to
+ * add gifts or draw names.
+ */
+export function hostTodosFor(role: EventHostRole, input: Parameters<typeof hostTodos>[0]): HostTodo[] {
+  if (!canAddGuests(role)) return [];
+  const editor = canEditEvent(role);
+  return hostTodos({
+    ...input,
+    guests: input.guests.filter((g) => canChangeGuest(role, g)),
+    requests: canManageGuests(role) ? input.requests : [],
+    needsGifts: editor && input.needsGifts,
+    drawStale: editor && input.drawStale,
+  });
 }
 
 /** The guests who replied most recently, newest first. */

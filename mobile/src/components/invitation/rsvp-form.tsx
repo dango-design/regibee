@@ -9,6 +9,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, View, type ViewInstance } from "react-native";
 
 import { NO_CONFIRMATION_EMAIL } from "@shared/account-levels";
+import { rsvpPromptContext } from "@shared/account-prompt";
 import { formatEventDate } from "@shared/events";
 import { MAX_COMMENT_LENGTH } from "@shared/event-guest-list";
 import {
@@ -39,6 +40,7 @@ import { useAccentButton } from "@/components/invitation/accent";
 import { useReplyEffect } from "@/components/invitation/motion";
 import { usePreviewPane } from "@/components/invitation/preview-pane";
 import { AccountPrompt } from "@/components/account-prompt";
+import { AddressFields } from "@/components/address-fields";
 import { AudienceButton } from "@/components/audience-button";
 import { HeaderMenu } from "@/components/header-menu";
 import { Button, Chip, Field, FieldLabel, haptic, IconButton, SwitchRow, Text } from "@/components/ui";
@@ -645,12 +647,12 @@ export function RsvpForm({
     if (!guestEmail) return answered;
     // Their name fills in the sign-up screen too, but not "Maria's guest".
     const guestName = guest ? (guest.unnamed ? null : guest.name) : name.trim() || null;
-    // Signing up comes back to the guest's own link, where their answer shows.
+    // Logging in comes back to the guest's own link, where their answer shows.
     return (
       <>
         {answered}
         <AccountPrompt
-          context="rsvp"
+          context={rsvpPromptContext(page.event.event_type)}
           returnTo={token ? `/e/${page.slug}?g=${encodeURIComponent(token)}` : `/e/${page.slug}`}
           email={guestEmail}
           name={guestName}
@@ -1050,12 +1052,10 @@ export function RsvpForm({
                     />
                     <Field label="Gift ideas" value={card.giftIdeas} onChangeText={(v) => update(card.key, { giftIdeas: v })} multiline maxLength={1000} />
                     {exchange.mailed ? (
-                      <Field
+                      <AddressFields
                         label="Shipping address"
                         value={card.address}
-                        onChangeText={(v) => update(card.key, { address: v })}
-                        multiline
-                        maxLength={300}
+                        onChange={(v) => update(card.key, { address: v })}
                       />
                     ) : null}
                   </View>
@@ -1183,15 +1183,10 @@ export function RsvpForm({
       ) : null}
 
       {everyone && attending && exchange?.mailed && !asking ? (
-        <Field
+        <AddressFields
           label="Shipping address"
           value={address}
-          onChangeText={setAddress}
-          multiline
-          maxLength={300}
-          autoComplete="postal-address"
-          textContentType="fullStreetAddress"
-          placeholder={"Your name\n123 Main St\nSan Francisco, CA 94102"}
+          onChange={setAddress}
           hint={addressFieldHint(exchange.addresses ?? "guests")}
         />
       ) : null}
@@ -1242,15 +1237,10 @@ export function RsvpForm({
                 placeholder="Cozy socks (size M), anything with cats, a good mystery novel"
               />
               {exchange.mailed ? (
-                <Field
+                <AddressFields
                   label="Shipping address"
                   value={address}
-                  onChangeText={setAddress}
-                  multiline
-                  maxLength={300}
-                  autoComplete="postal-address"
-                  textContentType="fullStreetAddress"
-                  placeholder={"Your name\n123 Main St\nSan Francisco, CA 94102"}
+                  onChange={setAddress}
                   hint="Only the person who draws you sees it."
                 />
               ) : null}

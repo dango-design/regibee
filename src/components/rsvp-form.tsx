@@ -12,6 +12,7 @@ import { answerFrom } from "@/lib/action-answer";
 import { ACCENT_BUTTON } from "@/lib/invitation-style";
 import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
+import { AddressFields } from "@/components/address-fields";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { saveRsvpAnswers, submitRsvp, type RsvpAnswersInput, type RsvpInput } from "@/lib/actions/events";
 import { formatEventDate, type ExchangeKind } from "@/lib/events";
@@ -43,6 +44,7 @@ import {
 import { MAX_COMMENT_LENGTH } from "@/lib/event-guest-list";
 import { cx } from "@/lib/utils/cx";
 import { AccountPrompt } from "@/components/account-prompt";
+import type { AccountPromptContext } from "@/lib/account-prompt";
 import { AudienceButton } from "@/components/audience-button";
 import {
   RSVP_MESSAGE_AUDIENCE_OPTIONS,
@@ -213,9 +215,10 @@ export interface RsvpFormProps {
   requestEmailChangeAction?: (input: EmailChangeInput) => Promise<{ error: string | null }>;
   /**
    * The viewer is signed out: once they've answered, a card under the RSVP
-   * offers a free account (src/components/account-prompt.tsx).
+   * offers a free account (src/components/account-prompt.tsx). Which wording
+   * it uses follows the kind of event (rsvpPromptContext).
    */
-  offerAccount?: boolean;
+  offerAccount?: AccountPromptContext | null;
   /**
    * The invitation designer's preview: the form answers Going by itself, as a
    * guest would, plays the host's reply effect and calls this once it's done.
@@ -301,7 +304,7 @@ export function RsvpForm({
   submitAction = submitRsvp,
   saveAnswersAction = saveRsvpAnswers,
   requestEmailChangeAction,
-  offerAccount = false,
+  offerAccount = null,
   onDemoReply,
 }: RsvpFormProps) {
   const playReplyEffect = useReplyEffect();
@@ -587,13 +590,13 @@ export function RsvpForm({
     if (!offerAccount || !guestEmail) return answered;
     // Their name fills in the sign-up form too, but not "Maria's guest".
     const guestName = guest ? (guest.unnamed ? null : guest.name) : name.trim() || null;
-    // Signing up comes back to the guest's own link, where their answer shows.
+    // Logging in comes back to the guest's own link, where their answer shows.
     const ownLink = token ?? newToken;
     return (
       <>
         {answered}
         <AccountPrompt
-          context="rsvp"
+          context={offerAccount}
           returnTo={ownLink ? `/e/${slug}?g=${encodeURIComponent(ownLink)}` : `/e/${slug}`}
           email={guestEmail}
           name={guestName}
@@ -1002,7 +1005,7 @@ export function RsvpForm({
                       <Input label="Wishlist" value={card.wishlistUrl} onChange={(v) => update(card.key, { wishlistUrl: v })} />
                       <TextArea label="Gift ideas" value={card.giftIdeas} onChange={(v) => update(card.key, { giftIdeas: v })} rows={2} maxLength={1000} />
                       {exchange.mailed && (
-                        <TextArea label="Shipping address" value={card.address} onChange={(v) => update(card.key, { address: v })} rows={3} maxLength={300} />
+                        <AddressFields label="Shipping address" value={card.address} onChange={(v) => update(card.key, { address: v })} />
                       )}
                     </div>
                   )}
@@ -1106,14 +1109,11 @@ export function RsvpForm({
         )}
 
         {everyone && attending && exchange?.mailed && !asking && (
-          <TextArea
+          <AddressFields
             label="Shipping address"
             value={address}
             onChange={setAddress}
-            rows={3}
-            maxLength={300}
             isRequired
-            placeholder={"Your name\n123 Main St\nSan Francisco, CA 94102"}
             hint={addressFieldHint(exchange.addresses ?? "guests")}
           />
         )}
@@ -1158,14 +1158,11 @@ export function RsvpForm({
                   placeholder="Cozy socks (size M), anything with cats, a good mystery novel"
                 />
                 {exchange.mailed && (
-                  <TextArea
+                  <AddressFields
                     label="Shipping address"
                     value={address}
                     onChange={setAddress}
-                    rows={3}
-                    maxLength={300}
                     isRequired
-                    placeholder={"Your name\n123 Main St\nSan Francisco, CA 94102"}
                     hint="Only the person who draws you sees it."
                   />
                 )}

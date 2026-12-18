@@ -23,6 +23,7 @@ on:
       - src/lib/account-deletion-summary.ts
       - src/lib/account-levels.ts
       - src/lib/account-prompt.ts
+      - src/lib/address-parts.ts
       - src/lib/address-requests.ts
       - src/lib/analytics-urls.ts
       - src/lib/audience-icons.ts
@@ -34,7 +35,7 @@ on:
       - src/lib/checklist-picks.ts
       - src/lib/dashboard-page-types.ts
       - src/lib/demo-data.ts
-      - src/lib/edit-event-sections.ts
+      - src/lib/event-setting-fields.ts
       - src/lib/email-address.ts
       - src/lib/email-font.ts
       - src/lib/elfster-sync-words.ts
@@ -42,6 +43,7 @@ on:
       - src/lib/event-design.ts
       - src/lib/event-scene-parts.ts
       - src/lib/event-scenes.ts
+      - src/lib/event-gifts.ts
       - src/lib/event-guest-list.ts
       - src/lib/invitation-samples.ts
       - src/lib/event-host-roles.ts
@@ -62,6 +64,7 @@ on:
       - src/lib/gift-emails.ts
       - src/lib/gift-ideas.ts
       - src/lib/gifts-given.ts
+      - src/lib/gift-thanks.ts
       - src/lib/gift-note-presets.ts
       - src/lib/gift-profile.ts
       - src/lib/gifts.ts
@@ -82,6 +85,7 @@ on:
       - src/lib/guest-messages.ts
       - src/lib/email-bounces.ts
       - src/lib/guest-opens.ts
+      - src/lib/guest-sent-emails.ts
       - src/lib/guest-tags.ts
       - src/lib/guest-table.ts
       - src/lib/households.ts
@@ -96,6 +100,7 @@ on:
       - src/lib/link-swaps.ts
       - src/lib/list-access.ts
       - src/lib/list-design.ts
+      - src/lib/list-filters.ts
       - src/lib/list-headers.ts
       - src/lib/list-look.ts
       - src/lib/list-order.ts
@@ -103,6 +108,7 @@ on:
       - src/lib/list-page-types.ts
       - src/lib/list-preview.ts
       - src/lib/manual-order.ts
+      - src/lib/message-timeline.ts
       - src/lib/money.ts
       - src/lib/my-gifts-cookie.ts
       - src/lib/occasion-theme.ts
@@ -114,14 +120,17 @@ on:
       - src/lib/payment-marks.ts
       - src/lib/people-page-types.ts
       - src/lib/account-email.ts
+      - src/lib/account-password.ts
       - src/lib/place-search.ts
       - src/lib/plan-again.ts
       - src/lib/photo-ask.ts
       - src/lib/profile-link.ts
+      - src/lib/rsvp-changes.ts
       - src/lib/profile-photos.ts
       - src/lib/public-list-page-types.ts
       - src/lib/push.ts
       - src/lib/recipients.ts
+      - src/lib/send-confirm.ts
       - src/lib/send-picks.ts
       - src/lib/registry-copy.ts
       - src/lib/registry-listing.ts
@@ -135,6 +144,7 @@ on:
       - src/lib/shared-link.ts
       - src/lib/shown-hosts.ts
       - src/lib/sign-in-providers.ts
+      - src/lib/signup-source.ts
       - src/lib/signups.ts
       - src/lib/step-nav.ts
       - src/lib/store-perks.ts

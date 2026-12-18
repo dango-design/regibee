@@ -1,16 +1,26 @@
 import { findEventBySlug } from "@/lib/event-links";
 import { findListBySlug } from "@/lib/list-links";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { emailFilter, exactEmailFirst } from "@/lib/email-address";
 import { splitEventFamilies } from "@/lib/household-split-server";
 import { bandIcon, eventBandLook, eventDesign, type EventBandLook } from "@/lib/event-design";
 import { LIST_LOOK_COLUMNS, listLook, type ListLook, type PickableList } from "@/lib/list-look";
-import { giftStatusHiddenFrom, reservationsHiddenFrom } from "@/lib/gifts";
-import { itemsHiddenFromOwner, loadItemsForLists } from "@/lib/list-items";
+import {
+  eventCanHide,
+  giftStatusHiddenFrom,
+  reservationsHiddenFrom,
+  revealedItemGifts,
+  type CardGift,
+  type HoldableList,
+} from "@/lib/gifts";
+import { isRegistry } from "@/lib/occasions";
+import { itemsHiddenFromOwner, listsForItems, loadItemsForLists } from "@/lib/list-items";
 import { givenOnElfster } from "@/lib/elfster-sync-server";
 import { listPreview, type PreviewItem } from "@/lib/event-list-preview";
 import { displayName, profilePath } from "@/lib/profile-link";
-import { revealMomentFor } from "@/lib/reveal";
-import { hostedByPeople, readShownHosts, type HostedByPerson } from "@/lib/shown-hosts";
+import { profilePhotoUrl } from "@/lib/profile-photos";
+import { revealedThroughAcrossLists, revealMomentFor } from "@/lib/reveal";
+import { hostedByPeople, linkKey, linkPaths, linkedProfiles, readShownHosts, type HostedByPerson, type LinkablePerson } from "@/lib/shown-hosts";
 import { giveGuestsTheirLinkedLists } from "@/lib/guest-linked-lists";
 import {
   exchangeKind,
@@ -25,7 +35,15 @@ import type { SignupClaim, SignupItem, SignupSheet, SignupSheetWithRows } from "
 import { dateIn, invitationUpdates, type EventMessage, type InvitationUpdate } from "@/lib/event-updates";
 import type { EventGuestContext } from "@/lib/event-guest-cookie";
 import { seesGuestAddress, type AddressAudience } from "@/lib/exchange-addresses";
-import { canEditEvent, readCoHostRole, type CoHostRole, type EventHostRole } from "@/lib/event-host-roles";
+import {
+  canEditEvent,
+  canManageGuests,
+  changeableGuestIds,
+  readCoHostRole,
+  weakerRoles,
+  type CoHostRole,
+  type EventHostRole,
+} from "@/lib/event-host-roles";
 
 // Reads for the event pages. The event tables have no access rules for the
 // API roles (see 015_events.sql), so everything goes through the service-role
@@ -49,10 +67,12 @@ export async function getManageableRegistries(userId: string): Promise<PickableL
   const { data } = ids.length > 0
     ? await query.or(`owner_id.eq.${userId},id.in.(${ids.join(",")})`)
     : await query.eq("owner_id", userId);
-  return ((data || []) as Array<{ id: string; title: string } & Parameters<typeof listLook>[0]>).map((row) => ({
+  return ((data || []) as Array<{ id: string; title: string } & HoldableList & Parameters<typeof listLook>[0]>).map((row) => ({
     id: row.id,
     title: row.title,
     look: listLook(row),
+    eventCanHide: eventCanHide(row),
+    isRegistry: isRegistry(row.registry_type, row.event_type),
   }));
 }
 
@@ -88,7 +108,7 @@ async function coHostRole(eventId: string, userId: string): Promise<CoHostRole |
  * shows it to guests and gives nobody rights over anything.
  *
  * A co-host who can only view gets the event too, so check `canEdit` before
- * changing anything.
+ * changing anything, or the role, for what co-hosts who manage guests may do.
  */
 export async function getEventForManager(
   eventId: string,
@@ -110,6 +130,37 @@ export async function getEventForEditor(
 ): Promise<{ event: EventDetails; isOwner: boolean; role: EventHostRole } | null> {
   const found = await getEventForManager(eventId, userId);
   return found?.canEdit ? found : null;
+}
+
+/** The event, only if the user can manage all of its guests: its owner, or a co-host who can manage guests or edit. */
+export async function getEventForGuestManager(
+  eventId: string,
+  userId: string,
+): Promise<{ event: EventDetails; isOwner: boolean; role: EventHostRole } | null> {
+  const found = await getEventForManager(eventId, userId);
+  return found && canManageGuests(found.role) ? found : null;
+}
+
+/**
+ * The guests a host can change (changeableGuestIds in
+ * src/lib/event-host-roles.ts), as a test for one guest's id. Someone who can
+ * manage guests can change them all, so nothing is read for them. Requests to
+ * join count as guests here, so a family with one waiting isn't a co-host's
+ * own.
+ */
+export async function guestsHostCanChange(
+  eventId: string,
+  role: EventHostRole,
+  userId: string,
+): Promise<(guestId: string) => boolean> {
+  if (canManageGuests(role)) return () => true;
+  const { data } = await supabaseAdmin.from("event_guests").select("id, household_id, invited_by").eq("event_id", eventId);
+  const ids = changeableGuestIds(
+    role,
+    userId,
+    (data || []) as { id: string; household_id: string | null; invited_by: string | null }[],
+  );
+  return (guestId) => ids.has(guestId);
 }
 
 /** The event's owner first, then its co-hosts of either role: everyone who hears about RSVPs and comments. */
@@ -194,14 +245,16 @@ export type InvitedEventEntry = Pick<
   guest_token: string;
 };
 
-type ViewerGuestRow = { event_id: string; rsvp_status: EventGuest["rsvp_status"]; token: string };
+type ViewerGuestRow = { event_id: string; rsvp_status: EventGuest["rsvp_status"]; token: string; email: string | null };
 
 /**
  * The user's own guest row on each event, by event id. A row is the user's
  * when it's linked to their account, or when it has the email address on
  * their account and no other account (listInvitedEventsForUser says when to
- * pass the email). A row linked to the account wins. Requests to join aren't
- * invitations, so they're left out, and so are events the user co-hosts.
+ * pass the email). A Gmail address matches with its dots in other places
+ * (emailFilter). A row linked to the account wins, then one with exactly its
+ * address. Requests to join aren't invitations, so they're left out, and so
+ * are events the user co-hosts.
  * `eventIds` narrows the search to those events.
  */
 async function findViewerGuestRows(
@@ -210,11 +263,10 @@ async function findViewerGuestRows(
 ): Promise<Map<string, ViewerGuestRow>> {
   const guestByEvent = new Map<string, ViewerGuestRow>();
   if (eventIds && eventIds.length === 0) return guestByEvent;
-  const fields = "event_id, rsvp_status, token";
-  // Guest emails are stored lowercased.
-  const email = viewer.email?.trim().toLowerCase() || null;
+  const fields = "event_id, rsvp_status, token, email";
+  const email = viewer.email?.trim() || null;
   let byAccountQuery = supabaseAdmin.from("event_guests").select(fields).eq("profile_id", viewer.id);
-  let byEmailQuery = email ? supabaseAdmin.from("event_guests").select(fields).eq("email", email).is("profile_id", null) : null;
+  let byEmailQuery = email ? supabaseAdmin.from("event_guests").select(fields).filter("email", ...emailFilter(email)).is("profile_id", null) : null;
   let hostedQuery = supabaseAdmin.from("event_hosts").select("event_id").eq("user_id", viewer.id);
   if (eventIds) {
     byAccountQuery = byAccountQuery.in("event_id", eventIds);
@@ -231,7 +283,8 @@ async function findViewerGuestRows(
   }
 
   const hostedIds = new Set((hosted.data || []).map((h) => h.event_id as string));
-  for (const row of [...(byAccount.data || []), ...(byEmail.data || [])] as ViewerGuestRow[]) {
+  const emailed = exactEmailFirst((byEmail.data || []) as ViewerGuestRow[], email ?? "");
+  for (const row of [...((byAccount.data || []) as ViewerGuestRow[]), ...emailed]) {
     // A request to join isn't an invitation. Older app builds can't show one either.
     if (row.rsvp_status === "requested" || row.rsvp_status === "declined") continue;
     if (!hostedIds.has(row.event_id) && !guestByEvent.has(row.event_id)) guestByEvent.set(row.event_id, row);
@@ -302,13 +355,12 @@ export async function listHostInvitesForUser(
   viewer: { id: string; email: string | null },
   today: string,
 ): Promise<HostInviteEntry[]> {
-  // Invitation emails are stored lowercased.
-  const email = viewer.email?.trim().toLowerCase() || null;
+  const email = viewer.email?.trim() || null;
   if (!email) return [];
   const { data: invites, error } = await supabaseAdmin
     .from("event_host_invites")
     .select("id, event_id, invited_by, token")
-    .eq("email", email)
+    .filter("email", ...emailFilter(email))
     .gt("expires_at", new Date().toISOString())
     .order("created_at", { ascending: false });
   if (error) console.error("[events] Failed to list co-host invitations:", error);
@@ -509,6 +561,10 @@ export interface EventRegistry extends LinkedRegistry {
   linked_by: string | null;
   /** Its header's color and pattern, the kind of list and its photo, for its link on the invitation. */
   look?: ListLook;
+  /** An event can hide its gifts (eventCanHide in src/lib/gifts.ts). For hosts, not guests. */
+  eventCanHide: boolean;
+  /** A baby or wedding registry, or a list for a new home (isRegistry in src/lib/occasions.ts). For hosts, not guests. */
+  isRegistry: boolean;
   /** A few gifts that are still needed, for the preview. */
   items: InvitationItem[];
   /** How many items still need a giver. */
@@ -577,6 +633,8 @@ export async function getEventRegistries(
     honoree: row.registries!.honoree_names?.trim() || row.registries!.parent_names?.trim() || null,
     photo_url: row.registries!.photo_url,
     look: listLook(row.registries!),
+    eventCanHide: eventCanHide(row.registries!),
+    isRegistry: isRegistry(row.registries!.registry_type, row.registries!.event_type),
     linked_by: row.linked_by,
     items: [],
     itemsLeft: 0,
@@ -625,8 +683,8 @@ export async function getEventRegistries(
     ? registries.filter((r) => !managed.has(r.id)).flatMap((r) => (itemsByList.get(r.id) ?? []).map((item) => item.id))
     : [];
   // An owner can hide what's been reserved from themselves (src/lib/gifts.ts).
-  // On their own lists, the preview then shows nothing reserved, as the list's
-  // own page does. Only an owner can be hiding, and an item is only placed on
+  // On their own lists, the preview then counts only the gifts already
+  // revealed to them, as the list's own page does. Only an owner can be hiding, and an item is only placed on
   // its owner's other lists, so only the viewer's own lists need checking.
   const ownItemIds = viewerId
     ? registries
@@ -640,6 +698,7 @@ export async function getEventRegistries(
       return new Set<string>();
     }),
   ]);
+  const revealed = viewerId ? await revealedGiftsOnItems([...hiddenIds], viewerId) : new Map<string, RevealedGift[]>();
 
   for (const registry of registries) {
     const asGuest = managed !== null && !managed.has(registry.id);
@@ -648,6 +707,7 @@ export async function getEventRegistries(
       PREVIEW_ITEMS,
       asGuest ? elfsterGiven : undefined,
       hiddenIds,
+      revealed,
     );
     registry.itemsLeft = preview.itemsLeft;
     registry.items = preview.items;
@@ -663,7 +723,7 @@ export async function getEventRegistries(
  */
 export async function resolveRegistryLink(
   input: string,
-): Promise<{ id: string; slug: string; title: string; honoree: string | null } | null> {
+): Promise<{ id: string; slug: string; title: string; honoree: string | null; eventCanHide: boolean; isRegistry: boolean } | null> {
   const slug = registrySlugFromLink(input);
   if (!slug) return null;
   const list = await findListBySlug(slug);
@@ -671,7 +731,7 @@ export async function resolveRegistryLink(
   // A private list's link doesn't work for anyone else, here too.
   const { data } = await supabaseAdmin
     .from("registries")
-    .select("id, slug, title, honoree_names, parent_names")
+    .select("id, slug, title, honoree_names, parent_names, registry_type, event_type, settings")
     .eq("id", list.id)
     .eq("is_private", false)
     .maybeSingle();
@@ -681,6 +741,8 @@ export async function resolveRegistryLink(
     slug: data.slug,
     title: data.title,
     honoree: data.honoree_names?.trim() || data.parent_names?.trim() || null,
+    eventCanHide: eventCanHide(data),
+    isRegistry: isRegistry(data.registry_type, data.event_type),
   };
 }
 
@@ -704,6 +766,8 @@ export interface EventHost {
   role: EventHostRole;
   /** Their profile's path (/u/…), for the "Hosted by" line (src/lib/shown-hosts.ts). */
   path: string;
+  /** The id in that path. Missing for an account with no profile. */
+  publicId?: string;
 }
 
 /** The owner and co-hosts, owner first. */
@@ -729,22 +793,69 @@ export async function getEventHosts(event: Pick<EventDetails, "id" | "owner_id">
       isOwner: id === event.owner_id,
       role: roles.get(id) ?? "edit",
       path: profile ? profilePath(profile) : "",
+      publicId: profile?.public_id,
     };
   });
 }
 
 /**
- * The invitation's "Hosted by" line with links to the profiles of the hosts
- * who asked for one (src/lib/shown-hosts.ts). Only accounts that still host
- * the event link. Null when nobody links: the invitation shows hosted_by.
+ * Of the profiles in `publicIds`, the ones the "Hosted by" line may link to:
+ * people one of the event's hosts follows, who approved it, and the hosts
+ * themselves. Checked when the line is saved and each time it's shown, so
+ * someone who removes the host as a follower, or blocks them, takes their
+ * link off the invitation.
+ */
+export async function linkableProfiles(hostIds: string[], publicIds: string[]): Promise<LinkablePerson[]> {
+  if (hostIds.length === 0 || publicIds.length === 0) return [];
+  const { data: profiles } = await supabaseAdmin
+    .from("profiles")
+    .select("id, public_id, full_name, avatar_url")
+    .in("public_id", publicIds);
+  if (!profiles?.length) return [];
+  const { data: follows } = await supabaseAdmin
+    .from("follows")
+    .select("followee_id")
+    .eq("status", "approved")
+    .in("follower_id", hostIds)
+    .in(
+      "followee_id",
+      profiles.map((p) => p.id),
+    );
+  const allowed = new Set([...hostIds, ...(follows ?? []).map((row) => row.followee_id as string)]);
+  return profiles.filter((p) => allowed.has(p.id)).map(asLinkable);
+}
+
+/** A profile as the form's list and the invitation's preview need it. */
+export function asLinkable(profile: {
+  public_id: string;
+  full_name: string | null;
+  avatar_url?: string | null;
+  photoUrl?: string | null;
+}): LinkablePerson {
+  return {
+    publicId: profile.public_id,
+    name: displayName(profile),
+    path: profilePath(profile),
+    photoUrl: profile.photoUrl ?? profilePhotoUrl(profile),
+  };
+}
+
+/**
+ * The invitation's "Hosted by" line with links to the profiles of the people
+ * on it who have one (src/lib/shown-hosts.ts): accounts that still host the
+ * event, and linkableProfiles. Null when nobody links: the invitation shows hosted_by.
  */
 export async function getHostedByPeople(
   event: Pick<EventDetails, "id" | "owner_id" | "hosts_shown">,
 ): Promise<HostedByPerson[] | null> {
   const shown = readShownHosts(event.hosts_shown);
-  if (!shown?.some((h) => h.user_id && h.link !== false)) return null;
+  if (!shown?.some((h) => linkKey(h))) return null;
   const hosts = await getEventHosts(event);
-  return hostedByPeople(shown, new Map(hosts.filter((h) => h.path).map((h) => [h.userId, h.path])));
+  const people = await linkableProfiles(
+    hosts.map((h) => h.userId),
+    linkedProfiles(shown),
+  );
+  return hostedByPeople(shown, linkPaths(hosts, people));
 }
 
 export interface HostInvite {
@@ -830,7 +941,7 @@ export async function getSignupSheet(eventId: string): Promise<SignupSheetWithRo
 export async function getEventMessages(eventId: string, limit = 20): Promise<EventMessage[]> {
   const { data } = await supabaseAdmin
     .from("event_messages")
-    .select("id, event_id, sent_by, kind, audience, guest_id, subject, body, recipients, guest_ids, edited_at, tag_name, created_at")
+    .select("id, event_id, sent_by, kind, audience, guest_id, subject, body, recipients, guest_ids, edited_at, tag_name, send_id, created_at")
     .eq("event_id", eventId)
     .is("removed_at", null)
     .order("created_at", { ascending: false })
@@ -847,10 +958,10 @@ export async function getEventMessages(eventId: string, limit = 20): Promise<Eve
 export async function getInvitationUpdates(
   eventId: string,
   limit = 20,
-): Promise<(InvitationUpdate & { audience: string | null; guest_id: string | null })[]> {
+): Promise<(InvitationUpdate & { audience: string | null; guest_id: string | null; guest_ids: string[] | null })[]> {
   const { data, error } = await supabaseAdmin
     .from("event_messages")
-    .select("id, kind, subject, body, created_at, audience, guest_id")
+    .select("id, kind, subject, body, created_at, audience, guest_id, guest_ids")
     .eq("event_id", eventId)
     .in("kind", ["message", "change"])
     .is("removed_at", null)
@@ -865,12 +976,14 @@ export async function getInvitationUpdates(
   const rows = (data || []) as (Pick<EventMessage, "id" | "kind" | "subject" | "body" | "created_at"> & {
     audience: string | null;
     guest_id: string | null;
+    guest_ids: string[] | null;
   })[];
   const byId = new Map(rows.map((row) => [row.id, row]));
   return invitationUpdates(rows).map((update) => ({
     ...update,
     audience: byId.get(update.id)?.audience ?? null,
     guest_id: byId.get(update.id)?.guest_id ?? null,
+    guest_ids: byId.get(update.id)?.guest_ids ?? null,
   }));
 }
 
@@ -879,9 +992,14 @@ export async function listOtherEventsForCopy(
   userId: string,
   exceptEventId: string,
 ): Promise<{ id: string; title: string; guestCount: number }[]> {
-  const events = await listEventsForUser(userId);
+  const [events, { data: limited }] = await Promise.all([
+    listEventsForUser(userId),
+    // Copying a guest list takes managing it (copyGuestsFromEvent).
+    supabaseAdmin.from("event_hosts").select("event_id").eq("user_id", userId).in("role", weakerRoles("manage_guests")),
+  ]);
+  const limitedIds = new Set((limited || []).map((h) => h.event_id as string));
   return events
-    .filter((e) => e.id !== exceptEventId && e.event_guests.length > 0)
+    .filter((e) => e.id !== exceptEventId && e.event_guests.length > 0 && !limitedIds.has(e.id))
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map((e) => ({ id: e.id, title: e.title, guestCount: e.event_guests.length }));
 }
@@ -1021,13 +1139,13 @@ export async function eventGuestFromEmail(registryIds: string[], email: string):
   const eventId = coming[0].id as string;
   if (exchangeKind(await getGiftExchange(eventId)) !== "everyone") return null;
 
-  const { data: guest } = await supabaseAdmin
+  const { data: guests } = await supabaseAdmin
     .from("event_guests")
     .select("id, name, unnamed, email")
     .eq("event_id", eventId)
-    .eq("email", address)
-    .not("rsvp_status", "in", "(requested,declined)")
-    .maybeSingle();
+    .filter("email", ...emailFilter(address))
+    .not("rsvp_status", "in", "(requested,declined)");
+  const [guest] = exactEmailFirst(guests ?? [], address);
   if (!guest) return null;
   return {
     eventId,
@@ -1352,4 +1470,106 @@ export async function getGiftsRevealedThrough(registryId: string): Promise<strin
     return null;
   }
   return typeof data === "string" ? data : null;
+}
+
+/** A gift its list's owner may see, though the list hides what's been reserved from them. */
+export interface RevealedGift extends CardGift {
+  id: string;
+  registry_item_id: string | null;
+  cash_fund_id: string | null;
+  amount: number | string | null;
+  reserved_until: string | null;
+}
+
+const REVEALED_GIFT_COLUMNS =
+  "id, registry_item_id, cash_fund_id, status, created_at, quantity, amount, reserved_until, event_guest_id, recorded_by";
+
+/**
+ * The gifts already revealed to the owner on these items, by item id. Pass
+ * items whose gifts are hidden from them (itemsHiddenFromOwner). For pages that
+ * show an item once, whichever list hides it: the Saved tab, the owner's guest
+ * view and the preview on an invitation. The same rule as the list's own page
+ * and its card, and as item_gift_hidden_from_owner in the database. When the
+ * gifts or the lists' reveals can't be read, none are revealed.
+ */
+export async function revealedGiftsOnItems(itemIds: string[], ownerId: string): Promise<Map<string, RevealedGift[]>> {
+  const result = new Map<string, RevealedGift[]>();
+  const ids = [...new Set(itemIds)];
+  if (ids.length === 0) return result;
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("purchases")
+      .select(REVEALED_GIFT_COLUMNS)
+      .in("registry_item_id", ids)
+      .neq("status", "cancelled");
+    if (error) throw error;
+    const gifts = (data ?? []) as RevealedGift[];
+    if (gifts.length === 0) return result;
+
+    const listsByItem = await listsForItems(gifts.map((gift) => gift.registry_item_id as string));
+    const { data: registries, error: listsError } = await supabaseAdmin
+      .from("registries")
+      .select("id, owner_id, settings")
+      .in("id", [...new Set([...listsByItem.values()].flat())]);
+    if (listsError) throw listsError;
+    const hiding = (registries ?? []).filter((list) => reservationsHiddenFrom(list, ownerId));
+    const [lists, eventReveals] = await Promise.all([
+      Promise.all(
+        hiding.map(async (list) => {
+          const [revealedThrough, events] = await Promise.all([
+            getGiftsRevealedThrough(list.id as string),
+            getEventsForReveal(list.id as string),
+          ]);
+          return { id: list.id as string, revealedThrough, events };
+        }),
+      ),
+      eventRevealsFor(gifts),
+    ]);
+    const throughByItem = new Map(
+      [...listsByItem].map(([itemId, on]) => [
+        itemId,
+        revealedThroughAcrossLists(lists.filter((list) => on.includes(list.id))),
+      ]),
+    );
+    for (const itemId of listsByItem.keys()) {
+      const own = gifts.filter((gift) => gift.registry_item_id === itemId);
+      result.set(itemId, revealedItemGifts(itemId, own, { ownerId, throughByItem, eventReveals }));
+    }
+    return result;
+  } catch (error) {
+    console.error("[reveal] Failed to load revealed gifts:", error);
+    return new Map();
+  }
+}
+
+/**
+ * The gifts already revealed to the owner on one list's gift funds, by fund
+ * id. A fund is on one list, so only that list's reveals count, as in
+ * gift_hidden_from_owner in the database.
+ */
+export async function revealedGiftsOnFunds(
+  fundIds: string[],
+  registryId: string,
+  ownerId: string,
+): Promise<Map<string, RevealedGift[]>> {
+  const result = new Map<string, RevealedGift[]>();
+  if (fundIds.length === 0) return result;
+  const { data, error } = await supabaseAdmin
+    .from("purchases")
+    .select(REVEALED_GIFT_COLUMNS)
+    .in("cash_fund_id", fundIds)
+    .neq("status", "cancelled");
+  if (error) {
+    console.error("[reveal] Failed to load revealed gifts to funds:", error);
+    return result;
+  }
+  const gifts = (data ?? []) as RevealedGift[];
+  if (gifts.length === 0) return result;
+  const [through, eventReveals] = await Promise.all([getGiftsRevealedThrough(registryId), eventRevealsFor(gifts)]);
+  const throughByItem = new Map(fundIds.map((id) => [id, through]));
+  for (const fundId of fundIds) {
+    const own = gifts.filter((gift) => gift.cash_fund_id === fundId);
+    result.set(fundId, revealedItemGifts(fundId, own, { ownerId, throughByItem, eventReveals }));
+  }
+  return result;
 }

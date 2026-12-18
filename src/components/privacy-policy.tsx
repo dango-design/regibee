@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 17, 2026",
+  effectiveDate: "December 18, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -141,6 +141,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             <P>
               To make an account you give your name, email address and a password. Supabase, which runs our
               sign-in, keeps only a scrambled form of the password (a hash), so nobody at Regibee can read it.
+              We also keep what kind of page or email led you to sign up, such as an invitation, but not which one.
             </P>
             <P>
               You can sign in with Google or Apple instead. Then you don&apos;t make a password with us. Google or
@@ -294,7 +295,11 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 The guest list and the RSVPs are only for you and your co-hosts, unless you choose to show guests
                 who&apos;s coming. Then guests on their own RSVP link see the names of the people going or saying
                 maybe, and how many come with each. Anyone else with the event&apos;s link sees only how many are
-                going. You can invite co-hosts by email or with a link, and they can manage the event with you.
+                going. You can invite co-hosts by email or with a link, and choose whether they can see the event,
+                add guests, manage all the guests or change the event too. We keep which host added each guest, so a
+                co-host who can only add guests can change the ones they added and nobody else&apos;s. When a host
+                changes a guest&apos;s RSVP, we keep who did it and the answer before, and only the event&apos;s hosts
+                and our support team see it.
               </li>
               <li>
                 You can add a guest&apos;s phone number to text them their invitation from your own phone. Regibee
@@ -306,13 +311,13 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 invitation email was delivered or bounced, whether they opened it, and whether they&apos;ve opened
                 their own RSVP link, and when. We record the first and the latest time a guest opens their link, on
                 the website or in the app. We don&apos;t count your own visits, link previews made by messaging
-                apps, or a guest opening the plain event link. Invitation and reminder emails hold a tiny image, and
-                we record the first time a guest&apos;s email app loads it. Some email apps load it on their own, so
+                apps, or a guest opening the plain event link. Invitation and reminder emails, and messages you send
+                to a group of guests, hold a tiny image, and we record the first time a guest&apos;s email app loads it. Some email apps load it on their own, so
                 it can show as opened before the guest reads it. Our email provider tells us whether each one was
                 delivered or bounced. For every email we send your guests, we count bounces, and after an
                 address bounces twice in a row we stop emailing it, unless you choose to keep trying. We do the same
-                for each address you add for a person in a family. We keep each invitation, save the date and
-                reminder you send, with its words, who it went to and whether each email was delivered or opened,
+                for each address you add for a person in a family. We keep each invitation, save the date, reminder
+                and message you send, with its words, who it went to and whether each email was delivered or opened,
                 so you and your co-hosts can see them on the event&apos;s page.
               </li>
               <li>
@@ -323,7 +328,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>
                 If you allow comments, guests on their own RSVP link and the event&apos;s hosts can post on the
                 invitation, and they all see each comment with the name of the person who posted it. They can
-                also react to each other&apos;s comments with an emoji, shown with their name. Hosts can delete any
+                also react to each other&apos;s comments with an emoji, and reply to them, shown with their name. Hosts can delete any
                 comment. You choose which answers the guest list shows, whether guests see it before
                 they reply, whether the comments say who replied, and whether they show when each was posted.
               </li>
@@ -382,6 +387,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               for people by name or email, we keep the time of each search, not what you typed, so we can limit
               how many searches one account makes. If you send a follow invite to an email address, we email it and keep
               only a scrambled form of the address, so the same address can&apos;t be invited again and again.
+              The email shows your name and your account&apos;s email address, so they can tell it&apos;s really you.
               Someone whose follow you&apos;ve approved can add you to an event&apos;s guest list, and we send the
               invitation to your account&apos;s email address. They see that address only if you follow each other.
             </P>
@@ -408,7 +414,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 day after an event the list is part of. Other guests only see that an item is reserved or given, not
                 by whom. If you give from an event&apos;s invitation, the gift is matched to your RSVP. At an event
                 where everyone gives everyone, that event&apos;s other guests then see your name on what you
-                reserved from the lists on its invitation.
+                reserved from the lists on its invitation. The owner or anyone helping them can send you a
+                thank-you for the gift, which we email to you. You and the people who manage the registry can see
+                it. We keep it until the gift or the account of whoever sent it is deleted.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Asking for an address.</strong> If a registry has no
@@ -429,7 +437,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 shows who&apos;s coming, guests on their own RSVP link see your name, whether you said yes or maybe,
                 and how many come with you. Your personal RSVP link has a secret code in it, so keep it to yourself.
                 When you open it, we record when, and the host and their co-hosts can see whether and when you first
-                and last opened it. A host&apos;s invitation and reminder emails hold a tiny image: when your email
+                and last opened it. A host&apos;s invitations, reminders and messages hold a tiny image: when your email
                 app loads it, we record the first time, and the host and co-hosts see that you may have opened the email. Our
                 email provider tells us whether the email was delivered or bounced, and they see that too. If the
                 host&apos;s emails to your address bounce twice in a row, we stop sending them there, unless the host
@@ -450,8 +458,12 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 you share with your RSVP is a comment too, shown with your answer. A private note to the host goes
                 only to the hosts. If the host shows the guest list, the comments can also say that you replied and
                 how, to the guests who can see the guest list. An emoji you add to someone&apos;s comment shows to
-                the same people, with your name, until you take it away. You can delete your own comments, and the
-                hosts can delete any.
+                the same people, with your name, until you take it away. When someone replies to your comment, we
+                email you, at most once a day for each event, and send a notification to your phone if you use the
+                app. This goes for hosts too. We record whether that email was delivered and the first time your
+                email app loads a tiny image in it, to learn whether these emails are useful. You can
+                delete your own comments, and the hosts can delete any. Other people&apos;s replies to a deleted
+                comment stay.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Sign-up sheets.</strong> If an event has one, you can
@@ -564,20 +576,23 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 asks whether to send you notifications. If you allow them, it saves a token for your phone with your
                 account, so we can tell you when someone asks to follow you, replies to your event&apos;s
                 invitation or comments on it, gives a gift on your registry, suggests an item for it, or asks for
-                your address, and when a host invites you to an event, reminds you about it, writes to its guests,
+                your address, when someone replies to your comment on an invitation or thanks you for a gift, and
+                when a host invites you to an event, reminds you about it, writes to its guests,
                 changes it, cancels it or takes you off its sign-up sheet. In a Secret Santa, we also tell you when
                 names are drawn, when the person you drew adds a wishlist, and before the event, without saying whose
                 name you drew. A notification can include what they wrote. A gift you hid from yourself stays hidden. We send them
                 through Expo, which passes them to Apple or Google to deliver. A notification shows on your lock
                 screen unless you change that in your phone&apos;s settings. Turn them off on the Account tab or in
                 your phone&apos;s settings. Signing out or turning them off deletes the token. For each notification
-                we send you, we keep a record of what kind it was, such as a new RSVP, and whether Expo delivered it,
-                not what it said, so we can check that notifications work.
+                we send you, we keep a record of what kind it was, such as a new RSVP, whether Expo delivered it, and
+                when you tapped it, not what it said, so we can check that notifications work and are useful.
               </li>
               <li>
                 <strong className="font-semibold text-primary">Usage counts.</strong> The app tells PostHog which
                 screens you open and when it opens or closes, with your phone&apos;s model, system version and
-                language and the app&apos;s version, and, once you sign in, your account&apos;s ID. Screen names
+                language and the app&apos;s version, whether you saw, tapped or closed the offer of an account while signed out,
+                which kind of page led you to sign up,
+                and, once you sign in, your account&apos;s ID. Screen names
                 never say which registry, item or event, and the gift idea screen isn&apos;t counted. The app keeps a
                 random ID for your phone and any counts it hasn&apos;t sent yet. Signing out starts a new ID.
               </li>
@@ -659,14 +674,15 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             </P>
             <List>
               <li>
-                to owners, when someone asks for their address, and when someone gives a gift, sends money to a fund,
+                to owners and hosts, when someone replies to a comment they wrote on an invitation, asks for their address, and when someone gives a gift, sends money to a fund,
                 suggests an item, or RSVPs, either one
                 at a time or in one email a day, and a few days after a list&apos;s date, with who gave what;
               </li>
               <li>
                 to guests, to send an address they asked for, to confirm a gift or an RSVP, to remind them before a reservation ends, to invite them to
                 an event, with the host&apos;s messages and any changes to it, to remind them before the reply-by
-                date and the day before, if the event is cancelled, if an item they gave or reserved is taken off a
+                date and the day before, if the event is cancelled, when someone replies to a comment they wrote on
+                an invitation, with a thank-you for a gift, if an item they gave or reserved is taken off a
                 list, and if the list&apos;s owner cancels their reservation;
               </li>
               <li>
@@ -704,7 +720,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               Our email service, Resend, records when one of our emails is opened and which of its links are
               clicked. It does this with a tiny image in the email, and by sending links through its own address on
               the way to where they go. Your email app may block the image. We look at this to check that our
-              emails arrive and work, never for advertising. For an event&apos;s invitations and reminders, we also
+              emails arrive and work, never for advertising. For an event&apos;s invitations, reminders and messages, we also
               show the host and their co-hosts whether each guest&apos;s email was delivered, bounced or opened.
             </P>
           </Section>
@@ -808,22 +824,26 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 token, and holds the words you see.
               </li>
               <li>
-                <strong className="font-semibold text-primary">Google Maps</strong> suggests places when you type
-                in an event&apos;s Place or Address field. It gets what you type there and your rough location,
-                worked out from your IP address, so nearby places come first. It doesn&apos;t get your name, your
-                email or anything else about the event. When you pick a place, we save Google&apos;s ID for it with the
+                <strong className="font-semibold text-primary">Google Maps</strong> suggests places when you&apos;re
+                signed in and type in an event&apos;s Place or Address field, or the street of a shipping address. It
+                gets what you type in that field and your rough location, worked out from your IP address, so nearby
+                places come first. It doesn&apos;t get your name, your email or anything else you typed. When you pick a place for an event, we save Google&apos;s ID for it with the
                 event, so the maps link opens that place.
               </li>
               <li>
                 <strong className="font-semibold text-primary">PostHog</strong> counts how Regibee is used, and
                 stores what it collects in the United States. It gets events such as &ldquo;made a registry&rdquo;,
-                &ldquo;added an item&rdquo;, &ldquo;gave a gift&rdquo; or &ldquo;opened a page&rdquo;, with your
-                account&apos;s ID if you&apos;re signed in, the kind of device and browser, your rough location (country,
-                region and city), which website or app it came from, and which store a product came from. These counts never include your name, your email,
+                &ldquo;added an item&rdquo;, &ldquo;gave a gift&rdquo;, &ldquo;opened a page&rdquo; or &ldquo;used
+                Regibee while signed in&rdquo;, with your account&apos;s ID if you&apos;re signed in, the kind of device
+                and browser, your rough location (country,
+                region and city), which website or app it came from, and which store a product came from. When you make an
+                account, it also gets what kind of page or email led you to sign up, such as an invitation or a
+                registry, but not which one. These counts never include your name, your email,
                 messages, what a registry holds, the words of a comment, the private part of a registry&apos;s or
                 invitation&apos;s link, or anything about your gift ideas. Guests&apos; gifts and RSVPs are counted
                 without any ID that ties them to each other or to a person. On the website, PostHog also gets where
-                people click and scroll on each page, and records some visits: the page as it looked, how it changed,
+                people click and scroll on each page and whether the offer of an account was seen, tapped or closed, and
+                records some visits: the page as it looked, how it changed,
                 and where the mouse moved and clicked. A recording shows the words and pictures on the page, so it
                 can show the names of registries, items and people, and messages and comments that were on the
                 screen. It never shows what you type into a field, your gift ideas or the support team&apos;s pages,
@@ -909,7 +929,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               or the person who started it deletes their account, and so does its reservation of the item, even if
               the owner deletes the item. We keep a note of
               each birthday email we send for 60 days, so the same one is never sent twice, and the record of each
-              notification we send for 30 days. Deleted information stays in our own encrypted backups until
+              notification we send, and of each email about replies to your comments, for 30 days. Deleted information stays in our own encrypted backups until
               they expire: we keep each night&apos;s copy for 30 days, and one copy a month for a year. It can also
               stay in our
               providers&apos; backups, and records of emails already sent can stay in our email service&apos;s logs,
@@ -923,7 +943,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             <P>
               Every connection to Regibee is encrypted. Access rules in the database let each person reach only what
               they&apos;re allowed to. Guest lists, gift exchanges, groups, group gifts, follows, blocks, the
-              notes of birthday emails sent and the records of notifications sent can be read only by our server. Our support team can access the
+              notes of birthday emails sent and the records of notifications and reply emails sent can be read only by our server. Our support team can access the
               information in your account, including private registries and gift ideas, when they need to help with
               a problem. No system
               is perfectly secure, so if you find a problem, please email us at <ContactEmail />.

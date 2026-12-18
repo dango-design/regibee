@@ -9,6 +9,7 @@ import * as WebBrowser from "expo-web-browser";
 import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { Icon, type IconName } from "@/components/icon";
+import { PASSWORD_WORDS } from "@shared/account-password";
 import { BIRTHDAY_REMINDER_DAYS } from "@shared/gift-profile";
 import { GIFT_EMAIL_CHOICES, GIFT_EMAILS_HINT, type GiftEmails } from "@shared/gift-emails";
 
@@ -214,6 +215,17 @@ function AccountSections() {
               label="Email address"
               detail={data.email.pending ? `Waiting on ${data.email.pending}` : data.email.address}
               onPress={() => router.push("/account/email")}
+            />
+          </>
+        ) : null}
+        {data?.email && data.hasPassword !== undefined ? (
+          <>
+            <Divider inset={52} />
+            <NavRow
+              icon="lock"
+              label={PASSWORD_WORDS.title}
+              detail={data.hasPassword ? undefined : "Not set"}
+              onPress={() => router.push("/account/password")}
             />
           </>
         ) : null}

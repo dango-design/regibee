@@ -9,16 +9,18 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { copyGuestTags, getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { guestsWithTag } from "@/lib/guest-tags";
 import { eventImageUrlPrefix } from "@/lib/event-images";
-import { normalizeThemeColor } from "@/lib/event-colors";
 import { noEmailsMessage, reserveEmails, settleEmails, takenAllowance, visitorEmailAllowance } from "@/lib/email-budget";
 import { notEnoughLeftMessage } from "@/lib/account-levels";
 import {
   eventHostIds,
   canManageRegistry,
   getEventForEditor,
+  getEventForGuestManager,
   getEventForManager,
+  guestsHostCanChange,
   getEventGuests,
   getEventHosts,
+  linkableProfiles,
   getEventRegistries,
   getExchangeExclusions,
   getGiftExchange,
@@ -31,6 +33,8 @@ import { copySignupSheet, insertSignupSheet } from "@/lib/signups-server";
 import { track } from "@/lib/analytics-server";
 import { reminderFromInvitation, sendAudience } from "@/lib/event-sends";
 import { latestSendContent, sendRightAway } from "@/lib/event-sends-server";
+import { changeNoticeRecipients, changeSubject, sendChangeNotice } from "@/lib/event-change-server";
+import { holdEmail } from "@/lib/held-emails-server";
 import {
   MAX_CLAIM_NOTE_LENGTH,
   claimsByGuest,
@@ -45,12 +49,7 @@ import {
   eventHasPassed,
   exchangeKind,
   formatEventDate,
-  formatEventTime,
   isEmail,
-  isEventType,
-  isExchangeKind,
-  isTimeZone,
-  MAX_GIFT_NOTE_LENGTH,
   MAX_GUESTS_PER_EVENT,
   MAX_MORE_LISTS,
   MAX_PARTY_SIZE_LIMIT,
@@ -58,43 +57,32 @@ import {
   summarizeRsvps,
   type EventDetails,
   type EventGuest,
-  type ExchangeKind,
   type GiftExchange,
   type ParsedGuest,
   type RsvpStatus,
 } from "@/lib/events";
-import { isAddressAudience, type AddressAudience } from "@/lib/exchange-addresses";
+import { readExchangeForm, readExchangeSettings, type ExchangeForm } from "@/lib/exchange-settings";
 import { drawNames, orderedPair, type Pair } from "@/lib/gift-exchange";
 import {
   admitFamily,
   admitRsvp,
   approvedStatus,
-  cleanVideoUrl,
-  isJoinMode,
   isRequest,
   joinMode,
-  joinModeColumns,
-  readCapacity,
   rsvpClosedReason,
   waitlistToAdmit,
 } from "@/lib/event-rsvp-rules";
-import { readEventDesign, readEventPattern, readTitleFont } from "@/lib/event-design";
 import { parseDropTarget } from "@/lib/manual-order";
 import { MAX_GUEST_ORDER, moveFamilyInOrder, orderGuests } from "@/lib/guest-order";
 import { cleanPhone } from "@/lib/text-invites";
-import { dateIn, emailedGuestIds } from "@/lib/event-updates";
+import { dateIn } from "@/lib/event-updates";
 import { PLAN_PARTS, dateMover, readPlanOptions, yearLater, type PlanAgainOptions, type PlanPart } from "@/lib/plan-again";
 import {
   cleanComment,
-  cleanGuestListGroups,
   commentAnswer,
-  groupsFromShows,
-  isGuestListShows,
-  legacyGuestListShows,
 } from "@/lib/event-guest-list";
 import { postRsvpComment } from "@/lib/event-comments-server";
 import { emailStopped, withStopped } from "@/lib/email-bounces";
-import { cleanPlaceId } from "@/lib/place-search";
 import { applyEventHolds, applyEventHoldsForEvent } from "@/lib/event-holds-server";
 import { isUuid } from "@/lib/extension";
 import { newGuestIds, newHouseholdIds, newPeople, personKey, type GroupMember, type Person } from "@/lib/groups";
@@ -129,7 +117,6 @@ import {
   notifyWaitlistAdmitted,
   rsvpHeadline,
   sendEventCancelledEmails,
-  sendEventChangeEmails,
   stillEmailed,
 } from "@/lib/email";
 import { rsvpPushBody } from "@/lib/push";
@@ -139,9 +126,6 @@ import {
   cancellationRecipients,
   changeAudienceCounts,
   changeAudienceStopped,
-  changeNotice,
-  changeRecipients,
-  changeSummary,
   changedParts,
   cleanReminderNote,
   familyEmails,
@@ -154,7 +138,6 @@ import {
 } from "@/lib/event-updates";
 import {
   answerLines,
-  cleanQuestions,
   defaultQuestions,
   isNamesQuestion,
   readAnswers,
@@ -185,9 +168,22 @@ import { EVENT_LINK, linkSlug } from "@/lib/link-names";
 import { findListBySlug } from "@/lib/list-links";
 import type { PhotoAsk } from "@/lib/photo-ask";
 import { photoAskFor } from "@/lib/photo-ask-server";
+import { DEFAULT_LIST_VISIBILITY } from "@/lib/list-access";
 import { insertRegistry } from "@/lib/registry-create";
-import { keepOnlyHosts, readShownHosts, shownHostsColumns, shownHostsProblem, type ShownHost } from "@/lib/shown-hosts";
-import { VIEW_ONLY_ERROR, canHandOffTo, isCoHostRole, readCoHostRole, type CoHostRole } from "@/lib/event-host-roles";
+import { keepOnlyHosts, linkedProfiles, readShownHosts, shownHostsColumns, type ShownHost } from "@/lib/shown-hosts";
+import { DATE_PATTERN, olderBuildGroups, readEventForm, readEventSettings, text } from "@/lib/event-form-data";
+import {
+  NOT_YOUR_GUEST_ERROR,
+  canAddGuests,
+  canEditEvent,
+  canHandOffTo,
+  canManageGuests,
+  isCoHostRole,
+  readCoHostRole,
+  roleError,
+  weakerRoles,
+  type CoHostRole,
+} from "@/lib/event-host-roles";
 import { canAskForEmailChange, emailChangeProblem, readRequestedEmail } from "@/lib/guest-email-change";
 
 type Result<T = object> = ({ error: null } & T) | { error: string };
@@ -196,17 +192,36 @@ type Result<T = object> = ({ error: null } & T) | { error: string };
 
 /**
  * The signed-in account and the event, when they host it. Every action that
- * changes an event goes through here. By default it refuses a co-host who
- * can only view (src/lib/event-host-roles.ts). Pass "view" only for what a
- * view-only co-host may do: leaving the event.
+ * changes an event goes through here. By default it's for hosts who can edit
+ * the event (src/lib/event-host-roles.ts). Pass "guests" for what a co-host
+ * who manages guests may do, and "add" for what one who adds guests may do,
+ * such as adding them. For changing guests, use requireGuestChange, which
+ * also checks whose they are. Pass "view" only for what a view-only co-host
+ * may do: leaving the event.
  */
-async function requireEventManager(eventId: string, need: "edit" | "view" = "edit") {
+async function requireEventManager(eventId: string, need: "edit" | "guests" | "add" | "view" = "edit") {
   const { user, error } = await requireAccount();
   if (error || !user) return { error: error ?? "You need an account to do this." } as const;
   const found = await getEventForManager(eventId, user.id);
   if (!found) return { error: "That event wasn't found, or you can't manage it." } as const;
-  if (need === "edit" && !found.canEdit) return { error: VIEW_ONLY_ERROR } as const;
+  const allowed =
+    need === "view" ||
+    (need === "add" ? canAddGuests(found.role) : need === "guests" ? canManageGuests(found.role) : canEditEvent(found.role));
+  if (!allowed) return { error: roleError(found.role) } as const;
   return { error: null, user, ...found } as const;
+}
+
+/**
+ * The same, for changing these guests: a co-host who can only add guests may
+ * change the ones they added, with their families (changeableGuestIds in
+ * src/lib/event-host-roles.ts).
+ */
+async function requireGuestChange(eventId: string, guestIds: string[]) {
+  const access = await requireEventManager(eventId, "add");
+  if (access.error !== null) return access;
+  const canChange = await guestsHostCanChange(eventId, access.role, access.user.id);
+  if (!guestIds.every(canChange)) return { error: NOT_YOUR_GUEST_ERROR } as const;
+  return access;
 }
 
 function revalidateEvent(event: Pick<EventDetails, "id" | "slug">) {
@@ -218,11 +233,13 @@ function revalidateEvent(event: Pick<EventDetails, "id" | "slug">) {
 /**
  * A new guest row. The account link comes along only when there is one, for
  * someone invited from a follow (src/lib/guest-emails.ts), so the email
- * stays private on the copy too.
+ * stays private on the copy too. `invitedBy` is the host adding them: a
+ * co-host who can only add guests may change the ones they added.
  */
-function guestRow(eventId: string, person: Person, households: Map<string, string> = new Map()) {
+function guestRow(eventId: string, person: Person, invitedBy: string | null, households: Map<string, string> = new Map()) {
   return {
     event_id: eventId,
+    invited_by: invitedBy,
     name: person.name,
     email: person.email,
     token: generateGuestToken(),
@@ -266,245 +283,7 @@ function newHouseholdId(): string {
   return crypto.randomUUID();
 }
 
-// ── Reading the event form ───────────────────────────────────
-
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-function text(formData: FormData, name: string, max: number): string | null {
-  const value = (formData.get(name) as string | null)?.trim() ?? "";
-  return value ? value.slice(0, max) : null;
-}
-
-function dateField(formData: FormData, name: string): string | null | "invalid" {
-  const value = (formData.get(name) as string | null)?.trim() ?? "";
-  if (!value) return null;
-  if (!DATE_PATTERN.test(value) || Number(value.slice(0, 4)) < 1000) return "invalid";
-  return value;
-}
-
-function timeField(formData: FormData, name: string): string | null | "invalid" {
-  const value = (formData.get(name) as string | null)?.trim() ?? "";
-  if (!value) return null;
-  const short = value.slice(0, 5);
-  return TIME_PATTERN.test(short) ? short : "invalid";
-}
-
-type EventFields = Omit<
-  EventDetails,
-  "id" | "owner_id" | "slug" | "image_url" | "repeated_from" | "created_at" | "updated_at" | "cancelled_at" | "cancel_note"
->;
-
-function readEventForm(
-  formData: FormData,
-): { fields: EventFields; hostsShown: ShownHost[] | null } | { error: string } {
-  const title = text(formData, "title", 120);
-  if (!title) return { error: "Give your event a name." };
-
-  // Who the "Hosted by" line names (src/lib/shown-hosts.ts). Older app builds
-  // send only the line as text, in hostedBy (shownHostsColumns).
-  let hostsShown: ShownHost[] | null = null;
-  const rawHosts = formData.get("hostsShown");
-  if (rawHosts !== null) {
-    try {
-      hostsShown = readShownHosts(JSON.parse(String(rawHosts))) ?? [];
-    } catch {
-      return { error: "Hosted by didn't come through. Try again." };
-    }
-    const problem = shownHostsProblem(hostsShown);
-    if (problem) return { error: problem };
-  }
-
-  // The RSVP questions, when the form sent them. Missing leaves them as they are.
-  let questions: EventFields["rsvp_questions"];
-  const rawQuestions = formData.get("rsvpQuestions");
-  if (rawQuestions !== null) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(String(rawQuestions));
-    } catch {
-      return { error: "The RSVP questions didn't come through. Try again." };
-    }
-    const cleaned = cleanQuestions(parsed);
-    if ("error" in cleaned) return { error: cleaned.error };
-    questions = cleaned.questions;
-  }
-  const rawRemind = formData.get("remindDayBefore");
-  // Missing, as from an older app, keeps what's saved.
-  const rawAutoRsvp = formData.get("autoRsvpReminder");
-  const rawRetryBounced = formData.get("retryBouncedEmails");
-  // The invitation's color: "" for none. Missing, as from an older app, keeps it.
-  const rawTheme = formData.get("themeColor");
-  const themeColor = rawTheme === null || String(rawTheme).trim() === "" ? null : normalizeThemeColor(rawTheme);
-  if (rawTheme !== null && String(rawTheme).trim() !== "" && !themeColor) {
-    return { error: "That color doesn't look right. Pick another." };
-  }
-
-  const rawType = formData.get("eventType");
-  const eventDate = dateField(formData, "eventDate");
-  const rsvpBy = dateField(formData, "rsvpBy");
-  const startTime = timeField(formData, "startTime");
-  const endTime = timeField(formData, "endTime");
-  if (eventDate === "invalid") return { error: "That date doesn't look right." };
-  if (rsvpBy === "invalid") return { error: "The RSVP date doesn't look right." };
-  if (startTime === "invalid" || endTime === "invalid") return { error: "That time doesn't look right." };
-  if (endTime && !startTime) return { error: "Add a start time, or clear the end time." };
-
-  const rawZone = (formData.get("timeZone") as string | null)?.trim() ?? "";
-  const timeZone = rawZone && isTimeZone(rawZone) ? rawZone : null;
-
-  // The fields below came after the phone app's first builds. A field an
-  // older build doesn't send keeps what's saved.
-  const rawCapacity = formData.get("capacity");
-  const capacity = rawCapacity === null ? undefined : readCapacity(rawCapacity);
-  if (capacity === "invalid") return { error: "The guest limit should be a number of people." };
-  const rawVideo = formData.get("videoUrl");
-  const videoUrl = rawVideo === null ? undefined : cleanVideoUrl(rawVideo);
-  if (videoUrl === "invalid") return { error: "The link for joining online doesn't look right. Paste the whole link." };
-  const flag = (name: string) => {
-    const raw = formData.get(name);
-    return raw === null ? undefined : raw === "true";
-  };
-  const closeAtRsvpBy = flag("closeAtRsvpBy");
-  const hideAddress = flag("hideAddress");
-  // Who can RSVP from the plain link. Older app builds send only openRsvp, as
-  // a boolean, and keep what's saved for asking to join.
-  const rawJoin = formData.get("joinMode");
-  const join = isJoinMode(rawJoin) ? joinModeColumns(rawJoin) : null;
-  const showGuestList = flag("showGuestList");
-  const allowComments = flag("allowComments");
-  // Who the guest list shows and what the comments show
-  // (src/lib/event-guest-list.ts). Older app builds don't send these, which
-  // keeps what's saved. The groups come as "yes,maybe,invited". An older
-  // build sends only the single choice, guestListShows, which createEvent
-  // and updateEvent turn into groups (guestListColumns). The single choice
-  // is kept in step with the groups, for older builds' forms.
-  const rawGroups = formData.get("guestListGroups");
-  const groups = rawGroups === null ? undefined : cleanGuestListGroups(String(rawGroups));
-  if (groups === null) return { error: "Pick at least one group for the guest list to show." };
-  const rawShows = formData.get("guestListShows");
-  const guestListAfterRsvp = flag("guestListAfterRsvp");
-  const feedRsvps = flag("feedRsvps");
-  const feedTimes = flag("feedTimes");
-  // Hide gifts from the people they're for (src/lib/event-holds-server.ts).
-  // Older app builds don't send it, which keeps what's saved.
-  const hideGifts = flag("hideGifts");
-  const rawPattern = formData.get("headerPattern");
-  const rawFont = formData.get("titleFont");
-  // The rest of the design (src/lib/event-design.ts), as JSON. Older app builds
-  // don't send it, which keeps what's saved.
-  const rawDesign = formData.get("design");
-  const locationAddress = text(formData, "locationAddress", 300);
-  // Google's id for a place picked from the suggestions. It only means
-  // something with an address. Missing, as from an older app, keeps what's
-  // saved unless the place changed (updateEvent).
-  const rawPlaceId = formData.get("locationPlaceId");
-  const placeId = rawPlaceId === null ? undefined : locationAddress ? cleanPlaceId(rawPlaceId) : null;
-
-  const rawPartySize = Number(formData.get("maxPartySize") ?? 2);
-  const maxPartySize = Number.isInteger(rawPartySize)
-    ? Math.min(Math.max(rawPartySize, 1), MAX_PARTY_SIZE_LIMIT)
-    : 2;
-
-  return {
-    hostsShown,
-    fields: {
-      event_type: isEventType(rawType) ? rawType : "other",
-      title,
-      hosted_by: text(formData, "hostedBy", 120),
-      event_date: eventDate,
-      start_time: startTime,
-      end_time: endTime,
-      time_zone: timeZone,
-      location_name: text(formData, "locationName", 120),
-      location_address: locationAddress,
-      ...(placeId !== undefined && { location_place_id: placeId }),
-      message: text(formData, "message", 2000),
-      rsvp_by: rsvpBy,
-      max_party_size: maxPartySize,
-      ...(join ?? { open_rsvp: formData.get("openRsvp") !== "false" }),
-      ...(hideAddress !== undefined && { hide_address: hideAddress }),
-      email_host_on_rsvp: formData.get("emailHostOnRsvp") !== "false",
-      // Missing, as from an older app build, keeps what's saved.
-      ...(rawRetryBounced !== null && { retry_bounced_emails: rawRetryBounced === "true" }),
-      gift_note: text(formData, "giftNote", MAX_GIFT_NOTE_LENGTH),
-      ask_kids: formData.get("askKids") === "true",
-      ...(questions !== undefined && { rsvp_questions: questions }),
-      ...(rawRemind !== null && { remind_day_before: rawRemind !== "false" }),
-      ...(rawAutoRsvp !== null && { auto_rsvp_reminder: rawAutoRsvp !== "false" }),
-      ...(rawTheme !== null && { theme_color: themeColor }),
-      ...(capacity !== undefined && { capacity }),
-      ...(videoUrl !== undefined && { video_url: videoUrl }),
-      ...(closeAtRsvpBy !== undefined && { close_at_rsvp_by: closeAtRsvpBy }),
-      ...(showGuestList !== undefined && { show_guest_list: showGuestList }),
-      ...(allowComments !== undefined && { allow_comments: allowComments }),
-      ...(groups
-        ? { guest_list_groups: groups, guest_list_shows: legacyGuestListShows(groups) }
-        : isGuestListShows(rawShows) && { guest_list_shows: rawShows }),
-      ...(guestListAfterRsvp !== undefined && { guest_list_after_rsvp: guestListAfterRsvp }),
-      ...(feedRsvps !== undefined && { feed_rsvps: feedRsvps }),
-      ...(feedTimes !== undefined && { feed_times: feedTimes }),
-      ...(hideGifts !== undefined && { hide_gifts: hideGifts }),
-      ...(rawPattern !== null && { header_pattern: readEventPattern(rawPattern) }),
-      ...(rawFont !== null && { title_font: readTitleFont(rawFont) }),
-      ...(rawDesign !== null && { design: readEventDesign(String(rawDesign)) }),
-    },
-  };
-}
-
-/**
- * The guest list's groups when an older app build saves the form. It sends
- * only the single choice (guest_list_shows) and shows the nearest one to the
- * saved groups, so a saved event keeps its groups unless the build changed
- * the choice. A new event left on the build's default gets the database's
- * default groups.
- */
-function olderBuildGroups(fields: EventFields, saved: Pick<EventDetails, "guest_list_shows"> | null): Partial<EventFields> {
-  const shows = fields.guest_list_shows;
-  if (fields.guest_list_groups !== undefined || !isGuestListShows(shows)) return {};
-  if (saved ? saved.guest_list_shows === shows : shows === "going_maybe") return {};
-  return { guest_list_groups: groupsFromShows(shows) };
-}
-
-type ExchangeForm =
-  | { enabled: false }
-  | {
-      enabled: true;
-      kind: ExchangeKind;
-      budget: string | null;
-      draw_by: string | null;
-      mailed: boolean;
-      /** Everyone gives everyone, with mailed gifts: who sees each address. */
-      address_audience?: AddressAudience;
-      /** A name draw: whether people in one family can draw each other. Missing keeps it. */
-      family_can_draw?: boolean;
-    };
-
-// The gift exchange settings. Missing fields mean the form didn't include
-// them, which leaves the exchange as it is.
-function readExchangeForm(formData: FormData): ExchangeForm | null | { error: string } {
-  const enabled = formData.get("exchangeEnabled");
-  if (enabled === null) return null;
-  if (enabled !== "true") return { enabled: false };
-  const rawKind = formData.get("exchangeKind");
-  const kind: ExchangeKind = isExchangeKind(rawKind) ? rawKind : "draw";
-  const drawBy = dateField(formData, "exchangeDrawBy");
-  if (drawBy === "invalid") return { error: "The draw date doesn't look right." };
-  // Everyone gives everyone has no draw. Either kind can mail its gifts.
-  const mailed = formData.get("exchangeMailed") === "true";
-  const rawAudience = formData.get("exchangeAddresses");
-  const familyCanDraw = formData.get("exchangeFamilyCanDraw");
-  return {
-    enabled: true,
-    kind,
-    budget: text(formData, "exchangeBudget", 40),
-    draw_by: kind === "draw" ? drawBy : null,
-    mailed,
-    ...(kind === "everyone" && mailed && isAddressAudience(rawAudience) ? { address_audience: rawAudience } : {}),
-    // Older app builds don't send it, which keeps what's saved.
-    ...(familyCanDraw !== null ? { family_can_draw: familyCanDraw === "true" } : {}),
-  };
-}
+// ── Reading the event form (src/lib/event-form-data.ts has the rest) ──
 
 // ── Linked registries ────────────────────────────────────────
 
@@ -686,13 +465,22 @@ async function hideReservationsOnLinkedLists(eventId: string, _userId: string) {
 /** Finds a registry from a pasted link, so the event form can show its name before saving. */
 export async function lookupRegistryLink(
   link: string,
-): Promise<Result<{ registry: { id: string; title: string; honoree: string | null } }>> {
+): Promise<Result<{ registry: { id: string; title: string; honoree: string | null; eventCanHide: boolean; isRegistry: boolean } }>> {
   const { user, error } = await requireAccount();
   if (error || !user) return { error: error ?? "You need an account to do this." };
   if (!registrySlugFromLink(link)) return { error: "Paste a registry link, like regibee.com/r/remi-and-max-1a2b." };
   const found = await resolveRegistryLink(link);
   if (!found) return { error: "No registry has that link. Check it and try again." };
-  return { error: null, registry: { id: found.id, title: found.title, honoree: found.honoree } };
+  return {
+    error: null,
+    registry: {
+      id: found.id,
+      title: found.title,
+      honoree: found.honoree,
+      eventCanHide: found.eventCanHide,
+      isRegistry: found.isRegistry,
+    },
+  };
 }
 
 /**
@@ -750,8 +538,8 @@ export async function createEvent(formData: FormData): Promise<Result<{ id: stri
 
   // A form that didn't send questions gets the occasion's.
   const questions = form.fields.rsvp_questions ?? defaultQuestions(occasionDefaults(form.fields.event_type)?.questions);
-  // A new event has one host: whoever made it. Anyone else on the line is a name.
-  const sentHosts = form.hostsShown && keepOnlyHosts(form.hostsShown, new Set([user.id]));
+  // A new event has one host: whoever made it.
+  const sentHosts = await checkedHosts([user.id], form.hostsShown);
   const { data, error } = await supabaseAdmin
     .from("events")
     .insert({
@@ -808,10 +596,7 @@ export async function updateEvent(
   const links = await readRegistryLinks(formData, access.user.id, linked);
   if ("error" in links) return { error: links.error };
 
-  // Only the event's hosts stay on the "Hosted by" line as accounts.
-  const sentHosts =
-    form.hostsShown &&
-    keepOnlyHosts(form.hostsShown, new Set((await getEventHosts(access.event)).map((h) => h.userId)));
+  const sentHosts = await checkedEventHosts(access.event, form.hostsShown);
   const changes: Record<string, unknown> = {
     ...form.fields,
     ...olderBuildGroups(form.fields, access.event),
@@ -819,15 +604,6 @@ export async function updateEvent(
     // The link follows the title. The old one redirects (src/lib/event-links.ts).
     slug: await slugForTitle(access.event, form.fields.title),
   };
-  // An older app build doesn't send the place id. If it changed the place,
-  // the saved id points at the old one, so drop it.
-  if (
-    form.fields.location_place_id === undefined &&
-    ((access.event.location_name ?? null) !== form.fields.location_name ||
-      (access.event.location_address ?? null) !== form.fields.location_address)
-  ) {
-    changes.location_place_id = null;
-  }
   const imageUrl = formData.get("imageUrl");
   if (typeof imageUrl === "string") {
     if (imageUrl && !imageUrl.startsWith(eventImageUrlPrefix(eventId))) {
@@ -841,6 +617,103 @@ export async function updateEvent(
     if (saved.error) return { error: saved.error };
   }
 
+  const saved = await saveEventChanges(access, changes, formData.get("notifyGuests"));
+  if (saved.error !== null) return { error: saved.error };
+
+  if (links.ids) {
+    const linkedLists = await saveRegistryLinks(access.event, links.ids, access.user.id);
+    if (linkedLists.error) return { error: linkedLists.error };
+  }
+  await afterEventChanges(access, saved.nextEvent);
+  return { error: null, change: saved.change };
+}
+
+/**
+ * Saves only the settings someone changed: a row on the event's page sends its
+ * own fields, under the event form's names (src/lib/event-setting-fields.ts).
+ * Everything else stays as it is, so two hosts changing different settings
+ * don't undo each other. Like updateEvent, a new date, time or place hands
+ * back `change`, so the page can ask whether to tell guests.
+ */
+export async function updateEventSettings(
+  eventId: string,
+  formData: FormData,
+): Promise<Result<{ change: PendingChange | null }>> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+
+  const read = readEventSettings(formData, access.event);
+  if ("error" in read) return { error: read.error };
+  const changes: Record<string, unknown> = { ...read.changes };
+  if (read.changes.hosted_by !== undefined) {
+    const sentHosts = await checkedEventHosts(access.event, read.hostsShown);
+    Object.assign(changes, shownHostsColumns(sentHosts, read.changes.hosted_by, access.event.hosts_shown));
+  }
+  // The link follows the title. The old one redirects (src/lib/event-links.ts).
+  if (read.changes.title) changes.slug = await slugForTitle(access.event, read.changes.title);
+
+  const saved = await saveEventChanges(access, changes, "ask");
+  if (saved.error !== null) return { error: saved.error };
+  await afterEventChanges(access, saved.nextEvent);
+  return { error: null, change: saved.change };
+}
+
+/**
+ * Saves the gift exchange settings someone changed on the event's Settings
+ * tab, or turns the exchange on or off (src/lib/exchange-settings.ts). The
+ * rest stay as they are, as with updateEventSettings.
+ */
+export async function updateExchangeSettings(eventId: string, formData: FormData): Promise<Result> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  const form = readExchangeSettings(formData, await getGiftExchange(eventId));
+  if (!form) return { error: null };
+  if ("error" in form) return { error: form.error };
+  // A meal train has no get-together to give gifts at, so its page offers none.
+  if (form.enabled && hidesAddressUntilSignup(access.event.event_type)) {
+    return { error: "A meal train can't have a gift exchange." };
+  }
+  const saved = await saveExchange(eventId, form);
+  if (saved.error) return { error: saved.error };
+  await afterEventChanges(access, access.event);
+  return { error: null };
+}
+
+type EventAccess = Extract<Awaited<ReturnType<typeof requireEventManager>>, { error: null }>;
+
+/**
+ * The "Hosted by" line from a form, keeping only the links it may have: to
+ * the event's hosts and to people they follow (linkableProfiles). Null when
+ * the form didn't send the line as a list.
+ */
+async function checkedHosts(hostIds: string[], sent: ShownHost[] | null): Promise<ShownHost[] | null> {
+  if (!sent) return null;
+  const people = await linkableProfiles(hostIds, linkedProfiles(sent));
+  return keepOnlyHosts(sent, new Set(hostIds), new Set(people.map((p) => p.publicId)));
+}
+
+async function checkedEventHosts(event: EventDetails, sent: ShownHost[] | null): Promise<ShownHost[] | null> {
+  return sent && checkedHosts((await getEventHosts(event)).map((h) => h.userId), sent);
+}
+
+/**
+ * Writes an event's changed columns, and works out whether guests should hear
+ * about a new date, time or place (`notify` is the form's notifyGuests: see
+ * updateEvent).
+ */
+async function saveEventChanges(
+  access: EventAccess,
+  changes: Record<string, unknown>,
+  notify: FormDataEntryValue | null,
+): Promise<Result<{ nextEvent: EventDetails; change: PendingChange | null }>> {
+  const eventId = access.event.id;
+  // An older app build doesn't send the place id. If it changed the place,
+  // the saved id points at the old one, so drop it.
+  const moved = (["location_name", "location_address"] as const).some(
+    (column) => changes[column] !== undefined && changes[column] !== (access.event[column] ?? null),
+  );
+  if (moved && changes.location_place_id === undefined) changes.location_place_id = null;
+
   const { error } = await supabaseAdmin.from("events").update(changes).eq("id", eventId);
   if (error) {
     console.error("[events] Failed to update event:", error);
@@ -852,7 +725,6 @@ export async function updateEvent(
   const parts = changedParts(access.event, nextEvent);
   let change: PendingChange | null = null;
   if (parts.length > 0 && !access.event.cancelled_at) {
-    const notify = formData.get("notifyGuests");
     if (notify === "ask") {
       const guests = withStopped(await getEventGuests(eventId), nextEvent);
       // Nobody has the invitation yet, so there's no old version to correct.
@@ -873,19 +745,15 @@ export async function updateEvent(
       });
     }
   }
+  return { error: null, nextEvent, change };
+}
 
-  if (links.ids) {
-    const saved = await saveRegistryLinks(access.event, links.ids, access.user.id);
-    if (saved.error) return { error: saved.error };
-  }
-  await hideReservationsOnLinkedLists(eventId, access.user.id);
+/** What follows any saved change to an event. */
+async function afterEventChanges(access: EventAccess, nextEvent: EventDetails) {
+  await hideReservationsOnLinkedLists(nextEvent.id, access.user.id);
   // A higher limit, or none, makes room for people on the waitlist.
-  if (form.fields.capacity !== undefined && form.fields.capacity !== access.event.capacity) {
-    await admitFromWaitlist(nextEvent);
-  }
-
+  if (nextEvent.capacity !== access.event.capacity) await admitFromWaitlist(nextEvent);
   revalidateEvent(nextEvent);
-  return { error: null, change };
 }
 
 function whenAndWhere(event: EventDetails) {
@@ -905,7 +773,9 @@ function whenAndWhere(event: EventDetails) {
  * the old date, time and place from that answer. The email goes to the
  * guests in `audience` (changeRecipients), and a line about the change goes
  * on the invitation for everyone with its link, guests with no email
- * included.
+ * included. It sends right away: the website and the app now ask first and
+ * hold it for the undo wait (checkEventChange, holdEventChange). Older app
+ * builds still call this.
  */
 export async function sendEventChange(
   eventId: string,
@@ -914,21 +784,73 @@ export async function sendEventChange(
   const access = await requireEventManager(eventId);
   if (access.error !== null) return { error: access.error };
   if (access.event.cancelled_at) return { error: CANCELLED };
-  if (!isChangeAudience(input?.audience)) return { error: "Choose who gets it." };
-  const before = readWhenAndWhere(input?.before);
-  if (!before) return { error: "That didn't come through. Try again." };
-  const parts = changedParts(before, access.event);
-  if (parts.length === 0) return { error: "The date, time and place are the same as before." };
+  const change = readChange(access.event, input);
+  if (change.error !== null) return { error: change.error };
   const result = await sendChangeNotice(
-    { ...access.event, ...before },
+    { ...access.event, ...change.before },
     access.event,
-    parts,
+    change.parts,
     { id: access.user.id, email: access.user.email ?? null },
-    input.audience,
+    change.audience,
     "refuse",
   );
   revalidateEvent(access.event);
   return result;
+}
+
+/** Reads a change notice's input: the old details, what changed since, and the audience. */
+function readChange(event: EventDetails, input: { before: unknown; audience: unknown } | null | undefined) {
+  if (!isChangeAudience(input?.audience)) return { error: "Choose who gets it." } as const;
+  const before = readWhenAndWhere(input?.before);
+  if (!before) return { error: "That didn't come through. Try again." } as const;
+  const parts = changedParts(before, event);
+  if (parts.length === 0) return { error: "The date, time and place are the same as before." } as const;
+  return { error: null, before, parts, audience: input.audience } as const;
+}
+
+/**
+ * Who an email about a change would reach now, for the host's last look
+ * before it goes: the names each email greets, one per email, and its
+ * subject. It sends nothing.
+ */
+export async function checkEventChange(
+  eventId: string,
+  input: { before: unknown; audience: ChangeAudience },
+): Promise<Result<{ names: string[]; emails: number; subject: string }>> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  if (access.event.cancelled_at) return { error: CANCELLED };
+  const change = readChange(access.event, input);
+  if (change.error !== null) return { error: change.error };
+  const recipients = await changeNoticeRecipients(access.event, change.audience);
+  return {
+    error: null,
+    names: recipients.map((r) => r.greeting),
+    emails: recipients.length,
+    subject: changeSubject(change.parts, access.event),
+  };
+}
+
+/**
+ * Saves an email about a change to go once the undo wait is over
+ * (src/lib/held-emails-server.ts). The page then calls deliverHeldEmail or
+ * undoHeldEmail in src/lib/actions/event-messages.ts. Nothing is emailed here.
+ */
+export async function holdEventChange(
+  eventId: string,
+  input: { before: unknown; audience: ChangeAudience },
+): Promise<Result<{ heldId: string; sendAt: string; emails: number }>> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  if (access.event.cancelled_at) return { error: CANCELLED };
+  const change = readChange(access.event, input);
+  if (change.error !== null) return { error: change.error };
+  const [recipients, held] = await Promise.all([
+    changeNoticeRecipients(access.event, change.audience),
+    holdEmail(eventId, "change", { before: change.before, audience: change.audience }, access.user.id),
+  ]);
+  if (held.error !== null) return { error: held.error };
+  return { error: null, heldId: held.heldId, sendAt: held.sendAt, emails: recipients.length };
 }
 
 // ── Waitlists ────────────────────────────────────────────────
@@ -1044,91 +966,6 @@ export async function uncancelEvent(eventId: string): Promise<Result> {
 /** The error for an action a cancelled event doesn't allow. */
 const CANCELLED = "This event is cancelled. Undo the cancellation first.";
 
-/**
- * Emails the guests in `audience` that the date, time or place changed, and
- * logs it on the event's messages, which puts a line about it on the
- * invitation. Guests with no email address see that line instead (#129).
- *
- * Everyone or no one: a notice to only some guests would leave the rest with
- * the old details. Past today's email limit, "refuse" sends nothing and says
- * why, so the host can try again later. "skip", for an older app build's
- * save, posts the line on the invitation without emailing.
- */
-async function sendChangeNotice(
-  before: EventDetails,
-  nextEvent: EventDetails,
-  parts: ReturnType<typeof changedParts>,
-  sender: { id: string; email: string | null },
-  audience: ChangeAudience,
-  overLimit: "refuse" | "skip",
-): Promise<Result<{ sent: number }>> {
-  const [guests, sheet, hostName] = await Promise.all([
-    getEventGuests(nextEvent.id),
-    getSignupSheet(nextEvent.id),
-    hostNameFor(nextEvent, sender.id),
-  ]);
-  const signedUp = sheet ? claimsByGuest(sheet) : new Map();
-  // A kid with no address hears through their family (familyEmails).
-  let recipients = changeRecipients(withStopped(guests, nextEvent), audience);
-  const emailCount = recipients.length;
-  const reservation = await reserveEmails(sender.id, "change", emailCount, { allOrNothing: true });
-  if (reservation.granted === 0 && recipients.length > 0) {
-    if (overLimit === "refuse") {
-      return {
-        error: reservation.failed
-          ? noEmailsMessage(reservation)
-          : notEnoughLeftMessage(emailCount, reservation.left, "message"),
-      };
-    }
-    console.warn(`[events] Didn't email a change to ${recipients.length} guests: over the email limit or the check failed.`);
-    recipients = [];
-  }
-  const { sent, emails, error } =
-    recipients.length > 0
-      ? await sendEventChangeEmails({
-          before,
-          after: nextEvent,
-          parts,
-          hostName,
-          replyTo: sender.email,
-          guests: recipients.map((g) => ({
-            name: g.greeting,
-            email: g.email,
-            token: g.token,
-            profile_id: g.profile_id,
-            signedUp: g.covers.some((c) => signedUp.has(c.id)),
-          })),
-        })
-      : { sent: 0, emails: 0, error: null };
-  await settleEmails(reservation, emails);
-  // Nothing went out, so the host tries again rather than posting it twice.
-  if (overLimit === "refuse" && sent === 0 && error) return { error };
-  const when = nextEvent.event_date
-    ? [formatEventDate(nextEvent.event_date), formatEventTime(nextEvent)].filter(Boolean).join(", ")
-    : formatEventTime(nextEvent);
-  // A meal train's new place is emailed only to guests who signed up
-  // (eventChangeEmail), so the others aren't named as reached.
-  const helpersOnly = hidesAddressUntilSignup(nextEvent.event_type) && parts.every((part) => part === "place");
-  const reached = helpersOnly ? recipients.filter((g) => g.covers.some((c) => signedUp.has(c.id))) : recipients;
-  const { error: saveError } = await supabaseAdmin.from("event_messages").insert({
-    event_id: nextEvent.id,
-    sent_by: sender.id,
-    kind: "change",
-    audience,
-    subject: `${changeSummary(parts)}: ${nextEvent.title}`.slice(0, 150),
-    body: changeNotice(parts, when),
-    recipients: sent,
-    guest_ids: emailedGuestIds(reached, sent),
-  });
-  if (saveError) {
-    console.error("[events] Failed to save a change notice:", saveError);
-    if (sent > 0) return { error: `Emailed to ${sent}, but it couldn't be posted on the invitation.` };
-    return { error: "It wasn't posted. Try again." };
-  }
-  if (error) return { error: `${error} ${sent} sent.` };
-  return { error: null, sent };
-}
-
 /** Sets or clears the invitation picture. The browser uploads it first. */
 export async function setEventImage(eventId: string, imageUrl: string | null): Promise<Result> {
   const access = await requireEventManager(eventId);
@@ -1186,7 +1023,7 @@ export async function addEventGuests(
   // Older app builds send null for a contact with no phone number.
   guests: (Omit<ParsedGuest, "phone"> & { phone?: string | null })[],
 ): Promise<Result<{ added: number; alreadyListed: number }>> {
-  const access = await requireEventManager(eventId);
+  const access = await requireEventManager(eventId, "add");
   if (access.error !== null) return { error: access.error };
 
   // Each person is a guest. A family typed as one ("Maria & Luis Garcia",
@@ -1267,6 +1104,7 @@ export async function addEventGuests(
     const { error } = await supabaseAdmin.from("event_guests").insert(
       toAdd.map((guest) => ({
         event_id: eventId,
+        invited_by: access.user.id,
         name: guest.name,
         email: guest.email,
         // Sent only when there is one, so adding guests still works on a
@@ -1300,7 +1138,7 @@ export async function inviteFollowedPeople(
   eventId: string,
   publicIds: string[],
 ): Promise<Result<{ added: number; alreadyListed: number }>> {
-  const access = await requireEventManager(eventId);
+  const access = await requireEventManager(eventId, "add");
   if (access.error !== null) return { error: access.error };
   const wanted = new Set(
     (Array.isArray(publicIds) ? publicIds : []).filter((id) => typeof id === "string").slice(0, MAX_GUESTS_PER_EVENT),
@@ -1334,7 +1172,7 @@ export async function inviteFollowedPeople(
     return { error: `An event can have up to ${MAX_GUESTS_PER_EVENT} guests.` };
   }
   if (toAdd.length > 0) {
-    const { error } = await supabaseAdmin.from("event_guests").insert(toAdd.map((g) => guestRow(eventId, g)));
+    const { error } = await supabaseAdmin.from("event_guests").insert(toAdd.map((g) => guestRow(eventId, g, access.user.id)));
     if (error) {
       console.error("[events] Failed to invite people they follow:", error);
       return { error: "Those people weren't added. Try again." };
@@ -1367,7 +1205,7 @@ export async function updateEventGuest(
     members?: MemberInput[] | null;
   },
 ): Promise<Result> {
-  const access = await requireEventManager(eventId);
+  const access = await requireGuestChange(eventId, [guestId]);
   if (access.error !== null) return { error: access.error };
 
   const name = cleanPersonName(changes.name);
@@ -1432,11 +1270,11 @@ export async function updateEventGuest(
  * can have their own email. Sends nothing.
  */
 export async function addToFamily(eventId: string, guestId: string, people: MemberInput[]): Promise<Result<{ added: number }>> {
-  const access = await requireEventManager(eventId);
+  const access = await requireGuestChange(eventId, [guestId]);
   if (access.error !== null) return { error: access.error };
   const { data: found } = await supabaseAdmin
     .from("event_guests")
-    .select("id, household_id, invited_at, invite_method, max_party_size, rsvp_status")
+    .select("id, household_id, invited_at, invite_method, max_party_size, rsvp_status, invited_by")
     .eq("id", guestId)
     .eq("event_id", eventId)
     .maybeSingle();
@@ -1473,6 +1311,8 @@ export async function addToFamily(eventId: string, guestId: string, people: Memb
   const { error } = await supabaseAdmin.from("event_guests").insert(
     cleaned.map((p, i) => ({
       event_id: eventId,
+      // Still the family of whoever added it, whichever host adds someone.
+      invited_by: found.invited_by ?? null,
       name: p.name,
       email: p.email,
       is_kid: p.kid,
@@ -1500,7 +1340,7 @@ export async function addToFamily(eventId: string, guestId: string, people: Memb
  * with one person is someone on their own again.
  */
 export async function leaveFamily(eventId: string, guestId: string): Promise<Result> {
-  const access = await requireEventManager(eventId);
+  const access = await requireGuestChange(eventId, [guestId]);
   if (access.error !== null) return { error: access.error };
   const { data: found } = await supabaseAdmin
     .from("event_guests")
@@ -1555,7 +1395,7 @@ export async function updateFamily(
   guestId: string,
   changes: { name?: string | null; order?: string[] },
 ): Promise<Result> {
-  const access = await requireEventManager(eventId);
+  const access = await requireGuestChange(eventId, [guestId]);
   if (access.error !== null) return { error: access.error };
   const all = await getEventGuests(eventId, { withRequests: true });
   const guest = all.find((g) => g.id === guestId);
@@ -1589,7 +1429,7 @@ export async function updateFamily(
 export async function moveGuestInList(eventId: string, guestId: string, target: unknown): Promise<Result> {
   const drop = parseDropTarget(target);
   if (!drop || typeof guestId !== "string") return { error: "That move didn't save. Try again." };
-  const access = await requireEventManager(eventId);
+  const access = await requireEventManager(eventId, "guests");
   if (access.error !== null) return { error: access.error };
   const guests = await getEventGuests(eventId);
   if (!guests.some((g) => g.id === guestId)) return { error: "That guest isn't on the list anymore." };
@@ -1620,18 +1460,40 @@ export async function setGuestRsvp(
   _partySize?: number,
   _goingIds?: string[] | null,
 ): Promise<Result> {
-  const access = await requireEventManager(eventId);
+  const access = await requireGuestChange(eventId, [guestId]);
   if (access.error !== null) return { error: access.error };
   if (!["pending", "yes", "no", "maybe"].includes(status)) return { error: "Choose an answer." };
+  // The guest limit is the event's, so going over it by hand is for hosts who
+  // manage every guest.
+  if (status === "yes" && access.event.capacity && !canManageGuests(access.role)) {
+    const all = await getEventGuests(eventId);
+    const [fits] = admitFamily({
+      capacity: access.event.capacity,
+      others: all.filter((g) => g.id !== guestId),
+      people: [{ status, current: all.find((g) => g.id === guestId)?.rsvp_status ?? null }],
+    });
+    if (fits === "waitlist") return { error: "The event is full. Ask the host to add them." };
+  }
+
+  const { data: before } = await supabaseAdmin
+    .from("event_guests")
+    .select("rsvp_status, responded_at")
+    .eq("id", guestId)
+    .eq("event_id", eventId)
+    .maybeSingle();
+  // The answer they have already. Saving it again would make a guest's own
+  // reply look like the host's.
+  if (before?.rsvp_status === status) return { error: null };
 
   // A request to join is approved or declined, never set by hand: approving
   // tells the person they're in.
+  const now = new Date().toISOString();
   const { data: saved, error } = await supabaseAdmin
     .from("event_guests")
     .update({
       rsvp_status: status,
       party_size: status === "no" ? 0 : 1,
-      responded_at: status === "pending" ? null : new Date().toISOString(),
+      responded_at: status === "pending" ? null : now,
     })
     .eq("id", guestId)
     .eq("event_id", eventId)
@@ -1639,6 +1501,17 @@ export async function setGuestRsvp(
     .select("id, is_kid");
   if (error) return { error: "The RSVP wasn't saved. Try again." };
   if (!saved || saved.length === 0) return { error: "Approve or decline this request instead." };
+  // Who did it, so hosts can tell this from the guest's own reply
+  // (src/lib/rsvp-changes.ts). The time matches the guest's responded_at.
+  const { error: changeError } = await supabaseAdmin.from("event_rsvp_changes").insert({
+    guest_id: guestId,
+    host_id: access.user.id,
+    from_status: before?.rsvp_status ?? "pending",
+    from_at: before?.responded_at ?? null,
+    to_status: status,
+    created_at: now,
+  });
+  if (changeError) console.error("[events] Failed to save who changed an RSVP:", changeError.message);
   await supabaseAdmin
     .from("event_guests")
     .update({ kids_count: saved[0].is_kid && status !== "no" ? 1 : 0 })
@@ -1660,7 +1533,7 @@ export async function setGuestRsvp(
  * their own link.
  */
 export async function approveJoinRequest(eventId: string, guestId: string): Promise<Result<{ status: "yes" | "maybe" | "waitlist" }>> {
-  const access = await requireEventManager(eventId);
+  const access = await requireEventManager(eventId, "guests");
   if (access.error !== null) return { error: access.error };
   if (access.event.cancelled_at) return { error: CANCELLED };
   const event = access.event;
@@ -1726,7 +1599,7 @@ export async function approveJoinRequest(eventId: string, guestId: string): Prom
  * approve it later. Sends the person a short email.
  */
 export async function declineJoinRequest(eventId: string, guestId: string): Promise<Result> {
-  const access = await requireEventManager(eventId);
+  const access = await requireEventManager(eventId, "guests");
   if (access.error !== null) return { error: access.error };
   const event = access.event;
   const { data: saved, error } = await supabaseAdmin
@@ -1829,7 +1702,7 @@ export async function requestEmailChange(input: EmailChangeInput): Promise<Resul
  * emailed: the guest's next email from the event goes to the new address.
  */
 export async function approveEmailChange(eventId: string, guestId: string): Promise<Result<{ email: string }>> {
-  const access = await requireEventManager(eventId);
+  const access = await requireGuestChange(eventId, [guestId]);
   if (access.error !== null) return { error: access.error };
   const event = access.event;
   const { data: found } = await supabaseAdmin
@@ -1859,7 +1732,7 @@ export async function approveEmailChange(eventId: string, guestId: string): Prom
 
 /** A host turns down a guest's new email. The guest keeps the one they had, and isn't emailed. */
 export async function declineEmailChange(eventId: string, guestId: string): Promise<Result> {
-  const access = await requireEventManager(eventId);
+  const access = await requireGuestChange(eventId, [guestId]);
   if (access.error !== null) return { error: access.error };
   const event = access.event;
   const { data: saved, error } = await supabaseAdmin
@@ -2026,7 +1899,7 @@ async function submitJoinRequest(
  * invited, and "Send invitations" doesn't email them too.
  */
 export async function markTextInvited(eventId: string, guestId: string): Promise<Result> {
-  const access = await requireEventManager(eventId);
+  const access = await requireGuestChange(eventId, [guestId]);
   if (access.error !== null) return { error: access.error };
   if (access.event.cancelled_at) return { error: CANCELLED };
   const { error } = await supabaseAdmin
@@ -2049,7 +1922,7 @@ async function releaseSignups(eventId: string, guestId: string) {
 }
 
 export async function removeEventGuest(eventId: string, guestId: string): Promise<Result> {
-  const access = await requireEventManager(eventId);
+  const access = await requireGuestChange(eventId, [guestId]);
   if (access.error !== null) return { error: access.error };
   const { error } = await supabaseAdmin.from("event_guests").delete().eq("id", guestId).eq("event_id", eventId);
   if (error) return { error: "The guest wasn't removed. Try again." };
@@ -2067,9 +1940,9 @@ export async function removeEventGuest(eventId: string, guestId: string): Promis
  * already in a family brings it along. Sends nothing.
  */
 export async function combineGuests(eventId: string, guestIds: string[]): Promise<Result<{ guestId: string }>> {
-  const access = await requireEventManager(eventId);
-  if (access.error !== null) return { error: access.error };
   const ids = [...new Set((Array.isArray(guestIds) ? guestIds : []).filter((id) => isUuid(id)))];
+  const access = await requireGuestChange(eventId, ids);
+  if (access.error !== null) return { error: access.error };
   if (ids.length < 2) return { error: "Pick two or more guests to combine." };
 
   const all = await getEventGuests(eventId, { withRequests: true });
@@ -2116,14 +1989,17 @@ async function hostNameFor(event: EventDetails, userId: string): Promise<string>
  * guest's own "Send invitation" and older app builds use this.
  */
 export async function sendEventInvites(eventId: string, guestIds?: string[]): Promise<Result<{ sent: number }>> {
-  const access = await requireEventManager(eventId);
+  const access = await requireEventManager(eventId, "add");
   if (access.error !== null) return { error: access.error };
   if (access.event.cancelled_at) return { error: CANCELLED };
 
   const guests = withStopped(await getEventGuests(eventId), access.event);
   const chosen = guestIds ? new Set(guestIds) : null;
-  const picked = guests.filter((g) =>
-    chosen ? chosen.has(g.id) : !g.invited_at && !g.invite_method && g.rsvp_status === "pending",
+  const canChange = await guestsHostCanChange(eventId, access.role, access.user.id);
+  const picked = guests.filter(
+    (g) =>
+      canChange(g.id) &&
+      (chosen ? chosen.has(g.id) : !g.invited_at && !g.invite_method && g.rsvp_status === "pending"),
   );
   const audience = sendAudience("invitation", picked, Date.now(), guests);
   if (audience.send.length === 0) {
@@ -2140,9 +2016,10 @@ export async function sendEventInvites(eventId: string, guestIds?: string[]): Pr
 
   const result = await sendRightAway(access.event, {
     kind: "invitation",
-    content: (await latestSendContent(eventId, "invitation")) ?? {},
+    content: (await latestSendContent(eventId, "invitation", access.user.id)) ?? {},
     guestIds: audience.send.map((g) => g.id),
     userId: access.user.id,
+    ownGuestsOnly: !canManageGuests(access.role),
     replyTo: access.user.email ?? null,
   });
   if (result.sent > 0) revalidateEvent(access.event);
@@ -2160,12 +2037,13 @@ export async function sendEventReminders(
   eventId: string,
   input?: { note?: string | null },
 ): Promise<Result<{ sent: number }>> {
-  const access = await requireEventManager(eventId);
+  const access = await requireEventManager(eventId, "add");
   if (access.error !== null) return { error: access.error };
   if (access.event.cancelled_at) return { error: CANCELLED };
 
   const note = cleanReminderNote(input?.note);
-  const guests = await getEventGuests(eventId);
+  const canChange = await guestsHostCanChange(eventId, access.role, access.user.id);
+  const guests = (await getEventGuests(eventId)).filter((g) => canChange(g.id));
   // Addresses that bounced twice in a row aren't emailed (src/lib/email-bounces.ts).
   const recipients = remindableGuests(guests, Date.now(), (g) => Boolean(g.email) && !emailStopped(g, access.event));
   if (recipients.length === 0) {
@@ -2174,9 +2052,10 @@ export async function sendEventReminders(
 
   const result = await sendRightAway(access.event, {
     kind: "reminder",
-    content: reminderFromInvitation(await latestSendContent(eventId, "invitation"), note ?? undefined),
+    content: reminderFromInvitation(await latestSendContent(eventId, "invitation", access.user.id), note ?? undefined),
     guestIds: recipients.map((g) => g.id),
     userId: access.user.id,
+    ownGuestsOnly: !canManageGuests(access.role),
     replyTo: access.user.email ?? null,
   });
   if (result.sent > 0) revalidateEvent(access.event);
@@ -2359,7 +2238,7 @@ async function hideReservationsOnOwnWishlist(wishlistUrl: string | null, _guestE
 
 /** A family's people as the RSVP reads them. */
 const FAMILY_COLUMNS =
-  "id, name, email, token, unnamed, is_kid, rsvp_status, added_by_guest, household_id, max_party_size, in_exchange, wishlist_url, gift_ideas, shipping_address, invited_at, responded_at, answers";
+  "id, name, email, token, unnamed, is_kid, rsvp_status, added_by_guest, household_id, max_party_size, in_exchange, wishlist_url, gift_ideas, shipping_address, invited_at, responded_at, answers, invited_by";
 
 type FamilyRow = Pick<
   EventGuest,
@@ -2380,6 +2259,7 @@ type FamilyRow = Pick<
   | "invited_at"
   | "responded_at"
   | "answers"
+  | "invited_by"
 >;
 
 /** Everyone in a guest's family, them first. */
@@ -2767,8 +2647,9 @@ export async function submitRsvp(
         name: person.name,
         unnamed: person.unnamed,
         email: person.email ?? null,
-        // They came with the family's invitation.
+        // They came with the family's invitation, so they're its host's guests too.
         invited_at: existing?.invited_at ?? null,
+        invited_by: existing?.invited_by ?? null,
       })),
   );
   if (plan.removeIds.length > 0) {
@@ -2831,7 +2712,7 @@ export async function submitRsvp(
           exchange,
           inExchange: fields.in_exchange === true || (person === mine && guest.in_exchange),
           hasWishlist: Boolean(fields.wishlist_url || fields.gift_ideas || (person === mine && (guest.wishlist_url || guest.gift_ideas))),
-          guest: { name: person.name, email: row.email as string, token: row.token },
+          guest: { name: person.name, email: row.email as string, token: row.token, unnamed: person.unnamed },
           status: savedStatusOf(person),
           partySize: 1,
           signups: person === mine && savedSheet ? { title: savedSheet.sheet.title, claims: claims.map(describeClaim) } : null,
@@ -3110,6 +2991,7 @@ export async function saveEventWishlist(input: EventWishlistInput): Promise<Resu
         console.error("[events] Failed to make a guest's wishlist:", made.error);
         return { error: "Your wishlist wasn't made. Try again." };
       }
+      trackListCreated(user.id, occasion.list);
       list = made;
       revalidatePath("/dashboard");
     } else {
@@ -3223,7 +3105,7 @@ export async function revokeCoHostInvite(eventId: string, inviteId: string): Pro
   return { error: null };
 }
 
-/** The owner removes a co-host, or a co-host of either role leaves. Nobody removes the owner. */
+/** The owner removes a co-host, or a co-host of any role leaves. Nobody removes the owner. */
 export async function removeCoHost(eventId: string, userId: string): Promise<Result> {
   // A co-host who can only view may leave. Only the owner, who can always
   // edit, removes anyone else.
@@ -3320,16 +3202,19 @@ export async function acceptCoHostInvite(token: string): Promise<Result<{ eventI
 
   if (event.owner_id !== user.id) {
     const role = readCoHostRole(invite.role);
-    // Someone who already co-hosts keeps their role, except that an
-    // invitation to edit lets a co-host who could only view edit. An
-    // invitation never takes away what someone could do.
-    const { error: insertError } =
-      role === "edit"
-        ? await supabaseAdmin.from("event_hosts").upsert({ event_id: event.id, user_id: user.id, role: "edit" })
-        : await supabaseAdmin
-            .from("event_hosts")
-            .upsert({ event_id: event.id, user_id: user.id, role: "view" }, { ignoreDuplicates: true });
+    // Someone who already co-hosts keeps their role, unless the invitation
+    // lets them do more. An invitation never takes away what someone could do.
+    const { error: insertError } = await supabaseAdmin
+      .from("event_hosts")
+      .upsert({ event_id: event.id, user_id: user.id, role }, { ignoreDuplicates: true });
     if (insertError) return { error: "That didn't work. Try again." };
+    const { error: raiseError } = await supabaseAdmin
+      .from("event_hosts")
+      .update({ role })
+      .eq("event_id", event.id)
+      .eq("user_id", user.id)
+      .in("role", weakerRoles(role));
+    if (raiseError) return { error: "That didn't work. Try again." };
   }
   // An emailed invitation is for one person. A shared link keeps working until it expires.
   if (invite.email) await supabaseAdmin.from("event_host_invites").delete().eq("id", invite.id);
@@ -3345,10 +3230,10 @@ export async function copyGuestsFromEvent(
   eventId: string,
   sourceEventId: string,
 ): Promise<Result<{ added: number; alreadyListed: number }>> {
-  const access = await requireEventManager(eventId);
+  const access = await requireEventManager(eventId, "add");
   if (access.error !== null) return { error: access.error };
-  if (!(await getEventForEditor(sourceEventId, access.user.id))) {
-    return { error: "You can only copy guests from an event you host." };
+  if (!(await getEventForGuestManager(sourceEventId, access.user.id))) {
+    return { error: "You can only copy guests from an event whose guests you manage." };
   }
   // Someone a guest added without a name was their answer, not a guest to invite again.
   const source = (await getEventGuests(sourceEventId)).filter((g) => !g.unnamed);
@@ -3373,7 +3258,7 @@ export async function copyGuestsFromEvent(
     const households = newHouseholdIds(people, newHouseholdId);
     const { data: inserted, error } = await supabaseAdmin
       .from("event_guests")
-      .insert(people.map((g) => guestRow(eventId, g, households)))
+      .insert(people.map((g) => guestRow(eventId, g, access.user.id, households)))
       .select("id");
     if (error) return { error: "The guests weren't added. Try again." };
     // Copied guests keep their tags (src/lib/guest-tags.ts). Rows come back
@@ -3391,6 +3276,15 @@ function hostsLineFor(old: EventDetails, ownerId: string) {
   const shown = readShownHosts(old.hosts_shown);
   if (!shown) return { hosted_by: old.hosted_by, hosts_shown: null };
   return shownHostsColumns(shown.filter((h) => !h.user_id || h.user_id === ownerId), null, null);
+}
+
+/** Counts a list made along with an event, or from one. These start with the default access. */
+function trackListCreated(userId: string, list: { registryType: string; eventType: string | null }) {
+  track(
+    "list_created",
+    { userId },
+    { occasion: list.eventType ?? list.registryType, access: DEFAULT_LIST_VISIBILITY },
+  );
 }
 
 /**
@@ -3439,6 +3333,9 @@ async function copyEvent(
     rsvp_questions: storedQuestions(old.rsvp_questions),
     remind_day_before: old.remind_day_before ?? true,
     auto_rsvp_reminder: old.auto_rsvp_reminder ?? true,
+    ...(old.rsvp_reminder_days && { rsvp_reminder_days: old.rsvp_reminder_days }),
+    ...(old.rsvp_reminder_content ? { rsvp_reminder_content: old.rsvp_reminder_content } : {}),
+    ...(old.day_before_note && { day_before_note: old.day_before_note }),
     show_guest_list: old.show_guest_list ?? false,
     allow_comments: old.allow_comments ?? false,
     ...(old.guest_list_shows && old.guest_list_shows !== "going_maybe" && { guest_list_shows: old.guest_list_shows }),
@@ -3475,6 +3372,7 @@ async function copyEvent(
         location_place_id: old.location_place_id ?? null,
         video_url: old.video_url ?? null,
         ...(old.hide_address && { hide_address: true }),
+        ...(old.address_after_rsvp && { address_after_rsvp: true }),
       }),
       ...(bring.has("message") && { message: old.message }),
       ...(bring.has("design") && {
@@ -3518,7 +3416,11 @@ async function copyEvent(
     const households = newHouseholdIds(people, newHouseholdId);
     const { data: inserted } = await supabaseAdmin
       .from("event_guests")
-      .insert(people.map((g) => guestRow(copy.id, g, households)))
+      .insert(
+        // Each guest stays with whoever added them, so a co-host who comes
+        // along can still change the ones they added.
+        people.map((g, i) => guestRow(copy.id, g, opts.guests ? ownerId : (carried[i].invited_by ?? null), households)),
+      )
       .select("id, name, email");
     const rows = (inserted || []) as { id: string; name: string; email: string | null }[];
     if (opts.guests) {
@@ -3581,6 +3483,7 @@ async function copyEvent(
 
   await hideReservationsOnLinkedLists(copy.id, ownerId);
 
+  track("event_created", { userId: ownerId }, { occasion: old.event_type });
   revalidatePath("/dashboard/events");
   return { error: null, id: copy.id };
 }
@@ -3612,7 +3515,7 @@ export async function saveGuestListAsGroup(
   name: string,
   tagId?: string | null,
 ): Promise<Result<{ groupId: string }>> {
-  const access = await requireEventManager(eventId);
+  const access = await requireEventManager(eventId, "guests");
   if (access.error !== null) return { error: access.error };
   let guests = await getEventGuests(eventId);
   if (typeof tagId === "string" && tagId) {
@@ -3657,10 +3560,11 @@ export async function addGuestsToGroup(
   groupId: string | null,
   newGroupName?: string | null,
 ): Promise<Result<{ groupId: string; added: number; alreadyListed: number }>> {
-  const access = await requireEventManager(eventId);
+  const access = await requireEventManager(eventId, "add");
   if (access.error !== null) return { error: access.error };
   const wanted = new Set(Array.isArray(guestIds) ? guestIds.filter((id) => typeof id === "string") : []);
-  const guests = (await getEventGuests(eventId)).filter((g) => wanted.has(g.id));
+  const canChange = await guestsHostCanChange(eventId, access.role, access.user.id);
+  const guests = (await getEventGuests(eventId)).filter((g) => wanted.has(g.id) && canChange(g.id));
   if (guests.length === 0) return { error: "Choose guests first." };
   const people = guestsAsPeople(guests);
 
@@ -3687,7 +3591,7 @@ export async function inviteGroupToEvent(
   eventId: string,
   groupId: string,
 ): Promise<Result<{ added: number; alreadyListed: number }>> {
-  const access = await requireEventManager(eventId);
+  const access = await requireEventManager(eventId, "add");
   if (access.error !== null) return { error: access.error };
   const group = await getGroupForOwner(groupId, access.user.id);
   if (!group) return { error: "You can only invite your own groups." };
@@ -3700,7 +3604,7 @@ export async function inviteGroupToEvent(
   if (toAdd.length > 0) {
     // Families stay families, each with a new household id.
     const households = newHouseholdIds(toAdd, newHouseholdId);
-    const { error } = await supabaseAdmin.from("event_guests").insert(toAdd.map((g) => guestRow(eventId, g, households)));
+    const { error } = await supabaseAdmin.from("event_guests").insert(toAdd.map((g) => guestRow(eventId, g, access.user.id, households)));
     if (error) return { error: "The guests weren't added. Try again." };
   }
   if (!access.event.group_id && access.event.owner_id === access.user.id) {
@@ -3770,7 +3674,8 @@ export async function startGroupExchange(groupId: string, kind?: unknown): Promi
     .insert({ event_id: event.id, ...(kind === "everyone" ? { kind: "everyone" } : {}) });
   const people = newPeople([], members.map(groupPerson));
   const households = newHouseholdIds(people, newHouseholdId);
-  await supabaseAdmin.from("event_guests").insert(people.map((m) => guestRow(event.id, m, households)));
+  await supabaseAdmin.from("event_guests").insert(people.map((m) => guestRow(event.id, m, user.id, households)));
+  track("event_created", { userId: user.id }, { occasion: "gift_exchange" });
   revalidatePath("/dashboard/events");
   revalidatePath(`/dashboard/groups/${groupId}`);
   return { error: null, id: event.id };
@@ -4092,6 +3997,7 @@ export async function startPlan(input: PlanInput): Promise<Result<{ href: string
       return { error: "Your list wasn't made. Try again." };
     }
     list = made;
+    trackListCreated(user.id, occasion.list);
     revalidatePath("/dashboard");
     if (!withEvent) return { error: null, href: `/dashboard/registry/${made.id}` };
   }
@@ -4119,6 +4025,7 @@ export async function startPlan(input: PlanInput): Promise<Result<{ href: string
     return { error: list ? "Your list was made, but the event wasn't. Plan the event from the list's page." : "The event wasn't made. Try again." };
   }
   const saved = event as EventDetails;
+  track("event_created", { userId: user.id }, { occasion: occasion.id });
 
   // From here the event exists. Anything that fails to save shows as missing
   // on its page, where the host can add it from Edit.
@@ -4275,6 +4182,7 @@ export async function acceptListRequest(token: string): Promise<Result<{ registr
     await supabaseAdmin.from("event_list_requests").update({ fulfilled_at: null }).eq("id", request.id);
     return { error: "Your list wasn't made. Try again." };
   }
+  trackListCreated(user.id, occasion.list);
 
   const { count } = await supabaseAdmin
     .from("event_registries")

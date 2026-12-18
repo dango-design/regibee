@@ -16,6 +16,7 @@ import {
 } from "@/lib/event-sample-data";
 import { claimsByGuest, describeClaim } from "@/lib/signups";
 import { PHONE_MODES } from "@/stories/viewports";
+import { storyHeldActions } from "@/stories/held-actions";
 import { defaultQuestions, newQuestion } from "@/lib/rsvp-questions";
 import { leadsTo } from "@/stories/flows/flow-edges";
 import { typeInto } from "@/stories/type-into";
@@ -81,6 +82,8 @@ const meta: Meta<typeof EventGuestManager> = {
   args: {
     eventId: sampleEvent.id,
     eventSlug: sampleEvent.slug,
+    // No dates, so whether guests are due a nudge doesn't change with the day.
+    event: { ...sampleEvent, event_date: null, rsvp_by: null },
     guests: sampleGuests,
     maxPartySize: 2,
     replyToEmail: "linda@example.com",
@@ -274,6 +277,19 @@ export const TextingInvitationsSent: Story = {
   },
 };
 
+// Glinda said she was going, and the host changed it the next week.
+const hostChanged = sampleGuests.map((g) =>
+  g.id === "g1"
+    ? {
+        ...g,
+        rsvp_status: "no" as const,
+        party_size: 0,
+        responded_at: "2026-02-12T17:00:00Z",
+        rsvp_changes: [{ at: "2026-02-12T17:00:00Z", from: "yes", fromAt: g.responded_at, to: "no", you: true, by: "Remi" }],
+      }
+    : g,
+);
+
 /**
  * Clicking a guest shows their details to read: their answer, gifts and
  * timeline, with their link to copy. Changing anything waits behind Edit.
@@ -294,6 +310,54 @@ export const GuestDetails: Story = {
     await expect(within(dialog.getByRole("region", { name: "Gifts" })).getByText("Stroller rain cover")).toBeInTheDocument();
     await expect(dialog.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
     await expect(dialog.queryByRole("radiogroup", { name: "RSVP" })).not.toBeInTheDocument();
+  },
+};
+
+/**
+ * A host set this RSVP, so the details say so, with the guest's own reply under
+ * it. The timeline is newest first. Each email on the timeline opens as they got it.
+ */
+export const GuestDetailsChangedByHost: Story = {
+  args: {
+    guests: hostChanged,
+    sentEmails: {
+      sends: sampleSends,
+      messages: [],
+      context: {
+        event: sampleEvent,
+        guests: hostChanged,
+        setup: sampleSendSetup,
+        details: sampleSendSetup.details,
+        hostName: sampleSendSetup.hostName,
+        tags: [],
+        signedUp: new Set(),
+        guestsOnly: false,
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = await openGuest(within(canvasElement), "Glinda Upland");
+    const rsvp = dialog.getByRole("region", { name: "RSVP" });
+    await expect(within(rsvp).getByText(/^Changed by you/)).toBeInTheDocument();
+    await expect(rsvp).toHaveTextContent(/Glinda replied Going/);
+    await expect(within(rsvp).queryByRole("button")).not.toBeInTheDocument();
+    const timeline = within(dialog.getByRole("region", { name: "Timeline" }));
+    await expect(timeline.getAllByRole("listitem")[0]).toHaveTextContent("You changed RSVP to Can't go");
+    await expect(timeline.getByText("Glinda replied Going")).toBeInTheDocument();
+    await expect(timeline.getByRole("button", { name: /Invitation sent/ })).toBeInTheDocument();
+  },
+};
+
+/** An email on the timeline opens over the details, for that guest alone. */
+export const GuestDetailsOpenEmail: Story = {
+  ...GuestDetailsChangedByHost,
+  parameters: { storyScreenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const dialog = await openGuest(within(canvasElement), "Glinda Upland");
+    await userEvent.click(dialog.getByRole("button", { name: /Invitation sent/ }));
+    const recipients = within(await screen.findByRole("list", { name: "Recipients" }));
+    await expect(recipients.getAllByRole("listitem")).toHaveLength(1);
+    await expect(recipients.getByText("Glinda Upland")).toBeInTheDocument();
   },
 };
 
@@ -320,7 +384,7 @@ export const GiftsHiddenFromHost: Story = {
   },
 };
 
-/** Edit opens the guest's form. Their RSVP stays as it is until the host chooses Change. */
+/** Edit opens the guest's form. Their RSVP stays as it is until the host opens its row. */
 export const EditingGuest: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await openEdit(within(canvasElement), "Glinda Upland");
@@ -330,12 +394,12 @@ export const EditingGuest: Story = {
   },
 };
 
-/** Change shows the answers, and says the guest isn't emailed. Save sends it. */
+/** The RSVP's row shows the answers, and says the guest isn't emailed. Save sends it. */
 export const ChangingAnRsvp: Story = {
   args: { actions: { setRsvp: fn(async () => ({ error: null })) } },
   play: async ({ canvasElement, args }) => {
     const dialog = await openEdit(within(canvasElement), "Glinda Upland");
-    await userEvent.click(dialog.getByRole("button", { name: "Change" }));
+    await userEvent.click(dialog.getByRole("button", { name: /^RSVP/ }));
     await userEvent.click(dialog.getByRole("radio", { name: "Maybe" }));
     await expect(dialog.getByText("Replaces Glinda’s own answer. They aren’t emailed.")).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
@@ -399,18 +463,18 @@ export const Phone: Story = {
 };
 
 /**
- * A guest's form on a phone: Change shows their RSVP as a row of choices,
- * with People per RSVP under it, then their tags and how they were invited.
+ * A guest's form on a phone: the RSVP's row opens as a row of choices,
+ * with Max people per RSVP under it, then their tags and how they were invited.
  */
 export const EditingGuestOnPhone: Story = {
   parameters: { chromatic: { modes: PHONE_MODES } },
   globals: { viewport: { value: "mobile1" } },
   play: async ({ canvasElement }) => {
     const dialog = await openEdit(within(canvasElement), "Glinda Upland");
-    await userEvent.click(dialog.getByRole("button", { name: "Change" }));
+    await userEvent.click(dialog.getByRole("button", { name: /^RSVP/ }));
     const rsvp = dialog.getByRole("radiogroup", { name: "RSVP" });
     await expect(within(rsvp).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Going", "Maybe", "Can't go", "No reply"]);
-    await expect(dialog.getByRole("button", { name: /People per RSVP/ })).toBeInTheDocument();
+    await expect(dialog.getByRole("button", { name: /Max people per RSVP/ })).toBeInTheDocument();
   },
 };
 
@@ -428,7 +492,7 @@ export const GuestPartyLimit: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/4 people per RSVP/)).toBeInTheDocument();
     const dialog = await openEdit(canvas, "Glinda Upland");
-    await userEvent.click(dialog.getByRole("button", { name: /People per RSVP/ }));
+    await userEvent.click(dialog.getByRole("button", { name: /Max people per RSVP/ }));
     const list = within(document.body);
     // The list fades in, so an option is in the page a moment before it's visible.
     await waitFor(() => expect(list.getByRole("option", { name: "No limit" })).toBeVisible());
@@ -909,6 +973,29 @@ export const ViewOnlyWithTags: Story = {
 };
 
 /**
+ * A co-host who can only add guests: they see every guest, but open, pick and
+ * remind only the one they added, Elphaba. The tags, the order, messages and
+ * saving the list are for hosts who manage every guest.
+ */
+export const CanAddGuests: Story = {
+  args: {
+    guests: taggedGuests.map((g) => (g.name === "Elphaba Thropp" ? { ...g, can_change: true } : { ...g, can_change: false, token: "", phone: null })),
+    tags: sampleTags,
+    role: "add_guests",
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: "Add guests" })).toBeInTheDocument();
+    await expect(canvas.getAllByRole("button", { name: /^See / })).toHaveLength(1);
+    await expect(canvas.getByRole("button", { name: "See Elphaba Thropp" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Edit tags" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: /^Message / })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Select" }));
+    await expect(canvas.getAllByRole("checkbox", { name: /^Select / })).toHaveLength(1);
+  },
+};
+
+/**
  * Filtered to "Family": only their rows show, and the RSVP filters count
  * them alone. Download CSV adds a Tags column.
  */
@@ -949,6 +1036,23 @@ export const RemindingEveryone: Story = {
   },
 };
 
+/**
+ * The reply-by date is far off and Regibee sends a reminder before it, so
+ * "Needs you" doesn't list who hasn't replied. The "…" menu still reminds them.
+ */
+export const RemindingEarly: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: { event: { ...sampleEvent, event_date: "2100-03-14", rsvp_by: "2100-03-07" }, guests: nudgeGuests },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByText("3 guests haven't replied")).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "More guest list actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Remind guests" }));
+    const heading = await screen.findByRole("heading", { name: "Remind everyone who hasn't replied" });
+    await waitFor(() => expect(heading).toBeVisible());
+  },
+};
+
 /** Sending the reminder sends the host's note. */
 export const SendingReminders: Story = {
   parameters: { storyScreenshot: { skip: true } },
@@ -968,7 +1072,7 @@ export const MessagingOneGuest: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: {
     guests: nudgeGuests,
-    actions: { ...meta.args?.actions, sendMessage: fn(async () => ({ error: null, sent: 1 })) },
+    actions: { ...meta.args?.actions, message: storyHeldActions(["Chistery Monkey"]) },
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
@@ -980,7 +1084,8 @@ export const MessagingOneGuest: Story = {
     await fill(dialog.getByRole("textbox", { name: /^Message/ }), "Are you coming?");
     await waitFor(() => expect(emailPreviewHtml(dialog.getByTitle("Email preview"))).toContain("Are you coming?"));
     await userEvent.click(dialog.getByRole("button", { name: "Send" }));
-    await expect(args.actions?.sendMessage).toHaveBeenCalledWith(sampleEvent.id, {
+    await userEvent.click(await screen.findByRole("button", { name: "Send now" }));
+    await expect(args.actions?.message?.hold).toHaveBeenCalledWith(sampleEvent.id, {
       audience: "going",
       subject: `About ${sampleEvent.title}`,
       body: "Are you coming?",
@@ -1270,7 +1375,7 @@ export const FamilyPersonOpened: Story = {
     await expect(dialog.getByRole("button", { name: /^Melena Thropp/ })).toHaveAttribute("aria-expanded", "true");
     await expect(dialog.getByRole("button", { name: "Edit Melena" })).toBeInTheDocument();
     await expect(dialog.getByText("Gave $50 on Feb 10")).toBeInTheDocument();
-    await expect(within(dialog.getByRole("region", { name: "Timeline" })).getByText("Replied Going")).toBeInTheDocument();
+    await expect(within(dialog.getByRole("region", { name: "Timeline" })).getByText("Melena replied Going")).toBeInTheDocument();
   },
 };
 
@@ -1344,14 +1449,14 @@ export const OrderingAFamilySaved: Story = {
 };
 
 /**
- * Everyone's RSVP stays as it is until the host chooses Change all, which
+ * Everyone's RSVP stays as it is until the host opens its row, which
  * says it replaces each person's own answer.
  */
 export const SettingEveryonesRsvp: Story = {
   args: { guests: withFamily, askKids: true },
   play: async ({ canvasElement }) => {
     const dialog = await openEdit(within(canvasElement), "Frex Thropp", "Edit family");
-    await userEvent.click(dialog.getByRole("button", { name: "Change all" }));
+    await userEvent.click(dialog.getByRole("button", { name: /^Everyone’s RSVP/ }));
     await userEvent.click(dialog.getByRole("radio", { name: "Can't go" }));
     await expect(dialog.getByText("Gives all 4 the same answer, in place of their own. They aren’t emailed.")).toBeInTheDocument();
   },
@@ -1363,7 +1468,7 @@ export const SettingEveryonesRsvpSaved: Story = {
   args: { guests: withFamily, askKids: true, actions: { setRsvp: fn(async () => ({ error: null })) } },
   play: async ({ canvasElement, args }) => {
     const dialog = await openEdit(within(canvasElement), "Frex Thropp", "Edit family");
-    await userEvent.click(dialog.getByRole("button", { name: "Change all" }));
+    await userEvent.click(dialog.getByRole("button", { name: /^Everyone’s RSVP/ }));
     await userEvent.click(dialog.getByRole("radio", { name: "Going" }));
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await expect(args.actions?.setRsvp).toHaveBeenCalledWith(sampleEvent.id, "g11", "yes");

@@ -17,6 +17,8 @@ import {
   newSuggestionOwnerHtml,
   addressRequestOwnerHtml,
   addressSentGuestHtml,
+  giftThanksHtml,
+  commentRepliesHtml,
   giftsRevealedOwnerHtml,
   giftsShownHostHtml,
   completionDiscountOwnerHtml,
@@ -68,6 +70,18 @@ const sampleAddress = "123 Main St\nApt 4B\nSan Francisco, CA 94102";
 // ── Buyer Confirmations ──────────────────────────────────────
 
 const sampleGiftLink = "https://regibee.com/r/remi-and-max/gift/6f1c2a4e-8b3d-4c5e-9f70-1a2b3c4d5e6f";
+
+// The offer of an account at the end of a guest's confirmation, for one who has none.
+const sampleGiftOffer = {
+  question: "Want a wishlist of your own?",
+  rest: "to make your own wishlist.",
+  signupUrl: "https://regibee.com/signup?redirect=%2Fdashboard%2Fnew&email=glinda%40example.com&name=Glinda",
+};
+const sampleRsvpOffer = {
+  question: "Planning something too?",
+  rest: "to make your own invitation.",
+  signupUrl: "https://regibee.com/signup?redirect=%2Fdashboard%2Fnew%3Ffirst%3Devents&email=glinda%40example.com&name=Glinda",
+};
 
 // Sent when a guest reserves an item, which holds it for them for as long as the list chose.
 export const BuyerItemReserved: Story = {
@@ -193,6 +207,7 @@ export const BuyerItemGiven: Story = {
       registryTitle: "Remi & Max's Baby Registry",
       registryUrl: "https://regibee.com/r/remi-and-max?email=glinda%40example.com&sig=a1b2c3d4e5f6a7b8",
       undoUrl: `${sampleGiftLink}?step=release`,
+      accountOffer: sampleGiftOffer,
     }),
   },
 };
@@ -227,6 +242,7 @@ export const BuyerCashFundContribution: Story = {
       registryTitle: "Remi & Max's Baby Registry",
       paymentMethods: { venmo: "@remi-and-max", zelle: "max@example.com" },
       registryUrl: "https://regibee.com/r/remi-and-max?email=glinda%40example.com&sig=a1b2c3d4e5f6a7b8",
+      accountOffer: sampleGiftOffer,
     }),
   },
 };
@@ -354,6 +370,24 @@ export const GuestAddressSent: Story = {
       registryTitle: "Remi & Max's Baby Registry",
       address: "Remi & Max Porter\n123 Oak Street, Apt 4B\nSan Francisco, CA 94102",
       listUrl: "https://regibee.com/r/remi-and-max",
+    }),
+  },
+};
+
+/** A list's manager thanks a guest for a gift, with what the guest wrote under it. */
+export const GuestGiftThanks: Story = {
+  args: {
+    subject: "Remi says thank you for “Glass Baby Bottles, 4 Pack”",
+    from: '"Remi via Regibee" <regibee@invites.regibee.com>',
+    to: "alex@example.com",
+    html: giftThanksHtml({
+      senderName: "Remi",
+      body: "Thank you so much! We already use them every night.\n\nCome meet the baby soon.",
+      giftTitle: "Glass Baby Bottles, 4 Pack",
+      imageUrl: "/hero/bottle.svg",
+      quantity: 2,
+      giftMessage: "Congratulations! Can't wait to meet them.",
+      list: { title: "Remi & Max's Baby Registry", url: "https://regibee.com/r/remi-and-max" },
     }),
   },
 };
@@ -704,6 +738,7 @@ export const RsvpGuestConfirmation: Story = {
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
       calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
       inExchange: true,
+      accountOffer: sampleRsvpOffer,
     }),
   },
 };
@@ -868,6 +903,21 @@ export const GuestMessage: Story = {
       eventTitle: "Remi's Baby Shower",
       body: "Parking on Sunnyside fills up fast. There's more on Ward St, a block over.\n\nSee you Saturday!",
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+    }),
+  },
+};
+
+// Two people replied to a guest's comments since the last of these emails.
+export const GuestCommentReplies: Story = {
+  args: {
+    subject: "Aunt Linda and Nessa replied to your comments on Remi's Baby Shower",
+    html: commentRepliesHtml({
+      eventTitle: "Remi's Baby Shower",
+      replies: [
+        { name: "Aunt Linda", body: "Just yourself! We have plenty of food.", comment: "Can I bring anything?" },
+        { name: "Nessa", body: "I have room for two.", comment: "Anyone want to carpool from downtown?" },
+      ],
+      commentsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#comments",
     }),
   },
 };
@@ -1071,6 +1121,7 @@ export const FollowInvite: Story = {
     subject: "Grandma Dorothy wants to follow you on Regibee",
     html: followInviteHtml({
       inviterName: "Grandma Dorothy",
+      inviterEmail: "dorothy@example.com",
       inviteUrl: "https://regibee.com/follow-invite/abc123",
     }),
   },

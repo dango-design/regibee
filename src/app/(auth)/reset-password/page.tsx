@@ -1,11 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AuthPage } from "@/components/auth-page";
 import { MarkedWords } from "@/components/landing-decor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
+import { recoverySession } from "@/lib/account-password";
 import { createClient } from "@/utils/supabase/client";
 
 export default function ResetPasswordPage() {
@@ -14,6 +15,17 @@ export default function ResetPasswordPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // A link asked for in the phone app brings its session in the #fragment.
+  // Supabase's browser client only takes a code, so this signs in with it, and
+  // takes it out of the address bar.
+  const signingIn = useRef<Promise<unknown>>(null);
+  useEffect(() => {
+    const session = recoverySession(window.location.hash);
+    if (!session) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    signingIn.current = createClient().auth.setSession(session);
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,6 +43,7 @@ export default function ResetPasswordPage() {
 
     setLoading(true);
 
+    await signingIn.current;
     const supabase = createClient();
     const { error } = await supabase.auth.updateUser({ password });
 

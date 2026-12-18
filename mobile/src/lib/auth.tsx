@@ -1,5 +1,6 @@
 import type { Session } from "@supabase/supabase-js";
 
+import { changePassword, PASSWORD_RESET_REDIRECT } from "@shared/account-password";
 import { safeAppPath } from "@shared/in-app";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
@@ -8,7 +9,8 @@ import { moveSignedOutGifts } from "@/lib/my-gifts";
 import { moveSignedOutPledges } from "@/lib/my-pledges";
 import { forgetThisPhone, registerAfterSignIn } from "@/lib/notifications";
 import { queryClient } from "@/lib/query";
-import { supabase, SITE_URL } from "@/lib/supabase";
+import { currentSignupSource } from "@/lib/signup-source";
+import { passwordCheckClient, supabase, SITE_URL } from "@/lib/supabase";
 
 interface AuthState {
   session: Session | null;
@@ -135,6 +137,8 @@ export async function signUp(input: { fullName: string; email: string; password:
         full_name: input.fullName.trim(),
         // Read by the handle_new_user trigger (017_profile_links_and_email_search.sql).
         findable: input.findable,
+        // Counted once the account is confirmed (src/lib/new-accounts.ts on the website).
+        signup_source: currentSignupSource(),
       },
       emailRedirectTo: `${SITE_URL}/auth/callback?next=${encodeURIComponent(next === "/" ? "/dashboard" : next)}`,
     },
@@ -146,9 +150,17 @@ export async function signUp(input: { fullName: string; email: string; password:
 /** Sends the website's password reset email. The link opens the website's reset page. */
 export async function sendPasswordReset(email: string) {
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-    redirectTo: `${SITE_URL}/auth/callback?next=/reset-password`,
+    redirectTo: `${SITE_URL}${PASSWORD_RESET_REDIRECT}`,
   });
   if (error) throw error;
+}
+
+/**
+ * Changes the signed-in account's password. `current` is null when it has none
+ * yet. Returns what to tell the person, or null when it worked.
+ */
+export function changeAccountPassword(change: { email: string; current: string | null; next: string }) {
+  return changePassword(supabase.auth, passwordCheckClient().auth, change);
 }
 
 export async function signOut() {

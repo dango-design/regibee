@@ -5,7 +5,7 @@
 // "Given", the gifts you've given on other people's lists
 // (src/components/gifts-given.tsx).
 
-import { router, Stack } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
@@ -16,6 +16,7 @@ import { GIFTS_GIVEN_INTRO, givenEmptyMessage, givenGiftLine, type GivenGift, ty
 import type { SavedItem, SavedList } from "@shared/saved-items-types";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
+import { GiftThanksLine } from "@/components/gift-thanks";
 import { Icon } from "@/components/icon";
 import { ItemImage } from "@/components/item-image";
 import { Button, Chip, CHIP_ROW, EmptyState, ErrorState, Field, haptic, IconButton, LoadingState, Pill, Text } from "@/components/ui";
@@ -43,7 +44,14 @@ type View_ = "items" | "ideas" | "given";
 const VIEW_LABELS: Record<View_, string> = { items: "For me", ideas: "Gift ideas", given: "Given" };
 
 export default function SavedScreen() {
-  const [view, setView] = useState<View_>("items");
+  // A tapped notification about a thank-you opens Given ("/saved?tab=given").
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
+  const [view, setView] = useState<View_>(tab === "given" ? "given" : "items");
+  const [openedTab, setOpenedTab] = useState(tab);
+  if (tab !== openedTab) {
+    setOpenedTab(tab);
+    if (tab === "given") setView("given");
+  }
   // The key of the person whose gift ideas are shown, or null for everyone's.
   // Ideas saved without a person have the key "". It's kept here so the +
   // button can start a new idea for that person, as the website does.
@@ -269,7 +277,7 @@ function SavedItems({ view, onView }: { view: View_; onView: (view: View_) => vo
             <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
               <Icon name="eyeSlash" size={15} color={theme.textTertiary} />
               <Text variant="footnote" tone="tertiary" style={{ flex: 1 }}>
-                On lists where you hide what&apos;s been reserved, items show as still wanted.
+                On lists where you hide what&apos;s been reserved, items show as still wanted until their gifts are revealed.
               </Text>
             </View>
           ) : null}
@@ -777,6 +785,12 @@ function GivenGiftRow({ gift }: { gift: GivenGift }) {
             <Pill label={`Reserved until ${formatReservedUntil(gift.reservedUntil, "short")}`} tone="accent" />
           </View>
         ) : null}
+        {gift.message ? (
+          <Text variant="footnote" tone="secondary">
+            “{gift.message}”
+          </Text>
+        ) : null}
+        {gift.thanks ? <GiftThanksLine thanks={gift.thanks} /> : null}
       </View>
     </>
   );

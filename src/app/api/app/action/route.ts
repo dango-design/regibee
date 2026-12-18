@@ -12,6 +12,7 @@ import * as followInvites from "@/lib/actions/follow-invites";
 import * as follows from "@/lib/actions/follows";
 import * as giftCheckIn from "@/lib/actions/gift-check-in";
 import * as giftIdeas from "@/lib/actions/gift-ideas";
+import * as giftThanks from "@/lib/actions/gift-thanks";
 import * as giftVisibility from "@/lib/actions/gift-visibility";
 import * as giftProfile from "@/lib/actions/gift-profile";
 import * as groupGifts from "@/lib/actions/group-gifts";
@@ -22,12 +23,15 @@ import * as itemOrder from "@/lib/actions/item-order";
 import * as listOrder from "@/lib/actions/list-order";
 import * as places from "@/lib/actions/places";
 import * as profile from "@/lib/actions/profile";
+import * as pushes from "@/lib/actions/pushes";
 import * as registry from "@/lib/actions/registry";
 import * as saved from "@/lib/actions/saved";
 import * as signups from "@/lib/actions/signups";
 import * as tax from "@/lib/actions/tax";
 import { appCallRefusal } from "@/lib/app-guest-calls";
 import { appError, identifyAppCaller, navigationFromError, runAsAppUser } from "@/lib/app-request";
+import { noteNewAccount } from "@/lib/new-accounts";
+import { SIGNUP_SOURCE_HEADER } from "@/lib/signup-source";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +64,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   follows,
   giftCheckIn,
   giftIdeas,
+  giftThanks,
   giftVisibility,
   giftProfile,
   groupGifts,
@@ -70,6 +75,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   listOrder,
   places,
   profile,
+  pushes,
   registry,
   saved,
   signups,
@@ -104,6 +110,7 @@ export async function POST(request: Request) {
   }
   const refusal = appCallRefusal(who.caller, { action: typeof body.action === "string" ? body.action : "" });
   if (refusal) return appError(refusal.error, refusal.status);
+  if (who.user) noteNewAccount(who.user, "app", request.headers.get(SIGNUP_SOURCE_HEADER));
   const [moduleName, actionName] = typeof body.action === "string" ? body.action.split(".") : [];
   const action =
     moduleName && actionName && Object.hasOwn(MODULES, moduleName) && Object.hasOwn(MODULES[moduleName], actionName)

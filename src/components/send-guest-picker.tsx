@@ -56,6 +56,7 @@ export function SendGuestRow({
   title,
   names,
   notes,
+  button = names ? "Change guests" : "Choose guests",
   onOpen,
   buttonRef,
 }: {
@@ -65,6 +66,8 @@ export function SendGuestRow({
   names: string | null;
   /** Why some of the guests picked won't get it. */
   notes: string[];
+  /** Null with nobody to choose from. */
+  button?: string | null;
   onOpen: () => void;
   buttonRef?: Ref<HTMLButtonElement>;
 }) {
@@ -75,9 +78,11 @@ export function SendGuestRow({
           <p className="font-medium text-primary">{title}</p>
           {names && <p className="mt-0.5 break-words text-tertiary">{names}</p>}
         </div>
-        <Button ref={buttonRef} type="button" variant="outline" onClick={onOpen} className="shrink-0">
-          {names ? "Change guests" : "Choose guests"}
-        </Button>
+        {button && (
+          <Button ref={buttonRef} type="button" variant="outline" onClick={onOpen} className="shrink-0">
+            {button}
+          </Button>
+        )}
       </div>
       {notes.length > 0 && (
         <ul className="mt-2 flex flex-col gap-0.5 text-tertiary">
@@ -161,7 +166,7 @@ export function SendGuestPicker({
             {PICK_FILTERS.map(({ id, label }) => {
               const count = filtered(id, chosen).length;
               // An answer nobody gave, and "Selected" with nobody in it, take room for nothing.
-              if (count === 0 && filter !== id && id !== "not_sent" && id !== "all") return null;
+              if (count === 0 && filter !== id && (id !== "not_sent" || kind === "message") && id !== "all") return null;
               return (
                 <button
                   key={id}

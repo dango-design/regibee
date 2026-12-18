@@ -2,17 +2,20 @@
 
 import { requireAccount } from "@/lib/require-account";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { getEventForEditor, getEventGuests, getGiftExchange, getSignupSheet } from "@/lib/events-server";
+import { getEventForEditor, getEventForGuestManager, getEventGuests, getGiftExchange, getSignupSheet } from "@/lib/events-server";
 import { isUuid } from "@/lib/extension";
 import { isRegistryManager } from "@/lib/extension-server";
 import { senderName } from "@/lib/event-sends-server";
-import { claimsByGuest, hidesAddressUntilSignup } from "@/lib/signups";
-import { eventChangeEmail, guestRsvpUrl } from "@/lib/email";
+import { claimsByGuest, describeClaim, hidesAddressUntilSignup } from "@/lib/signups";
+import { dayBeforeReminderEmail, eventChangeEmail, giftThanksParts, guestRsvpUrl } from "@/lib/email";
+import { MAX_THANKS_LENGTH, thanksSubject } from "@/lib/gift-thanks";
+import { giftToThank } from "@/lib/gift-thanks-server";
 import {
   eventCancelledHtml,
   eventCancelledSubject,
   followInviteHtml,
   followInviteSubject,
+  giftThanksHtml,
   guestMessageHtml,
   managerInviteHtml,
   managerInviteSubject,
@@ -28,6 +31,7 @@ import {
 import { readCoHostRole } from "@/lib/event-host-roles";
 import { withStopped } from "@/lib/email-bounces";
 import {
+  MAX_DAY_BEFORE_NOTE_LENGTH,
   MAX_MESSAGE_BODY_LENGTH,
   MAX_MESSAGE_SUBJECT_LENGTH,
   changeRecipients,
@@ -53,10 +57,11 @@ const NOT_FOUND = "That event wasn't found, or you can't manage it.";
 /** Where the links that don't exist yet would go. The previews' links don't open. */
 const SAMPLE_SITE = "https://www.regibee.com";
 
-async function hostOf(eventId: string) {
+/** The event, for a host who can edit it, or with "guests", one who manages its guests. */
+async function hostOf(eventId: string, need: "edit" | "guests" = "edit") {
   const { user, error } = await requireAccount();
   if (error || !user) return { error: error ?? "You need an account to do this." } as const;
-  const found = await getEventForEditor(eventId, user.id);
+  const found = await (need === "guests" ? getEventForGuestManager : getEventForEditor)(eventId, user.id);
   if (!found) return { error: NOT_FOUND } as const;
   const { event } = found;
   const hostName = await senderName(event, user.id);
@@ -65,7 +70,7 @@ async function hostOf(eventId: string) {
 
 /** A host's message to guests (sendEventMessage). It says the same to each guest. */
 export async function previewEventMessage(eventId: string, input: { subject: string; body: string }): Promise<Result> {
-  const host = await hostOf(eventId);
+  const host = await hostOf(eventId, "guests");
   if (host.error !== null) return { error: host.error };
   const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
   return {
@@ -127,11 +132,42 @@ export async function previewEventChange(
     const email = eventChangeEmail(change, {
       name: guest.greeting,
       token: "preview",
+      rsvp_status: guest.rsvp_status,
       signedUp: guest.covers.some((c) => signedUp.has(c.id)),
     });
     if (email) return { error: null, from: host.from, ...email };
   }
   return { error: "Nobody here gets an email." };
+}
+
+/**
+ * The reminder everyone going gets the day before, with the note typed so far
+ * (saveDayBeforeReminder). `guestIds` are the guests one email is for, so a
+ * parent's lists what their child signed up for too. Without any, it's as a
+ * guest who hasn't signed up for anything gets it. On a meal train, that guest
+ * doesn't see the address.
+ */
+export async function previewDayBeforeReminder(
+  eventId: string,
+  input: { note?: string | null; guestIds?: string[] },
+): Promise<Result> {
+  const host = await hostOf(eventId);
+  if (host.error !== null) return { error: host.error };
+  // It goes by itself, in the owner's name when the event names no host, whoever is looking.
+  const hostName = await senderName(host.event, null);
+  const note = typeof input?.note === "string" ? input.note.trim().slice(0, MAX_DAY_BEFORE_NOTE_LENGTH) : "";
+  const ids = Array.isArray(input?.guestIds) ? input.guestIds : [];
+  const sheet = ids.length > 0 ? await getSignupSheet(eventId) : null;
+  const claims = sheet ? claimsByGuest(sheet) : null;
+  return {
+    error: null,
+    from: `${hostName} via Regibee`,
+    ...dayBeforeReminderEmail({ ...host.event, day_before_note: note || null }, hostName, {
+      name: "Guest",
+      token: "preview",
+      signups: ids.flatMap((id) => (claims?.get(id) ?? []).map(describeClaim)),
+    }),
+  };
 }
 
 /**
@@ -202,7 +238,11 @@ export async function previewFollowInvite(): Promise<Result> {
     error: null,
     from: "Regibee",
     subject: followInviteSubject(inviterName),
-    html: followInviteHtml({ inviterName, inviteUrl: `${SAMPLE_SITE}/follow-invite/…` }),
+    html: followInviteHtml({
+      inviterName,
+      inviterEmail: user.email_confirmed_at ? (user.email ?? null) : null,
+      inviteUrl: `${SAMPLE_SITE}/follow-invite/…`,
+    }),
   };
 }
 
@@ -272,5 +312,32 @@ export async function previewManagerInvite(registryId: string): Promise<Result> 
     from: "Regibee",
     subject: managerInviteSubject(inviterName, registry.title),
     html: managerInviteHtml({ inviterName, registryTitle: registry.title, inviteUrl: `${SAMPLE_SITE}/invite/…` }),
+  };
+}
+
+/**
+ * A thank-you for a gift (sendGiftThanks). The website draws the email again
+ * as the words change, from `parts`. The app asks for `html` each time.
+ */
+export async function previewGiftThanks(
+  purchaseId: string,
+  registryId: string,
+  input: { body?: string | null },
+): Promise<
+  { error: string } | { error: null; subject: string; html: string; from: string; to: string; parts: ReturnType<typeof giftThanksParts> }
+> {
+  const { user, error } = await requireAccount();
+  if (error || !user) return { error: error ?? "You need an account to do this." };
+  const gift = await giftToThank(purchaseId, registryId, user);
+  if (!gift) return { error: "This gift can't be thanked from here." };
+  const parts = giftThanksParts(gift);
+  const body = typeof input?.body === "string" ? input.body.trim().slice(0, MAX_THANKS_LENGTH) : "";
+  return {
+    error: null,
+    from: `${gift.senderName} via Regibee`,
+    to: gift.giverName,
+    subject: thanksSubject(gift.senderName, gift.giftTitle),
+    html: giftThanksHtml({ ...parts, body: body || null }),
+    parts,
   };
 }

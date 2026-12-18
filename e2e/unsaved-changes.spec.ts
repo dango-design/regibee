@@ -28,13 +28,13 @@ test("a list's Settings page asks before a link or Back leaves unsaved text", as
   await page.getByRole("link", { name: "Back to list" }).click();
   await leaveDialog(page).getByRole("button", { name: "Keep editing" }).click();
   await expect(leaveDialog(page)).toBeHidden();
-  await expect(page).toHaveURL(new RegExp(`/settings$`));
+  await expect(page).toHaveURL(new RegExp(`/settings(\\?|$)`));
   await expect(title).toHaveValue("Lena's New Year List");
 
   // So does Back, which keeps the page and the text too.
   await page.goBack();
   await expect(leaveDialog(page)).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/settings$`));
+  await expect(page).toHaveURL(new RegExp(`/settings(\\?|$)`));
   await expect(title).toHaveValue("Lena's New Year List");
   await leaveDialog(page).getByRole("button", { name: "Keep editing" }).click();
 
@@ -46,7 +46,7 @@ test("a list's Settings page asks before a link or Back leaves unsaved text", as
   const { data: saved } = await db.from("registries").select("title").eq("id", registry.id).single();
   expect(saved?.title).toBe("Lena's New Year List");
   await page.goBack();
-  await page.waitForURL(new RegExp(`/dashboard/registry/${registry.id}$`));
+  await page.waitForURL(new RegExp(`/dashboard/registry/${registry.id}(\\?|$)`));
   await expect(leaveDialog(page)).toBeHidden();
 });
 
@@ -55,7 +55,8 @@ test("the Account page asks before Back leaves an unsaved name, and Leave goes b
   await signIn(page, person);
   await page.goto("/dashboard/account");
 
-  const name = page.getByRole("textbox", { name: "Name" });
+  // Not the address's "Name (optional)". The * marks a required field.
+  const name = page.getByRole("textbox", { name: "Name *", exact: true });
   await expect(name).toHaveValue("Ada Account");
   await waitForReact(name);
   await name.fill("Ada Lovelace");

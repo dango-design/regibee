@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { Button } from "@/components/ui/button";
 import { DeadLink, EventCover, InviteCard, InviteText } from "@/components/invite-card";
 import { findHostInvite, loadHostInvite } from "@/lib/invite-pages";
-import { HOST_SIGN_IN_NOTE, hostInviteWords, VIEW_ONLY_HOST_NOTE } from "@/lib/invite-words";
+import { HOST_SIGN_IN_NOTE, hostInviteRoleNote, hostInviteWords } from "@/lib/invite-words";
 import { listHeader } from "@/lib/list-headers";
 import { eventCardUrl } from "@/lib/share-links-server";
 import { AcceptHostInviteButton } from "./accept-host-invite-button";
@@ -36,6 +36,7 @@ export default async function HostInvitePage({ params }: { params: Promise<{ tok
     );
   }
 
+  const roleNote = hostInviteRoleNote(page);
   const back = encodeURIComponent(`/host-invite/${token}`);
   return (
     <InviteCard
@@ -48,7 +49,7 @@ export default async function HostInvitePage({ params }: { params: Promise<{ tok
       <p className="text-secondary">
         <InviteText parts={words.body} />
       </p>
-      {page.viewOnly && <p className="text-sm text-tertiary">{VIEW_ONLY_HOST_NOTE}</p>}
+      {roleNote && <p className="text-sm text-tertiary">{roleNote}</p>}
       {page.signedIn ? (
         <AcceptHostInviteButton token={token} />
       ) : (

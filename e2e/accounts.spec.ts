@@ -5,10 +5,12 @@
 // supabase/templates/, which `npm run auth-emails` writes from
 // src/lib/auth-email-templates.ts.
 
+import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "./test";
 import { AUTH_EMAILS } from "../src/lib/auth-email-templates";
-import { createAccount, db, uniqueEmail, waitForReact } from "./fixtures";
-import { linkIn, waitForEmail, type ReceivedEmail } from "./mailbox";
+import { createAccount, db, signIn, uniqueEmail, waitForReact } from "./fixtures";
+import { localSupabase } from "./local-supabase";
+import { emailsTo, linkIn, waitForEmail, type ReceivedEmail } from "./mailbox";
 
 /** Checks the email is Regibee's template, not Supabase's default. */
 function expectRegibeeEmail(email: ReceivedEmail, button: string, link: string) {
@@ -49,6 +51,8 @@ test("someone signs up, confirms their email, and starts on an empty dashboard",
   await page.goto(confirmLink);
   await page.waitForURL(/\/dashboard$/);
   await expect(page.getByRole("heading", { name: "No gift lists yet" })).toBeVisible();
+
+  await waitForEmail(email, "Welcome to Regibee");
 
   // Sign-up made their profile from the form, findable by friends unless
   // they untick it.
@@ -105,4 +109,30 @@ test("someone who forgot their password sets a new one from the email", async ({
     }
   }
   await fresh.close();
+});
+
+test("an account confirmed somewhere else is welcomed once, on its first visit", async ({ page }) => {
+  // As when the link in the sign-up email is opened in another browser: the
+  // account is confirmed, but never went through the website's callback.
+  const account = await createAccount("Wendy Welcome", { firstVisit: true });
+  await signIn(page, account);
+  await page.goto("/dashboard");
+  await waitForEmail(account.email, "Welcome to Regibee");
+
+  await page.goto("/dashboard/events");
+  await page.goto("/dashboard");
+  await page.waitForTimeout(1000);
+  expect((await emailsTo(account.email)).filter((e) => e.subject === "Welcome to Regibee")).toHaveLength(1);
+});
+
+test("an account made in the app is welcomed on the app's first request", async ({ request }) => {
+  const account = await createAccount("Ada App", { firstVisit: true });
+  const client = createClient(localSupabase().apiUrl, localSupabase().anonKey, { auth: { persistSession: false } });
+  const { data } = await client.auth.signInWithPassword(account);
+  const response = await request.post("/api/app/data", {
+    headers: { authorization: `Bearer ${data.session!.access_token}` },
+    data: { loader: "dashboard", args: [] },
+  });
+  expect(response.status()).toBe(200);
+  await waitForEmail(account.email, "Welcome to Regibee");
 });

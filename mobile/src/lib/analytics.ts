@@ -2,7 +2,8 @@
 //
 // What people create and give is counted on the website's server
 // (src/lib/analytics-server.ts), since the app runs the website's server
-// actions. This only adds how people move around the app. See "Analytics" in
+// actions. This only adds how people move around the app, and whether guests
+// take up the offer of an account. See "Analytics" in
 // the root CLAUDE.md.
 //
 // - Screens are named by their path, cleaned by @shared/analytics-urls, so
@@ -22,6 +23,8 @@ import PostHog from "posthog-react-native";
 import { useEffect } from "react";
 import { Platform } from "react-native";
 
+import type { AccountPromptContext } from "@shared/account-prompt";
+import type { SignupSource } from "@shared/signup-source";
 import { isUntrackedPath, scrubEventProperties, scrubPath } from "@shared/analytics-urls";
 import { SITE_URL } from "@/lib/supabase";
 
@@ -52,6 +55,28 @@ export const analytics: PostHog | null =
       })
     : null;
 
+/**
+ * Counts the offer of an account that a signed-out guest sees after replying
+ * or giving a gift (src/components/account-prompt.tsx), as the website does.
+ * It goes under the phone's random id, never with anything about the guest.
+ */
+export function trackOffer(
+  event: "account_offer_seen" | "account_offer_closed",
+  properties: { context: AccountPromptContext },
+): void;
+export function trackOffer(
+  event: "account_offer_clicked",
+  properties: { context: AccountPromptContext; choice: "sign_up" | "log_in" },
+): void;
+export function trackOffer(event: string, properties: Record<string, string>): void {
+  analytics?.capture(event, properties);
+}
+
+/** Counts the sign-up screen, with the kind of page that led there, as the website's sign-up page does. */
+export function trackSignupOpened(source: SignupSource): void {
+  analytics?.capture("signup_opened", { source });
+}
+
 /** Sends a screen view each time the app's route changes. */
 export function useScreenViews(): void {
   const pathname = usePathname();
@@ -64,11 +89,26 @@ export function useScreenViews(): void {
 /**
  * Ties this phone's events to the signed-in account, by user id only, and
  * starts a new anonymous id on sign-out. The demo account counts as signed out.
+ *
+ * `isReady` is false until the saved session has been read. Until then, nobody
+ * knows whether someone is signed in, so this does nothing.
+ *
+ * Only a phone that was tied to an account gets a new id. Starting one on every
+ * signed-out launch would count one person as many.
  */
-export function useAnalyticsAccount(userId: string | null): void {
+export function useAnalyticsAccount(userId: string | null, isReady: boolean): void {
   useEffect(() => {
-    if (!analytics) return;
-    if (userId) analytics.identify(userId);
-    else analytics.reset();
-  }, [userId]);
+    if (!analytics || !isReady) return;
+    const posthog = analytics;
+    let current = true;
+    // The saved ids are read from storage, so wait for them.
+    void posthog.ready().then(() => {
+      if (!current) return;
+      if (userId) posthog.identify(userId);
+      else if (posthog.getDistinctId() !== posthog.getAnonymousId()) posthog.reset();
+    });
+    return () => {
+      current = false;
+    };
+  }, [userId, isReady]);
 }

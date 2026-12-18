@@ -17,6 +17,7 @@ import {
   isExpoPushToken,
   ownInvitationPath,
   pushPath,
+  pushRef,
   rsvpPushBody,
   signupRemovedPush,
   unregisteredTokens,
@@ -75,6 +76,13 @@ test("pushPath only opens a path inside the app", () => {
   assert.equal(pushPath({ path: "/r/x?next=y" }), null);
   assert.equal(pushPath(null), null);
   assert.equal(pushPath({}), null);
+});
+
+test("pushRef takes the push's id from its data, and nothing else", () => {
+  const ref = "7d6c5b4a-3f2e-4d1c-8b0a-9f8e7d6c5b4a";
+  assert.equal(pushRef({ path: "/", ref }), ref);
+  assert.equal(pushRef(ref.toUpperCase()), ref);
+  for (const other of [{ path: "/" }, { ref: "x" }, { ref: 3 }, "x", null, undefined]) assert.equal(pushRef(other), null);
 });
 
 test("pushPath prefers `opens`, which may name a tab, and falls back to `path`", () => {

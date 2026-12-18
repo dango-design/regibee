@@ -13,23 +13,23 @@ Each line names the sections in the file. A code comment that says `see "Support
 - [event-rsvps.md](.claude/rules/event-rsvps.md): "Event RSVPs, guest lists and invitations" (guest limits and the waitlist, "Ask to join", the RSVP form and its questions, the guest list and comments guests see, hidden addresses, cancelling).
 - [event-families-and-groups.md](.claude/rules/event-families-and-groups.md): "Families and groups" (families on the guest list and the RSVP form, saved groups).
 - [event-guest-list.md](.claude/rules/event-guest-list.md): "The guest list", "Texts and tags" (the host's Guests tab, its order and columns, text invites, guest tags).
-- [event-messages-and-sends.md](.claude/rules/event-messages-and-sends.md): "Updates, messages and invitation emails", "Sending to guests" (invitations, reminders, messages and change notices to guests, who they reach, opens, bounces and the Resend webhook).
+- [event-messages-and-sends.md](.claude/rules/event-messages-and-sends.md): "The Messages tab", "Updates, messages and invitation emails", "Sending to guests" (the timeline of what went out and what's next, invitations, reminders, messages and change notices to guests, who they reach, opens, bounces and the Resend webhook).
 - [event-invitation-design.md](.claude/rules/event-invitation-design.md): "Designing the invitation", "Scenes, the card and motion" (the invitation designer, its colors, photo, fonts and sections, the illustrated scenes and what moves).
-- [event-hosting.md](.claude/rules/event-hosting.md): "Events without gifts", "Event links", "Event hosts and roles", "The event's host page", "Asking for a list", "Event places", "Gift exchange addresses".
+- [event-hosting.md](.claude/rules/event-hosting.md): "Events without gifts", "Event links", "Event hosts and roles", "The event's host page", "Asking for a list", "Event places", "Mailing addresses", "Gift exchange addresses".
 - [lists.md](.claude/rules/lists.md): "List occasions", "List links", "List order", "Item order", "List headers", "List designs", "Items on several lists", "Setting up a list".
 - [home-and-profiles.md](.claude/rules/home-and-profiles.md): "Home and the tabs", "The Friends tab", "Profiles and invite links", "Lists on a profile", "Gift profiles".
-- [gifts.md](.claude/rules/gifts.md): "Gift holds", "Hiding gifts from a list's owner", "Gift emails", "Items a manager bought", "Paying the owners", "Gifts a manager marks", "Fixing a gift", "Asking for an address", "Offering guests an account", "Gifts you've given".
+- [gifts.md](.claude/rules/gifts.md): "Saying thanks", "Gift holds", "Hiding gifts from a list's owner", "Gift emails", "Items a manager bought", "Paying the owners", "Gifts a manager marks", "Fixing a gift", "Asking for an address", "Offering guests an account", "Gifts you've given".
 - [gift-ideas.md](.claude/rules/gift-ideas.md): "Gift ideas" (never show a gift idea, or that one exists, to anyone but its owner).
 - [products.md](.claude/rules/products.md): "Baby checklist", "Pictures for items without a photo", "Barcode numbers", "Guessing categories", "Filling in details later", "Checking prices", "Swapped store links".
 - [support-view.md](.claude/rules/support-view.md): "Support view" (the support team's read-only pages at `/support`).
 - [emails.md](.claude/rules/emails.md): "Emails", "Account levels", "Account emails".
-- [sign-in.md](.claude/rules/sign-in.md): "Changing an account's email address", "Signing in with Google or Apple".
+- [sign-in.md](.claude/rules/sign-in.md): "Changing an account's email address", "Changing a password", "Matching people by email" (a Gmail address matches whatever its dots), "Signing in with Google or Apple".
 - [website-ui.md](.claude/rules/website-ui.md): "Clickable cards", "Link buttons", "Loading screens", "Dark mode", "Fonts", "Dropdowns".
 - [visual-tests.md](.claude/rules/visual-tests.md): "Visual tests (Chromatic)", "Flow canvas (prototype)", "Story screenshots".
 - [end-to-end-tests.md](.claude/rules/end-to-end-tests.md): "End-to-end tests".
 - [browser-extension.md](.claude/rules/browser-extension.md): "Browser extension".
 - [mobile-app.md](.claude/rules/mobile-app.md): "Mobile app" (the app, and the loaders and server actions older app builds still call).
-- [analytics.md](.claude/rules/analytics.md): "Analytics" (what may and may not be sent to PostHog).
+- [analytics.md](.claude/rules/analytics.md): "Analytics" (what may and may not be sent to PostHog), "Replies to comments" (whether people open the push and the email about a reply), "The weekly growth brief".
 - [search-engines.md](.claude/rules/search-engines.md): "Search engines", "Link previews" (the picture and title a messaging app shows for a Regibee link).
 
 Put a new rule in the file for its area. Put it here only if every change needs it. List a new file above and in AGENTS.md. Keep each file under 40,000 characters, since Claude Code cuts off a longer one (`wc -m .claude/rules/*.md`). When you add or move code, check that a `paths` pattern of that area matches it.
@@ -49,7 +49,7 @@ Put a new rule in the file for its area. Put it here only if every change needs 
 | App Store Connect | The iPhone app's listing and TestFlight | Testers install from TestFlight. A build there stops opening after 90 days. See "iPhone testers" in [mobile/README.md](mobile/README.md). |
 | Chrome Web Store | The browser extension's listing. Chrome installs and updates the extension from it | One listing, private to testers for now. `.github/workflows/extension-publish.yml` sends each merge to main that changes the extension for review, with the `CWS_*` secrets. Google reviews every version, which usually takes a few days. See "Publishing" in [extension/README.md](extension/README.md). |
 | PostHog (US Cloud) | Usage analytics: counts of what people do on the website, in the app and through the extension | One project, for production: the free plan allows one. While the app has only testers, its preview and testing builds send to it too; development builds send nothing. Either Brian or Denise can manage it. See [.claude/rules/analytics.md](.claude/rules/analytics.md). |
-| Google Maps Platform | Place suggestions on the event form | The server calls the Places API (New) with `GOOGLE_PLACES_API_KEY`. Set a daily quota on the API in Google Cloud so going past the free amount turns suggestions off instead of sending a bill. See "Event places" in [.claude/rules/event-hosting.md](.claude/rules/event-hosting.md). |
+| Google Maps Platform | Place suggestions on the event form and in mailing addresses | The server calls the Places API (New) with `GOOGLE_PLACES_API_KEY`. Set a daily quota on the API in Google Cloud so going past the free amount turns suggestions off instead of sending a bill. See "Event places" in [.claude/rules/event-hosting.md](.claude/rules/event-hosting.md). |
 | Chromatic | Visual tests of the Storybook stories | The project is in the `dango-design` Chromatic account, on the free plan. Its id is in `chromatic.config.json`. |
 
 ### Previews

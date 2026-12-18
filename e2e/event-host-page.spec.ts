@@ -61,8 +61,8 @@ test("the Overview opens what it shows, and copies the date and place", async ({
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}`);
 
-  // The band says who hosts it.
-  await expect(page.getByText("Hosted by Hal & Oz")).toBeVisible();
+  // The band says who hosts it, and so do the details.
+  await expect(page.getByText("Hosted by Hal & Oz")).toHaveCount(2);
   // The real invitation, down to the host's message.
   await expect(page.frameLocator('iframe[title="Invitation"]').getByText("Bring a game you love.")).toBeVisible();
 
@@ -95,11 +95,16 @@ test("the Overview opens what it shows, and copies the date and place", async ({
   await page.getByRole("button", { name: "Copy place" }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Boq's place\n123 Main St\nSan Jose, CA 95131");
 
-  // A get-together has an event page, not an invitation.
-  await expect(page.getByRole("link", { name: "Edit event page" })).toBeVisible();
-  // Editing from the Overview comes back to it.
-  await page.getByRole("link", { name: "Edit RSVP settings" }).click();
-  await page.waitForURL("**/edit?from=overview#rsvps");
+  // The details say how guests RSVP. Changing that is on Settings.
+  await page.getByRole("link", { name: "Change settings" }).click();
+  await page.waitForURL("**?tab=settings");
+  await expect(page.getByRole("heading", { name: "What guests see" })).toBeVisible();
+  // The design opens on a page of its own, and comes back to the Overview.
+  await page.goto(`/dashboard/events/${event.id}`);
+  await expect(page.getByRole("link", { name: "Edit design" })).toBeVisible();
+  await page.goto(`/dashboard/events/${event.id}/edit?section=invitation&from=overview`);
+  await expect(page.getByRole("heading", { name: "Invitation", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "RSVPs" })).toHaveCount(0);
   await page.getByRole("link", { name: "Cancel" }).click();
   await page.waitForURL(new RegExp(`/dashboard/events/${event.id}$`));
 });
@@ -159,10 +164,11 @@ test("Messages names who got each email, and a click opens it", async ({ page })
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
 
   const invitation = page.getByRole("listitem").filter({ hasText: "Come play" });
-  await expect(invitation).toContainText("Glinda Upland, Nessa Thropp and Boq Woodsman");
-  await expect(invitation).toContainText("1 of 3 may have opened");
+  for (const guest of [glinda, nessa, boq]) await expect(invitation).toContainText(guest.name);
+  // Someone who viewed their invitation counts as having opened the email.
+  await expect(invitation).toContainText("3 may have opened");
   // Anywhere on the row opens the email, with how it went for each guest.
-  await invitation.getByText("1 of 3 may have opened").click({ force: true });
+  await invitation.getByText(/3 may have opened/).click({ force: true });
   const email = page.getByRole("dialog", { name: "Come play" });
   await expect(email.getByTitle("The email")).toBeVisible();
   await expect(email.getByRole("listitem").filter({ hasText: "Glinda" })).toContainText("May have opened");
@@ -171,11 +177,11 @@ test("Messages names who got each email, and a click opens it", async ({ page })
   await expect(email).toBeHidden();
 
   const message = page.getByRole("listitem").filter({ hasText: "Parking" });
-  await expect(message).toContainText("To Glinda Upland");
+  await expect(message).toContainText("Glinda Upland");
   await expect(message).toContainText("On the invitation");
 
   // Everyone who answered did so after the new date, so nobody sees its line.
-  const change = page.getByRole("listitem").filter({ hasText: "Automatic update" });
+  const change = page.getByRole("listitem").filter({ hasText: "New date" });
   await expect(change).toContainText("Not on the invitation now");
   await change.getByRole("button", { name: 'More actions for "New date"' }).click();
   await expect(page.getByRole("menuitem", { name: "Edit" })).toHaveCount(0);
@@ -204,7 +210,7 @@ test("Plan it again copies what the host ticks to the date they pick", async ({ 
   const date = dialog.getByLabel("New date (optional)");
   await expect(date).toHaveValue("2028-03-14");
   await date.fill("2027-06-20");
-  await dialog.getByRole("checkbox", { name: /Message to guests/ }).locator("xpath=ancestor::label[1]").click();
+  await dialog.getByRole("checkbox", { name: /Message on the invitation/ }).locator("xpath=ancestor::label[1]").click();
   await dialog.getByRole("checkbox", { name: /^Place/ }).locator("xpath=ancestor::label[1]").click();
   await dialog.getByRole("button", { name: "Make the event" }).click();
   await page.waitForURL(/\/dashboard\/events\/[0-9a-f-]+\/edit$/);

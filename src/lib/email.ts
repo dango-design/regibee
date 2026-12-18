@@ -1,4 +1,4 @@
-import { guestEmailTags, invitationTags, openPixelUrl, withOpenPixel } from "./email-tracking";
+import { guestEmailTags, invitationTags, openPixelUrl, replyEmailTags, replyPixelUrl, withOpenPixel } from "./email-tracking";
 import { withoutStopped } from "./email-bounces-server";
 import { getMailer, sendEmail } from "./mailer";
 import { refusedForLimit, sendFailedMessage } from "./email-failure";
@@ -26,6 +26,8 @@ import {
   newSuggestionOwnerHtml,
   addressRequestOwnerHtml,
   addressSentGuestHtml,
+  giftThanksHtml,
+  commentRepliesHtml,
   giftsRevealedOwnerHtml,
   giftsShownHostHtml,
   managerInviteHtml,
@@ -55,8 +57,10 @@ import {
   giftRemovedBuyerHtml,
   followApprovedHtml,
   welcomeHtml,
+  type EmailAccountOffer,
   type EventEmailDetails,
 } from "./email-templates";
+import { accountOffer, accountSignupHref, rsvpPromptContext, type AccountPromptContext } from "./account-prompt";
 import { displayName, profilePath } from "./profile-link";
 import { honoreeDisplayName } from "./registry-copy";
 import {
@@ -69,12 +73,16 @@ import {
   type GiftExchange,
 } from "./events";
 import { hidesAddressUntilSignup, withAddressFor } from "./signups";
-import type { ChangedPart } from "./event-updates";
+import { privateDetailsHidden, seesFullAddress, withPrivateDetailsFor } from "./event-rsvp-rules";
+import { dayBeforeSubject, type ChangedPart } from "./event-updates";
 import { FROM, fromHost, hostReplyTo } from "./email-senders";
 import { defaultSendSubject, greetingName, sendFromName, sendGiftsPath, sendSubject, type SendKind } from "./event-sends";
 import type { EmailAllowance } from "./email-budget";
 import { addressRequestPath } from "./address-requests";
 import type { AddressRequest } from "./address-requests-server";
+import { replySubject } from "./event-guest-list";
+import { thanksSubject } from "./gift-thanks";
+import type { GiftToThank } from "./gift-thanks-server";
 
 /**
  * The List-Unsubscribe header for an email the person can turn off. Mail apps
@@ -381,6 +389,27 @@ export async function notifyItemReservationCancelled(
   }
 }
 
+/**
+ * The line in a guest's confirmation that offers a free account. Null for
+ * someone who has one, where the offer says nothing in an email, and when the
+ * check fails.
+ */
+async function accountOfferFor(
+  context: AccountPromptContext,
+  email: string,
+  name: string | null,
+): Promise<EmailAccountOffer | null> {
+  const offer = accountOffer(context);
+  if (!offer.emailLine || !offer.startAt) return null;
+  const { data: accountId, error } = await supabaseAdmin.rpc("account_id_for_email", { p_email: email });
+  if (error || accountId) return null;
+  return {
+    question: offer.title,
+    rest: offer.emailLine,
+    signupUrl: `${siteUrl()}${accountSignupHref(offer.startAt, context === "gift" ? "email_gift" : "email_rsvp", email, name)}`,
+  };
+}
+
 /** Thanks a guest once they say they bought the item. */
 export async function confirmItemGiven(
   opts: Parameters<typeof itemGivenBuyerHtml>[0] & { buyerEmail: string } & Limited
@@ -391,7 +420,7 @@ export async function confirmItemGiven(
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.buyerEmail,
       subject: `Your gift is confirmed — "${opts.itemTitle}"`,
-      html: itemGivenBuyerHtml(opts),
+      html: itemGivenBuyerHtml({ ...opts, accountOffer: await accountOfferFor("gift", opts.buyerEmail, opts.buyerName) }),
     });
   } catch (err) {
     console.error("[email] Failed to send buyer gift confirmation:", err);
@@ -408,7 +437,7 @@ export async function confirmItemCovered(
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.buyerEmail,
       subject: `Your gift is confirmed — "${opts.itemTitle}"`,
-      html: itemCoveredBuyerHtml(opts),
+      html: itemCoveredBuyerHtml({ ...opts, accountOffer: await accountOfferFor("gift", opts.buyerEmail, opts.buyerName) }),
     });
   } catch (err) {
     console.error("[email] Failed to send buyer item covered confirmation:", err);
@@ -431,7 +460,7 @@ export async function confirmCashFundContribution(opts: {
       from: FROM,
       to: TEST_RECIPIENT_OVERRIDE || opts.buyerEmail,
       subject: `Your contribution is confirmed — "${opts.fundTitle}"`,
-      html: cashFundContributionBuyerHtml(opts),
+      html: cashFundContributionBuyerHtml({ ...opts, accountOffer: await accountOfferFor("gift", opts.buyerEmail, opts.buyerName) }),
     });
   } catch (err) {
     console.error("[email] Failed to send buyer cash fund confirmation:", err);
@@ -872,6 +901,73 @@ export async function sendAddressToGuest(opts: { request: AddressRequest; addres
   }
 }
 
+/** What giftThanksHtml says about a gift, for sending it and for the preview beside the form. */
+export function giftThanksParts(gift: GiftToThank): Omit<Parameters<typeof giftThanksHtml>[0], "body"> {
+  return {
+    senderName: gift.senderName,
+    giftTitle: gift.giftTitle,
+    imageUrl: gift.imageUrl,
+    quantity: gift.quantity,
+    giftMessage: gift.giftMessage,
+    list: gift.list ? { title: gift.list.title, url: `${siteUrl()}/r/${gift.list.slug}` } : null,
+  };
+}
+
+/**
+ * Thanks someone for a gift, in the manager's name. A reply goes to the
+ * manager. False when it couldn't be sent. A giver with the app gets a push
+ * next to it.
+ */
+export async function sendGiftThanksEmail(opts: { gift: GiftToThank; body: string | null; replyTo: string | null }): Promise<boolean> {
+  const { gift, body } = opts;
+  try {
+    await sendEmail({
+      from: fromHost(gift.senderName),
+      to: TEST_RECIPIENT_OVERRIDE || gift.giverEmail,
+      replyTo: hostReplyTo(opts.replyTo),
+      subject: thanksSubject(gift.senderName, gift.giftTitle),
+      html: giftThanksHtml({ ...giftThanksParts(gift), body }),
+    });
+    return true;
+  } catch (err) {
+    console.error("[email] Failed to send thanks for a gift:", err);
+    return false;
+  }
+}
+
+/** Tells a guest or a host about new replies to their comments. False when it couldn't be sent. */
+export async function sendCommentRepliesEmail(opts: {
+  event: Pick<EventDetails, "id" | "slug" | "title">;
+  email: string;
+  /** The guest's RSVP token, so the link opens their own invitation. Null for a host, whose link opens the event's Comments tab. */
+  guestToken: string | null;
+  /** Its row in comment_reply_emails, where its delivery and first open are saved. */
+  replyEmailId: string;
+  /** Oldest first. */
+  replies: { name: string; body: string; comment: string }[];
+}): Promise<boolean> {
+  try {
+    const html = commentRepliesHtml({
+      eventTitle: opts.event.title,
+      replies: opts.replies,
+      commentsUrl: opts.guestToken
+        ? `${guestRsvpUrl(opts.event.slug, opts.guestToken)}#comments`
+        : `${siteUrl()}/dashboard/events/${opts.event.id}?tab=comments`,
+    });
+    await sendEmail({
+      from: FROM,
+      to: TEST_RECIPIENT_OVERRIDE || opts.email,
+      subject: replySubject(opts.replies, opts.event.title),
+      html: withOpenPixel(html, replyPixelUrl(siteUrl(), opts.replyEmailId)),
+      tags: replyEmailTags(opts.replyEmailId, opts.guestToken ? opts.event.id : null),
+    });
+    return true;
+  } catch (err) {
+    console.error("[email] Failed to tell someone about replies:", err);
+    return false;
+  }
+}
+
 /** Tells a list's owner that the gifts hidden from them until after an event are revealed. */
 export async function notifyGiftsRevealed(opts: {
   toEmail: string;
@@ -1052,22 +1148,15 @@ export async function notifyFollowApproved(opts: { followerId: string; followeeI
 }
 
 /**
- * The welcome email, once per account, right after its address is confirmed.
- * welcome_emailed_at is claimed first, so two confirmation clicks send one.
+ * The welcome email. Only noteNewAccount (src/lib/new-accounts.ts) sends it,
+ * which makes sure each account gets one.
  */
-export async function sendWelcomeEmail(userId: string) {
+export async function sendWelcomeEmail({ userId, fullName }: { userId: string; fullName: string | null }) {
   try {
-    const { data: claimed } = await supabaseAdmin
-      .from("profiles")
-      .update({ welcome_emailed_at: new Date().toISOString() })
-      .eq("id", userId)
-      .is("welcome_emailed_at", null)
-      .select("full_name");
-    if (!claimed || claimed.length === 0) return;
     const { data: userData } = await supabaseAdmin.auth.admin.getUserById(userId);
     const email = userData?.user?.email;
     if (!email) return;
-    const firstName = (claimed[0].full_name as string | null)?.trim().split(/\s+/)[0] || null;
+    const firstName = fullName?.trim().split(/\s+/)[0] || null;
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
     await sendEmail({
       from: FROM,
@@ -1082,7 +1171,13 @@ export async function sendWelcomeEmail(userId: string) {
 
 // An invite to follow someone who may not have an account yet. The caller
 // (sendFollowInvite) checks the sending limits and opt-outs first.
-export async function sendFollowInviteEmail(opts: { toEmail: string; inviterName: string; token: string }) {
+export async function sendFollowInviteEmail(opts: {
+  toEmail: string;
+  inviterName: string;
+  /** Their confirmed address. */
+  inviterEmail: string | null;
+  token: string;
+}) {
   try {
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
     const inviterName = opts.inviterName.slice(0, 60);
@@ -1093,6 +1188,7 @@ export async function sendFollowInviteEmail(opts: { toEmail: string; inviterName
       subject: followInviteSubject(inviterName),
       html: followInviteHtml({
         inviterName,
+        inviterEmail: opts.inviterEmail,
         inviteUrl: `${siteUrl}/follow-invite/${opts.token}`,
       }),
     });
@@ -1145,9 +1241,21 @@ export function guestRsvpUrl(slug: string, token: string): string {
 }
 
 /**
+ * The event as one guest's email may show it. A meal train's address goes
+ * only to people who signed up (withAddressFor in signups.ts), and the host
+ * can keep the full address from guests who haven't answered
+ * (seesFullAddress in event-rsvp-rules.ts).
+ */
+export function eventForGuest(event: EventDetails, guest: { rsvp_status: string; signedUp?: boolean }): EventDetails {
+  return withPrivateDetailsFor(
+    withAddressFor(event, Boolean(guest.signedUp)),
+    seesFullAddress(event, { isHost: false, guestStatus: guest.rsvp_status }),
+  );
+}
+
+/**
  * What the event emails say about an event. Pass the event as the reader may
- * see it: a meal train's address only goes to people who signed up
- * (withAddressFor in signups.ts).
+ * see it (eventForGuest).
  */
 export function eventEmailDetails(
   event: EventDetails,
@@ -1218,7 +1326,10 @@ export async function sendEventInvitations(opts: Parameters<typeof emailInvitati
     event,
     opts.guests.filter((g) => sent.has(g.token)),
     {
-      notice: eventSendPush(event, invitationSubject(opts), send ? sendFromName(send.content, hostName) : hostName),
+      notice:
+        send?.kind === "message"
+          ? guestMessagePush(event, sendFromName(send.content, hostName), invitationSubject(opts), send.content.message)
+          : eventSendPush(event, invitationSubject(opts), send ? sendFromName(send.content, hostName) : hostName),
       kind: SEND_PUSH_KINDS[kind],
     },
   );
@@ -1229,6 +1340,7 @@ const SEND_PUSH_KINDS: Record<SendKind, PushKind> = {
   invitation: "invitation",
   save_the_date: "save_the_date",
   reminder: "rsvp_reminder",
+  message: "event_message",
 };
 
 function invitationSubject(opts: Pick<Parameters<typeof emailInvitations>[0], "event" | "send" | "reminder">): string {
@@ -1251,6 +1363,8 @@ async function emailInvitations(opts: {
     name: string;
     email: string;
     token: string;
+    /** Their RSVP, which can decide whether they see the full address. */
+    rsvp_status: string;
     /** The account the guest is linked to, for their push. */
     profile_id: string | null | undefined;
     /** Everyone the email is for, when that's more than the guest, for the greeting (greetingName in src/lib/event-sends.ts). */
@@ -1267,11 +1381,8 @@ async function emailInvitations(opts: {
   send?: Omit<InvitationSend, "greeting"> & { id: string };
 }): Promise<{ sentTokens: string[]; emails: number; error: string | null; unsent: string[] }> {
   // Nobody has signed up from an invitation yet, so a meal train's address stays out.
-  const details = eventEmailDetails(
-    withAddressFor(opts.event, false),
-    opts.exchange,
-    opts.signupTitle ?? null,
-  );
+  const detailsFor = (guest: { rsvp_status: string }) =>
+    eventEmailDetails(eventForGuest(opts.event, guest), opts.exchange, opts.signupTitle ?? null);
   const subject = invitationSubject(opts);
   const sentTokens = new Set<string>();
   let emails = 0;
@@ -1297,7 +1408,7 @@ async function emailInvitations(opts: {
             eventInvitationHtml({
               guestName: guest.name,
               hostName: opts.hostName,
-              event: details,
+              event: detailsFor(guest),
               message: opts.event.message,
               rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
               giftsUrl: `${siteUrl()}${sendGiftsPath(opts.event.slug, guest.token, opts.send?.gifts, opts.send?.content.giftsVia ?? "link")}`,
@@ -1362,7 +1473,8 @@ export async function sendTestInvitation(opts: {
       html: eventInvitationHtml({
         guestName: "Guest",
         hostName,
-        event: eventEmailDetails(withAddressFor(event, false), opts.exchange, opts.signupTitle ?? null),
+        // As a guest who hasn't answered gets it.
+        event: eventEmailDetails(eventForGuest(event, { rsvp_status: "pending" }), opts.exchange, opts.signupTitle ?? null),
         rsvpUrl: `${siteUrl()}/e/${event.slug}`,
         giftsUrl: `${siteUrl()}${sendGiftsPath(event.slug, null, send.gifts, send.content.giftsVia)}`,
         send,
@@ -1387,7 +1499,8 @@ export async function confirmRsvpToGuest(opts: {
   inExchange?: boolean;
   /** When everyone gives everyone: whether the guest has added a wishlist or gift ideas. */
   hasWishlist?: boolean;
-  guest: { name: string; email: string; token: string };
+  /** `unnamed` is someone a guest added without a name ("Maria's guest"). */
+  guest: { name: string; email: string; token: string; unnamed?: boolean | null };
   /** "waitlist" for a yes that didn't fit under the event's limit. */
   status: "yes" | "no" | "maybe" | "waitlist";
   partySize: number;
@@ -1431,6 +1544,7 @@ export async function confirmRsvpToGuest(opts: {
           hasWishlist: opts.hasWishlist,
           signups: opts.signups?.claims ?? [],
           answers: opts.answers,
+          accountOffer: await accountOfferFor(rsvpPromptContext(opts.event.event_type), to, opts.guest.unnamed ? null : opts.guest.name),
         }),
         tags: guestEmailTags(opts.event.id),
         // The event as a calendar file: one tap adds it in Apple Mail and Outlook.
@@ -1838,16 +1952,19 @@ interface EventChange {
  * One guest's email about a change, for sending and for the host's preview.
  * A meal train's address goes only to guests who signed up for a day
  * (withAddressFor in signups.ts), so a place change on a meal train reaches
- * only them: null when nothing this guest can see changed.
+ * only them: null when nothing this guest can see changed. A guest who
+ * can't see the full address yet hears that it changed, not what it is.
  */
 export function eventChangeEmail(
   change: EventChange,
-  guest: { name: string; token: string; signedUp: boolean },
+  guest: { name: string; token: string; rsvp_status: string; signedUp: boolean },
 ): { subject: string; html: string } | null {
   const what = change.parts.map((p) => PART_LABELS[p].toLowerCase());
   const subject = `New ${what.length === 1 ? what[0] : `${what.slice(0, -1).join(", ")} and ${what[what.length - 1]}`}: ${change.after.title}`;
-  const before = withAddressFor(change.before, guest.signedUp);
-  const after = withAddressFor(change.after, guest.signedUp);
+  const before = eventForGuest(change.before, guest);
+  const after = eventForGuest(change.after, guest);
+  const seesAddress = seesFullAddress(change.after, { isHost: false, guestStatus: guest.rsvp_status });
+  const addressWaits = privateDetailsHidden({ ...change.after, video_url: null }, seesAddress);
   // Only the parts this guest can see: a meal train's place is for helpers.
   const parts = change.parts.filter(
     (part) => part !== "place" || guest.signedUp || !hidesAddressUntilSignup(change.after.event_type),
@@ -1863,7 +1980,10 @@ export function eventChangeEmail(
       changes: parts.map((part) => ({
         label: PART_LABELS[part],
         before: describePart(before, part),
-        after: describePart(after, part),
+        after:
+          part === "place" && addressWaits
+            ? [eventLocationText(after), "The full address shows on your invitation once you RSVP."].filter(Boolean).join(". ")
+            : describePart(after, part),
       })),
       rsvpUrl: guestRsvpUrl(change.after.slug, guest.token),
       calendarUrl: newTime ? googleCalendarUrl(after, `${siteUrl()}/e/${change.after.slug}`) : null,
@@ -1876,7 +1996,7 @@ export function eventChangeEmail(
 export async function sendEventChangeEmails(
   opts: EventChange & {
     replyTo: string | null;
-    guests: ({ name: string; token: string; signedUp: boolean } & PushGuest)[];
+    guests: ({ name: string; token: string; rsvp_status: string; signedUp: boolean } & PushGuest)[];
   },
 ): Promise<{ sent: number; emails: number; error: string | null }> {
   const emails = opts.guests.flatMap((guest) => {
@@ -1968,6 +2088,28 @@ export async function sendSignupRemovedEmails(opts: {
   );
 }
 
+/** The day-before reminder as one guest gets it, for the send and the app's preview. */
+export function dayBeforeReminderEmail(
+  event: EventDetails,
+  hostName: string,
+  guest: { name: string; token: string; signups: string[] },
+): { subject: string; html: string } {
+  const shown = withAddressFor(event, guest.signups.length > 0);
+  return {
+    subject: dayBeforeSubject(event.title),
+    html: dayBeforeReminderHtml({
+      guestName: guest.name,
+      hostName,
+      event: eventEmailDetails(shown),
+      rsvpUrl: guestRsvpUrl(event.slug, guest.token),
+      calendarUrl: googleCalendarUrl(shown, `${siteUrl()}/e/${event.slug}`),
+      icsUrl: calendarFileUrl(event.slug, guest.token),
+      signups: guest.signups,
+      note: event.day_before_note,
+    }),
+  };
+}
+
 /**
  * The day before the event, to everyone going. Returns how many were sent,
  * and the addresses whose email certainly didn't go (notTaken).
@@ -1979,25 +2121,12 @@ export async function sendDayBeforeReminders(opts: {
   replyTo: string | null;
   guests: ({ name: string; token: string; signups: string[] } & PushGuest)[];
 }): Promise<{ sent: number; unsent: string[] }> {
-  const eventUrl = `${siteUrl()}/e/${opts.event.slug}`;
   const { sent, unsent } = await sendGuestEmails(
-    opts.guests.map((guest) => {
-      const event = withAddressFor(opts.event, guest.signups.length > 0);
-      return {
-        to: guest.email,
-        profile_id: guest.profile_id,
-        subject: `Tomorrow: ${opts.event.title}`,
-        html: dayBeforeReminderHtml({
-          guestName: guest.name,
-          hostName: opts.hostName,
-          event: eventEmailDetails(event),
-          rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
-          calendarUrl: googleCalendarUrl(event, eventUrl),
-          icsUrl: calendarFileUrl(opts.event.slug, guest.token),
-          signups: guest.signups,
-        }),
-      };
-    }),
+    opts.guests.map((guest) => ({
+      to: guest.email,
+      profile_id: guest.profile_id,
+      ...dayBeforeReminderEmail(opts.event, opts.hostName, guest),
+    })),
     { ...opts, push: { notice: dayBeforePush(opts.event, formatEventTime(opts.event)), kind: "day_before" } },
   );
   return { sent, unsent };

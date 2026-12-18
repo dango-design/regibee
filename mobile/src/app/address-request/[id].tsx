@@ -9,12 +9,13 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 
-import { addressRequestPath, cleanAddress, MAX_ADDRESS_LENGTH } from "@shared/address-requests";
+import { addressRequestPath, cleanAddress } from "@shared/address-requests";
 import type { AddressRequestView } from "@shared/invite-page-types";
 
+import { AddressFields } from "@/components/address-fields";
 import { InviteError, InviteWaiting } from "@/components/invites/invite-card";
 import { KeyboardScrollView } from "@/components/keyboard";
-import { Button, Card, EmptyState, Field, haptic, SwitchRow, Text } from "@/components/ui";
+import { Button, Card, EmptyState, haptic, SwitchRow, Text } from "@/components/ui";
 import { rememberReturn } from "@/lib/account-return";
 import { errorMessage } from "@/lib/data";
 import { useAnswerInvite, useInvitePage } from "@/lib/invites-data";
@@ -128,16 +129,7 @@ function Answer({ request }: { request: AddressRequestView }) {
             . Check that you know them first.
           </Text>
         </View>
-        <Field
-          label="Your address"
-          value={address}
-          onChangeText={setAddress}
-          placeholder={"Remi & Max Porter\n123 Main Street, Apt 4B\nNew York, NY 10001"}
-          multiline
-          maxLength={MAX_ADDRESS_LENGTH}
-          textContentType="fullStreetAddress"
-          autoComplete="street-address"
-        />
+        <AddressFields value={address} onChange={setAddress} />
         {unchanged ? null : (
           // The row has side padding of its own.
           <View style={{ marginHorizontal: -spacing.lg }}>

@@ -7,8 +7,10 @@
 // and releases reservations that ran out (src/lib/gift-reservations-server.ts).
 // See supabase/migrations/015_gift_reservations.sql.
 //
-// The mobile app uses this file too, through its @shared/* path, so it can't
-// import anything.
+// The mobile app uses this file too, through its @shared/* path, so it can
+// only import other shared files, with relative paths.
+
+import { isOccasionId, isRegistry, occasionFor } from "./occasions.ts";
 
 /** The key in `registries.settings` that holds how many hours a reservation lasts. */
 export const GIFT_HOLD_SETTING = "gift_hold_hours";
@@ -803,7 +805,7 @@ export function formatGiftDate(iso: string): string {
 // who or when ("gifted"), or everything ("full"). Guests and co-managers
 // always see everything, so nobody buys the same thing twice.
 //
-// A new personal wishlist starts hidden (settingsForNewList). While a list is
+// A new wishlist starts hidden (settingsForNewList). While a wishlist is
 // on an event that hides gifts from the people they're for
 // (events.hide_gifts, on by default), Regibee holds it at hidden whatever
 // the owner chose before (settingsWithEventHold), and puts their choice back
@@ -811,9 +813,12 @@ export function formatGiftDate(iso: string): string {
 // src/lib/event-holds-server.ts). The owner can still choose to see gifts
 // during an event, after a warning, and the event's hosts are told.
 //
-// The exceptions: a list kept for a child, whose parent needs to see what's
-// been reserved, and baby registries, whose parents need it for thank-you
-// notes. Both always show everything, and no event holds them.
+// The exceptions: a list kept for a child, which always shows everything, and
+// registries (isRegistry in src/lib/occasions.ts: baby, wedding and home),
+// whose owners need to know what's covered and who to thank. A registry
+// starts out showing everything, and its owner can still choose to be
+// surprised. No event holds either of them. Wedding and home registries made
+// before 2026-12-17 started hidden, and stay as they are.
 //
 // This only changes what the owner's own pages, app screens and emails show.
 // It keeps a surprise, it isn't a lock.
@@ -1029,9 +1034,47 @@ export function isOwnWishlist(registry: { registry_type: string | null; event_ty
   );
 }
 
-/** Whether an event can hold this list: a personal wishlist not kept for a child. */
-export function canBeHeldByEvent(registry: { registry_type: string | null; settings: unknown }): boolean {
-  return registry.registry_type === "personal" && !readReservationPrivacy(registry.settings).for_child;
+/** What decides whether an event can hold a list at hidden. */
+export interface HoldableList {
+  registry_type: string | null;
+  event_type: string | null;
+  settings: unknown;
+}
+
+/** Whether an event can hold this list: a wishlist, not a registry, and not kept for a child. */
+export function canBeHeldByEvent(registry: HoldableList): boolean {
+  return !isRegistry(registry.registry_type, registry.event_type) && !readReservationPrivacy(registry.settings).for_child;
+}
+
+/**
+ * Whether an event's "Hide gifts from the people they're for" does anything
+ * for this kind of list: it's a wishlist, or a registry an event already held
+ * before registries were left out. That hold runs until its event is over.
+ */
+export function eventCanHide(registry: HoldableList): boolean {
+  return (
+    !isRegistry(registry.registry_type, registry.event_type) ||
+    Boolean(readReservationPrivacy(registry.settings).event_hold)
+  );
+}
+
+/**
+ * Whether the event form offers "Hide gifts from the people they're for". Not
+ * when every list on the event is a registry, since it would do nothing. With
+ * no list yet, it goes by the list that goes with the occasion. Guests who
+ * give each other gifts add wishlists of their own, so an exchange always
+ * offers it. A list from an older server doesn't say, and counts as a wishlist.
+ */
+export function offersHidingGifts(event: {
+  eventType: string;
+  lists: readonly { eventCanHide?: boolean }[];
+  exchange: boolean;
+}): boolean {
+  if (event.exchange) return true;
+  if (event.lists.length > 0) return event.lists.some((list) => list.eventCanHide !== false);
+  if (!isOccasionId(event.eventType)) return true;
+  const { list } = occasionFor(event.eventType);
+  return !isRegistry(list.registryType, list.eventType);
 }
 
 /**
@@ -1043,7 +1086,7 @@ export function canBeHeldByEvent(registry: { registry_type: string | null; setti
  * stops waiting.
  */
 export function settingsWithEventHold(
-  registry: { registry_type: string | null; settings: unknown },
+  registry: HoldableList,
   eventIds: string[],
   now: Date = new Date(),
 ): Record<string, unknown> | null {
@@ -1204,6 +1247,11 @@ export function eventHoldText(events: HoldEvent[], before: GiftVisibility) {
  */
 export function reservationsHiddenText(opts: {
   revealedCount?: number;
+  /**
+   * Some gifts are revealed, on a page that doesn't say who gave them: the
+   * owner's guest view. Only the title changes.
+   */
+  someRevealed?: boolean;
   next?: { date: string; eventTitle: string } | null;
   turnedOnByExchange?: boolean;
   /** An event is holding the list at hidden. */
@@ -1216,7 +1264,7 @@ export function reservationsHiddenText(opts: {
   return {
     title: gifted
       ? "Who gave what is hidden from you"
-      : revealed > 0
+      : revealed > 0 || opts.someRevealed
         ? "New reservations are hidden from you"
         : "What's been reserved is hidden from you",
     revealed:
@@ -1357,6 +1405,28 @@ export interface CardReveals {
   eventReveals: Map<string, string>;
 }
 
+/** An item's gifts that have been revealed to an owner who hides what's taken. */
+export function revealedItemGifts<T extends CardGift>(
+  itemId: string,
+  gifts: T[],
+  reveals: CardReveals,
+  now: Date = new Date(),
+): T[] {
+  return gifts.filter(
+    (gift) =>
+      gift.status !== "cancelled" &&
+      isGiftRevealed(
+        gift.created_at,
+        reveals.throughByItem.get(itemId),
+        {
+          recorded: Boolean(gift.recorded_by) && gift.recorded_by === reveals.ownerId,
+          eventRevealAt: gift.event_guest_id ? reveals.eventReveals.get(gift.event_guest_id) : null,
+        },
+        now,
+      ),
+  );
+}
+
 /**
  * What a list's card on Home and the Gift lists tab counts.
  *
@@ -1383,20 +1453,7 @@ export function cardGiftCounts<
   const shown = items.map((item) => {
     const gifts = item.purchases ?? [];
     if (reveals) {
-      const through = reveals.throughByItem.get(item.id);
-      const revealed = gifts.filter(
-        (gift) =>
-          gift.status !== "cancelled" &&
-          isGiftRevealed(
-            gift.created_at,
-            through,
-            {
-              recorded: Boolean(gift.recorded_by) && gift.recorded_by === reveals.ownerId,
-              eventRevealAt: gift.event_guest_id ? reveals.eventReveals.get(gift.event_guest_id) : null,
-            },
-            now,
-          ),
-      );
+      const revealed = revealedItemGifts(item.id, gifts, reveals, now);
       revealedGifts += revealed.length;
       covered.set(item.id, coveredQuantity(revealed));
       return itemAsRevealed(item, revealed);
@@ -1409,17 +1466,18 @@ export function cardGiftCounts<
 }
 
 /**
- * A new list's settings, hidden for a personal wishlist that isn't kept for
- * a child: owners don't see what's been reserved unless they choose to. Baby
- * registries show everything, as before.
+ * A new list's settings, hidden for a wishlist that isn't kept for a child:
+ * owners don't see what's been reserved unless they choose to. Registries
+ * (isRegistry) show everything.
  */
 export function settingsForNewList(
   registryType: string,
+  eventType: string | null,
   settings: Record<string, unknown> | null | undefined,
   now: Date = new Date(),
 ): Record<string, unknown> {
   const base = { ...(settings ?? {}) };
-  if (registryType !== "personal" || base.for_child === true || "gift_visibility" in base || typeof base.hide_reservations === "boolean") {
+  if (isRegistry(registryType, eventType) || base.for_child === true || "gift_visibility" in base || typeof base.hide_reservations === "boolean") {
     return base;
   }
   return settingsWithVisibility(base, "hidden", "default", now);

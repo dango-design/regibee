@@ -284,7 +284,8 @@ test("to-dos sort guests who need the host into what to do about them", () => {
     guest({ name: "Going", rsvp_status: "yes", invited_at: nov24 }),
     guest({ name: "Linked", rsvp_status: "pending", added_by_guest: true }),
   ];
-  const todos = guestTodos(list, now);
+  const undated = { event_date: null, rsvp_by: null, time_zone: null };
+  const todos = guestTodos(list, undated, now);
   const names = (gs: TableGuest[]) => gs.map((g) => g.name);
   assert.deepEqual(names(todos.toEmail), ["Email"]);
   assert.deepEqual(names(todos.toText), ["Phone"]);
@@ -293,6 +294,11 @@ test("to-dos sort guests who need the host into what to do about them", () => {
   // Bounced once is still emailed, so Remind reaches them. A stopped address isn't.
   assert.deepEqual(names(todos.remind), ["Bounced", "Waiting"]);
   assert.deepEqual(names(todos.offline), ["Mail"]);
+
+  // Before a nudge is due, only the "…" menu offers the reminder.
+  const early = guestTodos(list, { ...undated, rsvp_by: "2026-12-20" }, now);
+  assert.deepEqual(names(early.remind), []);
+  assert.deepEqual(names(early.remindable), ["Bounced", "Waiting"]);
 });
 
 test("the emails view has a column per send that went or will go, and a cell per guest", () => {

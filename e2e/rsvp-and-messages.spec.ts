@@ -5,7 +5,7 @@
 
 import { createHmac, randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
-import { chooseOption, createAccount, CRON_SECRET, db, RESEND_WEBHOOK_SECRET, saveEventEdits, signIn, uniqueEmail, uniqueId, waitForReact, openComposer, sendFromComposer } from "./fixtures";
+import { chooseOption, confirmSend, createAccount, CRON_SECRET, db, newMessage, RESEND_WEBHOOK_SECRET, saveEventEdits, signIn, uniqueEmail, uniqueId, waitForReact, openComposer, sendFromComposer } from "./fixtures";
 import { emailsTo, linkCalled, waitForEmail } from "./mailbox";
 import { dateIn, MESSAGE_AUDIENCES, nextDate } from "../src/lib/event-updates";
 
@@ -272,6 +272,7 @@ test("after a new time, the host emails the guests who might come", async ({ pag
   const changeEmail = dialog.frameLocator('iframe[title="Email preview"]');
   await expect(changeEmail.getByText("(was 2 PM", { exact: false })).toBeVisible();
   await dialog.getByRole("button", { name: "Send to 3 guests" }).click();
+  await confirmSend(page);
   await page.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);
 
   const subject = `New time: ${event.title}`;
@@ -286,7 +287,7 @@ test("after a new time, the host emails the guests who might come", async ({ pag
   }
   // The Messages tab lists it with the messages sent.
   await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: "Messages" }).click();
-  await expect(page.getByText(/^Automatic update ·/)).toBeVisible();
+  await expect(page.getByText("Sent by Regibee when the details changed")).toBeVisible();
   // And the invitation says what changed to a guest who answered before it,
   // for guests without email (#129). The plain link just shows the new time.
   await page.goto(guests[0].rsvpPath);
@@ -309,6 +310,7 @@ test("after a new place, the host can email everyone invited", async ({ page }) 
   const placeDialog = page.getByRole("dialog", { name: "Tell guests about the new place?" });
   await placeDialog.getByRole("radio", { name: /Everyone invited/ }).check();
   await placeDialog.getByRole("button", { name: "Send to 4 guests" }).click();
+  await confirmSend(page);
   await page.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);
   await waitForEmail(emails.no, `New place: ${event.title}`);
   expect((await emailsTo(emails.notSent)).map((e) => e.subject)).not.toContain(`New place: ${event.title}`);
@@ -342,19 +344,16 @@ test("the host messages everyone going, and replies go to the host", async ({ pa
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
-  const dialog = page.getByRole("dialog");
-  await expect(async () => {
-    await page.getByRole("button", { name: "Message guests" }).click();
-    await expect(dialog).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  const dialog = await newMessage(page, "Message");
   await expect(dialog.getByRole("button", { name: /Send to$/ })).toContainText(MESSAGE_AUDIENCES.going.label);
   await dialog.getByRole("textbox", { name: "Message" }).fill("Parking is behind the building.");
-  await dialog.getByRole("button", { name: "Send to 1 guest" }).click();
+  await dialog.getByRole("button", { name: "Send message to 1 guest" }).click();
+  await confirmSend(page);
   await expect(dialog).toBeHidden();
 
   const email = await waitForEmail(yes, `About ${event.title}`);
   expect(email.html).toContain("Parking is behind the building.");
-  expect(linkCalled(email, "See the invitation or change your RSVP")).toContain(`/e/${event.slug}?g=`);
+  expect(linkCalled(email, "See the invitation")).toContain(`/e/${event.slug}?g=`);
   expect(email.replyTo).toEqual([host.email]);
   expect(email.from).toBe("Hal Host via Regibee <regibee@invites.regibee.com>");
   expect((await emailsTo(maybe)).map((e) => e.subject)).not.toContain(`About ${event.title}`);
@@ -376,15 +375,12 @@ test("with nobody to email, the host's message is posted on the invitation", asy
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
-  const dialog = page.getByRole("dialog");
-  await expect(async () => {
-    await page.getByRole("button", { name: "Message guests" }).click();
-    await expect(dialog).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  const dialog = await newMessage(page, "Message");
   await dialog.getByRole("textbox", { name: "Message" }).fill("Come in through the side gate.");
   await dialog.getByRole("button", { name: "Post on the invitation" }).click();
+  await confirmSend(page);
   await expect(dialog).toBeHidden();
-  await expect(page.getByText(/nobody by email/)).toBeVisible();
+  await expect(page.getByText("Everyone going: Nobody by email")).toBeVisible();
 
   // The guest opens the link they were texted.
   await page.goto(guests[0].rsvpPath);
@@ -688,14 +684,6 @@ test("the hourly job sends a refused reminder again, only to the guests who miss
 
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 
-async function openMessageDialog(page: Page) {
-  const dialog = page.getByRole("dialog");
-  await expect(async () => {
-    await page.getByRole("button", { name: "Message guests" }).click();
-    await expect(dialog).toBeVisible({ timeout: 1000 });
-  }).toPass();
-  return dialog;
-}
 
 test("the host messages guests who haven't replied, and it shows only on their own links", async ({ page }) => {
   const host = await createAccount("Hal Host");
@@ -714,11 +702,12 @@ test("the host messages guests who haven't replied, and it shows only on their o
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
-  const dialog = await openMessageDialog(page);
+  const dialog = await newMessage(page, "Message");
   await chooseOption(dialog, /Send to$/, `${MESSAGE_AUDIENCES.pending.label} · 2`);
-  await expect(dialog).toContainText("1 of them has no email address, so they won't get it.");
+  await expect(dialog).toContainText("1 has no email address. Text them their link instead.");
   await dialog.getByRole("textbox", { name: "Message" }).fill("Hope you can make it!");
-  await dialog.getByRole("button", { name: "Send to 1 guest" }).click();
+  await dialog.getByRole("button", { name: "Send message to 1 guest" }).click();
+  await confirmSend(page);
   await expect(dialog).toBeHidden();
 
   const email = await waitForEmail(pending, `About ${event.title}`);
@@ -762,9 +751,10 @@ test("the host messages one guest from their row", async ({ page }) => {
   const messageEmail = dialog.frameLocator('iframe[title="Email preview"]');
   await expect(messageEmail.getByText("Are you coming Saturday?").last()).toBeVisible();
   await dialog.getByRole("button", { name: "Send" }).click();
+  await confirmSend(page);
   await expect(dialog).toBeHidden();
   await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: "Messages" }).click();
-  await expect(page.getByText("To Fiyero")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Sent" }).getByText("Fiyero", { exact: true })).toBeVisible();
 
   const email = await waitForEmail(fiyero, `About ${event.title}`);
   expect(email.html).toContain("Are you coming Saturday?");
@@ -789,7 +779,13 @@ test("the host reminds everyone who hasn't replied, with a note", async ({ page 
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=guests`);
-  await openComposer(page, "Remind 1");
+  // Three days on, with no date near, it isn't a to-do yet. The "…" menu still has it.
+  const menu = page.getByRole("button", { name: "More guest list actions" });
+  await waitForReact(menu);
+  await expect(page.getByRole("heading", { name: "Needs you" })).toHaveCount(0);
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Remind guests" }).click();
+  await expect(page.getByRole("dialog", { name: "Email guests" })).toBeVisible();
   await sendFromComposer(page, { message: "Food is ordered Friday. Can you come?" });
 
   const reminder = await waitForEmail(pending, `Reminder: will you be at ${event.title}?`);
@@ -826,7 +822,7 @@ test("a guest opening their own link shows as opened, and the host's own visit d
   await page.getByRole("button", { name: "Not opened yet (1)" }).click();
   const list = page.getByRole("table").filter({ hasText: "Waiting" });
   await expect(list.getByText("Not opened yet")).toBeVisible();
-  // "Needs you" names everyone who hasn't replied, so look in the table.
+  // "Needs you" can name guests who haven't replied too, so look in the table.
   await expect(list.getByText("Opener", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Viewed invite (1)" }).click();
   await expect(page.getByRole("table").getByText("Opener", { exact: true })).toBeVisible();
@@ -899,7 +895,7 @@ test("the image in an invitation email marks it opened once a person loads it, a
   expect(saved).toHaveLength(1);
   await page.getByRole("button", { name: "See Reader" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("region", { name: "Timeline" }).getByText("May have opened email")).toBeVisible();
+  await expect(dialog.getByRole("region", { name: "Timeline" }).getByText(/^May have opened/)).toBeVisible();
   await dialog.getByRole("button", { name: "Edit", exact: true }).click();
   await dialog.getByRole("textbox", { name: "Email" }).fill(uniqueEmail("reader-new"));
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -927,6 +923,30 @@ async function resendWebhook(page: Page, event: object, secret = RESEND_WEBHOOK_
     },
   });
 }
+
+test("Resend's webhook saves whether an email about replies was delivered and opened", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const { event } = await createEvent(host.id, { event_type: "birthday" }, []);
+  const { data: row } = await db
+    .from("comment_reply_emails")
+    .insert({ event_id: event.id, host_id: host.id, replies: 1, has_app: false, sent_at: daysAgo(0.5) })
+    .select("id")
+    .single()
+    .throwOnError();
+  const saved = async () =>
+    (await db.from("comment_reply_emails").select("delivered_at, opened_at").eq("id", row!.id).single().throwOnError()).data!;
+  const send = (type: string, at: string) =>
+    resendWebhook(page, {
+      type,
+      created_at: at,
+      data: { email_id: randomUUID(), to: [host.email], subject: "x", tags: { kind: "host_reply", reply_email_id: row!.id } },
+    });
+  expect((await send("email.delivered", daysAgo(0.4))).ok()).toBe(true);
+  expect((await saved()).delivered_at).toBeTruthy();
+  expect((await saved()).opened_at).toBeNull();
+  expect((await send("email.opened", daysAgo(0.1))).ok()).toBe(true);
+  expect((await saved()).opened_at).toBeTruthy();
+});
 
 test("Resend's webhook shows hosts which invitations were delivered and which bounced", async ({ page }) => {
   const host = await createAccount("Hal Host");
@@ -980,8 +1000,8 @@ test("after an address bounces twice in a row, Regibee stops emailing it unless 
   const badEmail = uniqueEmail("bouncy");
   const goodEmail = uniqueEmail("fine");
   const { event, guests } = await createEvent(host.id, { event_type: "birthday" }, [
-    { name: "Bouncy", email: badEmail, invited_at: daysAgo(3) },
-    { name: "Fine", email: goodEmail, invited_at: daysAgo(3) },
+    { name: "Bouncy", email: badEmail, invited_at: daysAgo(8) },
+    { name: "Fine", email: goodEmail, invited_at: daysAgo(8) },
   ]);
   const [bouncy] = guests;
   const bounces = async () =>
@@ -1019,19 +1039,14 @@ test("after an address bounces twice in a row, Regibee stops emailing it unless 
   // Messages to a group of guests are on the Messages tab.
   await page.getByRole("navigation", { name: "Event" }).getByRole("link", { name: "Messages" }).click();
   // The composer refreshes the page once the reminder has gone, after its
-  // email arrives. A dialog opened before that refresh closes with it. The
-  // tab lists the reminder as sent only after the refresh.
-  await expect(page.getByText(/^Reminder · Sent/)).toBeVisible();
-  const messageDialog = page.getByRole("dialog", { name: "Message guests" });
-  await expect(async () => {
-    await page.getByRole("button", { name: "Message guests" }).click();
-    await expect(messageDialog).toBeVisible({ timeout: 1000 });
-  }).toPass();
-  await chooseOption(messageDialog, /Send to$/, `${MESSAGE_AUDIENCES.pending.label} · 2`);
-  await expect(messageDialog.getByText("1 more won't get it: their email bounced twice.")).toBeVisible();
-  await expect(messageDialog.getByRole("button", { name: "Send to 1 guest" })).toBeVisible();
-  await messageDialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(messageDialog).toBeHidden();
+  // email arrives. Wait for that, so the next dialog opens on the new page.
+  await expect(page.getByRole("list", { name: "Sent" }).getByText("Reminder to reply")).toBeVisible();
+  const message = await newMessage(page, "Message");
+  await chooseOption(message, /Send to$/, `${MESSAGE_AUDIENCES.pending.label} · 2`);
+  await expect(message.getByText("1 address bounced twice, so Regibee stopped emailing it.")).toBeVisible();
+  await expect(message.getByRole("button", { name: "Send message to 1 guest" })).toBeVisible();
+  await message.getByRole("button", { name: "Close" }).click();
+  await expect(message).toBeHidden();
 
   // The host chooses to keep emailing addresses that bounce: Bouncy gets it.
   await db.from("events").update({ retry_bounced_emails: true }).eq("id", event.id);

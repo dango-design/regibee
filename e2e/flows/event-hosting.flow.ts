@@ -8,7 +8,7 @@
 // invitation from an email or a text.
 
 import { devices, expect, test, type Page } from "@playwright/test";
-import { chooseOption, CRON_SECRET, createAccount, createWishlist, db, signIn, uniqueEmail, waitForReact } from "../fixtures";
+import { chooseOption, confirmSend, CRON_SECRET, createAccount, createWishlist, db, newMessage, signIn, uniqueEmail, waitForReact } from "../fixtures";
 import { linkIn, waitForEmail } from "../mailbox";
 import { dateIn, nextDate } from "../../src/lib/event-updates";
 import { FlowCapture } from "./capture";
@@ -135,7 +135,7 @@ test("event hosting flow", async ({ page, browser }) => {
   await gifts.getByRole("button", { name: "Continue" }).click();
 
   const rsvps = page.getByRole("region", { name: /RSVPs/ });
-  await chooseOption(rsvps, /People per RSVP/, "2");
+  await chooseOption(rsvps, /Max people per RSVP/, "2");
   await flow.page(page, {
     id: "new-event-rsvps",
     via: "Continue",
@@ -204,7 +204,7 @@ test("event hosting flow", async ({ page, browser }) => {
     lane: "host",
     who: HOST,
     title: "Invitations sent",
-    note: "Each guest with an email is marked as invited. From here Maya can remind the ones who haven't replied.",
+    note: "Each guest with an email is marked as invited. Once they've had time to answer, Needs you lists the ones who haven't replied.",
   });
 
   await flow.email(browser, inviteEmail, {
@@ -338,27 +338,24 @@ test("event hosting flow", async ({ page, browser }) => {
     note: "Counts at the top, then each guest with their answer and note. Cara still hasn't replied.",
   });
 
-  const dialog = page.getByRole("dialog");
-  await expect(async () => {
-    await page.getByRole("button", { name: "Message guests" }).click();
-    await expect(dialog).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  const dialog = await newMessage(page, "Message");
   await dialog.getByRole("textbox", { name: "Message" }).fill("Parking is behind the building. Come in through the side gate.");
   await flow.page(page, {
     id: "host-message-dialog",
-    via: "Message guests",
+    via: "New message",
     focus: dialog,
     lane: "host",
     who: HOST,
     title: "Message the guests",
     note: "The host picks who gets it (everyone going, by default) and writes a message.",
   });
-  await dialog.getByRole("button", { name: /^Send to \d+ guests?$/ }).click();
+  await dialog.getByRole("button", { name: /^Send message to \d+ guests?$/ }).click();
+  await confirmSend(page);
   await expect(dialog).toBeHidden();
   const messageEmail = await waitForEmail(annEmail, /^About /);
   await flow.email(browser, messageEmail, {
     id: "email-host-message",
-    via: "Send to 1 guest",
+    via: "Send message to 1 guest",
     who: "Ann (guest)",
     title: "Email: the host's message",
     note: "From the host's name, and a reply goes straight to her.",
@@ -381,6 +378,7 @@ test("event hosting flow", async ({ page, browser }) => {
     note: "After saving a new time, date or place, the page asks whether to email guests: going and maybe, those who haven't answered too, or everyone invited. Or don't send.",
   });
   await changeDialog.getByRole("button", { name: /^Send to \d+ guests?$/ }).click();
+  await confirmSend(page);
   await page.waitForURL(`**/dashboard/events/${eventId}`);
   const newTimeEmail = await waitForEmail(annEmail, /^New time: /);
   await flow.email(browser, newTimeEmail, {

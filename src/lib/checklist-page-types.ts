@@ -20,7 +20,7 @@ export interface ChecklistPageThing {
 }
 
 export interface ChecklistPageData {
-  registry: { id: string; title: string };
+  registry: { id: string; title: string; slug: string };
   /** The list's categories, so an added entry goes in the right one. */
   categories: { id: string; name: string }[];
   /** Where guests send money. For the gift fund dialog. */

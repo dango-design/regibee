@@ -30,6 +30,7 @@ import { GiftCheckInCard } from "@/components/gift-check-in-card";
 import { setListSetup } from "@/lib/actions/registry";
 import { RegistryTabs } from "@/components/registry-tabs";
 import { StorePerksCard } from "@/components/store-perks-card";
+import { GiftThanksRow } from "@/components/gift-thanks";
 import { SuggestionInbox } from "@/app/(protected)/dashboard/registry/[registryId]/suggestion-inbox";
 import { ListItemSections, type ItemSection } from "@/components/list-item-sections";
 import { CategoryNav, type CategoryNavItem } from "@/components/category-nav";
@@ -596,6 +597,7 @@ export function ListManageView({
                               {purchase.message}
                             </p>
                           )}
+                          <GiftThanksRow gift={purchase} registryId={registryId} readOnly={readOnly} />
                         </div>
                       </CardContent>
                     </Card>

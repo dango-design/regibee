@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { emailFilter } from "@/lib/email-address";
 import { isUuid } from "@/lib/extension";
 import { LISTED_REGISTRY_COLUMNS, type ListedRegistry } from "@/lib/registry-listing";
 import type { PersonSummary } from "@/lib/follows";
@@ -113,14 +114,14 @@ export async function listGroupRegistries(groupId: string): Promise<{ id: string
 
 /**
  * The groups someone is in: as a member added with their account, or with
- * the email address on their account. Emails are stored lowercased.
+ * the email address on their account.
  */
 async function groupIdsForViewer(viewer: { id: string; email?: string | null }): Promise<string[]> {
-  const email = viewer.email?.trim().toLowerCase();
+  const email = viewer.email?.trim();
   const [byProfile, byEmail] = await Promise.all([
     supabaseAdmin.from("group_members").select("group_id").eq("profile_id", viewer.id),
     email
-      ? supabaseAdmin.from("group_members").select("group_id").eq("email", email)
+      ? supabaseAdmin.from("group_members").select("group_id").filter("email", ...emailFilter(email))
       : Promise.resolve({ data: [] as { group_id: string }[] }),
   ]);
   return [...new Set([...(byProfile.data || []), ...(byEmail.data || [])].map((row) => row.group_id as string))];

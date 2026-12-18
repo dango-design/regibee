@@ -172,7 +172,7 @@ test("guests see each other's lists and who reserved what, and the owner sees it
   const mayaLists = mayaPage.getByRole("region", { name: "Everyone's wishlists" });
   await expect(mayaLists.getByRole("link", { name: "See Maya's list" })).toHaveCount(0);
   await mayaLists.getByRole("link", { name: "See your list" }).click();
-  await mayaPage.waitForURL(`**/dashboard/registry/${mayaList.id}`);
+  await mayaPage.waitForURL((url) => url.pathname === `/dashboard/registry/${mayaList.id}`);
   await expect(mayaPage.getByText(scarf.title).first()).toBeVisible();
   await expect(mayaPage.getByText("Ben Brother")).toHaveCount(0);
   await mayaPage.goto(`/dashboard/registry/${mayaList.id}?tab=purchases`);
@@ -556,11 +556,14 @@ test("with mailed gifts, the host chooses who sees each guest's address", async 
   await waitForReact(cleoPage.getByRole("button", { name: "I'm in" }));
   await cleoPage.getByRole("button", { name: "I'm in" }).click();
   await expect(cleoPage.getByText("Only people who reserve a gift from your list see it.")).toBeVisible();
-  await cleoPage.getByRole("textbox", { name: /Shipping address/ }).fill("Cleo Cousin\n3 Cedar St");
+  const cleoAddress = cleoPage.getByRole("group", { name: "Shipping address" });
+  await cleoAddress.getByRole("textbox", { name: "Name" }).fill("Cleo Cousin");
+  await cleoAddress.getByRole("combobox", { name: "Street address" }).fill("3 Cedar St");
+  await cleoAddress.getByRole("textbox", { name: "City" }).fill("Reno");
   await cleoPage.getByRole("button", { name: "Send", exact: true }).click();
   await expect(cleoPage.getByRole("heading", { name: "You're in the gift exchange" })).toBeVisible();
   const { data: cleoRow } = await db.from("event_guests").select("shipping_address, in_exchange").eq("id", cleoGuest.id).single();
-  expect(cleoRow).toEqual({ shipping_address: "Cleo Cousin\n3 Cedar St", in_exchange: true });
+  expect(cleoRow).toEqual({ shipping_address: "Cleo Cousin\n3 Cedar St\nReno", in_exchange: true });
   // Her own row shows her own address.
   const cleoLists = cleoPage.getByRole("region", { name: "Everyone's wishlists" });
   await expect(cleoLists.getByText("3 Cedar St")).toBeVisible();

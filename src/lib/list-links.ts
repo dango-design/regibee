@@ -1,4 +1,4 @@
-import { LIST_LINK, renamedSlug, sameLinkCode } from "@/lib/link-names";
+import { LIST_LINK, linkCode, renamedSlug, sameLinkCode } from "@/lib/link-names";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 // A list's link changes in two ways, and the database keeps every old link in
@@ -46,6 +46,27 @@ export async function renamedList(slug: string): Promise<ListLink | null> {
 export async function findListBySlug(slug: string): Promise<ListLink | null> {
   const { data } = await supabaseAdmin.from("registries").select("id, slug").eq("slug", slug).maybeSingle();
   return (data as ListLink | null) ?? (await renamedList(slug));
+}
+
+/**
+ * The guest page for someone who opened the address of a list's edit page and
+ * doesn't manage the list, or null when they shouldn't get there.
+ *
+ * `code` is the link code from that address (EDIT_LINK_PARAM). The id alone
+ * isn't enough. Guests can find a list's id without having its link: an item's
+ * uploaded photo has it in its address, on every list the item is on. The code
+ * must be the list's current one, so "Get a new link" turns off edit addresses
+ * sent before it too. A private list has no guest page.
+ */
+export async function guestPathFromEditLink(registryId: string, code: unknown): Promise<string | null> {
+  if (typeof code !== "string" || !code) return null;
+  const { data } = await supabaseAdmin
+    .from("registries")
+    .select("slug, is_private")
+    .eq("id", registryId)
+    .maybeSingle();
+  if (!data || data.is_private || linkCode(data.slug as string) !== code) return null;
+  return `/r/${data.slug}`;
 }
 
 /** Whether old links can be kept yet: false until the migration has run. */

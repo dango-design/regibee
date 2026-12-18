@@ -6,6 +6,8 @@
 //
 // It imports only shared files, so the phone app can share it.
 
+import { sameEmail } from "./email-address.ts";
+import type { GiftThanks } from "./gift-thanks.ts";
 import { formatAmount } from "./money.ts";
 
 /** The columns of `purchases` these rules read. */
@@ -16,12 +18,6 @@ export interface GivenPurchaseRow {
   reserved_until: string | null;
   /** Set when a list's manager recorded the gift. The giver never gave Regibee their address. */
   recorded_by: string | null;
-}
-
-/** Emails are saved as the guest typed them, so they're compared without case. */
-export function sameEmail(a: string | null | undefined, b: string | null | undefined): boolean {
-  if (!a || !b) return false;
-  return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
 /**
@@ -36,16 +32,6 @@ export function isGiftGivenBy(row: GivenPurchaseRow, email: string, now = Date.n
   if (row.status === "cancelled") return false;
   if (row.status === "reserved" && row.reserved_until && new Date(row.reserved_until).getTime() <= now) return false;
   return true;
-}
-
-/**
- * A `like` pattern that matches the email and nothing else, for the database
- * to narrow the rows before isGiftGivenBy checks each one. PostgREST also
- * reads `*` as a wildcard, which can't be escaped, so this may match a little
- * more than the email: never use it without that check.
- */
-export function emailLikePattern(email: string): string {
-  return email.trim().replace(/[\\%_]/g, (char) => `\\${char}`);
 }
 
 export interface GivenGift {
@@ -69,6 +55,10 @@ export interface GivenGift {
    */
   href: string | null;
   createdAt: string;
+  /** What the viewer wrote with it. Missing from older servers' answers, like `thanks`. */
+  message?: string | null;
+  /** The thank-you its owners sent. A group gift's goes to everyone in it. */
+  thanks?: GiftThanks | null;
 }
 
 export interface GivenList {

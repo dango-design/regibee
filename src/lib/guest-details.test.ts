@@ -12,6 +12,7 @@ import {
   type DetailPerson,
 } from "./guest-details.ts";
 import type { TableGuest } from "./guest-table.ts";
+import type { RsvpChange } from "./rsvp-changes.ts";
 import type { RsvpQuestion } from "./rsvp-questions.ts";
 
 const questions = [
@@ -107,6 +108,77 @@ test("the reply line says when they replied, or how far they got", () => {
   assert.deepEqual(line({ save_the_date_at: at }), { text: "Save the date Jan 5", error: false });
 });
 
+const hostChange = (over: Partial<RsvpChange> = {}): RsvpChange => ({
+  at: "2027-01-06T10:00:00Z",
+  from: "yes",
+  fromAt: "2027-01-05T10:00:00Z",
+  to: "no",
+  you: true,
+  by: null,
+  ...over,
+});
+
+test("an answer a host set says so, in place of Replied", () => {
+  const guest = { ...tableGuest("Maria", { rsvp_status: "no", responded_at: "2027-01-06T10:00:00Z" }), rsvp_changes: [hostChange()] };
+  assert.equal(replyLine(guest, [], { day }).text, "Changed by you 2027-01-06");
+  // The family's one "Replied" line would claim it for the guests.
+  const family = [person("a", { responded_at: guest.responded_at }), person("b", { ...guest, id: "b" })];
+  assert.equal(familyRepliedAt(family, day), null);
+});
+
+test("the timeline is newest first, and keeps the guest's reply under the host's change", () => {
+  const guest = { rsvp_status: "no", invited_at: null, responded_at: "2027-01-06T10:00:00Z", rsvp_changes: [hostChange()] };
+  assert.deepEqual(
+    detailTimeline(guest, [], LABELS).map((s) => [s.label, s.kind]),
+    [["You changed RSVP to Can't go", "host"], ["Replied Going", "reply"]],
+  );
+});
+
+test("an email takes the place of the guest's date for it, and a text invitation keeps its own", () => {
+  const email = { type: "send" as const, id: "s1", label: "Invitation sent", at: "2027-01-01T10:00:20Z", result: "sent" as const, reminder: false };
+  const guest = { rsvp_status: "pending", invited_at: "2027-01-01T10:00:00Z", email_delivered_at: "2027-01-01T10:00:05Z" };
+  const steps = detailTimeline(guest, [], LABELS, [email]);
+  // The send is marked sent after its first emails arrive, and still comes before they do.
+  assert.deepEqual(steps.map((s) => [s.label, s.email?.id ?? null]), [["Delivered", null], ["Invitation sent", "s1"]]);
+  assert.deepEqual(
+    detailTimeline({ ...guest, invited_at: "2027-01-03T10:00:00Z", email_delivered_at: null }, [], LABELS, [email]).map((s) => s.email?.id ?? null),
+    [null, "s1"],
+  );
+});
+
+test("an email says how it went, in place of a step of its own", () => {
+  const email = (id: string, at: string, result: "delivered" | "opened" | "bounced") =>
+    ({ type: "send" as const, id, label: id, at, result, reminder: id === "reminder" });
+  const guest = {
+    rsvp_status: "pending",
+    invited_at: "2027-01-01T10:00:00Z",
+    reminded_at: "2027-01-05T10:00:00Z",
+    email_delivered_at: "2027-01-01T10:00:05Z",
+    email_opened_at: "2027-01-02T09:00:00Z",
+  };
+  const lines = (g: object, emails: ReturnType<typeof email>[]) =>
+    detailTimeline({ ...guest, ...g }, [], LABELS, emails).map((s) => [s.label, s.icon, s.result?.text ?? null, s.result?.at ?? null]);
+  assert.deepEqual(lines({}, [email("invite", "2027-01-01T10:00:00Z", "opened"), email("reminder", "2027-01-05T10:00:00Z", "delivered")]), [
+    ["reminder", "reminder", "Delivered", null],
+    ["invite", "email", "May have opened", "2027-01-02T09:00:00Z"],
+  ]);
+  // Two opened: the one date could be either's.
+  assert.deepEqual(
+    lines({}, [email("invite", "2027-01-01T10:00:00Z", "opened"), email("reminder", "2027-01-05T10:00:00Z", "opened")]).map((l) => l[3]),
+    [null, null],
+  );
+  // A bounce shows on the email that bounced, or on its own when that isn't known.
+  const bounced = { email_delivered_at: null, email_opened_at: null, reminded_at: null, email_bounced_at: "2027-01-01T10:01:00Z" };
+  assert.deepEqual(lines(bounced, [email("invite", "2027-01-01T10:00:00Z", "bounced")]).map((l) => l[0]), ["invite"]);
+  assert.deepEqual(lines(bounced, [email("invite", "2027-01-01T10:00:00Z", "delivered")]).map((l) => l[0]), ["Email bounced", "invite"]);
+});
+
+test("the timeline names the guest who replied", () => {
+  const guest = { name: "Maria Garcia", rsvp_status: "yes", invited_at: null, responded_at: "2027-01-05T10:00:00Z" };
+  assert.equal(detailTimeline(guest, [], LABELS)[0].label, "Maria replied Going");
+  assert.equal(detailTimeline({ ...guest, name: "Maria's guest", unnamed: true }, [], LABELS)[0].label, "Replied Going");
+});
+
 test("someone with no address says whose emails reach them", () => {
   const maria = tableGuest("Maria Garcia", { household_id: "h", email: "m@example.com", phone: "5035550100" });
   const sofia = tableGuest("Sofia Garcia", { household_id: "h" });
@@ -116,12 +188,12 @@ test("someone with no address says whose emails reach them", () => {
   assert.deepEqual(contactParts(tableGuest("Priya"), []), []);
 });
 
-test("the timeline has the guest's gifts among the steps, oldest first", () => {
+test("the timeline has the guest's gifts among the steps", () => {
   const guest = { rsvp_status: "yes", invited_at: "2027-01-01T10:00:00Z", responded_at: "2027-01-05T10:00:00Z" };
   const gift = { id: "g", title: "Blanket", kind: "item" as const, quantity: 1, amount: null, reserved: true, at: "2027-01-03T10:00:00Z" };
   assert.deepEqual(
     detailTimeline(guest, [gift], LABELS).map((s) => [s.label, s.kind]),
-    [["Invitation sent", null], ["Reserved a gift", "gift"], ["Replied Going", "reply"]],
+    [["Replied Going", "reply"], ["Reserved a gift", "gift"], ["Invitation sent", null]],
   );
   assert.equal(detailTimeline({ ...guest, added_by_guest: true }, [], LABELS)[0].label, "RSVPed Going from the event link");
 });

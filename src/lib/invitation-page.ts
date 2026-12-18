@@ -9,6 +9,7 @@
 // account ids.
 
 import { splitEventFamilies } from "@/lib/household-split-server";
+import { canManageGuests } from "@/lib/event-host-roles";
 import { eventDesign, giftListsColor } from "@/lib/event-design";
 import { waitingForInvitation } from "@/lib/event-sends";
 import { cache } from "react";
@@ -45,6 +46,7 @@ import {
   isRequest,
   joinMode,
   privateDetailsHidden,
+  seesFullAddress,
   rsvpClosedReason,
   spotsLeft,
   withPrivateDetailsFor,
@@ -216,7 +218,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
 
   // Whether the person looking hosts the event. Hosts see everyone's
   // wishlists, the guest list and the comments, like a guest on their link.
-  // A co-host who can only view reads the comments but can't delete them.
+  // A co-host who can't manage the guests reads the comments but can't delete them.
   const hostAccess = viewer ? getEventForManager(event.id, viewer.id) : Promise.resolve(null);
   const hostCheck: Promise<boolean> = hostAccess.then(Boolean);
 
@@ -261,7 +263,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
       : updatesForGuest(
           allUpdates.filter((u) => updateShowsTo(u, viewing)),
           guest,
-        ).map(({ audience: _audience, guest_id: _guestId, ...update }) => update);
+        ).map(({ audience: _audience, guest_id: _guestId, guest_ids: _guestIds, ...update }) => update);
 
   // Group gifts started from this event, on a guest's own link only. Gifts
   // for lists the guest manages stay hidden, so their surprise holds.
@@ -354,7 +356,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
         guestId: guest?.id ?? null,
         guestStatus: guest?.rsvp_status ?? null,
         hostId: host && viewer ? viewer.id : null,
-        readOnly: Boolean(host && !host.canEdit),
+        readOnly: Boolean(host && !canManageGuests(host.role)),
       }),
     ),
   ]);
@@ -520,10 +522,13 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
   const signedUp = signupRows.some((row) => row.mine);
   const forSignup = withAddressFor(event, signedUp);
   const addressHidden = forSignup !== event && Boolean(event.location_name || event.location_address);
-  // The host can hide the address and the link for joining online from
-  // anyone who isn't in. They're taken out here, so they never leave the server.
-  const shown = withPrivateDetailsFor(forSignup, viewerIsIn);
-  const detailsHidden = privateDetailsHidden(forSignup, viewerIsIn);
+  // The host can hide the full address and the link for joining online. They're
+  // taken out here, so they never leave the server.
+  const seesAddress = seesFullAddress(event, { isHost: viewerIsHost, guestStatus: linkGuest?.rsvp_status ?? null });
+  const shown = withPrivateDetailsFor(forSignup, seesAddress);
+  const detailsHidden = privateDetailsHidden(forSignup, seesAddress);
+  // Answering is all it takes for an invited guest, or for anyone when the link is open to all.
+  const addressAfterRsvp = linkGuest ? !request : joinMode(event) === "open";
   const mealTrain = hidesAddressUntilSignup(event.event_type);
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
@@ -557,6 +562,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
       : null,
     addressHidden,
     detailsHidden,
+    addressAfterRsvp,
     updates,
     santa:
       giftee && exchange

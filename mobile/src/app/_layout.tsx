@@ -57,7 +57,7 @@ function RootNavigator({ ready }: { ready: boolean }) {
   const theme = useTheme();
   const signedIn = Boolean(session) || demo;
   useScreenViews();
-  useAnalyticsAccount(session?.user.id ?? null);
+  useAnalyticsAccount(session?.user.id ?? null, isReady);
   // After signing up or logging in from the account offer on a guest page,
   // opens that page again.
   useReturnAfterSignIn(session?.user.id ?? null, isReady);
@@ -126,6 +126,7 @@ function RootNavigator({ ready }: { ready: boolean }) {
           <Stack.Screen name="registry/[id]/checklist-picks" options={{ presentation: "modal", title: "Checklist" }} />
           <Stack.Screen name="registry/[id]/mark-gifted" options={{ presentation: "modal", title: "Mark as gifted" }} />
           <Stack.Screen name="registry/[id]/edit-gift" options={{ presentation: "modal", title: "Edit gift details" }} />
+          <Stack.Screen name="registry/[id]/say-thanks" options={{ presentation: "modal", title: "Say thanks" }} />
           <Stack.Screen name="registry/[id]/suggestions" options={{ title: "Suggestions Inbox", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="registry/[id]/perks" options={{ title: "Store perks", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="registry/[id]/gifts" options={{ title: "Gift activity", headerBackButtonDisplayMode: "minimal" }} />
@@ -138,6 +139,7 @@ function RootNavigator({ ready }: { ready: boolean }) {
           <Stack.Screen name="account/gift-profile" options={{ title: "Gift profile", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="account/address" options={{ title: "Shipping address", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="account/email" options={{ title: "Email address", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="account/password" options={{ title: "Password", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="account/follows" options={{ title: "Follows", headerBackButtonDisplayMode: "minimal" }} />
           <Stack.Screen name="add" options={{ presentation: "modal", title: "Add an item" }} />
           <Stack.Screen name="item/[id]" options={{ presentation: "modal", title: "Edit item" }} />
@@ -154,8 +156,11 @@ function RootNavigator({ ready }: { ready: boolean }) {
           <Stack.Screen name="event-guest-message" options={{ presentation: "modal", title: "Message" }} />
           {/* Dragging the guest list into the hosts' own order, from its "…" menu. */}
           <Stack.Screen name="event-guests-reorder" options={{ presentation: "modal", title: "Reorder guests" }} />
-          {/* Emailing picked guests an invitation, a save the date or a reminder, and a sent one's email. */}
+          {/* Emailing guests an invitation, a save the date, a reminder or a message. A sent one opens in event-email. */}
           <Stack.Screen name="event-send" options={{ presentation: "modal", title: "Email guests" }} />
+          {/* From the Messages tab: the note in the day-before reminder, and the words of a message on the invitation. */}
+          <Stack.Screen name="event-day-before" options={{ presentation: "modal", title: "Day-before reminder" }} />
+          <Stack.Screen name="event-message-edit" options={{ presentation: "modal", title: "Edit message" }} />
           {/* What guests did with their invitation, newest first. */}
           <Stack.Screen name="event-activity" options={{ presentation: "modal", title: "Activity" }} />
           {/* Copying an event to a new date, from its "…" menu. */}

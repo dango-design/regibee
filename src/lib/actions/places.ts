@@ -1,7 +1,8 @@
 "use server";
 
-// Place suggestions for the event form's Place and Address fields, on the
-// website and in the phone app (src/lib/place-search.ts). Only signed-in
+// Place suggestions for the event form's Place and Address fields and for
+// mailing addresses, on the website and in the phone app
+// (src/lib/place-search.ts). Only signed-in
 // accounts can ask, since each request costs money past Google's free amount.
 
 import { headers } from "next/headers";

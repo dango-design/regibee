@@ -3,28 +3,35 @@
 import { revalidatePath } from "next/cache";
 import { requireAccount } from "@/lib/require-account";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { VIEW_ONLY_ERROR } from "@/lib/event-host-roles";
-import { getEventForManager } from "@/lib/events-server";
+import { NOT_YOUR_GUEST_ERROR, canAddGuests, canManageGuests, roleError } from "@/lib/event-host-roles";
+import { getEventForManager, guestsHostCanChange } from "@/lib/events-server";
 import { MAX_GUESTS_PER_EVENT } from "@/lib/events";
 import { ensureEventTags } from "@/lib/guest-tags-server";
 import { cleanTagName, findTag, tagNameProblem, type GuestTag } from "@/lib/guest-tags";
 
 // Guest tags (src/lib/guest-tags.ts): a host tags guests, and renames or
-// deletes a tag for the whole event. Only the event's owner and co-hosts who
-// can edit can do any of it. Guests never see their tags, so nothing here emails anyone,
+// deletes a tag for the whole event. Hosts who manage guests can do all of it,
+// and a co-host who can only add guests can tag the ones they added. Guests never see their tags, so nothing here emails anyone,
 // changes the invitation, or tells PostHog.
 
 type Result<T = object> = ({ error: null } & T) | { error: string };
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
-async function requireHost(eventId: string) {
+/** With `guestIds`, for tagging those guests. Without, for changing the event's tags. */
+async function requireHost(eventId: string, guestIds?: unknown) {
   const { user, error } = await requireAccount();
   if (error || !user) return { error: error ?? "You need an account to do this." } as const;
   const found = await getEventForManager(eventId, user.id);
   if (!found) return { error: "That event wasn't found, or you can't manage it." } as const;
   // A co-host who can only view sees tags but can't change them.
-  if (!found.canEdit) return { error: VIEW_ONLY_ERROR } as const;
+  if (guestIds === undefined ? !canManageGuests(found.role) : !canAddGuests(found.role)) {
+    return { error: roleError(found.role) } as const;
+  }
+  if (Array.isArray(guestIds)) {
+    const canChange = await guestsHostCanChange(eventId, found.role, user.id);
+    if (!guestIds.every(canChange)) return { error: NOT_YOUR_GUEST_ERROR } as const;
+  }
   return { error: null, event: found.event } as const;
 }
 
@@ -62,7 +69,7 @@ export async function tagGuests(
   guestIds: string[],
   name: string,
 ): Promise<Result<{ tag: GuestTag; tagged: number }>> {
-  const access = await requireHost(eventId);
+  const access = await requireHost(eventId, guestIds ?? null);
   if (access.error !== null) return { error: access.error };
   const clean = cleanTagName(name);
   if (!clean) return { error: "Type a name for the tag." };
@@ -94,7 +101,7 @@ export async function tagGuests(
 
 /** Takes a tag off one or more guests. The tag stays on the event. */
 export async function untagGuests(eventId: string, guestIds: string[], tagId: string): Promise<Result> {
-  const access = await requireHost(eventId);
+  const access = await requireHost(eventId, guestIds ?? null);
   if (access.error !== null) return { error: access.error };
   if (typeof tagId !== "string" || !UUID.test(tagId)) return { error: "That tag wasn't found." };
   const ids = await eventGuestIds(eventId, guestIds);

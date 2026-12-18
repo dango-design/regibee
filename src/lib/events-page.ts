@@ -8,7 +8,7 @@
 import { designCardUrl } from "@/lib/share-links-server";
 import { eventEmailColors } from "@/lib/event-email-colors";
 import { getEventSends, senderName, sendContextFor, sendGifts } from "@/lib/event-sends-server";
-import { eventEmailDetails } from "@/lib/email";
+import { eventEmailDetails, eventForGuest } from "@/lib/email";
 import { emailStopped, withStopped } from "@/lib/email-bounces";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getViewer } from "@/lib/viewer";
@@ -25,6 +25,7 @@ import {
   summarizeRsvps,
 } from "@/lib/events";
 import {
+  asLinkable,
   getEventForEditor,
   getEventForManager,
   getEventGuests,
@@ -38,6 +39,7 @@ import {
   getManageableRegistries,
   getPendingListRequests,
   getSignupSheet,
+  linkableProfiles,
   listEventsForUser,
   listHostInvitesForUser,
   listInvitedEventsForUser,
@@ -45,7 +47,7 @@ import {
   listOtherEventsForCopy,
 } from "@/lib/events-server";
 import { getGroupForOwner, getGroupMembers, listGroupEvents, listGroupRegistries, listGroupsForOwner } from "@/lib/groups-server";
-import { listFollowedAccounts, mutualFollowIds } from "@/lib/follows";
+import { listFollowedAccounts, mutualFollowIds, type FollowedAccount } from "@/lib/follows";
 import { displayName, profilePath } from "@/lib/profile-link";
 import { showEmailTo } from "@/lib/guest-emails";
 import { guestFollowsFor } from "@/lib/guest-follows";
@@ -57,9 +59,11 @@ import { answerCounts, storedQuestions } from "@/lib/rsvp-questions";
 import { eventCardLook } from "@/lib/event-design";
 import { countsByTag } from "@/lib/guest-tags";
 import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
+import { getRsvpChanges } from "@/lib/rsvp-changes-server";
 import { claimsByGuest, describeClaim, hidesAddressUntilSignup, signupForPreview, signupRowsForHost, withAddressFor } from "@/lib/signups";
 import { claimsThatEmail } from "@/lib/signup-removals";
-import { canEditEvent, type EventHostRole } from "@/lib/event-host-roles";
+import { canAddGuests, canEditEvent, canManageGuests, changeableGuestIds, type EventHostRole } from "@/lib/event-host-roles";
+import { linkedProfiles, readShownHosts, type LinkablePerson } from "@/lib/shown-hosts";
 import { orderGuests } from "@/lib/guest-order";
 import type { InvitationSignup } from "@/lib/invitation-page-types";
 import type {
@@ -168,7 +172,8 @@ export async function loadEventsTab(): Promise<EventsTabData | null> {
 
 /**
  * An event's manage page, for its owner and co-hosts. Null for anyone else.
- * A co-host who can only view gets it too, with `role: "view"` and less in it.
+ * A co-host who can't do everything gets it too, with their role and less in
+ * it (src/lib/event-host-roles.ts).
  */
 export async function loadEventPage(eventId: string): Promise<EventPageData | null> {
   const viewer = await getViewer();
@@ -197,7 +202,7 @@ export async function loadEventPageForSupport(eventId: string): Promise<EventPag
 }
 
 /**
- * A guest as a co-host who can only view sees them: without their RSVP link,
+ * A guest as a co-host who can't change them sees them: without their RSVP link,
  * which would let them answer as the guest, or their phone number, which is
  * only for texting the invitation.
  */
@@ -213,8 +218,10 @@ async function buildEventPage(
 ): Promise<EventPageData> {
   const isOwner = role === "owner";
   const canEdit = canEditEvent(role);
+  const managesGuests = canManageGuests(role);
+  const addsGuests = canAddGuests(role);
 
-  const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, guestTags, requests, guestComments, otherEvents] =
+  const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, guestTags, requests, guestComments, otherEvents, rsvpChanges] =
     await Promise.all([
       getEventGuests(event.id),
       getEventRegistries(event.id),
@@ -226,9 +233,9 @@ async function buildEventPage(
       listGroupsForOwner(viewer.id),
       getPendingListRequests(event.id),
       getSignupSheet(event.id),
-      getEventMessages(event.id, 12),
+      getEventMessages(event.id, 40),
       listFollowedAccounts(viewer.id),
-      loadInvitationComments(event, { guestId: null, hostId: viewer.id, readOnly: !canEdit, hostPage: true }),
+      loadInvitationComments(event, { guestId: null, hostId: viewer.id, readOnly: !managesGuests, hostPage: true }),
       // Guest tags are for hosts only, and this page is only built for them
       // (src/lib/guest-tags.ts).
       getEventTags(event.id),
@@ -237,13 +244,18 @@ async function buildEventPage(
       loadGuestComments(event.id),
       // Only events this viewer hosts too, for a guest's details
       // (src/lib/guest-history.ts). A co-host who can only view has no details to open.
-      canEdit ? otherHostedGuests(viewer.id, event.id) : { events: [], rows: [] },
+      addsGuests ? otherHostedGuests(viewer.id, event.id) : { events: [], rows: [] },
+      // Which answers a host set, and who (src/lib/rsvp-changes.ts).
+      getRsvpChanges(event.id, viewer.id),
     ]);
   // In the hosts' order, each family together (src/lib/guest-order.ts).
   const allGuests = withTagIds(orderGuests(untaggedGuests, event.guest_order), guestTags.byGuest);
+  // The guests this host can change: all of them, the ones they added, or none.
+  // Requests to join are passed too, so a family with one waiting isn't theirs.
+  const changeable = changeableGuestIds(role, viewer.id, [...untaggedGuests, ...requests]);
   // A guest invited from a follow shows their email only to a host they
   // follow both ways (src/lib/guest-emails.ts).
-  const [mutualIds, follows] = await Promise.all([
+  const [mutualIds, follows, linkable] = await Promise.all([
     mutualFollowIds(viewer.id, [
       ...allGuests.map((g) => g.profile_id),
       ...accountsToCheck(allGuests, otherEvents.rows),
@@ -251,6 +263,13 @@ async function buildEventPage(
     // The Follow button beside each guest who has an account this host may
     // be shown (src/lib/guest-follow-rules.ts).
     guestFollowsFor(viewer.id, allGuests, "host"),
+    canEdit
+      ? formLinkable(
+          event,
+          hosts.map((h) => h.userId),
+          followed,
+        )
+      : [],
   ]);
   // Which of the viewer's other events each guest was invited to, and their answers.
   const histories = guestHistories(allGuests, otherEvents.events, otherEvents.rows, {
@@ -302,12 +321,12 @@ async function buildEventPage(
     exchange,
   });
   const autoReminder = autoReminderDate(event);
-  const [sends, hostName, gifts] = await Promise.all([
-    getEventSends(event.id, sendContext),
+  const [allSends, hostName, gifts] = await Promise.all([
+    getEventSends(event.id, sendContext, { id: viewer.id, role }),
     senderName(event, viewer.id),
     // What each guest gave, as far as this host may see (src/lib/guest-gifts.ts).
     // A co-host who can only view has no details to open.
-    canEdit ? loadGuestGifts(event, registries.map((r) => r.id), viewer.id) : { byGuest: new Map(), info: null },
+    addsGuests ? loadGuestGifts(event, registries.map((r) => r.id), viewer.id) : { byGuest: new Map(), info: null },
   ]);
 
   return {
@@ -321,29 +340,40 @@ async function buildEventPage(
     // Each person is a guest; household_id says who's a family (src/lib/households.ts).
     guests: allGuests.map((g) => {
       const host = showEmailTo(guestForHost(g), viewer.id, mutualIds);
+      const canChange = changeable.has(g.id);
       return {
-        ...(canEdit ? host : guestForViewer(host)),
+        ...(canChange ? host : guestForViewer(host)),
+        can_change: canChange,
         follow: follows.get(g.id) ?? null,
         message: messagesByGuest.get(g.id) ?? null,
-        other_events: histories.get(g.id) ?? [],
-        gifts: gifts.byGuest.get(g.id) ?? [],
+        rsvp_changes: rsvpChanges.get(g.id) ?? [],
+        // For the guest's details, which open only for a guest they can change.
+        other_events: canChange ? (histories.get(g.id) ?? []) : [],
+        gifts: canChange ? (gifts.byGuest.get(g.id) ?? []) : [],
         // Whether Regibee has stopped emailing the guest's address (src/lib/email-bounces.ts).
         email_stopped: emailStopped(g, event),
       };
     }),
     // Kept apart from `guests`, so older app builds never see a request.
-    requests: requests.map((r) => (canEdit ? guestForHost(r) : guestForViewer(guestForHost(r)))),
-    registries: registries.map((r) => ({ id: r.id, slug: r.slug, title: r.title, honoree: r.honoree })),
+    requests: requests.map((r) => (managesGuests ? guestForHost(r) : guestForViewer(guestForHost(r)))),
+    registries: registries.map((r) => ({
+      id: r.id,
+      slug: r.slug,
+      title: r.title,
+      honoree: r.honoree,
+      eventCanHide: r.eventCanHide,
+      isRegistry: r.isRegistry,
+    })),
     exchange,
     exchangeStatus: status,
     exclusions,
     hosts,
-    // A co-host who can only view doesn't see invitation links, which
-    // would let them co-host as someone else, or anything they'd only use
-    // to change the event.
+    // Only a host who can edit sees invitation links, which would let
+    // anyone else co-host with more than their own role.
     invites: canEdit ? invites : [],
-    copySources: canEdit ? copySources : [],
-    groups: canEdit ? groups : [],
+    // What a host adds guests from.
+    copySources: addsGuests ? copySources : [],
+    groups: addsGuests ? groups : [],
     listRequests,
     signupSheet: signupSheet
       ? {
@@ -367,11 +397,17 @@ async function buildEventPage(
     time: formatEventTime(event),
     typeLabel: eventTypeLabel(event.event_type),
     comments,
-    sends,
+    sends: allSends.filter((s) => s.kind !== "message"),
+    messageSends: allSends.filter((s) => s.kind === "message"),
     sendSetup: {
       context: sendContext,
       // Nobody has signed up from an invitation yet, so a meal train's address stays out.
       details: eventEmailDetails(withAddressFor(event, false), exchange, signupSheet?.sheet.title ?? null),
+      detailsBeforeRsvp: eventEmailDetails(
+        eventForGuest(event, { rsvp_status: "pending" }),
+        exchange,
+        signupSheet?.sheet.title ?? null,
+      ),
       hostName,
       designUrl: designCardUrl(event),
       gifts: sendGifts(event, registries),
@@ -379,7 +415,8 @@ async function buildEventPage(
       replyHosts: hosts.map((h) => ({ id: h.userId, name: h.name, isYou: h.userId === viewer.id })),
       autoReminderOn: autoReminder && formatShortEventDate(autoReminder),
     },
-    followedPeople: (canEdit ? followed : []).map((person) => ({
+    linkable,
+    followedPeople: (addsGuests ? followed : []).map((person) => ({
       publicId: person.public_id,
       name: displayName(person),
       photoUrl: person.photoUrl,
@@ -421,6 +458,7 @@ async function formHosts(event: EventDetails | null, viewerId: string): Promise<
       isOwner: h.isOwner,
       isYou: h.userId === viewerId,
       path: h.path,
+      publicId: h.publicId,
     }));
   }
   const { data: profile } = await supabaseAdmin
@@ -429,7 +467,22 @@ async function formHosts(event: EventDetails | null, viewerId: string): Promise<
     .eq("id", viewerId)
     .maybeSingle();
   if (!profile) return [];
-  return [{ userId: viewerId, name: displayName(profile), isOwner: true, isYou: true, path: profilePath(profile) }];
+  return [{ userId: viewerId, name: displayName(profile), isOwner: true, isYou: true, path: profilePath(profile), publicId: profile.public_id }];
+}
+
+/**
+ * Who else a name on "Hosted by" can link to: the people `followed`, and
+ * anyone the line links to already, whom another host may follow.
+ */
+async function formLinkable(
+  event: EventDetails | null,
+  hostIds: string[],
+  followed: FollowedAccount[],
+): Promise<LinkablePerson[]> {
+  const people = followed.map(asLinkable);
+  const known = new Set(people.map((p) => p.publicId));
+  const others = linkedProfiles(readShownHosts(event?.hosts_shown)).filter((id) => !known.has(id));
+  return [...people, ...(await linkableProfiles(hostIds, others))];
 }
 
 /**
@@ -440,26 +493,36 @@ export async function loadEventForm(eventId?: string | null): Promise<EventFormD
   const viewer = await getViewer();
   if (!viewer) return null;
   if (!eventId) {
-    const [registries, hosts] = await Promise.all([getManageableRegistries(viewer.id), formHosts(null, viewer.id)]);
-    return { registries, hosts, event: null, linkedRegistries: [], exchange: null };
+    const [registries, hosts, followed] = await Promise.all([
+      getManageableRegistries(viewer.id),
+      formHosts(null, viewer.id),
+      listFollowedAccounts(viewer.id),
+    ]);
+    return { registries, hosts, linkable: followed.map(asLinkable), event: null, linkedRegistries: [], exchange: null };
   }
 
   // The edit form is only for hosts who can change the event.
   const found = await getEventForEditor(eventId, viewer.id);
   if (!found) return null;
-  const [registries, linked, exchange, signup, hosts, answered] = await Promise.all([
+  const [registries, linked, exchange, signup, hosts, answered, followed] = await Promise.all([
     getManageableRegistries(viewer.id),
     getEventRegistries(found.event.id),
     getGiftExchange(found.event.id),
     formSignup(found.event),
     formHosts(found.event, viewer.id),
     getAnswerCounts(found.event.id),
+    listFollowedAccounts(viewer.id),
   ]);
   return {
     hosts,
+    linkable: await formLinkable(
+      found.event,
+      hosts.map((h) => h.userId),
+      followed,
+    ),
     registries,
     event: found.event,
-    linkedRegistries: linked.map((r) => ({ id: r.id, title: r.title, honoree: r.honoree })),
+    linkedRegistries: linked.map((r) => ({ id: r.id, title: r.title, honoree: r.honoree, eventCanHide: r.eventCanHide, isRegistry: r.isRegistry })),
     exchange,
     hasSignup: signup !== null,
     signup,
@@ -489,9 +552,15 @@ export async function loadEventFormForSupport(eventId: string): Promise<(EventFo
   ]);
   return {
     hosts,
+    // Only who the line links to already. Nothing can be changed here.
+    linkable: await formLinkable(
+      event,
+      hosts.map((h) => h.userId),
+      [],
+    ),
     registries,
     event,
-    linkedRegistries: linked.map((r) => ({ id: r.id, title: r.title, honoree: r.honoree })),
+    linkedRegistries: linked.map((r) => ({ id: r.id, title: r.title, honoree: r.honoree, eventCanHide: r.eventCanHide, isRegistry: r.isRegistry })),
     exchange,
     hasSignup: signup !== null,
     signup,

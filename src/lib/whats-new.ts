@@ -56,10 +56,102 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
-    date: "2026-12-17",
+    date: "2026-12-18",
     size: "small",
     title: "The phone app now notifies you when Secret Santa names are drawn, without showing whose name you drew",
     app: { title: "Get a notification when Secret Santa names are drawn. It never shows whose name you drew" },
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
+    title: "Change your password on your Account page",
+    app: { title: "Change your password from your Account screen" },
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
+    title: "The phone app can filter someone's list by store or price, and sort it",
+    app: { title: "Filter someone's list by store or price, and sort it" },
+  },
+  {
+    date: "2026-12-18",
+    size: "big",
+    icon: "friends",
+    title: "Choose what each co-host can do",
+    body: "A co-host can now add guests and manage only the ones they added, or manage the whole guest list without changing the event. The owner picks in the event's Settings.",
+  },
+  {
+    date: "2026-12-18",
+    size: "big",
+    icon: "event",
+    title: "All your event's messages in one place",
+    body: "The Messages tab shows what went out, what's scheduled and what to send next, from the invitation to the day before. You can schedule messages too, and change the reminders Regibee sends.",
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
+    title: "A guest's details say when a host changed their RSVP, and open each email they got",
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
+    title: "Show your event's full address only after guests RSVP. Until then they see the city and state",
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
+    title: "Any name on an event's Hosted by line can link to the profile of a co-host or someone you follow",
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
+    title: "Open a reminder Regibee will send for your event to see the email and who gets it, change it, or leave guests out",
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
+    title: "Share your profile from the Friends tab, so people can ask to follow you",
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
+    title: "An event with a registry now has a Registry tab. Start a gift exchange from the event's Settings",
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
+    title: "Start typing a shipping address and pick yours from the suggestions",
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
+    title: "Before an email goes to your guests, you see who gets it, and you have 15 seconds to undo it",
+  },
+  {
+    date: "2026-12-17",
+    size: "small",
+    title: "Change an event's date, place, message or settings right on its page, one at a time",
+    app: { title: "Change an event's date, place, message or settings one at a time, without the long form" },
+  },
+  {
+    date: "2026-12-17",
+    size: "big",
+    icon: "friends",
+    title: "Say thanks for a gift",
+    body: "Open Gift Activity on your list and send a ❤️, with a note if you like. Your friend gets it by email and sees it beside their gift under Saved → Given.",
+    app: {
+      body: "Open a gift on your list and send a ❤️, with a note if you like. Your friend gets it by email and sees it beside their gift in Saved, under Given.",
+    },
+  },
+  {
+    date: "2026-12-17",
+    size: "small",
+    title: "Reply to a comment on an invitation, and hear when someone replies to yours",
+  },
+  {
+    date: "2026-12-17",
+    size: "small",
+    title: "New wedding and housewarming lists show you what's been reserved. To be surprised, hide it in the list's Settings",
   },
   {
     date: "2026-12-16",

@@ -1,35 +1,44 @@
 // The Overview tab of an event's host page: what needs the host, the RSVP
 // numbers, the latest replies, and the invitation with its details. Each
-// to-do opens the tab where the host does it (src/lib/host-todos.ts).
+// to-do opens the tab where the host does it (src/lib/host-todos.ts). The
+// invitation's message and the event's details change in place
+// (src/components/event-details-card.tsx).
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { CalendarDays, ChevronRight, ExternalLink, Gift, MapPin, Paintbrush, Video } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ChevronRight, Gift } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { EventTabLink } from "@/components/event-tabs";
-import { DetailRow } from "@/components/detail-row";
+import { EventDetailsCard, InvitationCardActions, type DetailsEvent } from "@/components/event-details-card";
 import { EventInvitationThumb, type ThumbEvent } from "@/components/event-invitation-thumb";
 import {
   RSVP_LABELS,
-  formatEventDate,
   summarizeRsvps,
   type EventDetails,
   type EventGuest,
   type GiftExchange,
 } from "@/lib/events";
-import { joinMode, joinModeText, videoHost } from "@/lib/event-rsvp-rules";
 import { ACTIVITY_ID } from "@/lib/guest-activity";
-import { hostTodos, latestReplies } from "@/lib/host-todos";
+import type { EventHostRole } from "@/lib/event-host-roles";
+import { hostTodosFor, latestReplies } from "@/lib/host-todos";
+import { setByHost, setByText } from "@/lib/rsvp-changes";
 import { guestPageNoun } from "@/lib/occasions";
 import { RSVP_STATUS_STYLES } from "@/lib/rsvp-status-styles";
-import { designerHref, editSectionHref, type EditEventSection } from "@/lib/edit-event-sections";
+import { designerHref, editSectionHref } from "@/lib/edit-event-sections";
+import type { EventFormHost } from "@/lib/events-page-types";
+import type { LinkablePerson } from "@/lib/shown-hosts";
 import { cx } from "@/lib/utils/cx";
 
-type OverviewEvent = ThumbEvent & Pick<EventDetails, "hide_address" | "show_guest_list" | "close_at_rsvp_by">;
+type OverviewEvent = ThumbEvent & DetailsEvent & Pick<EventDetails, "auto_rsvp_reminder" | "rsvp_reminded_for">;
 
 function shortDate(date: string): string {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+/** "Changed by you · " before the day, for an answer a host set (src/lib/rsvp-changes.ts). */
+function setBy(guest: EventGuest): string {
+  const change = setByHost(guest);
+  return change ? `${setByText(change)} · ` : "";
 }
 
 /** The day a guest replied, in the event's own time zone, so the server and the browser agree. */
@@ -39,7 +48,6 @@ function replyDay(iso: string, timeZone: string | null): string {
 
 export function EventOverview({
   event,
-  time,
   guests,
   requests,
   capacity,
@@ -50,14 +58,16 @@ export function EventOverview({
   needsGifts,
   drawStale,
   viewOnly,
+  role,
   signupStarter,
+  hostChoices,
+  linkable,
   registries = [],
   exchange = null,
   mealTrain = false,
   today,
 }: {
   event: OverviewEvent;
-  time: string | null;
   guests: EventGuest[];
   requests: EventGuest[];
   capacity: number | null;
@@ -69,24 +79,33 @@ export function EventOverview({
   /** The occasion usually has gifts and none were added. */
   needsGifts: boolean;
   drawStale: boolean;
-  /** A co-host who can only view: no to-dos, and nothing that leads to a change. */
+  /** A co-host who can't edit the event: nothing that leads to a change of it. */
   viewOnly: boolean;
+  /** The viewer's role, for which to-dos are theirs (hostTodosFor). */
+  role: EventHostRole;
   /** "Add a sign-up sheet", for an event without one. */
   signupStarter?: ReactNode;
+  /** The event's hosts, for its "Hosted by" line. Without them, as in the demo, it's a text box. */
+  hostChoices?: Omit<EventFormHost, "path">[];
+  /** Who else a name on that line can link to. */
+  linkable?: LinkablePerson[];
   /** For the picture of the invitation. */
   registries?: { title: string; slug: string; honoree: string | null }[];
   exchange?: GiftExchange | null;
   mealTrain?: boolean;
-  /** Stories pass a fixed date, for the invitation's countdown. */
+  /** Stories pass a fixed date, for the invitation's countdown and the to-dos. */
   today?: string;
 }) {
   const noun = guestPageNoun(event.event_type);
-  const when = event.event_date ? `${formatEventDate(event.event_date)}${time ? ` · ${time}` : ""}` : null;
-  const where = [event.location_name, event.location_address].filter(Boolean).join("\n");
-  const edit = (section: EditEventSection, label: string) =>
-    viewOnly ? null : { href: editSectionHref(editPath, section, "overview"), label };
   const summary = summarizeRsvps(guests);
-  const todos = viewOnly ? [] : hostTodos({ guests, requests, needsGifts, drawStale });
+  const todos = hostTodosFor(role, {
+    event,
+    guests,
+    requests,
+    needsGifts,
+    drawStale,
+    now: today ? Date.parse(`${today}T12:00:00Z`) : undefined,
+  });
   const replies = latestReplies(guests);
 
   return (
@@ -176,6 +195,8 @@ export function EventOverview({
                     {guest.rsvp_note && <p className="mt-1 line-clamp-2 text-sm text-secondary">{guest.rsvp_note}</p>}
                   </div>
                   <span className="shrink-0 text-sm text-tertiary">
+                    {/* Not the guest's own reply. */}
+                    {setBy(guest)}
                     {replyDay(guest.responded_at as string, event.time_zone)}
                   </span>
                 </li>
@@ -198,75 +219,14 @@ export function EventOverview({
             // A photo on the invitation is sized by this height, so a shorter one shrinks it.
             className="h-[40rem]"
           />
-          <CardContent className="flex gap-2 border-t border-secondary p-3">
-            {!viewOnly && (
-              <Button variant="outline" size="sm" asChild className="flex-1">
-                <Link href={designerHref(editPath, "overview")}>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Paintbrush aria-hidden="true" className="size-4 shrink-0" />
-                    Edit {noun}
-                  </span>
-                </Link>
-              </Button>
-            )}
-            <Button variant="outline" size="sm" asChild className="flex-1">
-              <a href={publicPath} target="_blank" rel="noopener noreferrer">
-                <span className="inline-flex items-center gap-1.5">
-                  <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
-                  Preview
-                </span>
-              </a>
-            </Button>
-          </CardContent>
+          <InvitationCardActions
+            message={event.message}
+            designHref={viewOnly ? null : designerHref(editPath, "overview")}
+            previewHref={publicPath}
+          />
         </Card>
 
-        <Card className="py-0">
-          <CardContent className="flex flex-col gap-2 p-4 text-sm">
-            <ul className="flex flex-col text-secondary">
-              <li>
-                <DetailRow copy={when ? { text: when, label: "Copy date" } : null} edit={edit("when", when ? "Edit date" : "Add a date")}>
-                  <Detail icon={CalendarDays}>{when ?? "No date yet"}</Detail>
-                </DetailRow>
-              </li>
-              {(where || !viewOnly) && (
-                <li>
-                  <DetailRow copy={where ? { text: where, label: "Copy place" } : null} edit={edit("where", where ? "Edit place" : "Add a place")}>
-                    <Detail icon={MapPin}>
-                      {where ? (
-                        <>
-                          {event.location_name}
-                          {event.location_name && event.location_address && <br />}
-                          {event.location_address && (
-                            <span className="whitespace-pre-line text-tertiary">{event.location_address}</span>
-                          )}
-                        </>
-                      ) : (
-                        "No place yet"
-                      )}
-                    </Detail>
-                  </DetailRow>
-                </li>
-              )}
-              {event.video_url && (
-                <li>
-                  <DetailRow copy={{ text: event.video_url, label: "Copy video link" }} edit={edit("where", "Edit video link")}>
-                    <Detail icon={Video}>Join on {videoHost(event.video_url)}</Detail>
-                  </DetailRow>
-                </li>
-              )}
-            </ul>
-            <div className="border-t border-secondary pt-2">
-              <DetailRow edit={edit("rsvps", "Edit RSVP settings")}>
-                <ul className="flex flex-col gap-1 text-tertiary">
-                  <li>{joinModeText(joinMode(event))}</li>
-                  {event.hide_address && <li>Only guests see the address and video link.</li>}
-                  {event.show_guest_list && <li>Guests see the guest list.</li>}
-                  {event.close_at_rsvp_by && event.rsvp_by && <li>RSVPs close after {formatEventDate(event.rsvp_by)}.</li>}
-                </ul>
-              </DetailRow>
-            </div>
-          </CardContent>
-        </Card>
+        <EventDetailsCard event={event} hosts={hostChoices} linkable={linkable} mealTrain={mealTrain} />
 
         {!viewOnly && (!hasGiftsTab || signupStarter) && (
           <div className="flex flex-col items-start gap-2">
@@ -289,15 +249,6 @@ export function EventOverview({
 
 /** A link at the top of a card that a click anywhere on the card follows (clickable-card). */
 const CARD_LINK = "card-link text-sm font-medium text-brand-tertiary hover:underline max-sm:min-h-11";
-
-function Detail({ icon: Icon, children }: { icon: typeof MapPin; children: ReactNode }) {
-  return (
-    <div className="flex gap-2">
-      <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-quaternary" />
-      <span className="min-w-0 break-words">{children}</span>
-    </div>
-  );
-}
 
 function Count({ status, label }: { status: keyof typeof RSVP_STATUS_STYLES; label: string }) {
   return <li className={cx("rounded-full px-2.5 py-0.5 font-medium", RSVP_STATUS_STYLES[status])}>{label}</li>;

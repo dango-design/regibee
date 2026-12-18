@@ -109,9 +109,19 @@ export async function runReservationJob(page: Page): Promise<{ released: number;
   return response.json();
 }
 
-/** A confirmed account with a password, for tests that sign in. A star unless `star` is false. */
-export async function createAccount(fullName: string, { star = true }: { star?: boolean } = {}) {
-  const email = uniqueEmail(fullName.split(" ")[0].toLowerCase());
+/**
+ * A confirmed account with a password, for tests that sign in. Its address is
+ * made up unless `email` gives one. A star unless `star` is false. It counts as an account that has been here before, so it
+ * gets no welcome email, unless `firstVisit` is true.
+ */
+export async function createAccount(
+  fullName: string,
+  {
+    star = true,
+    firstVisit = false,
+    email = uniqueEmail(fullName.split(" ")[0].toLowerCase()),
+  }: { star?: boolean; firstVisit?: boolean; email?: string } = {},
+) {
   const password = `pw-${randomUUID()}`;
   const { data, error } = await db.auth.admin.createUser({
     email,
@@ -121,6 +131,13 @@ export async function createAccount(fullName: string, { star = true }: { star?: 
   });
   if (error || !data.user) throw error ?? new Error("No user");
   if (star) await makeStar(email);
+  if (!firstVisit) {
+    const { error: welcomeError } = await db
+      .from("profiles")
+      .update({ welcome_emailed_at: new Date().toISOString() })
+      .eq("id", data.user.id);
+    if (welcomeError) throw welcomeError;
+  }
   return { id: data.user.id, email, password, name: fullName };
 }
 
@@ -151,15 +168,37 @@ export async function openComposer(page: Page, button: string | RegExp) {
   return dialog;
 }
 
+/** Opens the composer from the Messages tab: "New message", then what it's for. */
+export async function newMessage(page: Page, purpose: "Invitation" | "Reminder to reply" | "Sign-up reminder" | "Message" | "Save the date") {
+  const dialog = page.getByRole("dialog", { name: "Email guests" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "New message" }).click();
+    await page.getByRole("menuitem", { name: purpose, exact: true }).click({ timeout: 1000 });
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  return dialog;
+}
+
 /**
- * Sends what the composer holds, now. The page waits for Undo first
- * (NEXT_PUBLIC_SEND_UNDO_SECONDS, 1 second in these tests), then sends.
- * With `message`, it replaces the email's message first.
+ * Says yes to the last look before an email to guests goes
+ * (SendConfirmDialog): Send now, Schedule or Post now.
+ */
+export async function confirmSend(page: Page) {
+  const confirm = page.getByRole("dialog", { name: /^(Send|Schedule|Post) this / });
+  await confirm.getByRole("button", { name: /^(Send now|Schedule|Post now)$/ }).click();
+  await expect(confirm).toBeHidden();
+}
+
+/**
+ * Sends what the composer holds, now. It asks first (confirmSend), and then
+ * the page waits for Undo (NEXT_PUBLIC_SEND_UNDO_SECONDS, 1 second in these
+ * tests) and sends. With `message`, it replaces the email's message first.
  */
 export async function sendFromComposer(page: Page, opts: { message?: string } = {}) {
   const dialog = page.getByRole("dialog", { name: "Email guests" });
   if (opts.message !== undefined) await dialog.getByRole("textbox", { name: "Message" }).fill(opts.message);
-  await dialog.getByRole("button", { name: /^Send (invitation|save the date|reminder) to/ }).click();
+  await dialog.getByRole("button", { name: /^Send (invitation|save the date|reminder|message) to/ }).click();
+  await confirmSend(page);
   await expect(dialog).toBeHidden();
 }
 

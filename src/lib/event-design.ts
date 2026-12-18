@@ -476,7 +476,7 @@ export type InvitationSectionId =
  */
 export const INVITATION_SECTIONS: { id: InvitationSectionId; label: string }[] = [
   { id: "details", label: "Date and place" },
-  { id: "message", label: "Message to guests" },
+  { id: "message", label: "Message" },
   { id: "updates", label: "Updates from the host" },
   { id: "reply", label: "RSVP" },
   { id: "guests", label: "Guest list" },

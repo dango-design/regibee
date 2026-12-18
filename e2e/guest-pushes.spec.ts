@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "./test";
-import { CRON_SECRET, createAccount, createExchangeEvent, db, openComposer, saveEventEdits, sendFromComposer, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { confirmSend, CRON_SECRET, createAccount, createExchangeEvent, db, newMessage, openComposer, saveEventEdits, sendFromComposer, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
 import { localSupabase } from "./local-supabase";
 import { emailsTo, waitForEmail } from "./mailbox";
 import { addPhone, pushesTo, waitForPush } from "./pushes";
@@ -102,14 +102,11 @@ test("a guest gets a push for a message, a new time and a deleted event", async 
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
-  const messageDialog = page.getByRole("dialog");
-  await expect(async () => {
-    await page.getByRole("button", { name: "Message guests" }).click();
-    await expect(messageDialog).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  const messageDialog = await newMessage(page, "Message");
   await messageDialog.getByLabel("Subject").fill("Where to park");
   await messageDialog.getByRole("textbox", { name: "Message" }).fill("Parking is behind the building.");
-  await messageDialog.getByRole("button", { name: /^Send/ }).click();
+  await messageDialog.getByRole("button", { name: /^Send message to/ }).click();
+  await confirmSend(page);
   const message = await waitForPush(phone, "Hal Host: Where to park");
   expect(message.body).toBe("Parking is behind the building.");
   expect(message.data).toEqual(opens);
@@ -119,6 +116,7 @@ test("a guest gets a push for a message, a new time and a deleted event", async 
   await page.getByLabel("Starts").fill("15:30");
   await saveEventEdits(page);
   await page.getByRole("dialog", { name: "Tell guests about the new time?" }).getByRole("button", { name: /^Send to/ }).click();
+  await confirmSend(page);
   const change = await waitForPush(phone, `New time: ${event.title}`);
   expect(change.body).toBe("Sunday, March 14, 2027 · 3:30 PM PDT");
   // Saving the form can change the event's link, which follows its title.

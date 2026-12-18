@@ -93,6 +93,20 @@ function addressBlock(shippingAddress?: string): string {
     : "";
 }
 
+/** The offer of an account in a guest's confirmation email (src/lib/account-prompt.ts). Null leaves it out. */
+export interface EmailAccountOffer {
+  /** "Planning something too?" */
+  question: string;
+  /** "to make your own invitation.", after the link. */
+  rest: string;
+  signupUrl: string;
+}
+
+function accountOfferLine(offer: EmailAccountOffer | null | undefined): string {
+  if (!offer) return "";
+  return `<p>${escapeHtml(offer.question)} ${emailLink(offer.signupUrl, "Sign up free")} ${escapeHtml(offer.rest)}</p>`;
+}
+
 // ── Buyer Confirmations ──────────────────────────────────────
 
 /** Sent when a guest reserves an item. The item is held for them while they buy it. */
@@ -235,6 +249,7 @@ export function itemGivenBuyerHtml(opts: {
   itemImageUrl?: string | null;
   registryUrl?: string;
   undoUrl?: string;
+  accountOffer?: EmailAccountOffer | null;
 }): string {
   return emailLayout({
     preheader: `${opts.parentName} will see it's from you.`,
@@ -244,7 +259,8 @@ export function itemGivenBuyerHtml(opts: {
       ${emailItemCard({ title: opts.itemTitle, imageUrl: opts.itemImageUrl, details: itemDetails({ quantity: opts.quantity }) })}
       <p>${escapeHtml(opts.parentName)} will see it's from you, and will really appreciate it.</p>
       ${opts.registryUrl ? emailButton(opts.registryUrl, "See the list") : ""}
-      ${emailLinks([{ href: opts.undoUrl, label: "Undo this gift" }])}`,
+      ${emailLinks([{ href: opts.undoUrl, label: "Undo this gift" }])}
+      ${accountOfferLine(opts.accountOffer)}`,
     footer: `You're getting this because you gave a gift on ${escapeHtml(opts.registryTitle)}.`,
   });
 }
@@ -265,6 +281,7 @@ export function itemCoveredBuyerHtml(opts: {
   itemImageUrl?: string | null;
   registryUrl?: string;
   undoUrl?: string;
+  accountOffer?: EmailAccountOffer | null;
 }): string {
   return emailLayout({
     preheader: `${opts.parentName} will see it's from you.`,
@@ -275,7 +292,8 @@ export function itemCoveredBuyerHtml(opts: {
       <p>You covered the cost of the ${escapeHtml(opts.itemTitle)}, which makes this your gift. ${escapeHtml(opts.parentName)} will see it's from you. Thank you!</p>
       ${opts.registryUrl ? emailButton(opts.registryUrl, "See the list") : ""}
       ${emailLinks([{ href: opts.undoUrl, label: "Undo this gift" }])}
-      <p style="${EMAIL_SMALL_STYLE}">Didn't send it after all? Undo the gift, and it goes back on the list.</p>`,
+      <p style="${EMAIL_SMALL_STYLE}">Didn't send it after all? Undo the gift, and it goes back on the list.</p>
+      ${accountOfferLine(opts.accountOffer)}`,
     footer: `You're getting this because you gave a gift on ${escapeHtml(opts.registryTitle)}.`,
   });
 }
@@ -289,6 +307,7 @@ export function cashFundContributionBuyerHtml(opts: {
   registryTitle: string;
   paymentMethods?: { venmo?: string; paypal?: string; zelle?: string };
   registryUrl?: string;
+  accountOffer?: EmailAccountOffer | null;
 }): string {
   return emailLayout({
     preheader: `${opts.parentName} will see it's from you.`,
@@ -297,7 +316,8 @@ export function cashFundContributionBuyerHtml(opts: {
     body: `
       <p>Your gift goes to <strong>${escapeHtml(opts.fundTitle)}</strong>. ${escapeHtml(opts.parentName)} will really appreciate it.</p>
       ${formatPaymentBlock(opts.paymentMethods, { amount: opts.amount, title: opts.fundTitle })}
-      ${opts.registryUrl ? emailButton(opts.registryUrl, "See the list") : ""}`,
+      ${opts.registryUrl ? emailButton(opts.registryUrl, "See the list") : ""}
+      ${accountOfferLine(opts.accountOffer)}`,
     footer: `You're getting this because you gave to a gift fund on ${escapeHtml(opts.registryTitle)}. Regibee never handles the money.`,
   });
 }
@@ -469,6 +489,39 @@ export function addressSentGuestHtml(opts: {
 }
 
 /**
+ * A list's manager thanks someone for a gift: a heart, with their own words
+ * if they wrote any. Under it is the gift, and what the giver wrote with it.
+ */
+export function giftThanksHtml(opts: {
+  senderName: string;
+  /** Their own words. Null when they sent only the heart. */
+  body: string | null;
+  giftTitle: string;
+  imageUrl?: string | null;
+  quantity?: number;
+  /** What the giver wrote with the gift. */
+  giftMessage?: string | null;
+  /** Null when the list is private now. */
+  list: { title: string; url: string } | null;
+}): string {
+  const quantity = opts.quantity ?? 1;
+  return emailLayout({
+    preheader: opts.body?.slice(0, 120) || `For “${opts.giftTitle}”.`,
+    eyebrow: opts.list?.title,
+    heading: `❤️ ${opts.senderName} says thank you`,
+    body: `
+      ${opts.body ? emailQuote(opts.body, opts.senderName) : ""}
+      <p style="${EMAIL_SMALL_STYLE}margin:16px 0 8px;">Your gift</p>
+      ${emailItemCard({ title: opts.giftTitle, imageUrl: opts.imageUrl, details: quantity > 1 ? `${quantity} of them` : null })}
+      ${opts.giftMessage ? `<p style="${EMAIL_SMALL_STYLE}">You wrote: “${multiline(opts.giftMessage)}”</p>` : ""}
+      ${emailLinks([{ href: opts.list?.url, label: "See the list" }])}`,
+    footer: `Reply to this email to reach ${escapeHtml(opts.senderName)}. You're getting this because you gave ${
+      opts.list ? `a gift from ${escapeHtml(opts.list.title)}` : "this gift"
+    } on Regibee.`,
+  });
+}
+
+/**
  * Sent once, the day after an event, to the owner of a list that hid what was
  * reserved from them: the gifts reserved before the event are revealed.
  */
@@ -604,13 +657,23 @@ export function followInviteSubject(inviterName: string): string {
 
 export function followInviteHtml(opts: {
   inviterName: string;
+  /**
+   * The inviter's confirmed address. Anyone can sign up with any name, so this
+   * is how the reader can tell who's really asking.
+   */
+  inviterEmail: string | null;
   inviteUrl: string;
 }): string {
   const name = escapeHtml(opts.inviterName);
   return emailLayout({
     preheader: "Regibee is a gift list for babies, birthdays and other occasions.",
     heading: `${opts.inviterName} wants to follow you on Regibee`,
-    body: `
+    body: `${
+      opts.inviterEmail
+        ? `
+      <p>${name}'s email address is <strong>${escapeHtml(opts.inviterEmail)}</strong>. Anyone can sign up with any name, so check that you know this address before you say yes.</p>`
+        : ""
+    }
       <p>Regibee is a gift list for babies, birthdays and other occasions. If you say yes, ${name} will see the lists you choose to show on your profile.</p>
       <p>You can say yes with a free account, and remove them as a follower whenever you like.</p>
       ${emailButton(opts.inviteUrl, "See the invite")}
@@ -849,6 +912,7 @@ export function eventInvitationHtml(opts: {
   const colors = send.colors ?? EMAIL_COLORS;
   const reminder = kind === "reminder";
   const saveTheDate = kind === "save_the_date";
+  const ownMessage = kind === "message";
   const mealTrain = Boolean(event.signup?.mealTrain);
   const fromName = sendFromName(content, opts.hostName);
   const defaults = defaultSendWords(kind, { fromName, event, gifts, hostName: opts.hostName, replyNames: send.replyNames });
@@ -897,14 +961,19 @@ export function eventInvitationHtml(opts: {
   // greeting it reads better under it, so the order is greeting, message.
   const body = reminder && !opts.send
     ? `${message}${hosted}${facts}`
-    : `${greeting}${hosted}${facts}${message}`;
+    : ownMessage
+      ? // What the host wrote is why it came, so it's first.
+        `${greeting}${message}${hosted}${facts}`
+      : `${greeting}${hosted}${facts}${message}`;
 
   return emailLayout({
     banner: picture ? { src: picture, alt: `${event.title} invitation`, href: opts.rsvpUrl } : null,
     colors,
     preheader: saveTheDate
       ? `Save the date${whenLine(event) ? `: ${whenLine(event)}` : ""}. The invitation will follow.`
-      : whenLine(event) || `From ${fromName}.`,
+      : ownMessage && content.message
+        ? content.message.slice(0, 120)
+        : whenLine(event) || `From ${fromName}.`,
     eyebrow: showsSendLine(content, "eyebrow") ? words.eyebrow || defaults.eyebrow : null,
     heading: showsSendLine(content, "heading") ? words.heading || defaults.heading : "",
     body: `
@@ -947,6 +1016,7 @@ export function rsvpGuestConfirmationHtml(opts: {
   signups?: string[];
   /** The guest's answers to the host's RSVP questions. */
   answers?: { label: string; value: string }[];
+  accountOffer?: EmailAccountOffer | null;
 }): string {
   const { event } = opts;
   const signups = opts.signups ?? [];
@@ -993,7 +1063,8 @@ export function rsvpGuestConfirmationHtml(opts: {
       ${calendar}
       ${exchange}
       ${emailButton(opts.rsvpUrl, "See the invitation")}
-      <p style="${EMAIL_SMALL_STYLE}">Plans changed? Use the same link to change your RSVP.</p>`,
+      <p style="${EMAIL_SMALL_STYLE}">Plans changed? Use the same link to change your RSVP.</p>
+      ${accountOfferLine(opts.accountOffer)}`,
     footer: `You're getting this because you replied to an invitation on Regibee.`,
   });
 }
@@ -1221,6 +1292,40 @@ export function guestMessageHtml(opts: {
   });
 }
 
+/**
+ * Someone replied to a guest's or a host's comments on the invitation. Each
+ * person gets one of these a day at most, so it can hold several replies.
+ */
+export function commentRepliesHtml(opts: {
+  eventTitle: string;
+  /** Oldest first. `comment` is what the person getting the email wrote. */
+  replies: { name: string; body: string; comment: string }[];
+  /** The guest's own invitation at its comments, or the event's Comments tab for a host. */
+  commentsUrl: string;
+}): string {
+  const who = [...new Set(opts.replies.map((reply) => reply.name))];
+  return emailLayout({
+    preheader: `${opts.replies[0]?.name}: ${opts.replies[0]?.body.slice(0, 120)}`,
+    eyebrow: opts.eventTitle,
+    heading: who.length === 1 ? `${who[0]} replied to you` : `${who.length} people replied to you`,
+    body: `
+      ${opts.replies
+        .map(
+          (reply) => `<p style="${EMAIL_SMALL_STYLE}margin:20px 0 0;">You wrote: “${multiline(clipLine(reply.comment))}”</p>
+      ${emailQuote(reply.body, reply.name)}`,
+        )
+        .join("")}
+      ${emailButton(opts.commentsUrl, "See the comments")}`,
+    footer: `You're getting this because you commented on the invitation to ${escapeHtml(opts.eventTitle)} on Regibee. We send these once a day at most.`,
+  });
+}
+
+/** Enough of a comment to tell which one it is. */
+function clipLine(text: string, max = 140): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+}
+
 /** Sent when the host changes the date, time or place. */
 export function eventChangedHtml(opts: {
   guestName: string;
@@ -1266,9 +1371,12 @@ export function dayBeforeReminderHtml(opts: {
   icsUrl?: string | null;
   /** What the guest signed up to bring, as "Side (Mac and cheese)". */
   signups?: string[];
+  /** The host's own note, such as where to park. */
+  note?: string | null;
 }): string {
   const { event } = opts;
   const signups = opts.signups ?? [];
+  const note = opts.note?.trim();
   const calendar = calendarLinks(opts.calendarUrl, opts.icsUrl);
   const bringing =
     signups.length > 0 ? `<p style="margin-bottom:0;"><strong>You're bringing:</strong></p>${signupList(signups)}` : "";
@@ -1278,6 +1386,7 @@ export function dayBeforeReminderHtml(opts: {
     heading: `${event.title} is tomorrow`,
     body: `
       ${eventFactsBlock(event)}
+      ${note ? emailQuote(note, opts.hostName) : ""}
       ${bringing}
       ${calendar}
       <p>Can't make it after all? ${emailLink(opts.rsvpUrl, "Change your RSVP")} so ${escapeHtml(opts.hostName)} knows.</p>`,

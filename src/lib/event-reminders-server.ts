@@ -2,8 +2,8 @@
 // /api/cron/event-reminders once a day (vercel.json). They send:
 //
 // - the reminder the day before, to everyone going (#100)
-// - one RSVP reminder, 3 days before the reply-by date, to invited guests
-//   who haven't replied, unless the host turned it off
+// - one RSVP reminder, 3 days before the reply-by date or as many as the host
+//   picked, to invited guests who haven't replied, unless the host turned it off
 // - a gift exchange reminder to each Secret Santa before the event
 //
 // Each is sent once per date: a *_for column holds the date it was sent for,
@@ -22,9 +22,10 @@ import { getGiftExchange, getSignupSheet } from "@/lib/events-server";
 import { sendDayBeforeReminders } from "@/lib/email";
 import { sendAutomaticReminder } from "@/lib/event-sends-server";
 import { sendExchangeAssignments } from "@/lib/event-email";
-import { emailedGuestIds, familyEmails } from "@/lib/event-updates";
-import { RSVP_REMINDER_DAYS, addDays, isDaysBefore, isTomorrowFor } from "@/lib/event-updates";
+import { dayBeforeSubject, emailedGuestIds, familyEmails } from "@/lib/event-updates";
+import { MAX_RSVP_REMINDER_DAYS, addDays, isDaysBefore, isTomorrowFor, rsvpReminderDays } from "@/lib/event-updates";
 import { daysUntil, retryStillUseful, type ReminderKind } from "@/lib/event-reminder-retries";
+import { RECENT_REMINDER_DAYS, skippedIds } from "@/lib/message-timeline";
 import { claimsByGuest, describeClaim } from "@/lib/signups";
 import type { EventDetails, EventGuest, GiftExchange } from "@/lib/events";
 
@@ -94,11 +95,13 @@ async function remindDayBefore(event: EventDetails, only?: Set<string>): Promise
     .eq("event_id", event.id)
     .not("rsvp_status", "in", "(requested,declined)");
   const all = (guestRows || []) as Pick<EventGuest, "id" | "name" | "email" | "token" | "profile_id" | "household_id" | "unnamed" | "rsvp_status">[];
-  // Everyone going, a kid with no address through their family (src/lib/households.ts).
+  // Everyone going, a kid with no address through their family (src/lib/households.ts),
+  // but for the emails the host turned off. The Messages tab shows the same list (automaticGuests).
+  const skip = new Set(skippedIds("day_before", event));
   const going = familyEmails(
     all.filter((g) => g.rsvp_status === "yes"),
     all,
-  ).filter((g) => !only || only.has(g.id));
+  ).filter((g) => !skip.has(g.id) && (!only || only.has(g.id)));
   if (going.length === 0) return NONE;
 
   const [sheet, hostName, owner] = await Promise.all([
@@ -127,7 +130,7 @@ async function remindDayBefore(event: EventDetails, only?: Set<string>): Promise
     sent_by: null,
     kind: "reminder",
     audience: "going",
-    subject: `Tomorrow: ${event.title}`.slice(0, 150),
+    subject: dayBeforeSubject(event.title).slice(0, 150),
     recipients: sent,
     guest_ids: emailedGuestIds(going, sent),
   });
@@ -141,10 +144,10 @@ async function hostNameOf(event: EventDetails): Promise<string> {
 }
 
 /** A host's manual reminder within this long means the automatic one skips that guest. */
-const RECENT_REMINDER_MS = 2 * 24 * 60 * 60 * 1000;
+const RECENT_REMINDER_MS = RECENT_REMINDER_DAYS * 24 * 60 * 60 * 1000;
 
 /**
- * One reminder, RSVP_REMINDER_DAYS before the reply-by date, to the invited
+ * One reminder, rsvpReminderDays before the reply-by date, to the invited
  * guests who haven't replied. The same email as the host's Remind button.
  */
 export async function processRsvpReminders(now: Date = new Date()): Promise<ReminderJobResult> {
@@ -154,11 +157,12 @@ export async function processRsvpReminders(now: Date = new Date()): Promise<Remi
     .select("*")
     .is("cancelled_at", null)
     .eq("auto_rsvp_reminder", true)
-    .gte("rsvp_by", addDays(today, RSVP_REMINDER_DAYS - 1))
-    .lte("rsvp_by", addDays(today, RSVP_REMINDER_DAYS + 1));
+    // Each event picks its own day, checked below. A day either side is for time zones.
+    .gte("rsvp_by", today)
+    .lte("rsvp_by", addDays(today, MAX_RSVP_REMINDER_DAYS + 1));
   const due = ((data || []) as (EventDetails & { rsvp_reminded_for: string | null })[]).filter(
     (event) =>
-      isDaysBefore(event.rsvp_by, RSVP_REMINDER_DAYS, event.time_zone, now) && event.rsvp_reminded_for !== event.rsvp_by,
+      isDaysBefore(event.rsvp_by, rsvpReminderDays(event), event.time_zone, now) && event.rsvp_reminded_for !== event.rsvp_by,
   );
 
   const result: ReminderJobResult = { events: 0, emails: 0 };
@@ -185,8 +189,11 @@ async function remindToReply(event: EventDetails, now: Date, only?: Set<string>)
     .is("invite_method", null)
     .not("invited_at", "is", null)
     .not("email", "is", null);
+  // The guests the host left out. The Messages tab shows the same list (automaticGuests).
+  const skip = new Set(skippedIds("reply_reminder", event));
   const guests = ((guestRows || []) as { id: string; reminded_at: string | null }[]).filter(
     (g) =>
+      !skip.has(g.id) &&
       (!only || only.has(g.id)) &&
       (!g.reminded_at || now.getTime() - Date.parse(g.reminded_at) >= RECENT_REMINDER_MS),
   );

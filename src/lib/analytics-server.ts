@@ -20,13 +20,21 @@
 import { after } from "next/server";
 import { inAppRequest } from "@/lib/app-request";
 import type { ListVisibility } from "@/lib/list-access";
+import type { SignupSource } from "@/lib/signup-source";
 
 type NoProperties = Record<string, never>;
 
 /** Every event the server sends, with the only properties it may carry. */
 export type AnalyticsEvents = {
-  /** Someone clicked the link in their sign-up email. */
-  account_confirmed: NoProperties;
+  /**
+   * A new account's first visit, once its email is confirmed. Once per account
+   * (src/lib/new-accounts.ts). `source` is the kind of page or email it came
+   * from, never which one. "unknown" is an app from before December 2026, or
+   * Google or Apple on a first visit that never came through the callback.
+   */
+  account_confirmed: { source: SignupSource | "unknown" };
+  /** A signed-in account opened the website. It never says which page. */
+  account_active: NoProperties;
   list_created: { occasion: string; access: ListVisibility };
   /** `count` is more than 1 when several saved items go on a list at once. */
   item_added: { store: string | null; has_photo: boolean; has_price: boolean; count: number };
@@ -42,7 +50,9 @@ export type AnalyticsEvents = {
   event_cancelled: { emailed: number };
   rsvp_submitted: { answer: string };
   /** Never add the comment's words or who wrote it. */
-  event_comment_posted: { from_host: boolean };
+  event_comment_posted: { from_host: boolean; is_reply: boolean };
+  /** Never add the words, the gift or who gave it. `with_words` is false for only a heart. */
+  gift_thanked: { with_words: boolean };
   /** Never add a property: a gift idea and what's in it must stay secret. */
   gift_idea_saved: NoProperties;
   follow_requested: NoProperties;

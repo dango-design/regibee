@@ -5,6 +5,9 @@ paths:
   - "src/app/*/dashboard/*/lists/**"
   - "src/lib/list-*"
   - "src/lib/link-names*"
+  - "src/lib/open-guest-page*"
+  - "src/components/link-code-in-address*"
+  - "src/utils/supabase/middleware.ts"
   - "src/lib/occasions*"
   - "src/lib/item-placements*"
   - "src/lib/list-items*"
@@ -55,6 +58,7 @@ paths:
   - "mobile/src/lib/settings-data.ts"
   - "e2e/list-*"
   - "e2e/renamed-links*"
+  - "e2e/edit-links*"
   - "e2e/item-order*"
   - "e2e/private-lists*"
   - "e2e/owner-registry*"
@@ -65,10 +69,10 @@ paths:
 ## List occasions
 
 - There are two kinds of list: registries (baby and wedding) and wishlists. A wishlist can be made for an occasion, such as Christmas or a birthday. The occasion only sets how the list starts: its title and its header (`startingHeader` in `src/lib/list-headers.ts`, saved by `insertRegistry`). After that it's a wishlist like any other, and its managers change its look with Design.
-- So don't show a list's occasion, or change how a list works by it. `registries.event_type` still holds it. Read it only to tell a wedding registry apart, and in `pickBirthdayList` (`src/lib/gift-profile.ts`), which picks the list a birthday links to. Settings has no occasion field, so someone whose list was made for the wrong occasion never has to fix it.
+- So don't show a list's occasion, or change how a list works by it. `registries.event_type` still holds it. Read it only to tell a wedding registry apart, in `isRegistry` (`src/lib/occasions.ts`), which decides who sees gifts and counts a home list as a registry, and in `pickBirthdayList` (`src/lib/gift-profile.ts`), which picks the list a birthday links to. Settings has no occasion field, so someone whose list was made for the wrong occasion never has to fix it.
 - Every wishlist uses the same field names (`copyFor`). Only the title suggested while it's being made follows the occasion.
 - A wishlist's icon follows its header's pattern (`listIcon` in `src/lib/list-look.ts`): trees give a tree, dots give a gift. An icon picked in its design takes its place on its cards. Baby and wedding registries keep their own icons.
-- Only a baby registry works differently: it has the checklist, starting categories and store registries, and it starts out showing what's been reserved. A wedding registry is a wishlist with its own names and icon.
+- Only a baby registry works differently: it has the checklist, starting categories and store registries. A wedding registry is a wishlist with its own names and icon. Baby, wedding and home lists share one more difference: they start out showing what's been reserved, and no event hides it (see "Hiding gifts from a list's owner" in [gifts.md](gifts.md)).
 - The Saved tab puts someone's own wishlists first (`isOwnWishlist` in `src/lib/gifts.ts`), in their order from the Gift lists tab, and saves new things to the first one (`orderSavedLists`).
 
 ## List links
@@ -82,6 +86,9 @@ paths:
 - Renaming a list changes the readable part of its link and keeps the random code (`renameListLink` in `src/lib/list-links.ts`; the shape is in `src/lib/link-names.ts`). Call it wherever a list's title is saved. Links from before the rename redirect to the new one for anyone who can open the list.
 - "Get a new link" makes a new code, so every earlier link stops working, the ones from before a rename too. `registry_old_links` keeps them all. An old link redirects only while its code matches the list's current one (`sameLinkCode`). After that it's only for guests' gift emails (`listForOldLink`): don't use it to send anyone else to the new link.
 - Find a list from a link with `findListBySlug` or `getPublicRegistry`, not by its slug alone, or links from before a rename don't work there. Both can return a private list, so check that too.
+- The address of a list's edit, settings and checklist pages holds its link code, `/dashboard/registry/<id>?link=<code>` (`LinkCodeInAddress`, `src/components/link-code-in-address.tsx`), so a manager can send that address to anyone. Someone who doesn't manage the list goes to its guest page (`guestPathFromEditLink` in `src/lib/list-links.ts`): from the middleware when they're signed out, from the page (`openGuestPage`) when they're signed in. A private list, a missing code or one from before "Get a new link" gives the sign-in page or not found.
+- Never lead someone to a list's guest page from its id alone. Guests can have a list's id without its link: an uploaded photo's address holds the id of the list it was added to, on every list the item is on.
+- Don't put the code in the links in managers' emails. Those open the sign-in page for a signed-out manager, and the guest page would show them gifts the list hides from them.
 - One item can be shared with its own link, `/r/<slug>?item=<id>` (`src/lib/item-share.ts`, which the phone app shares). It's the list's link with the item named, so it opens for exactly the people the list's link opens for. The guest page shows that item first, under "Shared with you", and its link preview shows the item's name and photo. Managers share it from the item's "…" menu, or its long-press card in the app, and guests from the share button on each item. A private list offers neither (`canShareItems`).
 
 ## List order
@@ -101,7 +108,8 @@ paths:
 - In the phone app, a long press doesn't drag. Items are moved in Reorder mode, from the list's "…" menu (`mobile/src/components/item-reorder-list.tsx`), and the Gift lists tab's and profile screen's Reorder buttons drag the same way. A long press on an item opens its quick-actions card instead (`mobile/src/components/item-quick-actions.tsx`).
 - On the guest page and in the app's copy of it, items nobody can give any more go last in their section (`takenLast` and `takenByOthers` in `src/lib/gifts.ts`). The guest's own gift stays where it was. The saved order doesn't change, and managers' pages don't do this.
 - Each item has one button on the guest page. A group gift starts from the gift dialog ("Start a group gift"), on the website and in the app.
-- A sort or grouping shows another order only while it's chosen: the guest page's price and Most wanted sorts, and the category sections, which show their items in the saved order. Back on Default order, the saved order shows again. A new sort should work the same way: sort a copy and keep ties in the loader's order.
+- A sort or grouping shows another order only while it's chosen: the guest page's price and Most wanted sorts (on the website and in the app), and the category sections, which show their items in the saved order. Back on Default order, the saved order shows again. A new sort should work the same way: sort a copy and keep ties in the loader's order.
+- The guest page's search, its store and price filters, its sorts and their words are in `src/lib/list-filters.ts`, which the phone app shares. The store filter shows only when the items come from two known stores or more. The app shows them on a list with more than 8 items, and the website always does.
 
 ## List headers
 
@@ -138,7 +146,7 @@ paths:
 - Taking an item off its home list moves it to the next list it's on. Only an item on no other list is deleted. A database trigger does this for direct deletes too, so the phone app and the extension follow the same rule.
 - Deleting an item or a gift fund deletes guests' gifts on it, with their names, emails and messages. Database triggers do this on every path, a list's deletion included (`20261116012811_delete_gifts_with_items.sql`). A group gift's reservation stays until its group gift goes, since the group gift page reads its status from it. So never delete and re-add an item to move or change it: its gifts go with the delete.
 - Deleting an account deletes several lists in one go, and the database can't move an item from one of them to another. So `deleteAccount` (`src/lib/account-deletion.ts`) first takes items off the lists that are going. An item that's also on a list handed to a co-manager moves there with its gifts. When two lists that share an item go to different people, each gets their own copy (`src/lib/split-shared-items.ts`), unless it has a gift: then it stays shared, so nobody buys it twice.
-- An owner who hides what's been reserved on any list an item is on doesn't see that item's gifts on any of them (`itemsHiddenFromOwner`).
+- An owner who hides what's been reserved on any list an item is on doesn't see that item's gifts on any of them (`itemsHiddenFromOwner`) until they're revealed (see "Hiding gifts from a list's owner" in [gifts.md](gifts.md)).
 
 ## Setting up a list
 

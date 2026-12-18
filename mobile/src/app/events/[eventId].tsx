@@ -3,9 +3,9 @@
 // (src/lib/events-page.ts). Like the website, it's a band in the
 // invitation's color and pattern, then tabs that scroll sideways
 // (@shared/event-tabs): Overview, Guests, Messages, Gifts, Comments and
-// Settings, plus Sign-ups and Gift exchange once the host adds one. Settings
-// lists every setting with its value, and each row opens the event form at
-// its part. A `tab` param opens one tab, as the website's ?tab= does.
+// Settings, plus Sign-ups and Gift exchange once the host adds one. Switches
+// and choices change in place, and anything typed opens the event form with
+// only that part on it (src/lib/event-form-parts.ts). A `tab` param opens one tab, as the website's ?tab= does.
 
 import * as Clipboard from "expo-clipboard";
 import { cancellationNotice, cancellationRecipients, skippedForBounces } from "@shared/event-updates";
@@ -26,8 +26,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { deletePhrase } from "@shared/delete-confirmation";
 import { eventBandLook } from "@shared/event-design";
-import { canEditEvent, pageRole } from "@shared/event-host-roles";
-import type { EditEventSection } from "@shared/edit-event-sections";
+import { canEditEvent, pageRole, roleNotice } from "@shared/event-host-roles";
+import { giftsTabLabel } from "@shared/event-gifts";
 import { eventTabs, readEventTab, type EventTab } from "@shared/event-tabs";
 import { usuallyHasGifts } from "@shared/occasions";
 import { hostedByText } from "@shared/shown-hosts";
@@ -43,8 +43,7 @@ import { useEventBand } from "@/components/event/event-band";
 import { EventHostBand } from "@/components/event/host-band";
 import { EventHostTabs } from "@/components/event/host-tabs";
 import { HostsPanel } from "@/components/event/hosts-panel";
-import { MessagesPanel } from "@/components/event/messages-panel";
-import { SendsPanel } from "@/components/event/sends-panel";
+import { MessageTimeline } from "@/components/event/message-timeline";
 import { OverviewPanel } from "@/components/event/overview-panel";
 import { SettingsPanel } from "@/components/event/settings-panel";
 import { SignupPanel, SignupStarter } from "@/components/event/signup-panel";
@@ -53,6 +52,7 @@ import { KeyboardScrollView } from "@/components/keyboard";
 import { ReadOnlyView } from "@/components/read-only-view";
 import { Card, ErrorState, haptic, IconButton, LoadingState, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
+import type { EventFormPart } from "@/lib/event-form-parts";
 import { useEventPage, useRunEventAction } from "@/lib/events-data";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
@@ -99,9 +99,13 @@ function EventHostScreen({
   const { event } = data;
   const band = useEventBand({ ...event, look: eventBandLook(event) });
   const cancelled = Boolean(event.cancelled_at);
-  // A co-host who can only view sees the screen read-only, like the website:
-  // what only leads to changes is left out, and the panels can't be tapped.
-  const viewOnly = !canEditEvent(pageRole(data));
+  // A co-host who can't edit the event sees the screen read-only, like the
+  // website: what only leads to changes is left out, and the panels can't be
+  // tapped. One who can add or manage guests still has what their role lets
+  // them do on the Guests and Messages tabs (@shared/event-host-roles).
+  const role = pageRole(data);
+  const viewOnly = !canEditEvent(role);
+  const notice = roleNotice(role);
   // Guests who get the "cancelled" email. A cancelled event emails nobody when it's deleted.
   const cancellationCount = cancellationRecipients(data.event, data.guests).length;
   // And how many more would, but for addresses Regibee stopped emailing.
@@ -125,9 +129,8 @@ function EventHostScreen({
   // On a wide screen the Overview, Gifts and Settings put a column beside the rest.
   const pageWidth = wide ? WIDE_PAGE_WIDTH : PAGE_WIDTH;
   const publicUrl = `${SITE_URL}/e/${event.slug}`;
-  // Links to a part of the event open the edit form at that part, like the website's.
-  const edit = (section?: EditEventSection) =>
-    router.push({ pathname: "/event-form", params: section ? { eventId: event.id, section } : { eventId: event.id } });
+  // Opens the event form with one part of it.
+  const edit = (part: EventFormPart) => router.push({ pathname: "/event-form", params: { eventId: event.id, part } });
 
   function share() {
     Share.share(Platform.OS === "ios" ? { url: publicUrl, message: event.title } : { message: `${event.title}\n${publicUrl}` });
@@ -221,14 +224,8 @@ function EventHostScreen({
       />
     ),
     guests: <GuestsPanel data={data} />,
-    messages: (
-      <View style={{ gap: spacing.lg }}>
-        {/* Invitations and reminders sent to picked guests. Older websites don't send them.
-            It isn't read-only for a co-host who can only view: they can still see the sent emails. */}
-        {data.sendSetup ? <SendsPanel data={data} viewOnly={viewOnly} /> : null}
-        <MessagesPanel data={data} viewOnly={viewOnly} onChangeReminder={() => edit("rsvps")} />
-      </View>
-    ),
+    // It isn't read-only for a co-host who can only view: they can still open the sent emails.
+    messages: <MessageTimeline data={data} />,
     signups: data.signupSheet ? (
       <ReadOnlyView on={viewOnly}>
         <SignupPanel data={data} />
@@ -307,6 +304,7 @@ function EventHostScreen({
           onOpen={openTab}
           tabs={tabs.map((id) => ({
             id,
+            label: id === "gifts" ? giftsTabLabel(data.registries) : undefined,
             count: id === "guests" ? data.guests.length : id === "comments" ? data.comments?.comments.length : undefined,
             alert: id === "guests" && waiting > 0 ? (waiting === 1 ? "1 asked to join" : `${waiting} asked to join`) : undefined,
           }))}
@@ -314,10 +312,10 @@ function EventHostScreen({
         {/* At least a screen tall, so a short tab can still scroll its tabs up to the header. */}
         <View style={[column(pageWidth), { paddingTop: spacing.lg, gap: spacing.lg, minHeight: screen.height - insets.top - 44 - 49 }]}>
           {update === "failed" ? <UpdateFailedNotice onRetry={() => page.refetch()} /> : null}
-          {viewOnly ? (
+          {notice ? (
             <Card>
               <Text variant="footnote" tone="secondary">
-                You can see this event but not change it. Ask the owner if you need to edit.
+                {notice}
               </Text>
             </Card>
           ) : null}

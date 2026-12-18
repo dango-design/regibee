@@ -7,6 +7,8 @@ import { reservationsHiddenText, type GiftVisibility } from "@/lib/gifts";
 export interface RevealInfo {
   /** Some gifts are revealed already: the ones reserved before the last event. */
   revealedCount?: number;
+  /** Some are revealed, on the owner's guest view, which doesn't say who gave them. */
+  someRevealed?: boolean;
   /** The next reveal: "Dec 26", the day after the event. */
   next?: { date: string; eventTitle: string } | null;
 }
@@ -39,6 +41,7 @@ export function ReservationsHiddenNotice({
   // The app's registry screen shows the same words (src/lib/gifts.ts).
   const text = reservationsHiddenText({
     revealedCount: reveal?.revealedCount,
+    someRevealed: reveal?.someRevealed,
     next: reveal?.next,
     turnedOnByExchange,
     turnedOnByEvent,

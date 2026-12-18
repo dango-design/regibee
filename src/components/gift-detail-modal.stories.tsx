@@ -19,7 +19,10 @@ const meta: Meta<typeof GiftDetailModal> = {
 export default meta;
 type Story = StoryObj<typeof GiftDetailModal>;
 
-/** A guest's gift, and one a manager marked themselves. Each one's "…" menu can fix or remove it. */
+/**
+ * A guest's gift, which can be thanked, and one a manager marked themselves,
+ * which can't. Each one's "…" menu can fix or remove it.
+ */
 export const WithMarkedGift: Story = {
   args: {
     purchases: [
@@ -49,6 +52,23 @@ export const WithMarkedGift: Story = {
         registry_item_id: "bottles",
         cash_fund_id: null,
         registry_items: { is_parent_purchased: false, price: 32.99 },
+      },
+    ],
+  },
+};
+
+/** The guest's gift has been thanked. */
+export const Thanked: Story = {
+  args: {
+    purchases: [
+      {
+        ...WithMarkedGift.args!.purchases![1],
+        thanks: {
+          name: "Remi",
+          body: "Thank you so much! We already use them every night.",
+          created_at: "2026-11-30T18:00:00Z",
+          mine: true,
+        },
       },
     ],
   },

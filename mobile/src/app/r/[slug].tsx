@@ -26,6 +26,7 @@ import { eventTypeLabel, formatShortEventDate } from "@shared/events";
 import { guestItemStatus, reservationsHiddenText, formatReservedUntil, type MyItemGift, takenByOthers, takenLast } from "@shared/gifts";
 import { groupGiftPath } from "@shared/group-gifts";
 import { readListDesign } from "@shared/list-design";
+import { CLEAR_FILTERS, filterListItems, NO_FILTERS, NO_MATCHES } from "@shared/list-filters";
 import type { PublicListItem, PublicListPageData } from "@shared/public-list-page-types";
 import { classifyStoreLink, registryStoreFor } from "@shared/retailers";
 import { findSharedItem, itemShareMessage, itemSharePath, SHARED_ITEM_HEADING, SHARED_ITEM_MISSING } from "@shared/item-share";
@@ -41,6 +42,7 @@ import { GiftSheet, type GiftStep, type ItemShop } from "@/components/public-lis
 import { GroupGiftSheet } from "@/components/public-list/group-gift-sheet";
 import { DesignedPublicListHero, PublicListHero } from "@/components/public-list/hero";
 import { GuestItemCard, type GuestItemActions } from "@/components/public-list/item-card";
+import { ListFilterButtons, ListFilterSheet, type FilterKind } from "@/components/public-list/list-filters";
 import { SuggestSheet } from "@/components/public-list/suggest-sheet";
 import { Button, Card, EmptyState, Field, IconButton, LoadingState, ProgressBar, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
@@ -124,7 +126,10 @@ export default function PublicListScreen() {
   const [askedAs, setAskedAs] = useState<string | null>(null);
   // The other sheets: one at a time, like the gift sheet.
   const [other, setOther] = useState<OtherSheet | null>(null);
-  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState(NO_FILTERS);
+  // The filter whose choices are open. It stays set while its sheet slides away.
+  const [filterKind, setFilterKind] = useState<FilterKind>("price");
+  const [choosingFilter, setChoosingFilter] = useState(false);
   const [bannerError, setBannerError] = useState<{ itemId: string; message: string } | null>(null);
 
   // The website's page for this list. From an invitation, the gift link, so
@@ -227,8 +232,7 @@ export default function PublicListScreen() {
     setTimeout(() => setOther({ kind: "groupGift", itemId: item.id }), AFTER_CLOSE_MS);
   };
 
-  const query = search.trim().toLowerCase();
-  const shown = query ? data.items.filter((i) => `${i.title} ${i.notes ?? ""}`.toLowerCase().includes(query)) : data.items;
+  const shown = filterListItems(data.items, filters);
   const byCategory = new Map<string | null, PublicListItem[]>();
   // What's taken goes last in each section, as on the website.
   for (const item of takenLast(shown, (i) => takenByOthers(statusFor(i)))) {
@@ -346,20 +350,33 @@ export default function PublicListScreen() {
       {fundsAt === "top" ? funds : null}
 
       {data.items.length > 8 ? (
-        <Field
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Search items"
-          accessibilityLabel="Search items"
-          returnKeyType="search"
-          clearButtonMode="while-editing"
-          leading={<Icon name="search" size={16} color={theme.textTertiary} />}
-        />
+        <View style={{ gap: spacing.md }}>
+          <Field
+            value={filters.search}
+            onChangeText={(search) => setFilters((current) => ({ ...current, search }))}
+            placeholder="Search items"
+            accessibilityLabel="Search items"
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+            leading={<Icon name="search" size={16} color={theme.textTertiary} />}
+          />
+          <ListFilterButtons
+            items={data.items}
+            filters={filters}
+            onOpen={(kind) => {
+              setFilterKind(kind);
+              setChoosingFilter(true);
+            }}
+          />
+        </View>
       ) : null}
-      {query && shown.length === 0 ? (
-        <Text variant="callout" tone="tertiary" style={{ textAlign: "center" }}>
-          No items match your search.
-        </Text>
+      {data.items.length > 0 && shown.length === 0 ? (
+        <View style={{ alignItems: "center", gap: spacing.sm }}>
+          <Text variant="callout" tone="tertiary" style={{ textAlign: "center" }}>
+            {NO_MATCHES}
+          </Text>
+          <Button title={CLEAR_FILTERS} variant="ghost" size="small" onPress={() => setFilters(NO_FILTERS)} />
+        </View>
       ) : null}
 
       {sections.map((section) => (
@@ -432,6 +449,15 @@ export default function PublicListScreen() {
         )}
       </KeyboardScrollView>
 
+      <ListFilterSheet
+        visible={choosingFilter}
+        kind={filterKind}
+        items={data.items}
+        filters={filters}
+        onChange={setFilters}
+        onClose={() => setChoosingFilter(false)}
+      />
+
       {sheet && sheetItem ? (
         <GiftSheet
           key={`${sheet.itemId}:${sheet.step}`}
@@ -481,6 +507,7 @@ function HiddenNotice({ page }: { page: PublicListPageData }) {
     turnedOnByExchange: page.hiddenByExchange,
     turnedOnByEvent: page.hiddenByEvent,
     level: page.giftVisibility,
+    someRevealed: page.giftsRevealed,
   });
   return (
     <Notice

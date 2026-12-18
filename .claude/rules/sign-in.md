@@ -4,20 +4,25 @@ paths:
   - "src/app/*/dashboard/name/**"
   - "src/lib/sign-in-providers*"
   - "src/lib/account-email*"
+  - "src/lib/account-password*"
+  - "src/lib/email-address*"
   - "src/lib/actions/account-email.ts"
   - "src/lib/auth-email-templates.ts"
   - "supabase/config.toml"
   - "src/components/social-sign-in*"
   - "src/components/email-change*"
+  - "src/components/password-change*"
   - "src/components/name-step*"
   - "mobile/src/app/sign-*"
   - "mobile/src/app/account/email*"
+  - "mobile/src/app/account/password*"
   - "mobile/src/components/social-sign-in*"
   - "mobile/src/lib/social-sign-in.ts"
   - "mobile/src/lib/people-data.ts"
   - "mobile/src/lib/auth.tsx"
   - "mobile/app.config.ts"
   - "e2e/change-email*"
+  - "e2e/change-password*"
   - "e2e/accounts*"
 ---
 
@@ -35,10 +40,26 @@ paths:
 - Three tables keep a copy of an account's address beside its id: `event_guests` (`profile_id`), `group_members` (`profile_id`) and `group_gift_pledges` (`user_id`). A trigger on `auth.users` in the same migration moves each copy that holds the old address to the new one. A new table that copies an account's address needs a line there. A guest's gift (`purchases.buyer_email`) has no account id and keeps its address.
 - The app's saved session keeps the old address until its token refreshes. `useSessionEmailSync` (`mobile/src/lib/people-data.ts`) refreshes it when the Account screen loads a different address.
 
+## Changing a password
+
+- A signed-in person changes their password in the "Password" card on the Account page (`PasswordChangeForm`, `src/components/password-change-form.tsx`) or on the app's Password screen (`mobile/src/app/account/password.tsx`). The words and rules are in `src/lib/account-password.ts`, which the app shares.
+- They type the current password first. Supabase checks it only when its "Require current password" setting is on, so `changePassword` doesn't count on that: it signs in with it on a second client that saves nothing, then ends that session. The current password is also sent with the change, as that setting needs. Nobody has tested the forms with the setting on.
+- An account made with Google or Apple has no password. The card then says so and offers "Set a password", with no current one to type. `account_has_password` (`20261218214609_account_has_password.sql`) says whether there is one, and until that migration has run the card is left out. Don't go by Supabase's `identities`: an account made with Google that later sets a password still lists only Google.
+- Supabase signs the account out everywhere else, emails the `password_changed` notice, and ends the link of an email address change that was waiting. The forms say the first. The Email address card then says the link has ended.
+- A reset link asked for on the website brings `/auth/callback` a code. One asked for in the app brings the session after a `#`, which the server can't see, so the callback sends it on to `/reset-password`, and that page signs in with it (`recoverySession`). Until December 2026 those links opened the sign-in page and reset nothing.
+
+## Matching people by email
+
+- An invitation, a gift or a group member with no account id belongs to the account with the same confirmed email address. Compare the two with `sameEmail`, and look rows up with `.filter("email", ...emailFilter(email))` (`src/lib/email-address.ts`), never with `===` or `.eq("email", …)`.
+- Gmail ignores dots before the @, so both treat `sam.smith@gmail.com` and `samsmith@gmail.com` as one address, and `googlemail.com` as `gmail.com`. Comparing letter by letter hid an event from a guest in December 2026: the host typed the address without the dot, and the guest signed up with it. A `+tag` still makes a different address, since people add one to keep accounts apart.
+- Finding the account for an address goes through the database, `account_id_for_email` and `account_ids_for_emails` (`accountsByEmail` in `src/lib/guest-follows.ts`). Their rule is `email_match_key` (`20261217213131_match_gmail_addresses.sql`). Change it and `sameEmail` together.
+- When both spellings are there, the exact one wins (`exactEmailFirst`).
+- `star_emails` and `support_emails` need the exact address, since they say what an account may do. So do the checks for an address that's already on a guest list or in a group gift.
+
 ## Signing in with Google or Apple
 
 - The website's sign-in and sign-up pages, and the app's sign-in and sign-up screens, show "Continue with Google" and "Continue with Apple" above the email form. Each shows only once it's turned on in Supabase (Authentication → Sign In / Providers). Both ask Supabase's public settings endpoint, `/auth/v1/settings`: the website every 5 minutes (`getSignInProviders`, `src/lib/sign-in-providers-server.ts`), the app when the screen opens (`useSignInProviders`). The rules and their tests are in `src/lib/sign-in-providers.ts`, which the app shares. Local Supabase has neither turned on, so the end-to-end tests see only the email form.
-- On the website, `SocialSignIn` (`src/components/social-sign-in.tsx`) sends the browser to Google or Apple through Supabase, and back to `/auth/callback?next=`, which signs it in like an email link. A new account gets the welcome email there, as one confirming its address does.
+- On the website, `SocialSignIn` (`src/components/social-sign-in.tsx`) sends the browser to Google or Apple through Supabase, and back to `/auth/callback?next=`, which signs it in like an email link. A new account gets the welcome email there, as one confirming its address does, and one made in the app gets it on the app's first request (`noteNewAccount`, see "Account emails" in [emails.md](emails.md)).
 - In the app (`mobile/src/lib/social-sign-in.ts`), Apple on an iPhone or iPad uses the system's Sign in with Apple sheet (`expo-apple-authentication`) and hands Apple's token to Supabase (`signInWithIdToken`). Google, and Apple on Android, open Supabase's page in the system's browser sheet, which comes back to `regibee://auth-callback` with the session in the link. `+native-intent.ts` sends that link to the start, since it isn't a screen. These need an app build with the Apple package and entitlement; an over-the-air update can't add them.
 - The App Store requires Sign in with Apple in any iPhone app that offers Google. So turn both on together, or neither.
 - The profile comes from the `handle_new_user` trigger, as for an email sign-up (`20261209074247_sign_in_with_google_and_apple.sql`). It takes the name Google or Apple sent and never copies a Google photo. Apple sends a name only to the app, and only the first time: the app saves it on the profile itself. A new account made with Apple on the website has no name, so `/auth/callback` sends it to `/dashboard/name` first.

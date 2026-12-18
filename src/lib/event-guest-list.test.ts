@@ -28,6 +28,9 @@ import {
   seeAfterRsvpLine,
   seesFriendsGoing,
   seesGuestNames,
+  replySubject,
+  threadFeed,
+  type InvitationComment,
 } from "./event-guest-list.ts";
 import { cleanPhone, formatPhone, smsLink, smsPlatform, textInviteMessage, textQueue } from "./text-invites.ts";
 
@@ -399,4 +402,60 @@ test("toggling a reaction adds or takes away the viewer's own", () => {
   assert.deepEqual(joined.find((r) => r.emoji === "🎉"), { emoji: "🎉", count: 2, mine: true, names: ["Maya"] });
   const removed = toggleReaction(toggleReaction(joined, "🎉"), "❤️");
   assert.deepEqual(removed, start);
+});
+
+// ── Replies ──────────────────────────────────────────────────
+
+function threadComment(id: string, minute: number, threadId: string | null = null): InvitationComment & { created_at: string } {
+  return {
+    id,
+    name: id,
+    body: id,
+    created_at: `2027-03-01T10:${String(minute).padStart(2, "0")}:00Z`,
+    fromHost: false,
+    mine: false,
+    threadId,
+  };
+}
+
+test("replies go under the comment they answer, oldest first", () => {
+  const feed = buildFeed(
+    [threadComment("ask", 1), threadComment("other", 2), threadComment("first", 3, "ask"), threadComment("second", 4, "ask")],
+    [],
+    { showTimes: true },
+  );
+  const threaded = threadFeed(feed);
+  assert.deepEqual(
+    threaded.map((item) => item.kind === "comment" && [item.comment.id, item.replies.map((r) => r.id)]),
+    [["other", []], ["ask", ["first", "second"]]],
+  );
+});
+
+test("a reply whose first comment is gone stands on its own", () => {
+  const threaded = threadFeed(buildFeed([threadComment("left", 3, "deleted")], [], { showTimes: true }));
+  assert.equal(threaded.length, 1);
+  assert.equal(threaded[0].kind === "comment" && threaded[0].comment.id, "left");
+});
+
+test("answers on both sides of a reply share one line once it moves to its thread", () => {
+  const feed = buildFeed(
+    [threadComment("ask", 1), threadComment("reply", 5, "ask")],
+    [
+      { name: "Maya", status: "yes", isYou: false, at: "2027-03-01T10:04:00Z" },
+      { name: "Leo", status: "yes", isYou: false, at: "2027-03-01T10:06:00Z" },
+    ],
+    { showTimes: true },
+  );
+  assert.deepEqual(feed.map((item) => item.kind), ["rsvps", "comment", "rsvps", "comment"]);
+  const threaded = threadFeed(feed);
+  assert.deepEqual(threaded.map((item) => item.kind), ["rsvps", "comment"]);
+  assert.deepEqual(threaded[0].kind === "rsvps" && threaded[0].rsvps.map((r) => r.name), ["Leo", "Maya"]);
+});
+
+test("the reply email's subject names who replied, each once", () => {
+  assert.equal(replySubject([{ name: "Maya" }], "Remi's Shower"), "Maya replied to your comment on Remi's Shower");
+  assert.equal(
+    replySubject([{ name: "Maya" }, { name: "Leo" }, { name: "Maya" }], "Remi's Shower"),
+    "Maya and Leo replied to your comments on Remi's Shower",
+  );
 });

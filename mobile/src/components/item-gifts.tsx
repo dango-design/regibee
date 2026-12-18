@@ -9,19 +9,31 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { deletePhrase } from "@shared/delete-confirmation";
+import { canThankGift } from "@shared/gift-thanks";
 import { canEditGift, canRemoveGift, formatGiftDate, giftActivityTag, isOpenReservation, removeGiftText } from "@shared/gifts";
 
 import { ConfirmDelete } from "@/components/confirm-delete";
+import { GiftThanksLine } from "@/components/gift-thanks";
 import { HeaderMenu } from "@/components/header-menu";
-import { Divider, Pill, Section, Text } from "@/components/ui";
+import { Button, Divider, Pill, Section, Text } from "@/components/ui";
 import { errorMessage, useCancelGift, useRegistry } from "@/lib/data";
 import { formatPrice } from "@/lib/format";
 import { spacing } from "@/lib/theme";
 import type { Gift, Item, ItemGift } from "@/lib/types";
 
+/** Whether a gift can still be thanked. An older server sends no `thanks`, and can't send one. */
+export function offersThanks(gift: ItemGift): boolean {
+  return gift.thanks === null && canThankGift({ ...gift, buyer_email: gift.buyer_email ?? null });
+}
+
+export function openSayThanks(registryId: string, giftId: string) {
+  router.push({ pathname: "/registry/[id]/say-thanks", params: { id: registryId, giftId } });
+}
+
 /** What a manager can do with a gift. Gift activity's sheet and the item's "…" menu both offer these. */
 export function giftChoices(gift: ItemGift & Partial<Pick<Gift, "cash_fund_id">>, registryId: string, onRemove: () => void) {
   return [
+    ...(offersThanks(gift) ? [{ label: "Say thanks", icon: "heart" as const, onPress: () => openSayThanks(registryId, gift.id) }] : []),
     ...(canEditGift(gift)
       ? [
           {
@@ -75,6 +87,23 @@ export function RemoveGift({ registryId, gift, onClose }: { registryId: string; 
   );
 }
 
+/** Under a gift: its thank-you, or the button to send one. */
+export function GiftThanksOrButton({ gift, registryId }: { gift: ItemGift; registryId: string }) {
+  if (gift.thanks) return <GiftThanksLine thanks={gift.thanks} />;
+  if (!offersThanks(gift)) return null;
+  return (
+    <Button
+      title="Say thanks"
+      icon="heart"
+      variant="secondary"
+      size="small"
+      accessibilityLabel={`Say thanks to ${gift.buyer_name}`}
+      onPress={() => openSayThanks(registryId, gift.id)}
+      style={{ alignSelf: "flex-start", marginTop: 4 }}
+    />
+  );
+}
+
 /** The gifts on the item's edit screen. A cancelled one is only in Gift activity. */
 export function ItemGifts({ item }: { item: Item }) {
   // The list as it is now, so a fixed or removed gift shows here at once.
@@ -119,6 +148,7 @@ export function ItemGifts({ item }: { item: Item }) {
                       {gift.created_at ? formatGiftDate(gift.created_at) : ""}
                       {gift.buyer_email && !gift.hide_giver ? ` · ${gift.buyer_email}` : ""}
                     </Text>
+                    <GiftThanksOrButton gift={gift} registryId={item.registry_id} />
                   </View>
                   <HeaderMenu
                     size="small"

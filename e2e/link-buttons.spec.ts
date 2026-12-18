@@ -44,8 +44,8 @@ test("a link button opens the next page without loading the site again", async (
 test("after saving a list's settings, Back to list adds the list to the history once", async ({ page }) => {
   const owner = await createAccount("Sol Settings");
   const { registry } = await createWishlist(owner.id);
-  const settingsUrl = new RegExp(`/dashboard/registry/${registry.id}/settings$`);
-  const listUrl = new RegExp(`/dashboard/registry/${registry.id}$`);
+  const settingsUrl = new RegExp(`/dashboard/registry/${registry.id}/settings(\\?|$)`);
+  const listUrl = new RegExp(`/dashboard/registry/${registry.id}(\\?|$)`);
   await signIn(page, owner);
   await page.goto(`/dashboard/registry/${registry.id}`);
   await page.goto(`/dashboard/registry/${registry.id}/settings`);
@@ -91,7 +91,7 @@ test("a link in a list's menus opens the page without loading the site again", a
   await markDocument(page);
   await more.click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
-  await page.waitForURL(new RegExp(`/dashboard/registry/${registry.id}/settings$`));
+  await page.waitForURL(new RegExp(`/dashboard/registry/${registry.id}/settings(\\?|$)`));
   expect(await isSameDocument(page)).toBe(true);
 
   // On a phone, the buttons above the items are in a menu. Only the demo has

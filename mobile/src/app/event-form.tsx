@@ -16,26 +16,24 @@
 // invitation back as it was when the designer opened, saves the old picture
 // again.
 //
-// Editing takes a `section` param, one of the website's edit page sections
-// (@shared/edit-event-sections). The form opens scrolled to it, like the
-// website's links to /dashboard/events/<id>/edit#gifts.
+// Editing takes a `part` param (src/lib/event-form-parts.ts): the rows on the
+// event's screen open the form with only that part on it, and most of them
+// save only its fields. Without one, as after "Plan it again", it's the whole
+// form.
 
 import { Image } from "expo-image";
 import type { ImagePickerAsset } from "expo-image-picker";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { Fragment, useRef, useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import {
   Alert,
   Platform,
   Pressable,
   Switch,
   View,
-  type LayoutChangeEvent,
-  type ScrollViewInstance,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import type { EditEventSection } from "@shared/edit-event-sections";
 import {
   DEFAULT_EVENT_PATTERN,
   DEFAULT_TITLE_FONT,
@@ -45,10 +43,25 @@ import {
   startingReplyEffect,
   type EventDesign,
 } from "@shared/event-design";
-import { JOIN_MODES, MAX_CAPACITY, joinMode, type JoinMode } from "@shared/event-rsvp-rules";
+import {
+  ADDRESS_VIEWERS_HINT,
+  GUEST_LIMIT_HINT,
+  JOIN_MODES,
+  MAX_CAPACITY,
+  MAX_PEOPLE_HINT,
+  RSVP_DEADLINE_HINT,
+  addressFieldHint,
+  addressViewerChoices,
+  addressViewers,
+  joinMode,
+  joinModeHint,
+  type AddressViewers,
+  type JoinMode,
+} from "@shared/event-rsvp-rules";
 import {
   DEFAULT_GUEST_LIST_GROUPS,
   GUEST_LIST_GROUPS,
+  GUEST_LIST_HINT,
   GUEST_LIST_WHEN,
   guestListGroups,
   type GuestListGroup,
@@ -56,6 +69,7 @@ import {
 import {
   dateIn,
   type PendingChange,
+  rsvpReminderDays,
 } from "@shared/event-updates";
 import { PREVIEW_GUESTS, previewGuestChoice, type PreviewGuest } from "@shared/invitation-samples";
 import {
@@ -74,7 +88,7 @@ import {
   type ExchangeKind,
 } from "@shared/events";
 import type { EventFormData } from "@shared/events-page-types";
-import { hostedByPeople, hostedByText, readShownHosts, startingShownHosts, type ShownHost } from "@shared/shown-hosts";
+import { hostedByPeople, hostedByText, linkPaths, readShownHosts, startingShownHosts, type ShownHost } from "@shared/shown-hosts";
 import { ADDRESS_AUDIENCES, addressAudience, type AddressAudience } from "@shared/exchange-addresses";
 import {
   ANSWER_TYPES,
@@ -94,6 +108,8 @@ import {
   storedQuestions,
   type RsvpQuestion,
 } from "@shared/rsvp-questions";
+import { giftNoteUse } from "@shared/event-gifts";
+import { offersHidingGifts } from "@shared/gifts";
 import { startingExchange } from "@shared/occasions";
 import { hidesAddressUntilSignup } from "@shared/signups";
 import {
@@ -142,6 +158,7 @@ import { ValueRow } from "@/components/value-row";
 import { form, runAction } from "@/lib/api";
 import { useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
+import { EVENT_FORM_PARTS, readEventFormPart, type EventFormPart } from "@/lib/event-form-parts";
 import { useEventForm, useRunEventAction } from "@/lib/events-data";
 import { pickPhoto, uploadEventImage } from "@/lib/photos";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -155,10 +172,15 @@ interface FormRegistry {
   honoree?: string | null;
   /** Set for a registry added by pasting its link, which is how the server checks it. */
   link?: string;
+  /** An event can hide its gifts (eventCanHide in @shared/gifts). Missing from older servers. */
+  eventCanHide?: boolean;
+  /** A registry, not a wishlist (isRegistry in @shared/occasions). Missing from older servers. */
+  isRegistry?: boolean;
 }
 
 export default function EventFormScreen() {
-  const { eventId, registryId, section } = useLocalSearchParams<{ eventId?: string; registryId?: string; section?: string }>();
+  const { eventId, registryId, part: partParam } = useLocalSearchParams<{ eventId?: string; registryId?: string; part?: string }>();
+  const part = eventId ? readEventFormPart(partParam) : null;
   const { demo } = useSession();
   const query = useEventForm(eventId ?? null);
   const editing = Boolean(eventId);
@@ -174,7 +196,7 @@ export default function EventFormScreen() {
       />
     );
   } else if (query.data) {
-    body = <EventForm eventId={eventId} startRegistryId={registryId ?? null} startSection={section ?? null} data={query.data} />;
+    body = <EventForm eventId={eventId} startRegistryId={registryId ?? null} part={part} data={query.data} />;
   } else if (query.error) {
     body = <ErrorState message={errorMessage(query.error)} onRetry={() => query.refetch()} />;
   } else {
@@ -185,7 +207,7 @@ export default function EventFormScreen() {
     <>
       <Stack.Screen
         options={{
-          title: editing ? "Edit event" : "Plan an event",
+          title: part ? EVENT_FORM_PARTS[part].title : editing ? "Edit event" : "Plan an event",
           headerLeft:
             Platform.OS === "ios"
               ? () => <IconButton icon="close" accessibilityLabel="Cancel" onPress={() => router.back()} />
@@ -198,17 +220,9 @@ export default function EventFormScreen() {
 }
 
 /** A section of the form: a heading, then its fields. */
-function Group({
-  title,
-  onLayout,
-  children,
-}: {
-  title: string;
-  onLayout?: (event: LayoutChangeEvent) => void;
-  children: ReactNode;
-}) {
+function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <View style={{ gap: spacing.md }} onLayout={onLayout}>
+    <View style={{ gap: spacing.md }}>
       <Text variant="headline">{title}</Text>
       {children}
     </View>
@@ -281,7 +295,7 @@ function ToggleRow({
   );
 }
 
-/** "1 (just the guest)", "4" or "No limit": the website's choices for People per RSVP. */
+/** "1 (just the guest)", "4" or "No limit": the website's choices for Max people per RSVP. */
 function partyLimitLabel(limit: number): string {
   if (limit === 1) return "1 (just the guest)";
   return limit >= MAX_PARTY_SIZE_LIMIT ? "No limit" : String(limit);
@@ -300,13 +314,13 @@ function deviceTimeZone(): string {
 function EventForm({
   eventId,
   startRegistryId,
-  startSection,
+  part,
   data,
 }: {
   eventId?: string;
   startRegistryId: string | null;
-  /** The section the edit form opens at. The event's page passes it. */
-  startSection: string | null;
+  /** Editing: show and save this part alone. The event's screen passes it. */
+  part: EventFormPart | null;
   data: EventFormData;
 }) {
   const theme = useTheme();
@@ -314,7 +328,7 @@ function EventForm({
   const keyboardFooter = useKeyboardFooter();
   const { run } = useRunEventAction();
   const editing = Boolean(eventId);
-  const { registries, exchange, hosts } = data;
+  const { registries, exchange, hosts, linkable = [] } = data;
 
   const [eventType, setEventType] = useState<EventType>(data.event?.event_type ?? "baby_shower");
   const [title, setTitle] = useState(data.event?.title ?? "");
@@ -323,7 +337,7 @@ function EventForm({
   // with whoever is making it, as on the website.
   const [typedHostedBy, setHostedBy] = useState(data.event?.hosted_by ?? "");
   const [shownHosts, setShownHosts] = useState<ShownHost[]>(() => {
-    const start = startingShownHosts(data.event, new Set((hosts ?? []).map((h) => h.userId)));
+    const start = startingShownHosts(data.event, hosts ?? [], linkable);
     if (start.length > 0 || editing) return start;
     const you = hosts?.find((h) => h.isYou);
     return you ? [{ user_id: you.userId, name: you.name, link: true }] : [];
@@ -349,13 +363,13 @@ function EventForm({
   const savedPartySize = data.event?.max_party_size ?? 2;
   const [maxPartySize, setMaxPartySize] = useState(savedPartySize);
   // Which sheet of choices is open, for the rows that show a setting's value.
-  const [sheet, setSheet] = useState<"occasion" | "zone" | "party" | "join" | "when" | null>(null);
+  const [sheet, setSheet] = useState<"occasion" | "zone" | "party" | "join" | "address" | "when" | null>(null);
   // Who can RSVP from the plain link (src/lib/event-rsvp-rules.ts).
   const [join, setJoin] = useState<JoinMode>(
     joinMode({ open_rsvp: data.event?.open_rsvp ?? true, ask_to_join: data.event?.ask_to_join }),
   );
   const openRsvp = join !== "invited";
-  const [hideAddress, setHideAddress] = useState(data.event?.hide_address ?? false);
+  const [whoSeesAddress, setWhoSeesAddress] = useState<AddressViewers>(addressViewers(data.event ?? {}));
   const [emailHost, setEmailHost] = useState(data.event?.email_host_on_rsvp ?? true);
   const [askKids, setAskKids] = useState(data.event?.ask_kids ?? false);
   const [giftNote, setGiftNote] = useState(data.event?.gift_note ?? "");
@@ -369,6 +383,8 @@ function EventForm({
   );
   const [remindDayBefore, setRemindDayBefore] = useState(data.event?.remind_day_before ?? true);
   const [autoRsvpReminder, setAutoRsvpReminder] = useState(data.event?.auto_rsvp_reminder ?? true);
+  // The host changes the day on the Messages tab.
+  const reminderDays = rsvpReminderDays(data.event ?? {});
   const [retryBounced, setRetryBounced] = useState(data.event?.retry_bounced_emails ?? false);
   // A new date, time or place the host just saved, while the form asks whether to tell guests.
   const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
@@ -418,7 +434,7 @@ function EventForm({
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
     if (editing) return data.linkedRegistries;
     const start = registries.find((r) => r.id === startRegistryId);
-    return start ? [{ id: start.id, title: start.title }] : [];
+    return start ? [{ id: start.id, title: start.title, eventCanHide: start.eventCanHide, isRegistry: start.isRegistry }] : [];
   });
   const [pasted, setPasted] = useState("");
   const [lookingUp, setLookingUp] = useState(false);
@@ -452,16 +468,6 @@ function EventForm({
   const [saving, setSaving] = useState(false);
   const [titleError, setTitleError] = useState(false);
 
-  // The edit form scrolls to `startSection` once, when that section is laid out.
-  const editScroll = useRef<ScrollViewInstance>(null);
-  const scrolledToSection = useRef(false);
-  const sectionLayout = (id: EditEventSection, event: LayoutChangeEvent) => {
-    if (id !== startSection || scrolledToSection.current) return;
-    scrolledToSection.current = true;
-    const y = Math.max(0, event.nativeEvent.layout.y - spacing.md);
-    requestAnimationFrame(() => editScroll.current?.scrollTo({ y, animated: false }));
-  };
-
   const zoneOptions = timeZoneOptions(timeZone);
 
   const typeOption = EVENT_TYPE_OPTIONS.find((o) => o.value === eventType) ?? EVENT_TYPE_OPTIONS[0];
@@ -493,7 +499,9 @@ function EventForm({
     setLookingUp(true);
     setLinkError("");
     try {
-      const { result } = await runAction<{ registry: { id: string; title: string; honoree: string | null } }>(
+      const { result } = await runAction<{
+        registry: { id: string; title: string; honoree: string | null; eventCanHide?: boolean; isRegistry?: boolean };
+      }>(
         "events.lookupRegistryLink",
         link,
       );
@@ -656,7 +664,7 @@ function EventForm({
     maxPartySize: String(maxPartySize),
     openRsvp: String(openRsvp),
     joinMode: join,
-    hideAddress: String(hideAddress),
+    addressViewers: whoSeesAddress,
     emailHostOnRsvp: String(emailHost),
     askKids: String(askKids),
     rsvpQuestions: JSON.stringify(questions),
@@ -720,7 +728,20 @@ function EventForm({
     if (eventId) {
       let saved: { change?: PendingChange | null } | undefined;
       try {
-        saved = await run<{ change?: PendingChange | null }>("events.updateEvent", eventId, form(formFields()));
+        // A part sends only its own fields.
+        const all: Record<string, string> = formFields();
+        const partFields = part ? EVENT_FORM_PARTS[part].fields : undefined;
+        // The place's part offers a video link while there's none. Sent only
+        // when typed, so it can't clear one another host just added.
+        const fields =
+          partFields && part === "where" && videoUrl.trim() ? [...partFields, "videoUrl" as const] : partFields;
+        saved = fields
+          ? await run<{ change?: PendingChange | null }>(
+              "events.updateEventSettings",
+              eventId,
+              form(Object.fromEntries(fields.filter((name) => name in all).map((name) => [name, all[name]]))),
+            )
+          : await run<{ change?: PendingChange | null }>("events.updateEvent", eventId, form(all));
       } catch (e) {
         setError(errorMessage(e));
         setSaving(false);
@@ -825,7 +846,8 @@ function EventForm({
                   accessibilityLabel={`Link ${registry.title}`}
                   onPress={() => {
                     haptic();
-                    setLinked([...linked, { id: registry.id, title: registry.title }]);
+                    const { id, title, eventCanHide, isRegistry } = registry;
+                    setLinked([...linked, { id, title, eventCanHide, isRegistry }]);
                   }}
                   style={({ pressed }) => ({
                     flexDirection: "row",
@@ -925,7 +947,7 @@ function EventForm({
   // invitation looks. The preview shows each change as it's made.
   const hostedByField = (hint?: string) =>
     hosts ? (
-      <HostedByField value={shownHosts} onChange={setShownHosts} hosts={hosts} hint={hint} />
+      <HostedByField value={shownHosts} onChange={setShownHosts} hosts={hosts} linkable={linkable} hint={hint} />
     ) : (
       <Field
         label="Hosted by (optional)"
@@ -971,7 +993,7 @@ function EventForm({
         <>
           {hostedByField()}
           <Field
-            label="Message to guests (optional)"
+            label="Message (optional)"
             value={message}
             onChangeText={setMessage}
             maxLength={2000}
@@ -1069,7 +1091,7 @@ function EventForm({
             event_type: eventType,
             title,
             hosted_by: hostedBy.trim() || null,
-            hosted_by_people: hosts ? hostedByPeople(cleanHosts, new Map(hosts.map((h) => [h.userId, h.path]))) : null,
+            hosted_by_people: hosts ? hostedByPeople(cleanHosts, linkPaths(hosts, linkable)) : null,
             event_date: eventDate || null,
             start_time: startTime || null,
             end_time: endTime || null,
@@ -1181,20 +1203,18 @@ function EventForm({
         value={JOIN_MODES.find((mode) => mode.value === join)?.label ?? ""}
         onPress={() => setSheet("join")}
       />
-      {join === "ask" ? (
-        <Text variant="footnote" tone="tertiary">
-          You approve each person. Guests you invite with their own link don&apos;t ask.
-        </Text>
-      ) : null}
+      <Text variant="footnote" tone="tertiary">
+        {joinModeHint(join)}
+      </Text>
     </View>
   );
 
   /** How many people one RSVP can count: 1 to 9, or no limit, as on the website. */
   const partySizeField = (
     <View style={{ gap: 6 }}>
-      <ValueRow label="People per RSVP" value={partyLimitLabel(maxPartySize)} onPress={() => setSheet("party")} />
+      <ValueRow label="Max people per RSVP" value={partyLimitLabel(maxPartySize)} onPress={() => setSheet("party")} />
       <Text variant="footnote" tone="tertiary">
-        Including the guest.
+        {MAX_PEOPLE_HINT}
       </Text>
     </View>
   );
@@ -1205,28 +1225,53 @@ function EventForm({
 
   const capacityField = (
     <Field
-      label="Guest limit (optional)"
+      label="Event guest limit (optional)"
       value={capacity}
       onChangeText={(value) => setCapacity(value.replace(/[^0-9]/g, ""))}
       keyboardType="number-pad"
       maxLength={4}
       placeholder="No limit"
-      hint="Past it, people who say yes join a waitlist."
+      hint={GUEST_LIMIT_HINT}
       error={capacityWrong ? `Use a number from 1 to ${MAX_CAPACITY}.` : null}
     />
   );
 
-  /** Under the address: whether only guests see it. Next to what it hides, not among the RSVP settings. */
-  const hideAddressField = (
-    <Section>
-      <SwitchRow label="Show the address and video link only to guests" value={hideAddress} onValueChange={setHideAddress} />
-    </Section>
+  /** Under the address: who sees it. Next to what it hides, not among the RSVP settings. */
+  const addressViewersField = (
+    <View style={{ gap: 6 }}>
+      <ValueRow
+        label="Who sees the full address"
+        value={addressViewerChoices(join).find((choice) => choice.value === whoSeesAddress)?.label ?? ""}
+        onPress={() => setSheet("address")}
+      />
+      <Text variant="footnote" tone="tertiary">
+        {ADDRESS_VIEWERS_HINT}
+      </Text>
+    </View>
+  );
+
+  const groupChips = (
+    <View accessibilityLabel="Who the guest list shows" style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+      {GUEST_LIST_GROUPS.map((group) => (
+        <Chip
+          key={group.value}
+          label={group.label}
+          selected={groups.includes(group.value)}
+          onPress={() => toggleGroup(group.value)}
+        />
+      ))}
+    </View>
   );
 
   /** The RSVP settings, the same in the new event's step and on the edit form. */
   const rsvpFields = (
     <>
-      <DateField label="Reply by (optional)" value={rsvpBy || null} onChange={(value) => setRsvpBy(value ?? "")} />
+      <DateField
+        label="RSVP deadline (optional)"
+        value={rsvpBy || null}
+        onChange={(value) => setRsvpBy(value ?? "")}
+        hint={RSVP_DEADLINE_HINT}
+      />
       {partySizeField}
       {joinField}
       {capacityField}
@@ -1235,7 +1280,12 @@ function EventForm({
         {rsvpBy ? (
           <>
             <Divider inset={spacing.lg} />
-            <SwitchRow label="Close RSVPs after the reply-by date" value={closeAtRsvpBy} onValueChange={setCloseAtRsvpBy} />
+            <SwitchRow
+              label="Stop taking RSVPs after the deadline"
+              description="If it's off, guests can still reply or change their answer until the event."
+              value={closeAtRsvpBy}
+              onValueChange={setCloseAtRsvpBy}
+            />
           </>
         ) : null}
       </Section>
@@ -1244,7 +1294,7 @@ function EventForm({
         <Section>
           <SwitchRow
             label="Guests see the guest list"
-            description="Their names, to other guests on the list."
+            description={GUEST_LIST_HINT}
             value={showGuestList}
             onValueChange={setShowGuestList}
           />
@@ -1253,19 +1303,10 @@ function EventForm({
           <View style={{ gap: 6 }}>
             <View style={{ gap: spacing.sm, paddingBottom: spacing.xs }}>
               <Label>Show</Label>
-              <View accessibilityLabel="Who the guest list shows" style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-                {GUEST_LIST_GROUPS.map((group) => (
-                  <Chip
-                    key={group.value}
-                    label={group.label}
-                    selected={groups.includes(group.value)}
-                    onPress={() => toggleGroup(group.value)}
-                  />
-                ))}
-              </View>
+              {groupChips}
             </View>
             <ValueRow
-              label="When"
+              label="When guests see it"
               value={GUEST_LIST_WHEN.find((choice) => choice.value === (afterRsvp ? "after" : "before"))?.label ?? ""}
               onPress={() => setSheet("when")}
             />
@@ -1297,7 +1338,7 @@ function EventForm({
             <>
               <Divider inset={spacing.lg} />
               <SwitchRow
-                label="Remind guests who haven't replied, 3 days before the reply-by date"
+                label={`Email guests who haven't replied, ${reminderDays === 1 ? "the day" : `${reminderDays} days`} before the deadline`}
                 value={autoRsvpReminder}
                 onValueChange={setAutoRsvpReminder}
               />
@@ -1336,7 +1377,7 @@ function EventForm({
       <ChoiceSheet
         visible={sheet === "party"}
         onClose={() => setSheet(null)}
-        title="People per RSVP, including the guest"
+        title="Max people per RSVP"
         choices={partyLimitChoices(savedPartySize).map((limit) => ({
           key: String(limit),
           label: partyLimitLabel(limit),
@@ -1356,6 +1397,17 @@ function EventForm({
         }))}
       />
       <ChoiceSheet
+        visible={sheet === "address"}
+        onClose={() => setSheet(null)}
+        title="Who sees the full address"
+        choices={addressViewerChoices(join).map((choice) => ({
+          key: choice.value,
+          label: choice.label,
+          selected: choice.value === whoSeesAddress,
+          onPress: () => setWhoSeesAddress(choice.value),
+        }))}
+      />
+      <ChoiceSheet
         visible={sheet === "when"}
         onClose={() => setSheet(null)}
         title="When guests see the guest list"
@@ -1370,8 +1422,9 @@ function EventForm({
   );
 
   // Wishlists on the event hide what's been reserved from their owners until
-  // the day after, as on the website (src/lib/event-holds-server.ts).
-  const hideGiftsField = (
+  // the day after, as on the website (src/lib/event-holds-server.ts). Left
+  // out when only registries are on the event, since it does nothing for them.
+  const hideGiftsField = offersHidingGifts({ eventType, lists: linked, exchange: exchangeOn }) ? (
     <Section>
       <SwitchRow
         label="Hide gifts from the people they're for"
@@ -1380,12 +1433,18 @@ function EventForm({
         onValueChange={setHideGifts}
       />
     </Section>
-  );
+  ) : null;
 
   const giftNoteField = (
     <View style={{ gap: spacing.sm }}>
-      <Label>Gift note (optional)</Label>
-      <View accessibilityLabel="Ready-made gift notes" style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+      <View style={{ gap: 2 }}>
+        {/* Alone on its screen, the screen's title already names it. */}
+        {part === "giftNote" ? null : <Label>Note about gifts (optional)</Label>}
+        <Text variant="footnote" tone="tertiary">
+          {giftNoteUse({ eventType, lists: linked, everyoneGives: exchangeOn && kind === "everyone" })}
+        </Text>
+      </View>
+      <View accessibilityLabel="Ready-made notes" style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
         {GIFT_NOTE_PRESETS.map((preset) => (
           <Chip
             key={preset.label}
@@ -1397,7 +1456,7 @@ function EventForm({
         ))}
       </View>
       <Field
-        accessibilityLabel="Gift note"
+        accessibilityLabel="Note about gifts"
         value={giftNote}
         onChangeText={setGiftNote}
         maxLength={MAX_GIFT_NOTE_LENGTH}
@@ -1583,10 +1642,10 @@ function EventForm({
                 value={place}
                 onChange={setPlace}
                 namePlaceholder={`e.g., "Grandma's house"`}
-                addressHint={hideAddress ? "Only guests see it." : "Only people with the event link see it."}
+                addressHint={addressFieldHint(whoSeesAddress)}
               />
               {videoField}
-              {hideAddressField}
+              {addressViewersField}
             </>
           )}
           <StepFooter label={footerLabel("when")} onPress={() => finish("when")} primary={stepInfo.when.hasContent} />
@@ -1651,116 +1710,191 @@ function EventForm({
     );
   }
 
+  const whenFields = (
+    <>
+      <DateField label="Date" value={eventDate || null} onChange={(value) => setEventDate(value ?? "")} />
+      <DateField label="Starts" mode="time" value={startTime || null} onChange={(value) => setStartTime(value ?? "")} />
+      <DateField label="Ends (optional)" mode="time" value={endTime || null} onChange={(value) => setEndTime(value ?? "")} />
+      {timeZoneField}
+    </>
+  );
+  const giftsFields = (
+    <>
+      <View style={{ gap: spacing.md }}>
+        <View style={{ gap: 2 }}>
+          <Label>Registries and wishlists</Label>
+          <Text variant="footnote" tone="tertiary">
+            Linking someone else's list emails them.
+          </Text>
+        </View>
+        {registryFields(false)}
+      </View>
+
+      {hideGiftsField}
+      {giftNoteField}
+    </>
+  );
+  const exchangeGroupFields = (
+    <>
+      <Section>
+        <ToggleRow
+          label="Guests give gifts to each other"
+          hint={
+            drawn
+              ? "Names have been drawn. Undo the draw on the event's page to turn this off."
+              : undefined
+          }
+          value={exchangeOn}
+          disabled={drawn}
+          onValueChange={(value) => {
+            setExchangeOn(value);
+            setTouched((t) => ({ ...t, exchange: true }));
+          }}
+        />
+      </Section>
+      {exchangeDetails(false)}
+    </>
+  );
+  const placeFields = hidesAddress ? (
+    <PlaceFields
+      value={place}
+      onChange={setPlace}
+      addressOnly
+      addressLabel="Drop-off address"
+      addressHint="Only people who sign up for a day see it."
+    />
+  ) : (
+    <PlaceFields
+      value={place}
+      onChange={setPlace}
+      namePlaceholder={`e.g., "Grandma's house" or "The Garden Room"`}
+      addressHint={addressFieldHint(whoSeesAddress)}
+    />
+  );
+  const nameField = (
+    <Field
+      label="Event name"
+      value={title}
+      onChangeText={setTitle}
+      maxLength={120}
+      placeholder={typeOption.titlePlaceholder}
+      autoCapitalize="words"
+    />
+  );
+  const occasionField = <ValueRow label="Occasion" value={typeOption.label} onPress={() => setSheet("occasion")} />;
+  const hostsField = hostedByField(hosts ? "Emails to guests come from these names." : "Emails to guests come from this name.");
+
+  /** One part on its own. Its title is in the header, so most fields go without a label. */
+  const partContent: Record<EventFormPart, () => ReactNode> = {
+    name: () => (
+      <>
+        {nameField}
+        {occasionField}
+      </>
+    ),
+    when: () => whenFields,
+    where: () => (
+      <>
+        {placeFields}
+        {/* Once there's a link, it has its own row and part. */}
+        {hidesAddress || data.event?.video_url ? null : videoField}
+      </>
+    ),
+    video: () => videoField,
+    hosts: () => hostsField,
+    message: () => (
+      <Field
+        accessibilityLabel="Message on the invitation"
+        value={message}
+        onChangeText={setMessage}
+        maxLength={2000}
+        multiline
+        autoFocus
+        placeholder="Parking, dress code, what to bring: anything guests should know."
+        hint="Guests read this on the invitation. Your first invitation email starts with it too."
+      />
+    ),
+    replyBy: () => <DateField label="RSVP deadline" value={rsvpBy || null} onChange={(value) => setRsvpBy(value ?? "")} />,
+    guestLimit: () => (
+      <Field
+        accessibilityLabel="Event guest limit"
+        value={capacity}
+        onChangeText={(value) => setCapacity(value.replace(/[^0-9]/g, ""))}
+        keyboardType="number-pad"
+        maxLength={4}
+        autoFocus
+        placeholder="No limit"
+        hint={`${GUEST_LIMIT_HINT} Raising it lets people in from the waitlist and emails them.`}
+        error={capacityWrong ? `Use a number from 1 to ${MAX_CAPACITY}.` : null}
+      />
+    ),
+    questions: () => (
+      <RsvpQuestionsEditor questions={questions} onChange={changeQuestions} answerCounts={data.answerCounts ?? {}} hideTitle />
+    ),
+    guestList: () => groupChips,
+    giftNote: () => giftNoteField,
+    invitation: () => invitationSummary,
+    gifts: () => giftsFields,
+    exchange: () => exchangeGroupFields,
+  };
+
   return (
     <>
-      <KeyboardScrollView bottomOffset={keyboardFooter.bottomOffset} ref={editScroll} contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xxl })} keyboardShouldPersistTaps="handled">
-        <Group title="What are you celebrating?" onLayout={(event) => sectionLayout("details", event)}>
-          <ValueRow label="Occasion" value={typeOption.label} onPress={() => setSheet("occasion")} />
-          <Field
-            label="Event name"
-            value={title}
-            onChangeText={setTitle}
-            maxLength={120}
-            placeholder={typeOption.titlePlaceholder}
-            autoCapitalize="words"
-          />
-          {hostedByField(hosts ? "Emails to guests come from these names." : "Emails to guests come from this name.")}
-        </Group>
-
-        <Group
-          title="Invitation"
-          onLayout={(event) => sectionLayout("invitation", event)}
-        >
-          {invitationSummary}
-        </Group>
-        {studio}
-
-        <Group title="When" onLayout={(event) => sectionLayout("when", event)}>
-          <DateField label="Date" value={eventDate || null} onChange={(value) => setEventDate(value ?? "")} />
-          <DateField label="Starts" mode="time" value={startTime || null} onChange={(value) => setStartTime(value ?? "")} />
-          <DateField label="Ends (optional)" mode="time" value={endTime || null} onChange={(value) => setEndTime(value ?? "")} />
-          {timeZoneField}
-        </Group>
-
-        {hidesAddressUntilSignup(eventType) ? (
-          <Group title="Where to drop off" onLayout={(event) => sectionLayout("where", event)}>
-            <PlaceFields
-              value={place}
-              onChange={setPlace}
-              addressOnly
-              addressLabel="Drop-off address"
-              addressHint="Only people who sign up for a day see it."
-            />
-          </Group>
+      <KeyboardScrollView bottomOffset={keyboardFooter.bottomOffset} contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.xxl })} keyboardShouldPersistTaps="handled">
+        {part ? (
+          <View style={{ gap: spacing.md }}>{partContent[part]()}</View>
         ) : (
-          <Group title="Where" onLayout={(event) => sectionLayout("where", event)}>
-            <PlaceFields
-              value={place}
-              onChange={setPlace}
-              namePlaceholder={`e.g., "Grandma's house" or "The Garden Room"`}
-              addressHint={hideAddress ? "Only guests see it." : "Only people with the event link see it."}
-            />
-            {videoField}
-            {hideAddressField}
-          </Group>
+          <>
+            <Group title="What are you celebrating?">
+              {occasionField}
+              {nameField}
+              {hostsField}
+            </Group>
+
+            <Group title="Invitation">
+              {invitationSummary}
+            </Group>
+
+            <Group title="When">
+              {whenFields}
+            </Group>
+
+            {hidesAddress ? (
+              <Group title="Where to drop off">
+                {placeFields}
+              </Group>
+            ) : (
+              <Group title="Where">
+                {placeFields}
+                {videoField}
+                {addressViewersField}
+              </Group>
+            )}
+
+            <Group title="Message on the invitation">
+              <Field
+                accessibilityLabel="Message on the invitation"
+                value={message}
+                onChangeText={setMessage}
+                maxLength={2000}
+                multiline
+                placeholder="Join us for brunch and games as we celebrate Remi! Street parking is easiest."
+              />
+            </Group>
+
+            <Group title="RSVPs">
+              {rsvpFields}
+            </Group>
+
+            <Group title="Gifts">
+              {giftsFields}
+            </Group>
+
+            <Group title="Gifts among the guests">
+              {exchangeGroupFields}
+            </Group>
+          </>
         )}
-
-        <Group
-          title="Message to guests"
-          onLayout={(event) => sectionLayout("message", event)}
-        >
-          <Field
-            accessibilityLabel="Message to guests"
-            value={message}
-            onChangeText={setMessage}
-            maxLength={2000}
-            multiline
-            placeholder="Join us for brunch and games as we celebrate Remi! Street parking is easiest."
-          />
-        </Group>
-
-        <Group title="RSVPs" onLayout={(event) => sectionLayout("rsvps", event)}>
-          {rsvpFields}
-        </Group>
-
-        <Group title="Gifts" onLayout={(event) => sectionLayout("gifts", event)}>
-          <View style={{ gap: spacing.md }}>
-            <View style={{ gap: 2 }}>
-              <Label>Registries and wishlists</Label>
-              <Text variant="footnote" tone="tertiary">
-                Linking someone else's list emails them.
-              </Text>
-            </View>
-            {registryFields(false)}
-          </View>
-
-          {hideGiftsField}
-          {giftNoteField}
-        </Group>
-
-        <Group
-          title="Gifts among the guests"
-          onLayout={(event) => sectionLayout("exchange", event)}
-        >
-          <Section>
-            <ToggleRow
-              label="Guests give gifts to each other"
-              hint={
-                drawn
-                  ? "Names have been drawn. Undo the draw on the event's page to turn this off."
-                  : undefined
-              }
-              value={exchangeOn}
-              disabled={drawn}
-              onValueChange={(value) => {
-                setExchangeOn(value);
-                setTouched((t) => ({ ...t, exchange: true }));
-              }}
-            />
-          </Section>
-          {exchangeDetails(false)}
-        </Group>
-
       </KeyboardScrollView>
       <KeyboardFooter {...keyboardFooter.footerProps} style={{ padding: spacing.lg, paddingBottom: Math.max(insets.bottom, spacing.lg), gap: spacing.sm }}>
         {error ? (
@@ -1768,9 +1902,10 @@ function EventForm({
             {error}
           </Text>
         ) : null}
-        <Button title={editing ? "Save changes" : "Create event"} onPress={() => void submit()} loading={saving} disabled={uploading} />
+        <Button title={part ? "Save" : "Save changes"} onPress={() => void submit()} loading={saving} disabled={uploading} />
       </KeyboardFooter>
       {sheets}
+      {studio}
       {pendingChange ? (
         <ChangeNoticeDialog
           visible={askingAboutChange}
@@ -1823,10 +1958,13 @@ function RsvpQuestionsEditor({
   questions,
   onChange,
   answerCounts,
+  hideTitle = false,
 }: {
   questions: RsvpQuestion[];
   onChange: (questions: RsvpQuestion[]) => void;
   answerCounts: Record<string, number>;
+  /** Leaves out the "Questions" title, where the screen's own says it. */
+  hideTitle?: boolean;
 }) {
   const theme = useTheme();
   const [openId, setOpenId] = useState<string | null>(() => questions.find((q) => !q.label)?.id ?? null);
@@ -1873,7 +2011,7 @@ function RsvpQuestionsEditor({
 
   return (
     <View style={{ gap: spacing.md }}>
-      <Label>Questions</Label>
+      {hideTitle ? null : <Label>Questions</Label>}
       {questions.map((question) => {
         const open = openId === question.id;
         const name = question.label || "New question";

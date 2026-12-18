@@ -3,7 +3,8 @@
 // (src/components/event-co-hosts.tsx), with the same actions and rules
 // (src/lib/event-host-roles.ts). Changing a role, handing the event off,
 // removing, leaving and taking back an invitation are in each row's "…"
-// menu, so they can't be tapped by accident.
+// menu, so they can't be tapped by accident. The fields for inviting someone
+// stay behind a button.
 
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState } from "react";
@@ -20,14 +21,16 @@ import {
   handOffWarning,
   pageRole,
   readCoHostRole,
+  roleChanges,
   type CoHostRole,
 } from "@shared/event-host-roles";
 import { offerPhotoAsk } from "@shared/photo-ask";
 
 import { PreviewEmailToggle } from "@/components/event/email-preview";
+import { ChoiceSheet } from "@/components/choice-sheet";
 import { HeaderMenu } from "@/components/header-menu";
 import type { HeaderMenuChoice } from "@/components/header-menu";
-import { SegmentedControl } from "@/components/segmented-control";
+import { ValueRow } from "@/components/value-row";
 import { Button, Card, Divider, Field, haptic, Text } from "@/components/ui";
 import { PhotoAskLine } from "@/components/photo-ask-line";
 import { errorMessage } from "@/lib/data";
@@ -35,13 +38,17 @@ import { useRunEventAction } from "@/lib/events-data";
 import { SITE_URL } from "@/lib/supabase";
 import { spacing } from "@/lib/theme";
 
+const ROLE_ICONS = { view: "eye", add_guests: "personAdd", manage_guests: "people", edit: "edit" } as const satisfies Record<CoHostRole, string>;
+
 export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () => void }) {
   const { run } = useRunEventAction();
   const { event, hosts, invites, viewerId } = data;
   const viewerRole = pageRole(data);
   const canInvite = canEditEvent(viewerRole);
+  const [inviting, setInviting] = useState(false);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<CoHostRole>("edit");
+  const [choosingRole, setChoosingRole] = useState(false);
   // What's working: sending an invite, making a link, or a change from a row's menu.
   const [busy, setBusy] = useState<"invite" | "link" | "row" | null>(null);
   // "Copied" shows on the link button for two seconds.
@@ -76,6 +83,7 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
     }
     if (await attempt(() => run("events.inviteCoHost", event.id, address, role), `Invited ${address} to co-host`, "invite")) {
       setEmail("");
+      setInviting(false);
     }
   }
 
@@ -138,21 +146,13 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
       <View style={{ gap: spacing.sm }}>
         {hosts.map((host) => {
           const isViewer = host.userId === viewerId;
-          const hostRole = host.isOwner ? "owner" : readCoHostRole(host.role);
           const choices: HeaderMenuChoice[] = canManageHost(viewerRole, { isOwner: host.isOwner, isViewer })
             ? [
-                hostRole === "view"
-                  ? {
-                      label: "Let them edit",
-                      icon: "edit",
-                      onPress: () => attempt(() => run("events.setCoHostRole", event.id, host.userId, "edit"), `${host.name} can edit now`),
-                    }
-                  : {
-                      label: "Change to view only",
-                      icon: "eye",
-                      onPress: () =>
-                        attempt(() => run("events.setCoHostRole", event.id, host.userId, "view"), `${host.name} can only view now`),
-                    },
+                ...roleChanges(readCoHostRole(host.role), host.name).map((change) => ({
+                  label: change.label,
+                  icon: ROLE_ICONS[change.role],
+                  onPress: () => attempt(() => run("events.setCoHostRole", event.id, host.userId, change.role), change.done),
+                })),
                 { label: "Make owner", icon: "star", onPress: () => confirmHandOff(host) },
                 { label: "Remove co-host", icon: "personRemove", destructive: true, onPress: () => confirmRemove(host) },
               ]
@@ -211,18 +211,37 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
           </View>
         ))}
       </View>
-      {canInvite ? (
+      {canInvite && !inviting ? (
+        <Button
+          title="Invite a co-host"
+          icon="personAdd"
+          size="medium"
+          variant="secondary"
+          onPress={() => {
+            setNotice(null);
+            setInviting(true);
+          }}
+        />
+      ) : null}
+      {canInvite && inviting ? (
         // What they can do, then who, then send: the same order as the website.
         <View style={{ gap: spacing.md }}>
           <Divider />
           <Text variant="subhead" style={{ fontWeight: "600" }} accessibilityRole="header">
             Invite a co-host
           </Text>
-          <SegmentedControl
-            accessibilityLabel="What co-hosts you invite can do"
-            options={CO_HOST_ROLES}
-            value={role}
-            onChange={setRole}
+          <ValueRow label="What they can do" value={coHostRoleLabel(role)} onPress={() => setChoosingRole(true)} />
+          <ChoiceSheet
+            visible={choosingRole}
+            onClose={() => setChoosingRole(false)}
+            title="What can they do?"
+            choices={CO_HOST_ROLES.map((choice) => ({
+              key: choice.value,
+              label: choice.label,
+              detail: choice.hint,
+              selected: choice.value === role,
+              onPress: () => setRole(choice.value),
+            }))}
           />
           <Field
             label="Email"
@@ -233,6 +252,7 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
             autoCapitalize="none"
             autoCorrect={false}
             textContentType="emailAddress"
+            autoFocus
             returnKeyType="send"
             onSubmitEditing={invite}
           />
@@ -246,6 +266,17 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
               loading={busy === "link"}
               disabled={busy !== null}
               onPress={copyLink}
+            />
+            <Button
+              title="Cancel"
+              size="medium"
+              variant="ghost"
+              disabled={busy !== null}
+              onPress={() => {
+                setEmail("");
+                setNotice(null);
+                setInviting(false);
+              }}
             />
           </View>
           <PreviewEmailToggle action="emailPreviews.previewCoHostInvite" args={[event.id, role]} />

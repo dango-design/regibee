@@ -34,6 +34,24 @@ export function isNewAccount(createdAt: string | null | undefined, now = Date.no
   return Number.isFinite(made) && now - made < NEW_ACCOUNT_MS;
 }
 
+// How long after an account is made its first visit still counts as new. Some
+// people confirm their email in one place and sign in somewhere else later.
+const FIRST_VISIT_MS = 3 * 24 * 60 * 60 * 1000;
+
+/**
+ * A confirmed account made in the last few days. noteNewAccount
+ * (src/lib/new-accounts.ts) checks this before it asks the database whether
+ * the account was counted already. Guests' anonymous sessions aren't accounts.
+ */
+export function mayBeNewAccount(
+  user: { created_at?: string | null; email_confirmed_at?: string | null; is_anonymous?: boolean },
+  now = Date.now(),
+): boolean {
+  if (user.is_anonymous || !user.email_confirmed_at) return false;
+  const made = user.created_at ? Date.parse(user.created_at) : NaN;
+  return Number.isFinite(made) && now - made < FIRST_VISIT_MS;
+}
+
 /**
  * The person's name from what Google or Apple sent. Google sends `full_name`
  * and `name`. Apple sends a name only the first time someone signs in to the

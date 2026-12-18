@@ -6,7 +6,7 @@ import { signupForPreview } from "@/lib/signups";
 import { defaultQuestions } from "@/lib/rsvp-questions";
 import { DESKTOP_MODES, PHONE_MODES } from "@/stories/viewports";
 import { leadsTo } from "@/stories/flows/flow-edges";
-import { sampleFormHosts, sampleShownHosts } from "@/stories/sample-hosts";
+import { sampleFormHosts, sampleLinkable, sampleShownHosts } from "@/stories/sample-hosts";
 import { typeInto } from "@/stories/type-into";
 
 const registries = [
@@ -14,11 +14,15 @@ const registries = [
     id: SAMPLE_REGISTRY_ID,
     title: "Remi & Max's Baby Registry",
     look: { header: { color: "mint", pattern: "feet" }, kind: "Baby registry", icon: "baby", photoUrl: null },
+    eventCanHide: false,
+    isRegistry: true,
   },
   {
     id: "00000000-0000-4000-8000-000000000003",
     title: "Max's Birthday Wishlist",
     look: { header: { color: "peach", pattern: "balloons" }, kind: "Wishlist", icon: "cake", photoUrl: null },
+    eventCanHide: true,
+    isRegistry: false,
   },
 ];
 
@@ -55,6 +59,7 @@ const meta: Meta<typeof EventForm> = {
   args: {
     registries,
     hosts: sampleFormHosts,
+    linkable: sampleLinkable,
     createAction: fn(async () => ({ error: "This is a story, so nothing was saved." })),
     updateAction: fn(async () => ({ error: "This is a story, so nothing was saved." })),
     setImageAction: fn(async () => ({ error: null })),
@@ -123,13 +128,22 @@ export const NewEventTimeAndPlace: Story = {
   play: async ({ canvasElement }) => openStep(canvasElement, /Time and place/),
 };
 
-/** "Plan an event" on a registry's page starts with that registry linked. */
+/**
+ * "Plan an event" on a registry's page starts with that registry linked.
+ * Hiding gifts does nothing for a registry, so it's offered only once a
+ * wishlist is linked too.
+ */
 export const NewEventGifts: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: { ...newEvent, startRegistryId: SAMPLE_REGISTRY_ID },
   play: async ({ canvasElement }) => {
     await openStep(canvasElement, /^\d?\s*Gifts(?! among)/);
-    await expect(within(canvasElement).getByText("Remi & Max's Baby Registry")).toBeVisible();
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Remi & Max's Baby Registry")).toBeVisible();
+    await expect(canvas.queryByRole("checkbox", { name: /Hide gifts/ })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: /Add one of your registries/ }));
+    await userEvent.click(await within(document.body).findByRole("option", { name: /Max's Birthday Wishlist/ }));
+    await expect(await canvas.findByRole("checkbox", { name: /Hide gifts/ })).toBeChecked();
   },
 };
 
@@ -166,12 +180,12 @@ export const NewEventRsvps: Story = {
   play: async ({ canvasElement }) => openStep(canvasElement, /RSVPs/),
 };
 
-/** People per RSVP offers 1 to 9, then No limit. */
+/** Max people per RSVP offers 1 to 9, then No limit. */
 export const NewEventPeoplePerRsvp: Story = {
   args: newEvent,
   play: async ({ canvasElement }) => {
     await openStep(canvasElement, /RSVPs/);
-    await userEvent.click(within(canvasElement).getByRole("button", { name: /People per RSVP/ }));
+    await userEvent.click(within(canvasElement).getByRole("button", { name: /Max people per RSVP/ }));
     const list = within(document.body);
     // The list fades in, so an option is in the page a moment before it's visible.
     await waitFor(() => expect(list.getByRole("option", { name: "No limit" })).toBeVisible());
@@ -256,7 +270,7 @@ export const NewGetTogether: Story = {
 };
 
 // The edit page always passes the event's linked registries.
-const linkedRegistries = [{ id: registries[0].id, title: registries[0].title }];
+const linkedRegistries = [{ id: registries[0].id, title: registries[0].title, eventCanHide: false, isRegistry: true }];
 
 // The edit page fills the screen, under the top bar.
 const editPage = { layout: "fullscreen" };
@@ -517,7 +531,7 @@ export const EditingHostedBy: Story = {
     await expect(group.getByRole("textbox", { name: "Name" })).toHaveValue("Ben");
     // Everyone who hosts is on the line, so the only button adds someone else.
     await expect(group.getByRole("button", { name: "Someone else" })).toBeInTheDocument();
-    await expect(group.queryByRole("button", { name: /Sandra Okafor/ })).toBeNull();
+    await expect(group.queryByRole("button", { name: "Sandra Okafor (you)" })).toBeNull();
   },
 };
 
@@ -572,7 +586,7 @@ export const EditingWithGiftsAndExchange: Story = {
       gift_note: "Gifts are optional. If you'd like to bring something, here's what Remi & Max still need.",
     },
     linkedRegistries: [
-      { id: registries[0].id, title: registries[0].title },
+      { id: registries[0].id, title: registries[0].title, eventCanHide: false, isRegistry: true },
       {
         id: sampleLinkedRegistries[1].id,
         title: sampleLinkedRegistries[1].title,

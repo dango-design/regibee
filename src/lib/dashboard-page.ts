@@ -8,6 +8,7 @@ import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/utils/supabase/server";
 import { loadOpenAddressRequests } from "@/lib/address-requests-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { emailFilter } from "@/lib/email-address";
 import { countFollowRequests } from "@/lib/follows";
 import { formatEventTime, formatShortEventDate, summarizeRsvps } from "@/lib/events";
 import {
@@ -242,7 +243,7 @@ async function loadSharedRegistries(supabase: ServerClient, user: User, acceptIn
     const { data: pendingInvites } = await supabaseAdmin
       .from("registry_invites")
       .select("token")
-      .eq("email", user.email)
+      .filter("email", ...emailFilter(user.email))
       .gt("expires_at", new Date().toISOString());
 
     // With the user's own session: the function adds auth.uid() and ignores
