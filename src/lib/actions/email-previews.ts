@@ -205,7 +205,11 @@ export async function previewFollowInvite(): Promise<Result> {
     error: null,
     from: "Regibee",
     subject: followInviteSubject(inviterName),
-    html: followInviteHtml({ inviterName, inviteUrl: `${SAMPLE_SITE}/follow-invite/…` }),
+    html: followInviteHtml({
+      inviterName,
+      inviterEmail: user.email_confirmed_at ? (user.email ?? null) : null,
+      inviteUrl: `${SAMPLE_SITE}/follow-invite/…`,
+    }),
   };
 }
 

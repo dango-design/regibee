@@ -132,7 +132,13 @@ export function FollowInviteCard({
   return (
     <InviteCard
       cover={<PersonCover header={inviterHeader} />}
-      inviter={{ name, photoUrl: inviterPhotoUrl }}
+      inviter={{
+        name,
+        photoUrl: inviterPhotoUrl,
+        // Before they answer, so they can check who's asking. It opens signed
+        // out too. After a yes, a button below does the same.
+        profileHref: inviter && (view === "signed-out" || view === "open") ? profilePath(inviter) : undefined,
+      }}
       inviterHeader={inviterHeader}
       title={title}
       logoHref={logoHref}

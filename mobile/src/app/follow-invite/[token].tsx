@@ -59,6 +59,8 @@ export default function FollowInviteScreen() {
     <InviteCard
       cover={<PersonCover header={data.inviterHeader} />}
       inviter={{ name, photoUrl: data.inviterPhotoUrl, header: data.inviterHeader }}
+      // Before they answer, so they can check who's asking. It opens signed out too.
+      onOpenProfile={inviter && (view === "signed-out" || view === "open") ? () => openSite(profilePath(inviter)) : undefined}
       words={words}
     >
       {view === "signed-out" ? <SignInButtons path={path} /> : null}

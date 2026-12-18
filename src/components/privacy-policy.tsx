@@ -382,6 +382,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               for people by name or email, we keep the time of each search, not what you typed, so we can limit
               how many searches one account makes. If you send a follow invite to an email address, we email it and keep
               only a scrambled form of the address, so the same address can&apos;t be invited again and again.
+              The email shows your name and your account&apos;s email address, so they can tell it&apos;s really you.
               Someone whose follow you&apos;ve approved can add you to an event&apos;s guest list, and we send the
               invitation to your account&apos;s email address. They see that address only if you follow each other.
             </P>

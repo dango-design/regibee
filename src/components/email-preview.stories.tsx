@@ -1121,6 +1121,7 @@ export const FollowInvite: Story = {
     subject: "Grandma Dorothy wants to follow you on Regibee",
     html: followInviteHtml({
       inviterName: "Grandma Dorothy",
+      inviterEmail: "dorothy@example.com",
       inviteUrl: "https://regibee.com/follow-invite/abc123",
     }),
   },
