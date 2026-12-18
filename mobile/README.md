@@ -43,7 +43,7 @@ To check what a phone decided, run `adb shell pm get-app-links com.regibee.app`.
 
 - **It's a native change.** Changing `associatedDomains` needs a new build. Changing the website's file doesn't.
 - **Deploy the website's file before anyone installs a build that needs it.** The iPhone asks for it when the app is installed or updated. It gets it from Apple's servers, which keep a copy, so a change to the file can take a day or so to reach phones.
-- **The first build has to be made by hand,** signed in to the Apple Developer account, since the app didn't have the Associated Domains capability before (see "iPhone testers").
+- **It needs the Associated Domains capability,** which was turned on for `com.regibee.app` on 18 Dec 2026. "A new Apple capability" under "iPhone testers" says how.
 - **An event's calendar file (`/e/<slug>/calendar`) is left out,** so it opens in Safari, which offers to add it to the calendar. Event emails link to it.
 - A link on a regibee.com page in Safari stays in Safari, and so does an address typed into it. To test, tap a link in Messages or Notes. Touching and holding the link shows whether it opens in Regibee.
 
@@ -168,7 +168,7 @@ node scripts/testing-build.mjs --dry-run
 node scripts/testing-build.mjs
 ```
 
-The first says whether builds are needed. The second starts the ones that are. Add `--platform ios` or `--platform android` for one platform. To build regardless, use `npx eas-cli@latest build --platform <ios or android> --profile testing --auto-submit`. Each build counts toward EAS's monthly build limit.
+The first says whether builds are needed. The second starts the ones that are. Add `--platform ios` or `--platform android` for one platform. To build regardless, use `npx eas-cli@latest build --platform <ios or android> --profile testing --auto-submit --non-interactive`. Each build counts toward EAS's monthly build limit.
 
 If testers' phones say "You have the latest update for this build" but don't have a recent change, either a newer build is waiting on Play or TestFlight, or no build has the new native code's fingerprint: check that workflow's runs.
 
@@ -180,11 +180,18 @@ Don't release a testing build to the public: it would keep taking every merge to
 
 **Once (done 12 Dec 2026):** the first build was run by hand, signed in to the Apple Developer account. That registered `com.regibee.app` and its share extension, made the app in App Store Connect, and gave EAS the certificate, the provisioning profiles and an App Store Connect API key. `ascAppId` in `eas.json` is the app's id in App Store Connect. With those, the workflow builds and uploads without an Apple login.
 
-**Build by hand, signed in to Apple,** when the workflow's iPhone build fails over credentials. It can't sign in to Apple, so it can't renew an expired certificate or profile, which last a year, or add a capability the app didn't have:
+**A new Apple capability has to be turned on first.** When a change gives the app a capability it didn't have, such as Associated Domains, the workflow's iPhone build fails with "Provisioning profile … doesn't include the … capability". EAS doesn't turn on a new capability for the main app in a build that can't ask questions. To fix it:
+
+1. The Apple Developer account's holder opens Certificates, Identifiers & Profiles › Identifiers › `com.regibee.app` on https://developer.apple.com/account, ticks the capability and saves. The membership is an individual one, so nobody else can. Apple then marks the old provisioning profile as invalid.
+2. Anyone on the Expo project starts the build from this folder. EAS makes a new profile with the App Store Connect key it holds, so there's no Apple login. The next merge that touches `mobile/` does the same.
 
 ```bash
-npx eas-cli@latest build --platform ios --profile testing --auto-submit
+npx eas-cli@latest build --platform ios --profile testing --auto-submit --non-interactive
 ```
+
+Without `--non-interactive`, the command stops to ask for an Apple login.
+
+**An expired certificate needs an Apple login.** EAS can't renew the distribution certificate in a build that can't ask questions. It lasts a year, and this one expires on 13 Dec 2027. The account's holder runs the command above without `--non-interactive` and signs in to Apple when it asks.
 
 **TestFlight builds stop opening after 90 days.** The script treats an iPhone build older than 75 days as out of date, so the next merge that touches `mobile/` starts a new one. If nothing has merged for that long, run the script by hand.
 
