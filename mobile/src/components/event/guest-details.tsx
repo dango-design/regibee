@@ -20,6 +20,7 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, Linking, Platform, Pressable, Share, StyleSheet, View } from "react-native";
 
 import { bounceNote } from "@shared/email-bounces";
+import { canManageGuests, pageRole } from "@shared/event-host-roles";
 import { readInviteMethod } from "@shared/event-sends";
 import { RSVP_LABELS, type EventGuest, type RsvpStatus } from "@shared/events";
 import type { EventPageData } from "@shared/events-page-types";
@@ -253,7 +254,8 @@ function GuestActions({
           <Button title={copied ? "Copied" : "Copy link"} icon={copied ? "check" : "link"} size="small" variant="secondary" onPress={copy} />
         )}
         <Button title="Text it" icon="message" size="small" variant="secondary" onPress={textIt} />
-        {emailable ? (
+        {/* All the hosts share a few messages a day, so they're for hosts who manage every guest. */}
+        {emailable && canManageGuests(pageRole(data)) ? (
           <Button
             title="Message"
             icon="mail"

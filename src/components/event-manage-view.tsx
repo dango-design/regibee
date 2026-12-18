@@ -18,12 +18,14 @@
 // read-only), the emails sent, the linked lists (their support pages), and
 // every link to the edit page, which opens its support copy.
 //
-// A co-host who can only view (data.role "view", src/lib/event-host-roles.ts)
-// gets the same page read-only too, with a few differences: the guest list
-// keeps its filters and CSV, the Hosts card lets them leave, Copy link works,
-// and the buttons that only lead to changes (More actions, Edit design,
-// adding gifts or a sign-up sheet) are left out instead of turned off.
-// Neither can change a setting: the rows show their values.
+// A co-host who can't edit the event (data.role, src/lib/event-host-roles.ts)
+// gets the same page read-only too (`viewOnly`), with a few differences: the
+// guest list keeps its filters and CSV, the Hosts card lets them leave, Copy
+// link works, and the buttons that only lead to changes (More actions, Edit
+// design, adding gifts or a sign-up sheet) are left out instead of turned off.
+// Neither can change a setting: the rows show their values. One who can manage
+// guests still has all of the Guests, Messages and Comments tabs, and one who
+// can add guests has what they need for the ones they added.
 
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -56,7 +58,7 @@ import { planAgainEvent } from "@/lib/plan-again";
 import { answerCounts } from "@/lib/rsvp-questions";
 import { hostedByText } from "@/lib/shown-hosts";
 import { ReadOnly } from "@/components/read-only";
-import { canEditEvent, pageRole } from "@/lib/event-host-roles";
+import { canAddGuests, canChangeGuest, canEditEvent, canManageGuests, pageRole, roleNotice } from "@/lib/event-host-roles";
 import type { EventPageData } from "@/lib/events-page-types";
 
 export function EventManageView({
@@ -95,7 +97,9 @@ export function EventManageView({
     time,
     comments,
   } = data;
-  const viewOnly = !readOnly && !canEditEvent(pageRole(data));
+  const role = pageRole(data);
+  const viewOnly = !readOnly && !canEditEvent(role);
+  const notice = readOnly ? null : roleNotice(role);
   // What the page's email previews say about the event (src/components/email-pane.tsx).
   const emailAbout = data.sendSetup && {
     hostName: data.sendSetup.hostName,
@@ -144,8 +148,10 @@ export function EventManageView({
         needsGifts={usualGifts && !hasGifts && !exchange}
         drawStale={Boolean(status?.stale)}
         viewOnly={viewOnly}
+        role={role}
         signupStarter={!signupSheet && !viewOnly && !readOnly ? <SignupSheetStarter eventId={event.id} /> : undefined}
-        hostChoices={hosts.map((h) => ({ userId: h.userId, name: h.name, isOwner: h.isOwner, isYou: h.userId === data.viewerId }))}
+        hostChoices={hosts.map((h) => ({ userId: h.userId, name: h.name, isOwner: h.isOwner, isYou: h.userId === data.viewerId, publicId: h.publicId }))}
+        linkable={data.linkable}
         registries={registries}
         exchange={exchange}
         mealTrain={mealTrain}
@@ -175,7 +181,8 @@ export function EventManageView({
         spotsLeft={spotsLeft(event.capacity, guests)}
         hostedBy={event.hosted_by}
         tags={data.tags ?? []}
-        readOnly={viewOnly || readOnly}
+        readOnly={readOnly || !canAddGuests(role)}
+        role={role}
         inspect={readOnly}
         comments={comments?.comments}
         timeZone={event.time_zone}
@@ -199,7 +206,8 @@ export function EventManageView({
           mailedExchange={Boolean(exchange?.mailed)}
           guestsOnly={joinMode(event) === "ask" || Boolean(event.hide_address)}
           replyToEmail={data.replyToEmail}
-          readOnly={viewOnly || readOnly}
+          readOnly={readOnly || !canAddGuests(role)}
+          role={role}
           now={today ? new Date(`${today}T18:00:00Z`) : undefined}
         />
       </div>
@@ -274,9 +282,9 @@ export function EventManageView({
   };
 
   const notices = [
-    viewOnly && (
-      <p key="view-only" className="rounded-xl bg-secondary p-4 text-sm text-secondary">
-        You can see this event but not change it. Ask the owner if you need to edit.
+    notice && (
+      <p key="role" className="rounded-xl bg-secondary p-4 text-sm text-secondary">
+        {notice}
       </p>
     ),
     event.cancelled_at && (

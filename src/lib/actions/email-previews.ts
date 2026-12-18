@@ -2,7 +2,7 @@
 
 import { requireAccount } from "@/lib/require-account";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { getEventForEditor, getEventGuests, getGiftExchange, getSignupSheet } from "@/lib/events-server";
+import { getEventForEditor, getEventForGuestManager, getEventGuests, getGiftExchange, getSignupSheet } from "@/lib/events-server";
 import { isUuid } from "@/lib/extension";
 import { isRegistryManager } from "@/lib/extension-server";
 import { senderName } from "@/lib/event-sends-server";
@@ -57,10 +57,11 @@ const NOT_FOUND = "That event wasn't found, or you can't manage it.";
 /** Where the links that don't exist yet would go. The previews' links don't open. */
 const SAMPLE_SITE = "https://www.regibee.com";
 
-async function hostOf(eventId: string) {
+/** The event, for a host who can edit it, or with "guests", one who manages its guests. */
+async function hostOf(eventId: string, need: "edit" | "guests" = "edit") {
   const { user, error } = await requireAccount();
   if (error || !user) return { error: error ?? "You need an account to do this." } as const;
-  const found = await getEventForEditor(eventId, user.id);
+  const found = await (need === "guests" ? getEventForGuestManager : getEventForEditor)(eventId, user.id);
   if (!found) return { error: NOT_FOUND } as const;
   const { event } = found;
   const hostName = await senderName(event, user.id);
@@ -69,7 +70,7 @@ async function hostOf(eventId: string) {
 
 /** A host's message to guests (sendEventMessage). It says the same to each guest. */
 export async function previewEventMessage(eventId: string, input: { subject: string; body: string }): Promise<Result> {
-  const host = await hostOf(eventId);
+  const host = await hostOf(eventId, "guests");
   if (host.error !== null) return { error: host.error };
   const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
   return {
@@ -131,6 +132,7 @@ export async function previewEventChange(
     const email = eventChangeEmail(change, {
       name: guest.greeting,
       token: "preview",
+      rsvp_status: guest.rsvp_status,
       signedUp: guest.covers.some((c) => signedUp.has(c.id)),
     });
     if (email) return { error: null, from: host.from, ...email };

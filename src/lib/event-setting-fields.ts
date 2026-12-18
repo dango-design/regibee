@@ -21,7 +21,9 @@ export const SETTING_COLUMNS = {
   locationAddress: ["location_address"],
   locationPlaceId: ["location_place_id"],
   videoUrl: ["video_url"],
-  hideAddress: ["hide_address"],
+  addressViewers: ["hide_address", "address_after_rsvp"],
+  // What older app builds send in place of addressViewers.
+  hideAddress: ["hide_address", "address_after_rsvp"],
   message: ["message"],
   joinMode: ["open_rsvp", "ask_to_join"],
   maxPartySize: ["max_party_size"],

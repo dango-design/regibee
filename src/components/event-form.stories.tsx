@@ -6,7 +6,7 @@ import { signupForPreview } from "@/lib/signups";
 import { defaultQuestions } from "@/lib/rsvp-questions";
 import { DESKTOP_MODES, PHONE_MODES } from "@/stories/viewports";
 import { leadsTo } from "@/stories/flows/flow-edges";
-import { sampleFormHosts, sampleShownHosts } from "@/stories/sample-hosts";
+import { sampleFormHosts, sampleLinkable, sampleShownHosts } from "@/stories/sample-hosts";
 import { typeInto } from "@/stories/type-into";
 
 const registries = [
@@ -59,6 +59,7 @@ const meta: Meta<typeof EventForm> = {
   args: {
     registries,
     hosts: sampleFormHosts,
+    linkable: sampleLinkable,
     createAction: fn(async () => ({ error: "This is a story, so nothing was saved." })),
     updateAction: fn(async () => ({ error: "This is a story, so nothing was saved." })),
     setImageAction: fn(async () => ({ error: null })),
@@ -179,12 +180,12 @@ export const NewEventRsvps: Story = {
   play: async ({ canvasElement }) => openStep(canvasElement, /RSVPs/),
 };
 
-/** People per RSVP offers 1 to 9, then No limit. */
+/** Max people per RSVP offers 1 to 9, then No limit. */
 export const NewEventPeoplePerRsvp: Story = {
   args: newEvent,
   play: async ({ canvasElement }) => {
     await openStep(canvasElement, /RSVPs/);
-    await userEvent.click(within(canvasElement).getByRole("button", { name: /People per RSVP/ }));
+    await userEvent.click(within(canvasElement).getByRole("button", { name: /Max people per RSVP/ }));
     const list = within(document.body);
     // The list fades in, so an option is in the page a moment before it's visible.
     await waitFor(() => expect(list.getByRole("option", { name: "No limit" })).toBeVisible());
@@ -530,7 +531,7 @@ export const EditingHostedBy: Story = {
     await expect(group.getByRole("textbox", { name: "Name" })).toHaveValue("Ben");
     // Everyone who hosts is on the line, so the only button adds someone else.
     await expect(group.getByRole("button", { name: "Someone else" })).toBeInTheDocument();
-    await expect(group.queryByRole("button", { name: /Sandra Okafor/ })).toBeNull();
+    await expect(group.queryByRole("button", { name: "Sandra Okafor (you)" })).toBeNull();
   },
 };
 

@@ -403,7 +403,7 @@ export const Phone: Story = {
 
 /**
  * A guest's form on a phone: Change shows their RSVP as a row of choices,
- * with People per RSVP under it, then their tags and how they were invited.
+ * with Max people per RSVP under it, then their tags and how they were invited.
  */
 export const EditingGuestOnPhone: Story = {
   parameters: { chromatic: { modes: PHONE_MODES } },
@@ -413,7 +413,7 @@ export const EditingGuestOnPhone: Story = {
     await userEvent.click(dialog.getByRole("button", { name: "Change" }));
     const rsvp = dialog.getByRole("radiogroup", { name: "RSVP" });
     await expect(within(rsvp).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Going", "Maybe", "Can't go", "No reply"]);
-    await expect(dialog.getByRole("button", { name: /People per RSVP/ })).toBeInTheDocument();
+    await expect(dialog.getByRole("button", { name: /Max people per RSVP/ })).toBeInTheDocument();
   },
 };
 
@@ -431,7 +431,7 @@ export const GuestPartyLimit: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/4 people per RSVP/)).toBeInTheDocument();
     const dialog = await openEdit(canvas, "Glinda Upland");
-    await userEvent.click(dialog.getByRole("button", { name: /People per RSVP/ }));
+    await userEvent.click(dialog.getByRole("button", { name: /Max people per RSVP/ }));
     const list = within(document.body);
     // The list fades in, so an option is in the page a moment before it's visible.
     await waitFor(() => expect(list.getByRole("option", { name: "No limit" })).toBeVisible());
@@ -908,6 +908,29 @@ export const ViewOnlyWithTags: Story = {
     await expect(canvas.queryByRole("button", { name: "Select" })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Edit tags" })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "See Elphaba Thropp" })).not.toBeInTheDocument();
+  },
+};
+
+/**
+ * A co-host who can only add guests: they see every guest, but open, pick and
+ * remind only the one they added, Elphaba. The tags, the order, messages and
+ * saving the list are for hosts who manage every guest.
+ */
+export const CanAddGuests: Story = {
+  args: {
+    guests: taggedGuests.map((g) => (g.name === "Elphaba Thropp" ? { ...g, can_change: true } : { ...g, can_change: false, token: "", phone: null })),
+    tags: sampleTags,
+    role: "add_guests",
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: "Add guests" })).toBeInTheDocument();
+    await expect(canvas.getAllByRole("button", { name: /^See / })).toHaveLength(1);
+    await expect(canvas.getByRole("button", { name: "See Elphaba Thropp" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Edit tags" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: /^Message / })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Select" }));
+    await expect(canvas.getAllByRole("checkbox", { name: /^Select / })).toHaveLength(1);
   },
 };
 

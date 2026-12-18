@@ -29,6 +29,7 @@ import { CONFIRM_CLOSE_MS, SendConfirmDialog } from "@/components/send-confirm-d
 import { composerConfirm, messageConfirm, type SendConfirm } from "@/lib/send-confirm";
 import { SITE_UPDATED_COPY, answerFrom } from "@/lib/action-answer";
 import { eventInvitationHtml } from "@/lib/email-templates";
+import { canManageGuests, type EventHostRole } from "@/lib/event-host-roles";
 import { familyEmails } from "@/lib/event-updates";
 import { formatShortEventDate } from "@/lib/events";
 import {
@@ -45,6 +46,7 @@ import {
   greetingName,
   guestsInGroup,
   maxSendMessage,
+  mayWriteSend,
   messagePosting,
   openSendContent,
   replyHostIds,
@@ -272,6 +274,7 @@ export function EventSendComposer({
   onOpenChange,
   eventId,
   guests,
+  role = "owner",
   setup,
   start,
   sends = [],
@@ -284,8 +287,10 @@ export function EventSendComposer({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   eventId: string;
-  /** The event's guests, as the host's page has them. */
+  /** The guests the viewer can email, as the host's page has them. */
   guests: EventGuest[];
+  /** The viewer's role. One who can only add guests writes no messages, and picks guests by name (mayWriteSend). */
+  role?: EventHostRole;
   setup: SendSetup;
   start: ComposerStart;
   /** Every send so far: what each guest has had, and the email as the host last left it (sendStart). */
@@ -301,6 +306,7 @@ export function EventSendComposer({
 }) {
   const router = useRouter();
   const { automatic = null } = start;
+  const managesAll = canManageGuests(role);
   const actions = { ...DEFAULT_ACTIONS, ...overrides };
   const { context } = setup;
   const [kind, setKind] = useState<SendKind>(start.kind);
@@ -398,7 +404,8 @@ export function EventSendComposer({
       eventInvitationHtml({
         guestName: sample?.name ?? "Guest",
         hostName: setup.hostName,
-        event: setup.details,
+        // The host can keep the full address from guests who haven't replied.
+        event: (sample && sample.rsvp_status !== "pending" ? null : setup.detailsBeforeRsvp) ?? setup.details,
         rsvpUrl: "#",
         giftsUrl: "#",
         send: {
@@ -438,7 +445,7 @@ export function EventSendComposer({
           : cleanSendContent(switchSendKind(content, saved.content), next, context);
       setWritten({ ...written, [next]: { content: fresh, opened: fresh, draftId: saved.draftId } });
     }
-    if (!(next in groups)) setGroups({ ...groups, [next]: chosen.size > 0 ? null : defaultGroup(next, guests) });
+    if (!(next in groups)) setGroups({ ...groups, [next]: chosen.size > 0 || !managesAll ? null : defaultGroup(next, guests) });
     setChoosing(false);
     setKind(next);
   };
@@ -712,7 +719,7 @@ export function EventSendComposer({
                       label="What to send"
                       value={kind}
                       onChange={(value) => pickKind(value as SendKind)}
-                      options={SEND_KIND_OPTIONS}
+                      options={SEND_KIND_OPTIONS.filter((option) => mayWriteSend(role, { kind: option.value }))}
                     />
                   )}
                   {kind === "reminder" && !automatic && setup.autoReminderOn && (
@@ -739,7 +746,7 @@ export function EventSendComposer({
                     </>
                   )}
 
-                  {!automatic && (ownMessage || kind === "reminder") && guests.length > 0 && (
+                  {!automatic && managesAll && (ownMessage || kind === "reminder") && guests.length > 0 && (
                     <div className="flex flex-col gap-3">
                       <div className={cx("grid gap-3", to && tags && tags.length > 0 && ownMessage && "sm:grid-cols-2")}>
                         <SelectField
