@@ -14,7 +14,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarClock, Check, ChevronDown, Loader2, Send } from "lucide-react";
+import { CalendarClock, Check, ChevronDown, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
@@ -360,6 +360,12 @@ export function EventSendComposer({
     wasChoosing.current = choosing;
   }, [choosing]);
   const [busy, setBusy] = useState<"send" | "draft" | "test" | null>(null);
+  // The button doing the work is loading, not disabled, so it keeps focus if
+  // the server answers with an error. The other buttons are disabled.
+  const working = (button: "send" | "draft" | "test") => ({
+    loading: busy === button,
+    disabled: busy !== null && busy !== button,
+  });
   const [error, setError] = useState("");
 
   const set = <K extends keyof SendContent>(key: K, value: SendContent[K]) => setContent((c) => ({ ...c, [key]: value }));
@@ -1040,8 +1046,7 @@ export function EventSendComposer({
                 onFocus={(e) => (e.target as HTMLInputElement).select()}
                 className="flex-1"
               />
-              {/* Loading, not disabled, so the button someone just pressed keeps focus. */}
-              <Button type="submit" loading={busy === "test"} disabled={busy !== null && busy !== "test"}>
+              <Button type="submit" {...working("test")}>
                 {busy === "test" ? "Sending…" : "Send test"}
               </Button>
               {/* Always on the page, so a screen reader reads the words when they come. */}
@@ -1080,25 +1085,24 @@ export function EventSendComposer({
             </Button>
             {/* A scheduled send goes back to being a draft from its "…" menu. */}
             {!automatic && !start.sendAt && (
-              <Button variant="outline" onClick={saveDraft} disabled={busy !== null}>
+              <Button variant="outline" onClick={saveDraft} {...working("draft")}>
                 {busy === "draft" ? "Saving…" : "Save draft"}
               </Button>
             )}
             {automatic ? (
-              <Button onClick={saveReminder} disabled={busy !== null} className="max-sm:basis-full">
+              <Button onClick={saveReminder} {...working("send")} className="max-sm:basis-full">
                 {busy === "send" ? "Saving…" : "Save"}
               </Button>
             ) : (
               <Button
                 onClick={askToSend}
+                loading={busy === "send"}
                 // A group can fill up before a scheduled one goes.
-                disabled={busy !== null || (count === 0 && !posts && !(to && when === "later"))}
+                disabled={working("send").disabled || (count === 0 && !posts && !(to && when === "later"))}
                 className="max-sm:basis-full"
               >
                 <span className="inline-flex items-center gap-1.5">
-                  {busy === "send" ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : when === "later" ? (
+                  {busy === "send" ? null : when === "later" ? (
                     <CalendarClock className="size-4" />
                   ) : (
                     <Send className="size-4" />
