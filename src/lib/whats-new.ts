@@ -57,6 +57,12 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-17",
+    size: "small",
+    title: "Change an event's date, place, message or settings right on its page, one at a time",
+    app: { title: "Change an event's date, place, message or settings one at a time, without the long form" },
+  },
+  {
+    date: "2026-12-17",
     size: "big",
     icon: "friends",
     title: "Say thanks for a gift",

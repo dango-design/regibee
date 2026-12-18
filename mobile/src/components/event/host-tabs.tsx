@@ -3,7 +3,8 @@
 // (src/components/event-tabs.tsx) shows the same tabs with the same counts.
 // The screen keeps the row stuck under the header while the page scrolls.
 
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 
 import { EVENT_TAB_LABELS, type EventTab } from "@shared/event-tabs";
 
@@ -34,10 +35,26 @@ export function EventHostTabs({
   const theme = useTheme();
   // Scrolls from edge to edge, starting in line with the page's column.
   const inset = useColumnInset(width);
+  // A link inside a tab can open one that's scrolled out of the row, like
+  // "Change settings" on the Overview. Bring it into view.
+  const row = useRef<ScrollViewInstance>(null);
+  const rowX = useRef(0);
+  const rowWidth = useRef(0);
+  const [places] = useState(() => new Map<EventTab, { x: number; width: number }>());
+  useEffect(() => {
+    const place = places.get(open);
+    if (!place || rowWidth.current === 0) return;
+    const hidden = place.x < rowX.current || place.x + place.width > rowX.current + rowWidth.current;
+    if (hidden) row.current?.scrollTo({ x: Math.max(0, place.x - inset), animated: true });
+  }, [open, places, inset]);
   return (
     <View style={{ backgroundColor: theme.background, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border }}>
       <ScrollView
+        ref={row}
         horizontal
+        onLayout={(e) => (rowWidth.current = e.nativeEvent.layout.width)}
+        onScroll={(e) => (rowX.current = e.nativeEvent.contentOffset.x)}
+        scrollEventThrottle={32}
         showsHorizontalScrollIndicator={false}
         accessibilityRole="tablist"
         contentContainerStyle={{ paddingHorizontal: inset, gap: spacing.xl }}
@@ -48,6 +65,7 @@ export function EventHostTabs({
           return (
             <Pressable
               key={tab.id}
+              onLayout={(e) => places.set(tab.id, { x: e.nativeEvent.layout.x, width: e.nativeEvent.layout.width })}
               accessibilityRole="tab"
               accessibilityState={{ selected }}
               accessibilityLabel={[label, tab.count !== undefined ? String(tab.count) : null, tab.alert].filter(Boolean).join(", ")}

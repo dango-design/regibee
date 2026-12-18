@@ -117,10 +117,46 @@ export const MessagesTab: Story = {
   parameters: onTab("messages"),
 };
 
-/** Every setting with its value. Each row opens its section of the edit page. */
+/** How guests RSVP, what they see and which emails go out. Each row changes in place. */
 export const SettingsTab: Story = {
   args: { data: ownerPage },
   parameters: { chromatic: { disableSnapshot: false }, ...onTab("settings") },
+};
+
+/** A row that's typed opens its editor under it. Only one thing to save at a time. */
+export const SettingsEditing: Story = {
+  args: { data: ownerPage },
+  parameters: onTab("settings"),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: /^Edit Guest limit/ }));
+    await expect(canvas.getByRole("spinbutton", { name: "Guest limit" })).toHaveFocus();
+    await userEvent.click(canvas.getByRole("button", { name: /^Edit Who it lists/ }));
+    await expect(canvas.getByRole("checkbox", { name: "Going" })).toBeInTheDocument();
+  },
+};
+
+export const SettingsPhone: Story = {
+  args: { data: ownerPage },
+  globals: { viewport: { value: "mobile1" } },
+  parameters: { chromatic: { modes: PHONE_MODES }, storyScreenshot: { skip: true }, ...onTab("settings") },
+};
+
+export const SettingsDark: Story = {
+  args: { data: ownerPage },
+  parameters: { theme: "dark", storyScreenshot: { skip: true }, ...onTab("settings") },
+};
+
+/** The event's details and its message open in place too. */
+export const OverviewEditing: Story = {
+  args: { data: ownerPage },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Edit message" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Edit name and occasion" }));
+    await expect(canvas.getByRole("textbox", { name: /^Event name/ })).toHaveValue(ownerPage.event.title);
+    await expect(canvas.getByRole("textbox", { name: "Message on the invitation" })).toBeInTheDocument();
+  },
 };
 
 const CO_HOST_ID = "00000000-0000-4000-8000-000000000010";
@@ -131,7 +167,7 @@ const threeHosts = [
 ];
 
 /**
- * Settings for a co-host who can edit: each row opens, and they can invite
+ * Settings for a co-host who can edit: each row changes, and they can invite
  * co-hosts. Their only "…" menu in the Hosts card is their own, to leave.
  */
 export const SettingsCanEditCoHost: Story = {
@@ -141,7 +177,7 @@ export const SettingsCanEditCoHost: Story = {
   parameters: onTab("settings"),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("link", { name: /^Occasion/ })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: /^Edit Guest limit/ })).toBeVisible();
     await expect(canvas.getByRole("heading", { name: "Invite a co-host" })).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "More actions for Remi Chen" })).toBeNull();
     await expect(canvas.queryByRole("button", { name: "More actions for Rose Garden Events" })).toBeNull();
@@ -165,8 +201,9 @@ export const SettingsViewOnlyCoHost: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("You can see this event but not change it. Ask the owner if you need to edit.")).toBeVisible();
-    await expect(canvas.getByText("Occasion")).toBeVisible();
-    await expect(canvas.queryByRole("link", { name: /^Occasion/ })).toBeNull();
+    await expect(canvas.getByText("Guest limit")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: /^Edit / })).toBeNull();
+    await expect(canvas.queryByRole("switch")).toBeNull();
     await expect(canvas.queryByRole("heading", { name: "Invite a co-host" })).toBeNull();
     await expect(canvas.queryByRole("button", { name: "More actions for Remi Chen" })).toBeNull();
     await expect(canvas.queryByRole("button", { name: "More actions for Grandma Jo" })).toBeNull();

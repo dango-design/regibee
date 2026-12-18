@@ -3,9 +3,10 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import { EventForm } from "@/components/event-form";
-import { backFromEdit } from "@/lib/edit-event-sections";
+import { backFromEdit, readEditSection } from "@/lib/edit-event-sections";
 import { loadEventForm } from "@/lib/events-page";
 import { hostedEventTitle } from "@/lib/page-titles-server";
+import { cx } from "@/lib/utils/cx";
 import { getViewer } from "@/lib/viewer";
 
 export async function generateMetadata({ params }: { params: Promise<{ eventId: string }> }): Promise<Metadata> {
@@ -18,21 +19,24 @@ export default async function EditEventPage({
   searchParams,
 }: {
   params: Promise<{ eventId: string }>;
-  searchParams: Promise<{ design?: string; from?: string }>;
+  searchParams: Promise<{ design?: string; from?: string; section?: string }>;
 }) {
   const viewer = await getViewer();
   if (!viewer) redirect("/login");
 
-  const [{ eventId }, { design, from }] = await Promise.all([params, searchParams]);
+  const [{ eventId }, { design, from, section }] = await Promise.all([params, searchParams]);
   // The phone app loads the same data (src/lib/events-page.ts).
   const data = await loadEventForm(eventId);
   if (!data?.event) notFound();
   const { event, registries, linkedRegistries, exchange, signup, hosts, answerCounts } = data;
   const back = backFromEdit(`/dashboard/events/${event.id}`, from);
 
+  // The event's page opens one section at a time. Without one, it's the whole form.
+  const only = readEditSection(section);
+
   return (
-    // As wide as the Account page, for the section navigation on the left from lg.
-    <div className="container mx-auto max-w-2xl px-4 py-8 lg:max-w-5xl">
+    // The whole form is as wide as the Account page, for the section navigation on the left from lg.
+    <div className={cx("container mx-auto max-w-2xl px-4 py-8", !only && "lg:max-w-5xl")}>
       <Link
         href={back}
         className="inline-flex items-center gap-1.5 text-sm font-medium text-tertiary hover:text-primary max-sm:min-h-11"
@@ -51,9 +55,10 @@ export default async function EditEventPage({
           signup={signup}
           hosts={hosts}
           answerCounts={answerCounts}
-          // "Edit invitation" on the event's page opens the designer straight away.
+          // "Edit design" on the event's page opens the designer straight away.
           openDesigner={design === "1"}
           backHref={back}
+          only={only}
         />
       </div>
     </div>

@@ -9,7 +9,6 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { copyGuestTags, getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { guestsWithTag } from "@/lib/guest-tags";
 import { eventImageUrlPrefix } from "@/lib/event-images";
-import { normalizeThemeColor } from "@/lib/event-colors";
 import { noEmailsMessage, reserveEmails, settleEmails, takenAllowance, visitorEmailAllowance } from "@/lib/email-budget";
 import { notEnoughLeftMessage } from "@/lib/account-levels";
 import {
@@ -47,10 +46,7 @@ import {
   formatEventDate,
   formatEventTime,
   isEmail,
-  isEventType,
   isExchangeKind,
-  isTimeZone,
-  MAX_GIFT_NOTE_LENGTH,
   MAX_GUESTS_PER_EVENT,
   MAX_MORE_LISTS,
   MAX_PARTY_SIZE_LIMIT,
@@ -69,16 +65,11 @@ import {
   admitFamily,
   admitRsvp,
   approvedStatus,
-  cleanVideoUrl,
-  isJoinMode,
   isRequest,
   joinMode,
-  joinModeColumns,
-  readCapacity,
   rsvpClosedReason,
   waitlistToAdmit,
 } from "@/lib/event-rsvp-rules";
-import { readEventDesign, readEventPattern, readTitleFont } from "@/lib/event-design";
 import { parseDropTarget } from "@/lib/manual-order";
 import { MAX_GUEST_ORDER, moveFamilyInOrder, orderGuests } from "@/lib/guest-order";
 import { cleanPhone } from "@/lib/text-invites";
@@ -86,15 +77,10 @@ import { dateIn, emailedGuestIds } from "@/lib/event-updates";
 import { PLAN_PARTS, dateMover, readPlanOptions, yearLater, type PlanAgainOptions, type PlanPart } from "@/lib/plan-again";
 import {
   cleanComment,
-  cleanGuestListGroups,
   commentAnswer,
-  groupsFromShows,
-  isGuestListShows,
-  legacyGuestListShows,
 } from "@/lib/event-guest-list";
 import { postRsvpComment } from "@/lib/event-comments-server";
 import { emailStopped, withStopped } from "@/lib/email-bounces";
-import { cleanPlaceId } from "@/lib/place-search";
 import { applyEventHolds, applyEventHoldsForEvent } from "@/lib/event-holds-server";
 import { isUuid } from "@/lib/extension";
 import { newGuestIds, newHouseholdIds, newPeople, personKey, type GroupMember, type Person } from "@/lib/groups";
@@ -154,7 +140,6 @@ import {
 } from "@/lib/event-updates";
 import {
   answerLines,
-  cleanQuestions,
   defaultQuestions,
   isNamesQuestion,
   readAnswers,
@@ -187,7 +172,8 @@ import type { PhotoAsk } from "@/lib/photo-ask";
 import { photoAskFor } from "@/lib/photo-ask-server";
 import { DEFAULT_LIST_VISIBILITY } from "@/lib/list-access";
 import { insertRegistry } from "@/lib/registry-create";
-import { keepOnlyHosts, readShownHosts, shownHostsColumns, shownHostsProblem, type ShownHost } from "@/lib/shown-hosts";
+import { keepOnlyHosts, readShownHosts, shownHostsColumns, type ShownHost } from "@/lib/shown-hosts";
+import { DATE_PATTERN, dateField, olderBuildGroups, readEventForm, readEventSettings, text } from "@/lib/event-form-data";
 import { VIEW_ONLY_ERROR, canHandOffTo, isCoHostRole, readCoHostRole, type CoHostRole } from "@/lib/event-host-roles";
 import { canAskForEmailChange, emailChangeProblem, readRequestedEmail } from "@/lib/guest-email-change";
 
@@ -267,205 +253,7 @@ function newHouseholdId(): string {
   return crypto.randomUUID();
 }
 
-// ── Reading the event form ───────────────────────────────────
-
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-function text(formData: FormData, name: string, max: number): string | null {
-  const value = (formData.get(name) as string | null)?.trim() ?? "";
-  return value ? value.slice(0, max) : null;
-}
-
-function dateField(formData: FormData, name: string): string | null | "invalid" {
-  const value = (formData.get(name) as string | null)?.trim() ?? "";
-  if (!value) return null;
-  if (!DATE_PATTERN.test(value) || Number(value.slice(0, 4)) < 1000) return "invalid";
-  return value;
-}
-
-function timeField(formData: FormData, name: string): string | null | "invalid" {
-  const value = (formData.get(name) as string | null)?.trim() ?? "";
-  if (!value) return null;
-  const short = value.slice(0, 5);
-  return TIME_PATTERN.test(short) ? short : "invalid";
-}
-
-type EventFields = Omit<
-  EventDetails,
-  "id" | "owner_id" | "slug" | "image_url" | "repeated_from" | "created_at" | "updated_at" | "cancelled_at" | "cancel_note"
->;
-
-function readEventForm(
-  formData: FormData,
-): { fields: EventFields; hostsShown: ShownHost[] | null } | { error: string } {
-  const title = text(formData, "title", 120);
-  if (!title) return { error: "Give your event a name." };
-
-  // Who the "Hosted by" line names (src/lib/shown-hosts.ts). Older app builds
-  // send only the line as text, in hostedBy (shownHostsColumns).
-  let hostsShown: ShownHost[] | null = null;
-  const rawHosts = formData.get("hostsShown");
-  if (rawHosts !== null) {
-    try {
-      hostsShown = readShownHosts(JSON.parse(String(rawHosts))) ?? [];
-    } catch {
-      return { error: "Hosted by didn't come through. Try again." };
-    }
-    const problem = shownHostsProblem(hostsShown);
-    if (problem) return { error: problem };
-  }
-
-  // The RSVP questions, when the form sent them. Missing leaves them as they are.
-  let questions: EventFields["rsvp_questions"];
-  const rawQuestions = formData.get("rsvpQuestions");
-  if (rawQuestions !== null) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(String(rawQuestions));
-    } catch {
-      return { error: "The RSVP questions didn't come through. Try again." };
-    }
-    const cleaned = cleanQuestions(parsed);
-    if ("error" in cleaned) return { error: cleaned.error };
-    questions = cleaned.questions;
-  }
-  const rawRemind = formData.get("remindDayBefore");
-  // Missing, as from an older app, keeps what's saved.
-  const rawAutoRsvp = formData.get("autoRsvpReminder");
-  const rawRetryBounced = formData.get("retryBouncedEmails");
-  // The invitation's color: "" for none. Missing, as from an older app, keeps it.
-  const rawTheme = formData.get("themeColor");
-  const themeColor = rawTheme === null || String(rawTheme).trim() === "" ? null : normalizeThemeColor(rawTheme);
-  if (rawTheme !== null && String(rawTheme).trim() !== "" && !themeColor) {
-    return { error: "That color doesn't look right. Pick another." };
-  }
-
-  const rawType = formData.get("eventType");
-  const eventDate = dateField(formData, "eventDate");
-  const rsvpBy = dateField(formData, "rsvpBy");
-  const startTime = timeField(formData, "startTime");
-  const endTime = timeField(formData, "endTime");
-  if (eventDate === "invalid") return { error: "That date doesn't look right." };
-  if (rsvpBy === "invalid") return { error: "The RSVP date doesn't look right." };
-  if (startTime === "invalid" || endTime === "invalid") return { error: "That time doesn't look right." };
-  if (endTime && !startTime) return { error: "Add a start time, or clear the end time." };
-
-  const rawZone = (formData.get("timeZone") as string | null)?.trim() ?? "";
-  const timeZone = rawZone && isTimeZone(rawZone) ? rawZone : null;
-
-  // The fields below came after the phone app's first builds. A field an
-  // older build doesn't send keeps what's saved.
-  const rawCapacity = formData.get("capacity");
-  const capacity = rawCapacity === null ? undefined : readCapacity(rawCapacity);
-  if (capacity === "invalid") return { error: "The guest limit should be a number of people." };
-  const rawVideo = formData.get("videoUrl");
-  const videoUrl = rawVideo === null ? undefined : cleanVideoUrl(rawVideo);
-  if (videoUrl === "invalid") return { error: "The link for joining online doesn't look right. Paste the whole link." };
-  const flag = (name: string) => {
-    const raw = formData.get(name);
-    return raw === null ? undefined : raw === "true";
-  };
-  const closeAtRsvpBy = flag("closeAtRsvpBy");
-  const hideAddress = flag("hideAddress");
-  // Who can RSVP from the plain link. Older app builds send only openRsvp, as
-  // a boolean, and keep what's saved for asking to join.
-  const rawJoin = formData.get("joinMode");
-  const join = isJoinMode(rawJoin) ? joinModeColumns(rawJoin) : null;
-  const showGuestList = flag("showGuestList");
-  const allowComments = flag("allowComments");
-  // Who the guest list shows and what the comments show
-  // (src/lib/event-guest-list.ts). Older app builds don't send these, which
-  // keeps what's saved. The groups come as "yes,maybe,invited". An older
-  // build sends only the single choice, guestListShows, which createEvent
-  // and updateEvent turn into groups (guestListColumns). The single choice
-  // is kept in step with the groups, for older builds' forms.
-  const rawGroups = formData.get("guestListGroups");
-  const groups = rawGroups === null ? undefined : cleanGuestListGroups(String(rawGroups));
-  if (groups === null) return { error: "Pick at least one group for the guest list to show." };
-  const rawShows = formData.get("guestListShows");
-  const guestListAfterRsvp = flag("guestListAfterRsvp");
-  const feedRsvps = flag("feedRsvps");
-  const feedTimes = flag("feedTimes");
-  // Hide gifts from the people they're for (src/lib/event-holds-server.ts).
-  // Older app builds don't send it, which keeps what's saved.
-  const hideGifts = flag("hideGifts");
-  const rawPattern = formData.get("headerPattern");
-  const rawFont = formData.get("titleFont");
-  // The rest of the design (src/lib/event-design.ts), as JSON. Older app builds
-  // don't send it, which keeps what's saved.
-  const rawDesign = formData.get("design");
-  const locationAddress = text(formData, "locationAddress", 300);
-  // Google's id for a place picked from the suggestions. It only means
-  // something with an address. Missing, as from an older app, keeps what's
-  // saved unless the place changed (updateEvent).
-  const rawPlaceId = formData.get("locationPlaceId");
-  const placeId = rawPlaceId === null ? undefined : locationAddress ? cleanPlaceId(rawPlaceId) : null;
-
-  const rawPartySize = Number(formData.get("maxPartySize") ?? 2);
-  const maxPartySize = Number.isInteger(rawPartySize)
-    ? Math.min(Math.max(rawPartySize, 1), MAX_PARTY_SIZE_LIMIT)
-    : 2;
-
-  return {
-    hostsShown,
-    fields: {
-      event_type: isEventType(rawType) ? rawType : "other",
-      title,
-      hosted_by: text(formData, "hostedBy", 120),
-      event_date: eventDate,
-      start_time: startTime,
-      end_time: endTime,
-      time_zone: timeZone,
-      location_name: text(formData, "locationName", 120),
-      location_address: locationAddress,
-      ...(placeId !== undefined && { location_place_id: placeId }),
-      message: text(formData, "message", 2000),
-      rsvp_by: rsvpBy,
-      max_party_size: maxPartySize,
-      ...(join ?? { open_rsvp: formData.get("openRsvp") !== "false" }),
-      ...(hideAddress !== undefined && { hide_address: hideAddress }),
-      email_host_on_rsvp: formData.get("emailHostOnRsvp") !== "false",
-      // Missing, as from an older app build, keeps what's saved.
-      ...(rawRetryBounced !== null && { retry_bounced_emails: rawRetryBounced === "true" }),
-      gift_note: text(formData, "giftNote", MAX_GIFT_NOTE_LENGTH),
-      ask_kids: formData.get("askKids") === "true",
-      ...(questions !== undefined && { rsvp_questions: questions }),
-      ...(rawRemind !== null && { remind_day_before: rawRemind !== "false" }),
-      ...(rawAutoRsvp !== null && { auto_rsvp_reminder: rawAutoRsvp !== "false" }),
-      ...(rawTheme !== null && { theme_color: themeColor }),
-      ...(capacity !== undefined && { capacity }),
-      ...(videoUrl !== undefined && { video_url: videoUrl }),
-      ...(closeAtRsvpBy !== undefined && { close_at_rsvp_by: closeAtRsvpBy }),
-      ...(showGuestList !== undefined && { show_guest_list: showGuestList }),
-      ...(allowComments !== undefined && { allow_comments: allowComments }),
-      ...(groups
-        ? { guest_list_groups: groups, guest_list_shows: legacyGuestListShows(groups) }
-        : isGuestListShows(rawShows) && { guest_list_shows: rawShows }),
-      ...(guestListAfterRsvp !== undefined && { guest_list_after_rsvp: guestListAfterRsvp }),
-      ...(feedRsvps !== undefined && { feed_rsvps: feedRsvps }),
-      ...(feedTimes !== undefined && { feed_times: feedTimes }),
-      ...(hideGifts !== undefined && { hide_gifts: hideGifts }),
-      ...(rawPattern !== null && { header_pattern: readEventPattern(rawPattern) }),
-      ...(rawFont !== null && { title_font: readTitleFont(rawFont) }),
-      ...(rawDesign !== null && { design: readEventDesign(String(rawDesign)) }),
-    },
-  };
-}
-
-/**
- * The guest list's groups when an older app build saves the form. It sends
- * only the single choice (guest_list_shows) and shows the nearest one to the
- * saved groups, so a saved event keeps its groups unless the build changed
- * the choice. A new event left on the build's default gets the database's
- * default groups.
- */
-function olderBuildGroups(fields: EventFields, saved: Pick<EventDetails, "guest_list_shows"> | null): Partial<EventFields> {
-  const shows = fields.guest_list_shows;
-  if (fields.guest_list_groups !== undefined || !isGuestListShows(shows)) return {};
-  if (saved ? saved.guest_list_shows === shows : shows === "going_maybe") return {};
-  return { guest_list_groups: groupsFromShows(shows) };
-}
+// ── Reading the event form (src/lib/event-form-data.ts has the rest) ──
 
 type ExchangeForm =
   | { enabled: false }
@@ -809,10 +597,7 @@ export async function updateEvent(
   const links = await readRegistryLinks(formData, access.user.id, linked);
   if ("error" in links) return { error: links.error };
 
-  // Only the event's hosts stay on the "Hosted by" line as accounts.
-  const sentHosts =
-    form.hostsShown &&
-    keepOnlyHosts(form.hostsShown, new Set((await getEventHosts(access.event)).map((h) => h.userId)));
+  const sentHosts = await onlyEventHosts(access.event, form.hostsShown);
   const changes: Record<string, unknown> = {
     ...form.fields,
     ...olderBuildGroups(form.fields, access.event),
@@ -820,15 +605,6 @@ export async function updateEvent(
     // The link follows the title. The old one redirects (src/lib/event-links.ts).
     slug: await slugForTitle(access.event, form.fields.title),
   };
-  // An older app build doesn't send the place id. If it changed the place,
-  // the saved id points at the old one, so drop it.
-  if (
-    form.fields.location_place_id === undefined &&
-    ((access.event.location_name ?? null) !== form.fields.location_name ||
-      (access.event.location_address ?? null) !== form.fields.location_address)
-  ) {
-    changes.location_place_id = null;
-  }
   const imageUrl = formData.get("imageUrl");
   if (typeof imageUrl === "string") {
     if (imageUrl && !imageUrl.startsWith(eventImageUrlPrefix(eventId))) {
@@ -842,6 +618,72 @@ export async function updateEvent(
     if (saved.error) return { error: saved.error };
   }
 
+  const saved = await saveEventChanges(access, changes, formData.get("notifyGuests"));
+  if (saved.error !== null) return { error: saved.error };
+
+  if (links.ids) {
+    const linkedLists = await saveRegistryLinks(access.event, links.ids, access.user.id);
+    if (linkedLists.error) return { error: linkedLists.error };
+  }
+  await afterEventChanges(access, saved.nextEvent);
+  return { error: null, change: saved.change };
+}
+
+/**
+ * Saves only the settings someone changed: a row on the event's page sends its
+ * own fields, under the event form's names (src/lib/event-setting-fields.ts).
+ * Everything else stays as it is, so two hosts changing different settings
+ * don't undo each other. Like updateEvent, a new date, time or place hands
+ * back `change`, so the page can ask whether to tell guests.
+ */
+export async function updateEventSettings(
+  eventId: string,
+  formData: FormData,
+): Promise<Result<{ change: PendingChange | null }>> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+
+  const read = readEventSettings(formData, access.event);
+  if ("error" in read) return { error: read.error };
+  const changes: Record<string, unknown> = { ...read.changes };
+  if (read.changes.hosted_by !== undefined) {
+    const sentHosts = await onlyEventHosts(access.event, read.hostsShown);
+    Object.assign(changes, shownHostsColumns(sentHosts, read.changes.hosted_by, access.event.hosts_shown));
+  }
+  // The link follows the title. The old one redirects (src/lib/event-links.ts).
+  if (read.changes.title) changes.slug = await slugForTitle(access.event, read.changes.title);
+
+  const saved = await saveEventChanges(access, changes, "ask");
+  if (saved.error !== null) return { error: saved.error };
+  await afterEventChanges(access, saved.nextEvent);
+  return { error: null, change: saved.change };
+}
+
+type EventAccess = Extract<Awaited<ReturnType<typeof requireEventManager>>, { error: null }>;
+
+/** Only the event's hosts stay on the "Hosted by" line as accounts. Null when the form didn't send the line as a list. */
+async function onlyEventHosts(event: EventDetails, sent: ShownHost[] | null): Promise<ShownHost[] | null> {
+  return sent && keepOnlyHosts(sent, new Set((await getEventHosts(event)).map((h) => h.userId)));
+}
+
+/**
+ * Writes an event's changed columns, and works out whether guests should hear
+ * about a new date, time or place (`notify` is the form's notifyGuests: see
+ * updateEvent).
+ */
+async function saveEventChanges(
+  access: EventAccess,
+  changes: Record<string, unknown>,
+  notify: FormDataEntryValue | null,
+): Promise<Result<{ nextEvent: EventDetails; change: PendingChange | null }>> {
+  const eventId = access.event.id;
+  // An older app build doesn't send the place id. If it changed the place,
+  // the saved id points at the old one, so drop it.
+  const moved = (["location_name", "location_address"] as const).some(
+    (column) => changes[column] !== undefined && changes[column] !== (access.event[column] ?? null),
+  );
+  if (moved && changes.location_place_id === undefined) changes.location_place_id = null;
+
   const { error } = await supabaseAdmin.from("events").update(changes).eq("id", eventId);
   if (error) {
     console.error("[events] Failed to update event:", error);
@@ -853,7 +695,6 @@ export async function updateEvent(
   const parts = changedParts(access.event, nextEvent);
   let change: PendingChange | null = null;
   if (parts.length > 0 && !access.event.cancelled_at) {
-    const notify = formData.get("notifyGuests");
     if (notify === "ask") {
       const guests = withStopped(await getEventGuests(eventId), nextEvent);
       // Nobody has the invitation yet, so there's no old version to correct.
@@ -874,19 +715,15 @@ export async function updateEvent(
       });
     }
   }
+  return { error: null, nextEvent, change };
+}
 
-  if (links.ids) {
-    const saved = await saveRegistryLinks(access.event, links.ids, access.user.id);
-    if (saved.error) return { error: saved.error };
-  }
-  await hideReservationsOnLinkedLists(eventId, access.user.id);
+/** What follows any saved change to an event. */
+async function afterEventChanges(access: EventAccess, nextEvent: EventDetails) {
+  await hideReservationsOnLinkedLists(nextEvent.id, access.user.id);
   // A higher limit, or none, makes room for people on the waitlist.
-  if (form.fields.capacity !== undefined && form.fields.capacity !== access.event.capacity) {
-    await admitFromWaitlist(nextEvent);
-  }
-
+  if (nextEvent.capacity !== access.event.capacity) await admitFromWaitlist(nextEvent);
   revalidateEvent(nextEvent);
-  return { error: null, change };
 }
 
 function whenAndWhere(event: EventDetails) {

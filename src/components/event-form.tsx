@@ -20,10 +20,6 @@ import {
   EVENT_TYPE_OPTIONS,
   EXCHANGE_KINDS,
   exchangeKind,
-  GIFT_NOTE_PRESETS,
-  giftNoteAfterPreset,
-  giftNotePresetChosen,
-  MAX_GIFT_NOTE_LENGTH,
   MAX_PARTY_SIZE_LIMIT,
   partyLimitChoices,
   timeZoneOptions,
@@ -64,6 +60,7 @@ import {
 import { InvitationStudio, Segmented } from "@/components/invitation-studio";
 import { InvitationPreview, type PreviewPlay } from "@/components/invitation-preview";
 import { InvitationSectionsField } from "@/components/invitation-sections-field";
+import { GiftNoteField } from "@/components/gift-note-field";
 import { HostedByField } from "@/components/hosted-by-field";
 import { hostedByPeople, hostedByText, readShownHosts, startingShownHosts, type ShownHost } from "@/lib/shown-hosts";
 import type { EventFormHost } from "@/lib/events-page-types";
@@ -194,10 +191,12 @@ export interface EventFormProps {
   readOnly?: boolean;
   /** Today's date (YYYY-MM-DD), for the countdown in the invitation designer's preview. Stories pass a fixed date. */
   today?: string;
-  /** Open the invitation designer straight away: the event page's "Edit invitation" (designerHref). */
+  /** Open the invitation designer straight away: the event page's "Edit design" (designerHref). */
   openDesigner?: boolean;
   /** Where saving and Cancel go when editing: the tab the edit started on. The Settings tab unless given. */
   backHref?: string;
+  /** Editing: show this section alone, with no section navigation. Save still saves the whole form. */
+  only?: EditEventSection;
 }
 
 /** One section of the edit page. Its id is its #fragment, which the page's navigation and other pages link to. */
@@ -250,6 +249,7 @@ export function EventForm({
   today,
   openDesigner = false,
   backHref,
+  only,
 }: EventFormProps) {
   const editing = Boolean(eventId);
   const [eventType, setEventType] = useState<EventType>(initial.event_type ?? "baby_shower");
@@ -893,7 +893,7 @@ export function EventForm({
           <>
             {hostedByField()}
             <TextArea
-              label="Message to guests (optional)"
+              label="Message (optional)"
               value={message}
               onChange={setMessage}
               maxLength={2000}
@@ -1241,36 +1241,7 @@ export function EventForm({
   const giftNoteField = (
     <div className="flex flex-col gap-2">
       <p className="text-sm font-medium text-secondary">Gift note (optional)</p>
-      <div role="group" aria-label="Ready-made gift notes" className="flex flex-wrap gap-2">
-        {GIFT_NOTE_PRESETS.map((preset) => {
-          const chosen = giftNotePresetChosen(giftNote, preset.text);
-          return (
-            <button
-              key={preset.label}
-              type="button"
-              aria-pressed={chosen}
-              // Tapping the chosen note again clears it.
-              onClick={() => setGiftNote(giftNoteAfterPreset(giftNote, preset.text))}
-              className={cx(
-                "cursor-pointer rounded-full border px-3 py-1 text-sm transition max-sm:min-h-11",
-                chosen
-                  ? "border-brand-solid bg-brand-solid text-primary_on-brand"
-                  : "border-secondary text-secondary hover:border-primary",
-              )}
-            >
-              {preset.label}
-            </button>
-          );
-        })}
-      </div>
-      <TextArea
-        aria-label="Gift note"
-        value={giftNote}
-        onChange={setGiftNote}
-        maxLength={MAX_GIFT_NOTE_LENGTH}
-        rows={2}
-        placeholder="Instead of a card, bring a favorite children's book with a note inside."
-      />
+      <GiftNoteField value={giftNote} onChange={setGiftNote} />
     </div>
   );
 
@@ -1536,7 +1507,7 @@ export function EventForm({
     { id: "invitation", label: "Invitation" },
     { id: "when", label: "When" },
     { id: "where", label: hidesAddress ? "Where to drop off" : "Where" },
-    { id: "message", label: "Message to guests" },
+    { id: "message", label: "Message on the invitation" },
     { id: "rsvps", label: "RSVPs" },
     { id: "gifts", label: "Gifts" },
     { id: "exchange", label: "Gifts among the guests" },
@@ -1545,73 +1516,82 @@ export function EventForm({
   // Laid out like the Account page: the sections in a column on the left from
   // lg, and a row of links under the top bar below that. The page around it
   // is max-w-2xl, and lg:max-w-5xl.
+  const shows = (id: EditEventSection) => !only || only === id;
   return (
-    <div className={SECTION_NAV_GRID}>
+    <div className={only ? undefined : SECTION_NAV_GRID}>
       {/* From lg, the left column stays in view, and a Save button shows in it
           under the sections once something changed. Below lg the wrapper
           drops out of the layout, so the row of links still sticks. */}
-      <div className="contents lg:sticky lg:top-24 lg:block">
-        <SectionNav sections={editSections} label="Event sections" />
-        {unsaved && (
-          <section
-            aria-labelledby="unsaved-changes"
-            className="mt-6 hidden rounded-xl border border-secondary bg-primary p-4 shadow-xs lg:block"
-          >
-            <p id="unsaved-changes" className="text-sm font-medium text-primary">
-              Unsaved changes
-            </p>
-            <Button className="mt-3 w-full" disabled={saving} onClick={() => formRef.current?.requestSubmit()}>
-              <span className="inline-flex items-center gap-1.5">
-                {saving && <Loader2 className="size-4 animate-spin" />}
-                {saving ? "Saving…" : "Save changes"}
-              </span>
-            </Button>
-            {/* The form's own error, at its end, is the one screen readers hear. */}
-            {error && (
-              <p className="mt-2 text-sm text-error-primary" aria-hidden="true">
-                {error}
+      {!only && (
+        <div className="contents lg:sticky lg:top-24 lg:block">
+          <SectionNav sections={editSections} label="Event sections" />
+          {unsaved && (
+            <section
+              aria-labelledby="unsaved-changes"
+              className="mt-6 hidden rounded-xl border border-secondary bg-primary p-4 shadow-xs lg:block"
+            >
+              <p id="unsaved-changes" className="text-sm font-medium text-primary">
+                Unsaved changes
               </p>
-            )}
-          </section>
-        )}
-      </div>
+              <Button className="mt-3 w-full" disabled={saving} onClick={() => formRef.current?.requestSubmit()}>
+                <span className="inline-flex items-center gap-1.5">
+                  {saving && <Loader2 className="size-4 animate-spin" />}
+                  {saving ? "Saving…" : "Save changes"}
+                </span>
+              </Button>
+              {/* The form's own error, at its end, is the one screen readers hear. */}
+              {error && (
+                <p className="mt-2 text-sm text-error-primary" aria-hidden="true">
+                  {error}
+                </p>
+              )}
+            </section>
+          )}
+        </div>
+      )}
       {/* On the support pages, every section but the invitation is inert.
           The invitation's button stays, to look at it in the designer. */}
       <form ref={formRef} onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-5" noValidate>
-        <Section id="details" title="What are you celebrating?" readOnly={readOnly}>
-          <OccasionField value={eventType} onChange={chooseType} />
-          <Input
-            label="Event name"
-            value={title}
-            onChange={setTitle}
-            isRequired
-            maxLength={120}
-            placeholder={typeOption.titlePlaceholder}
-          />
-          {hostedByField(hosts ? "Emails to guests come from these names." : "Emails to guests come from this name.")}
-        </Section>
+        {shows("details") && (
+          <Section id="details" title="What are you celebrating?" readOnly={readOnly}>
+            <OccasionField value={eventType} onChange={chooseType} />
+            <Input
+              label="Event name"
+              value={title}
+              onChange={setTitle}
+              isRequired
+              maxLength={120}
+              placeholder={typeOption.titlePlaceholder}
+            />
+            {hostedByField(hosts ? "Emails to guests come from these names." : "Emails to guests come from this name.")}
+          </Section>
+        )}
 
-        <Section id="invitation" title="Invitation">
-          {invitationSummary}
-        </Section>
+        {shows("invitation") && (
+          <Section id="invitation" title="Invitation">
+            {invitationSummary}
+          </Section>
+        )}
         {studio}
 
-        <Section id="when" title="When" readOnly={readOnly}>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input label="Date" type="date" value={eventDate} onChange={setEventDate} className="sm:col-span-2" />
-            <Input label="Starts" type="time" value={startTime} onChange={setStartTime} />
-            <Input label="Ends (optional)" type="time" value={endTime} onChange={setEndTime} />
-            <SelectField
-              label="Time zone"
-              value={timeZone}
-              onChange={setTimeZone}
-              options={zoneOptions}
-              className="sm:col-span-2"
-            />
-          </div>
-        </Section>
+        {shows("when") && (
+          <Section id="when" title="When" readOnly={readOnly}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input label="Date" type="date" value={eventDate} onChange={setEventDate} className="sm:col-span-2" />
+              <Input label="Starts" type="time" value={startTime} onChange={setStartTime} />
+              <Input label="Ends (optional)" type="time" value={endTime} onChange={setEndTime} />
+              <SelectField
+                label="Time zone"
+                value={timeZone}
+                onChange={setTimeZone}
+                options={zoneOptions}
+                className="sm:col-span-2"
+              />
+            </div>
+          </Section>
+        )}
 
-        {hidesAddress ? (
+        {!shows("where") ? null : hidesAddress ? (
           <Section id="where" title="Where to drop off" readOnly={readOnly}>
             <PlaceFields
               value={place}
@@ -1634,39 +1614,47 @@ export function EventForm({
           </Section>
         )}
 
-        <Section id="message" title="Message to guests" readOnly={readOnly}>
-          <TextArea
-            aria-label="Message to guests"
-            value={message}
-            onChange={setMessage}
-            maxLength={2000}
-            rows={4}
-            placeholder="Join us for brunch and games as we celebrate Remi! Street parking is easiest."
-          />
-        </Section>
+        {shows("message") && (
+          <Section id="message" title="Message on the invitation" readOnly={readOnly}>
+            <TextArea
+              aria-label="Message on the invitation"
+              value={message}
+              onChange={setMessage}
+              maxLength={2000}
+              rows={4}
+              placeholder="Join us for brunch and games as we celebrate Remi! Street parking is easiest."
+            />
+          </Section>
+        )}
 
-        <Section id="rsvps" title="RSVPs" readOnly={readOnly}>
-          {rsvpFields}
-        </Section>
+        {shows("rsvps") && (
+          <Section id="rsvps" title="RSVPs" readOnly={readOnly}>
+            {rsvpFields}
+          </Section>
+        )}
 
-        <Section id="gifts" title="Gifts" readOnly={readOnly}>
-          <div className="flex flex-col gap-3">
-            <div>
-              <p className="text-sm font-medium text-secondary">Registries and wishlists</p>
-              <p className="text-sm text-tertiary">
-                Linking someone else&apos;s list emails them.
-              </p>
+        {shows("gifts") && (
+          <Section id="gifts" title="Gifts" readOnly={readOnly}>
+            <div className="flex flex-col gap-3">
+              <div>
+                <p className="text-sm font-medium text-secondary">Registries and wishlists</p>
+                <p className="text-sm text-tertiary">
+                  Linking someone else&apos;s list emails them.
+                </p>
+              </div>
+              {registryFields(false)}
             </div>
-            {registryFields(false)}
-          </div>
 
-          {hideGiftsField}
-          {giftNoteField}
-        </Section>
+            {hideGiftsField}
+            {giftNoteField}
+          </Section>
+        )}
 
-        <Section id="exchange" title="Gifts among the guests" readOnly={readOnly}>
-          {exchangeFields(false)}
-        </Section>
+        {shows("exchange") && (
+          <Section id="exchange" title="Gifts among the guests" readOnly={readOnly}>
+            {exchangeFields(false)}
+          </Section>
+        )}
 
         {error && (
           <p role="alert" className="text-sm text-error-primary">

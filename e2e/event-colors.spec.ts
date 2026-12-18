@@ -14,14 +14,14 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
     .single();
   if (error) throw error;
 
-  // The host opens the invitation designer from "Edit invitation" on the
+  // The host opens the invitation designer from "Edit design" on the
   // event's Overview and picks Lavender in the Card row.
   // Done closes the designer; Save changes saves.
   const hostPage = await (await browser.newContext()).newPage();
   await signIn(hostPage, host);
   await hostPage.goto(`/dashboard/events/${event.id}`);
-  await hostPage.getByRole("link", { name: "Edit invitation" }).click();
-  await hostPage.waitForURL(`**/dashboard/events/${event.id}/edit?design=1&from=overview#invitation`);
+  await hostPage.getByRole("link", { name: "Edit design" }).click();
+  await hostPage.waitForURL(`**/dashboard/events/${event.id}/edit?section=invitation&from=overview&design=1`);
   const designer = hostPage.getByRole("dialog", { name: "Invitation" });
   await expect(designer).toBeVisible();
   const colors = designer.getByRole("group", { name: "Color" });
@@ -40,7 +40,8 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
     "rgb(217, 200, 240)",
   );
   await designer.getByRole("button", { name: "Done" }).click();
-  await saveEventEdits(hostPage);
+  // Only the invitation is on the page, so Save is under it.
+  await hostPage.getByRole("button", { name: "Save changes" }).click();
   await hostPage.waitForURL(`**/dashboard/events/${event.id}`);
   const { data: saved } = await db.from("events").select("theme_color").eq("id", event.id).single();
   expect(saved?.theme_color).toBe("#d9c8f0");

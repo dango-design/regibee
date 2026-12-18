@@ -54,11 +54,14 @@ export function RsvpQuestionsEditor({
   questions,
   onChange,
   answerCounts = {},
+  hideTitle = false,
 }: {
   questions: RsvpQuestion[];
   onChange: (questions: RsvpQuestion[]) => void;
   /** How many guests answered each question, by id. */
   answerCounts?: Record<string, number>;
+  /** Leaves out the "Questions" title, where a row above already says it. */
+  hideTitle?: boolean;
 }) {
   const [removing, setRemoving] = useState<RsvpQuestion | null>(null);
   // A question with no name yet starts open, so a new one can be filled in.
@@ -83,7 +86,7 @@ export function RsvpQuestionsEditor({
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm font-medium text-secondary">Questions</p>
+      {!hideTitle && <p className="text-sm font-medium text-secondary">Questions</p>}
       {questions.length > 0 && (
         <ul className="flex flex-col gap-2">
           {questions.map((question) => {

@@ -1,15 +1,17 @@
 // The Gifts tab of an event's host page: the lists linked to the invitation,
-// the gift note, and a way to start a gift exchange. Changes happen on the
-// edit page's Gifts section.
+// the gift note, whether gifts are hidden from the people they're for, and a
+// way to start a gift exchange. The note and the switch change in place. The
+// lists and the exchange have a page of their own (the edit page's section).
 //
 // It shows nothing about what's been given: a list's owner may hide what's
 // been reserved, and the lists' managers never see a group gift's pledges.
 
 import Link from "next/link";
-import { ExternalLink, Gift, Pencil, Shuffle } from "lucide-react";
+import { ExternalLink, Gift, Shuffle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { EventListRequest } from "@/components/event-list-request";
+import { GiftNoteCard, HideGiftsRow } from "@/components/event-gift-settings";
 import { editSectionHref } from "@/lib/edit-event-sections";
 import type { PendingListRequest } from "@/lib/events-page-types";
 
@@ -18,6 +20,7 @@ export function EventGiftsPanel({
   registries,
   listRequests,
   giftNote,
+  hideGifts,
   editPath,
   viewOnly,
   readOnly = false,
@@ -29,6 +32,11 @@ export function EventGiftsPanel({
   /** People asked to make a list for the event who haven't yet. */
   listRequests: PendingListRequest[];
   giftNote: string | null;
+  /**
+   * Wishlists on the event hide what's been reserved from their owners until
+   * the day after. Null when that would do nothing (offersHidingGifts).
+   */
+  hideGifts: boolean | null;
   editPath: string;
   /** A co-host who can only view: nothing that leads to a change. */
   viewOnly: boolean;
@@ -37,7 +45,7 @@ export function EventGiftsPanel({
   /** Offer to set up a gift exchange: the event has none. */
   offerExchange: boolean;
 }) {
-  const giftsHref = editSectionHref(editPath, "gifts");
+  const giftsHref = editSectionHref(editPath, "gifts", "gifts");
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="flex min-w-0 flex-col gap-6">
@@ -84,28 +92,8 @@ export function EventGiftsPanel({
           </CardContent>
         </Card>
 
-        <Card className="py-0">
-          <CardContent className="flex flex-col gap-3 p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-lg font-semibold text-primary">Gift note</h2>
-              {!viewOnly && (
-                <Button variant="outline" size="sm" asChild>
-                  <Link href={giftsHref}>
-                    <span className="inline-flex items-center gap-1.5">
-                      <Pencil aria-hidden="true" className="size-4 shrink-0" />
-                      {giftNote ? "Edit" : "Add a note"}
-                    </span>
-                  </Link>
-                </Button>
-              )}
-            </div>
-            {giftNote ? (
-              <p className="text-sm whitespace-pre-line text-secondary">{giftNote}</p>
-            ) : (
-              <p className="text-sm text-tertiary">No gift note.</p>
-            )}
-          </CardContent>
-        </Card>
+        <GiftNoteCard giftNote={giftNote} />
+        {hideGifts !== null && <HideGiftsRow hideGifts={hideGifts} />}
       </div>
 
       {offerExchange && !viewOnly && (
@@ -118,7 +106,7 @@ export function EventGiftsPanel({
               <p className="font-medium text-primary">Gift exchange</p>
               <p className="text-sm text-tertiary">A name draw, or everyone gives everyone.</p>
               <Button variant="outline" size="sm" asChild className="mt-1">
-                <Link href={editSectionHref(editPath, "exchange")}>Set up</Link>
+                <Link href={editSectionHref(editPath, "exchange", "gifts")}>Set up</Link>
               </Button>
             </CardContent>
           </Card>
