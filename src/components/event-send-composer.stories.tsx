@@ -29,6 +29,7 @@ const meta: Meta<typeof EventSendComposer> = {
       deliver: fn(async () => ({ error: null, sent: 2, emails: 2 })),
       cancel: fn(async () => ({ error: null })),
       saveDraft: fn(async () => ({ error: null, sendId: "s9" })),
+      saveReminder: fn(async () => ({ error: null })),
       sendTest: fn(async (_eventId: string, input: { to?: string }) => ({ error: null, to: input.to })),
     },
   },
@@ -248,6 +249,63 @@ export const ClosingKeepsChanges: Story = {
       content: expect.objectContaining({ from: "Remi&Max", gifts: false }),
       guestIds: [],
     });
+  },
+};
+
+/** A plain message to everyone going: who, when, a subject and the words. The rest waits behind a button. */
+export const Message: Story = {
+  args: { start: { kind: "message", guestIds: [], to: { group: "going", tagId: null } } },
+  play: async () => {
+    const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
+    await waitForAnimations();
+    await expect(dialog.getByText("It also shows on the invitation, for anyone with its link.")).toBeVisible();
+    await expect(dialog.queryByRole("textbox", { name: "From" })).toBeNull();
+    await userEvent.type(dialog.getByRole("textbox", { name: "Message" }), "Parking is behind the building.");
+    await waitFor(() => expect(emailPreviewHtml(dialog.getByTitle("Email preview"))).toContain("Parking is behind the building."));
+  },
+};
+
+/** A message needs words. Scheduled for a group, the question says who's in it can change. */
+export const SchedulingAMessage: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: { start: { kind: "message", guestIds: [], to: { group: "going", tagId: null } } },
+  play: async ({ args }) => {
+    const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
+    await waitForAnimations();
+    await userEvent.click(dialog.getByRole("radio", { name: "Later" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Schedule" }));
+    await expect(dialog.getByRole("alert")).toHaveTextContent("Write your message.");
+    await userEvent.type(dialog.getByRole("textbox", { name: "Message" }), "See you soon!");
+    await userEvent.click(dialog.getByRole("button", { name: "Schedule" }));
+    const confirm = within(await screen.findByRole("dialog", { name: "Schedule this message?" }));
+    await expect(confirm.getByText(/^Everyone going, \d+ now$/)).toBeInTheDocument();
+    await userEvent.click(confirm.getByRole("button", { name: "Schedule" }));
+    await waitFor(() =>
+      expect(args.actions!.send).toHaveBeenCalledWith(
+        sampleEvent.id,
+        expect.objectContaining({ kind: "message", guestIds: [], to: { group: "going", tagId: null } }),
+      ),
+    );
+  },
+};
+
+/** The reminder Regibee sends by itself: the host picks the day and the words, and saves it. */
+export const AutomaticReminder: Story = {
+  args: {
+    start: {
+      kind: "reminder",
+      guestIds: [],
+      to: { group: "pending", tagId: null },
+      automatic: { rsvpBy: "2026-03-07", today: "2026-02-20", days: 3, content: null },
+    },
+  },
+  play: async ({ args }) => {
+    const dialog = within(await screen.findByRole("dialog", { name: "Reminder to reply" }));
+    await waitForAnimations();
+    await userEvent.click(dialog.getByRole("button", { name: /When$/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Sat, Feb 28, 7 days before your reply-by date" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(args.actions!.saveReminder).toHaveBeenCalledWith(sampleEvent.id, { days: 7, content: null });
   },
 };
 

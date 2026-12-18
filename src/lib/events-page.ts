@@ -226,7 +226,7 @@ async function buildEventPage(
       listGroupsForOwner(viewer.id),
       getPendingListRequests(event.id),
       getSignupSheet(event.id),
-      getEventMessages(event.id, 12),
+      getEventMessages(event.id, 40),
       listFollowedAccounts(viewer.id),
       loadInvitationComments(event, { guestId: null, hostId: viewer.id, readOnly: !canEdit, hostPage: true }),
       // Guest tags are for hosts only, and this page is only built for them
@@ -302,7 +302,7 @@ async function buildEventPage(
     exchange,
   });
   const autoReminder = autoReminderDate(event);
-  const [sends, hostName, gifts] = await Promise.all([
+  const [allSends, hostName, gifts] = await Promise.all([
     getEventSends(event.id, sendContext),
     senderName(event, viewer.id),
     // What each guest gave, as far as this host may see (src/lib/guest-gifts.ts).
@@ -374,7 +374,8 @@ async function buildEventPage(
     time: formatEventTime(event),
     typeLabel: eventTypeLabel(event.event_type),
     comments,
-    sends,
+    sends: allSends.filter((s) => s.kind !== "message"),
+    messageSends: allSends.filter((s) => s.kind === "message"),
     sendSetup: {
       context: sendContext,
       // Nobody has signed up from an invitation yet, so a meal train's address stays out.

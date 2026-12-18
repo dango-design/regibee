@@ -5,7 +5,7 @@
 
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
-import { CRON_SECRET, chooseOption, confirmSend, createAccount, createWishlist, db, openComposer, sendFromComposer, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { CRON_SECRET, chooseOption, confirmSend, createAccount, createWishlist, db, newMessage, openComposer, sendFromComposer, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
 import { emailsTo, linkCalled, waitForEmail } from "./mailbox";
 import { DAILY_TEST_EMAILS, NO_TESTS_LEFT } from "../src/lib/account-levels";
 
@@ -72,7 +72,7 @@ test("a host sends a save the date to some guests, then the invitation", async (
   // A save the date to two of the three, with the host's own subject.
   await pick(page, [glinda.name, nessa.name]);
   const composer = await openComposer(page, "Email 2");
-  await composer.getByRole("radio", { name: "Save the date" }).click();
+  await chooseOption(composer, /What to send$/, "Save the date");
   await composer.getByRole("textbox", { name: "Subject" }).fill("Save March 14 for Priya!");
   await expect(composer.getByText(`"Please reply by`)).toHaveCount(0);
   await composer.getByRole("button", { name: "Send save the date to 2 guests" }).click();
@@ -153,7 +153,7 @@ test("a host sends a save the date to some guests, then the invitation", async (
   // Both sends are on the Messages tab.
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
   await expect(page.getByText("Save March 14 for Priya!")).toBeVisible();
-  await expect(page.getByText(`You're invited: ${event.title}`)).toBeVisible();
+  await expect(page.getByRole("list", { name: "Sent" }).getByText("Invitation", { exact: true })).toBeVisible();
 });
 
 test("the next email opens exactly as the host left the last one", async ({ page }) => {
@@ -358,7 +358,7 @@ test("a host with no guests writes the invitation and sends a test to themself a
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
-  const composer = await openComposer(page, "Write an invitation");
+  const composer = await newMessage(page, "Invitation");
   await expect(composer.getByRole("button", { name: "Send invitation", exact: true })).toBeDisabled();
   await composer.getByRole("textbox", { name: "Message" }).fill("Not saved anywhere yet.");
   await composer.getByRole("button", { name: "Send a test" }).click();
@@ -407,7 +407,7 @@ test("a star account can send more tests in a day, up to its own limit", async (
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
-  const composer = await openComposer(page, "Write an invitation");
+  const composer = await newMessage(page, "Invitation");
   await composer.getByRole("button", { name: "Send a test" }).click();
   await composer.getByRole("textbox", { name: "Send a test to" }).fill(coHost);
 
@@ -445,11 +445,11 @@ test("a scheduled send waits, can become a draft, and goes when it's due", async
   // The host changes their mind: it goes back to being a draft.
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
   // A click before React takes over the page does nothing.
-  const sendMenu = page.getByRole("button", { name: /More actions for "You're invited/ });
+  const sendMenu = page.getByRole("button", { name: 'More actions for "Invitation"' });
   await waitForReact(sendMenu);
   await sendMenu.click();
   await page.getByRole("menuitem", { name: "Don't send, keep as a draft" }).click();
-  await expect(page.getByText("Invitation · Draft")).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Invitation" }).getByText("Draft", { exact: true }).last()).toBeVisible();
 
   // Scheduled again, and now due: the hourly job sends it.
   await db
@@ -497,4 +497,206 @@ test("writing the message changes the preview in place, without loading the emai
   expect(loads).toBe(0);
   expect(await scrolled()).toBe(120);
   expect(await picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+});
+
+// ── The timeline, messages and Regibee's own reminders ───────
+
+async function createPotluck(hostId: string, changes: Record<string, unknown> = {}) {
+  const id = uniqueId();
+  const { data: event, error } = await db
+    .from("events")
+    .insert({
+      owner_id: hostId,
+      slug: `e2e-potluck-${id}`,
+      title: `Potluck ${id}`,
+      event_type: "potluck",
+      event_date: "2027-03-14",
+      ...changes,
+    })
+    .select("id, slug, title")
+    .single();
+  if (error) throw error;
+  const invited_at = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+  const { data: guests, error: guestError } = await db
+    .from("event_guests")
+    .insert(
+      (["yes", "yes", "pending"] as const).map((rsvp_status, i) => ({
+        event_id: event.id,
+        name: ["Glinda Upland", "Nessa Thropp", "Boq Woodsman"][i],
+        email: uniqueEmail(["glinda", "nessa", "boq"][i]),
+        token: randomUUID().replace(/-/g, ""),
+        rsvp_status,
+        invited_at,
+      })),
+    )
+    .select("id, name, email, token");
+  if (guestError) throw guestError;
+  return { event, guests: guests as { id: string; name: string; email: string; token: string }[] };
+}
+
+const runHourlyJob = (page: Page) =>
+  page.request.get("/api/cron/gift-holds", { headers: { authorization: `Bearer ${CRON_SECRET}` } });
+
+test("a message scheduled for everyone going reaches whoever is going when it goes, once", async ({ page }) => {
+  const host = await createAccount("Mona Messenger");
+  const { event, guests } = await createPotluck(host.id);
+  const [glinda, nessa, boq] = guests;
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=messages`);
+  const composer = await newMessage(page, "Message");
+  await expect(composer.getByRole("button", { name: /Send to$/ })).toContainText("Everyone going · 2");
+  await composer.getByRole("textbox", { name: "Subject" }).fill("Where to park");
+  await composer.getByRole("textbox", { name: "Message" }).fill("Parking is behind the barn.");
+  await composer.getByRole("radio", { name: "Later" }).click();
+  await composer.getByRole("button", { name: "Schedule" }).click();
+  await expect(page.getByRole("dialog", { name: "Schedule this message?" })).toContainText("Everyone going, 2 now");
+  await confirmSend(page);
+  await expect(composer).toBeHidden();
+  await expect(page.getByRole("list", { name: "Coming up" }).getByText("Where to park")).toBeVisible();
+
+  // Before it goes, Nessa drops out and Boq says yes.
+  await db.from("event_guests").update({ rsvp_status: "no" }).eq("id", nessa.id);
+  await db.from("event_guests").update({ rsvp_status: "yes" }).eq("id", boq.id);
+  const { error } = await db.from("event_sends").update({ send_at: new Date(Date.now() - 60_000).toISOString() }).eq("event_id", event.id);
+  if (error) throw error;
+  expect((await runHourlyJob(page)).ok()).toBe(true);
+
+  const email = await waitForEmail(glinda.email, "Where to park");
+  expect(email.html).toContain("Parking is behind the barn.");
+  expect(email.html).toContain("A message from Mona Messenger");
+  expect(email.replyTo).toEqual([host.email]);
+  await waitForEmail(boq.email, "Where to park");
+  expect(await emailsTo(nessa.email)).toHaveLength(0);
+  expect((await runHourlyJob(page)).ok()).toBe(true);
+  expect(await emailsTo(glinda.email)).toHaveLength(1);
+
+  // It's one row on the timeline, and it's on the invitation.
+  await page.reload();
+  const sent = page.getByRole("list", { name: "Sent" });
+  await expect(sent.getByRole("button", { name: "Where to park", exact: true })).toHaveCount(1);
+  // Guests added at the same moment have no set order.
+  await expect(sent).toContainText(/Everyone going: (Glinda Upland and Boq Woodsman|Boq Woodsman and Glinda Upland)/);
+  await page.goto(`/e/${event.slug}`);
+  await expect(page.getByRole("region", { name: "Updates from the host" }).getByText("Parking is behind the barn.")).toBeVisible();
+});
+
+test("changing a scheduled message changes it, and doesn't send a second one", async ({ page }) => {
+  const host = await createAccount("Edie Editor");
+  const { event, guests } = await createPotluck(host.id);
+  await db.from("event_sends").insert({
+    event_id: event.id,
+    created_by: host.id,
+    kind: "message",
+    status: "scheduled",
+    content: { subject: "Where to park", message: "Out front." },
+    send_to: { group: "going", tagId: null },
+    send_at: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
+  });
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=messages`);
+  const composer = page.getByRole("dialog", { name: "Email guests" });
+  await expect(async () => {
+    await page.getByRole("button", { name: 'More actions for "Where to park"' }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click({ timeout: 1000 });
+    await expect(composer).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await expect(composer.getByRole("radio", { name: "Later" })).toBeChecked();
+  await composer.getByRole("textbox", { name: "Message" }).fill("Behind the barn.");
+  await composer.getByRole("radio", { name: "Now" }).click();
+  await sendFromComposer(page);
+  expect((await waitForEmail(guests[0].email, "Where to park")).html).toContain("Behind the barn.");
+  // The send is marked as sent just after its email arrives.
+  await expect
+    .poll(async () => (await db.from("event_sends").select("status").eq("event_id", event.id)).data)
+    .toEqual([{ status: "sent" }]);
+  expect(await emailsTo(guests[0].email)).toHaveLength(1);
+});
+
+test("a potluck suggests a nudge to the guests coming who haven't signed up", async ({ page }) => {
+  const host = await createAccount("Sid Signup");
+  const { event, guests } = await createPotluck(host.id);
+  const [glinda, nessa] = guests;
+  const { error: sheetError } = await db.from("signup_sheets").insert({ event_id: event.id, title: "Food" });
+  if (sheetError) throw sheetError;
+  const { data: item, error: itemError } = await db
+    .from("signup_items")
+    .insert({ event_id: event.id, label: "Dessert", needed: 3, sort_order: 0 })
+    .select("id")
+    .single();
+  if (itemError) throw itemError;
+  const { error: claimError } = await db.from("signup_claims").insert({ item_id: item.id, guest_id: glinda.id });
+  if (claimError) throw claimError;
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=messages`);
+  await expect(page.getByText("1 guest is coming and hasn't signed up")).toBeVisible();
+  const composer = await openComposer(page, "Write sign-up reminder");
+  await composer.getByRole("radio", { name: "Now" }).click();
+  await sendFromComposer(page);
+  const email = await waitForEmail(nessa.email, `What can you bring to ${event.title}?`);
+  expect(email.html).toContain("Pick something");
+  expect(await emailsTo(glinda.email)).toHaveLength(0);
+  await expect(page.getByText("1 guest is coming and hasn't signed up")).toHaveCount(0);
+
+  // It's only emailed: it would be stale on her invitation once she signs up.
+  await page.goto(`/e/${event.slug}?g=${nessa.token}`);
+  await expect(page.getByRole("heading", { name: event.title, level: 1 })).toBeVisible();
+  await expect(page.getByText("We still need a few things.")).toHaveCount(0);
+});
+
+test("the host changes the reminder Regibee sends, and it goes on the new day in their words", async ({ page }) => {
+  const host = await createAccount("Remy Reminder");
+  const day = (n: number) => new Date(Date.now() + n * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const { event, guests } = await createPotluck(host.id, { rsvp_by: day(9), event_date: day(30), time_zone: "UTC" });
+  const [, , boq] = guests;
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=messages`);
+  const composer = page.getByRole("dialog", { name: "Reminder to reply" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Edit reminder to reply" }).click();
+    await expect(composer).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await composer.getByRole("button", { name: /When$/ }).click();
+  await page.getByRole("option", { name: /7 days before/ }).click();
+  await composer.getByRole("textbox", { name: "Message" }).fill("We need a headcount for chairs.");
+  await composer.getByRole("button", { name: "Save" }).click();
+  await expect(composer).toBeHidden();
+  await expect(page.getByText("7 days before your reply-by date")).toBeVisible();
+
+  // Two days on, it's that day. The daily job reads the dates, so move them instead of the clock.
+  const { error } = await db.from("events").update({ rsvp_by: day(7) }).eq("id", event.id);
+  if (error) throw error;
+  const job = await page.request.get("/api/cron/event-reminders", { headers: { authorization: `Bearer ${CRON_SECRET}` } });
+  expect(job.ok()).toBe(true);
+  const email = await waitForEmail(boq.email, `Reminder: will you be at ${event.title}?`);
+  expect(email.html).toContain("We need a headcount for chairs.");
+  expect(await emailsTo(guests[0].email)).toHaveLength(0);
+});
+
+test("the day-before reminder has the host's note", async ({ page }) => {
+  const host = await createAccount("Dana Daybefore");
+  const day = (n: number) => new Date(Date.now() + n * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  // Not tomorrow yet: another test can run the daily job, which covers every event.
+  const { event, guests } = await createPotluck(host.id, { event_date: day(5), time_zone: "UTC" });
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=messages`);
+  const dialog = page.getByRole("dialog", { name: "Day-before reminder" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Edit day-before reminder" }).click();
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await dialog.getByRole("textbox", { name: "Your note" }).fill("Wear boots, it's muddy.");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Your note: Wear boots, it's muddy.")).toBeVisible();
+
+  const { error } = await db.from("events").update({ event_date: day(1) }).eq("id", event.id);
+  if (error) throw error;
+  const job = await page.request.get("/api/cron/event-reminders", { headers: { authorization: `Bearer ${CRON_SECRET}` } });
+  expect(job.ok()).toBe(true);
+  const email = await waitForEmail(guests[0].email, `Tomorrow: ${event.title}`);
+  expect(email.html).toContain("Wear boots, it&#39;s muddy.");
 });

@@ -36,10 +36,12 @@ export const MESSAGE_AUDIENCES: Record<MessageAudience, { label: string; statuse
 
 /**
  * What event_messages.audience can hold: an audience above, the audience a
- * host picked for a change notice (ChangeAudience), or "guest" for a message
- * to one guest.
+ * host picked for a change notice (ChangeAudience), "guest" for a message to
+ * one guest, "picked" for one to several guests picked by name, or
+ * "no_signup" for a nudge to the guests coming who haven't signed up for
+ * anything.
  */
-export type StoredAudience = MessageAudience | ChangeAudience | "guest";
+export type StoredAudience = MessageAudience | ChangeAudience | "guest" | "picked" | "no_signup";
 
 export function isMessageAudience(value: unknown): value is MessageAudience {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(MESSAGE_AUDIENCES, value);
@@ -178,15 +180,17 @@ export function noEmailNotice(total: number, emailed: number): string {
  * Whether the invitation shows an update to this viewer. Updates to everyone
  * show on every link. One to a narrower audience shows only on the own link
  * of a guest who's in that audience now, so a "please reply" note disappears
- * once they've replied. One to a single guest shows only on that guest's link.
+ * once they've replied. One to a guest, or to guests picked by name, shows
+ * only on their links.
  */
 export function updateShowsTo(
-  update: { audience?: string | null; guest_id?: string | null },
+  update: { audience?: string | null; guest_id?: string | null; guest_ids?: string[] | null },
   guest: (AudienceGuest & { id: string }) | null,
 ): boolean {
   if (postsForEveryone(update.audience)) return true;
   if (!guest) return false;
   if (update.audience === "guest") return update.guest_id === guest.id;
+  if (update.audience === "picked") return Boolean(update.guest_ids?.includes(guest.id));
   return isMessageAudience(update.audience) && inAudience(guest, update.audience);
 }
 
@@ -248,6 +252,7 @@ export const MAX_MESSAGE_SUBJECT_LENGTH = 150;
 export const MAX_MESSAGE_BODY_LENGTH = 5000;
 /** Most messages a host can write to one event's guests in a day. */
 export const MAX_MESSAGES_PER_DAY = 5;
+export const TOO_MANY_MESSAGES = `You can send ${MAX_MESSAGES_PER_DAY} messages a day. Try again tomorrow.`;
 
 export interface EventMessage {
   id: string;
@@ -275,6 +280,12 @@ export interface EventMessage {
    * host's page reads it.
    */
   tag_name?: string | null;
+  /**
+   * The send it came from (src/lib/event-sends.ts), which the host's timeline
+   * shows in its place. Null for one written before messages were sends, or
+   * to one guest from their row.
+   */
+  send_id?: string | null;
   created_at: string;
 }
 
@@ -296,15 +307,21 @@ export type InvitationUpdate = Pick<EventMessage, "id" | "subject" | "body" | "c
  * sees the invitation, and the message was meant for that tag. A host can
  * edit or delete only these.
  */
-export function showsOnInvitation(message: Pick<EventMessage, "kind" | "body"> & { tag_name?: string | null }): boolean {
+export function showsOnInvitation(
+  message: Pick<EventMessage, "kind" | "body"> & { tag_name?: string | null; audience?: string | null },
+): boolean {
   return (
-    (message.kind === "message" || message.kind === "change") && Boolean(message.body?.trim()) && !message.tag_name
+    (message.kind === "message" || message.kind === "change") &&
+    Boolean(message.body?.trim()) &&
+    !message.tag_name &&
+    // A nudge to sign up is stale once they have.
+    message.audience !== "no_signup"
   );
 }
 
 /** The messages and changes the invitation shows, newest first as given. */
 export function invitationUpdates(
-  messages: (Pick<EventMessage, "id" | "kind" | "subject" | "body" | "created_at"> & { tag_name?: string | null })[],
+  messages: (Pick<EventMessage, "id" | "kind" | "subject" | "body" | "created_at"> & { tag_name?: string | null; audience?: string | null })[],
 ): InvitationUpdate[] {
   return messages.filter(showsOnInvitation).map((m) => ({
     id: m.id,
@@ -379,6 +396,7 @@ export function updateReach(
   update: Pick<EventMessage, "kind" | "body" | "created_at"> & {
     audience?: string | null;
     guest_id?: string | null;
+    guest_ids?: string[] | null;
     tag_name?: string | null;
   },
   guests: {
@@ -708,8 +726,20 @@ export function addDays(date: string, days: number): string {
   return moved.toISOString().slice(0, 10);
 }
 
-/** Days before the reply-by date that guests who haven't replied get a reminder. */
+/** Days before the reply-by date that guests who haven't replied get a reminder, unless the host picks another day. */
 export const RSVP_REMINDER_DAYS = 3;
+
+/** The earliest the host can have it go. */
+export const MAX_RSVP_REMINDER_DAYS = 60;
+
+/** How many days before the reply-by date this event's reminder goes. */
+export function rsvpReminderDays(event: { rsvp_reminder_days?: number | null }): number {
+  const days = event.rsvp_reminder_days;
+  return typeof days === "number" && days >= 1 && days <= MAX_RSVP_REMINDER_DAYS ? Math.floor(days) : RSVP_REMINDER_DAYS;
+}
+
+/** The longest note a host can add to the day-before reminder. */
+export const MAX_DAY_BEFORE_NOTE_LENGTH = 1000;
 
 /**
  * The day Regibee reminds guests who haven't replied (processRsvpReminders),
@@ -721,13 +751,14 @@ export function autoReminderDate(
     rsvp_by: string | null;
     time_zone: string | null;
     auto_rsvp_reminder?: boolean | null;
+    rsvp_reminder_days?: number | null;
     cancelled_at?: string | null;
     rsvp_reminded_for?: string | null;
   },
   now: Date = new Date(),
 ): string | null {
   if (!event.rsvp_by || event.auto_rsvp_reminder === false || event.cancelled_at || event.rsvp_reminded_for === event.rsvp_by) return null;
-  const day = addDays(event.rsvp_by, -RSVP_REMINDER_DAYS);
+  const day = addDays(event.rsvp_by, -rsvpReminderDays(event));
   return day >= dateIn(event.time_zone, now) ? day : null;
 }
 
@@ -737,6 +768,7 @@ export interface NudgeEvent {
   rsvp_by: string | null;
   time_zone: string | null;
   auto_rsvp_reminder?: boolean | null;
+  rsvp_reminder_days?: number | null;
   cancelled_at?: string | null;
   rsvp_reminded_for?: string | null;
 }
@@ -770,7 +802,7 @@ export function guestsToNudge<T extends { invited_at: string | null; reminded_at
   if (event.cancelled_at || (event.event_date && event.event_date < today)) return [];
   let wait = REMINDER_GAP_MS;
   if (event.rsvp_by) {
-    if (autoReminderDate(event, at) || addDays(event.rsvp_by, -RSVP_REMINDER_DAYS) > today) return [];
+    if (autoReminderDate(event, at) || addDays(event.rsvp_by, -rsvpReminderDays(event)) > today) return [];
   } else if (!event.event_date || addDays(event.event_date, -NUDGE_BEFORE_EVENT_DAYS) > today) {
     wait = NUDGE_AFTER_DAYS * 24 * 60 * 60 * 1000;
   }

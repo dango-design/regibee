@@ -8,7 +8,7 @@
 // invitation from an email or a text.
 
 import { devices, expect, test, type Page } from "@playwright/test";
-import { chooseOption, confirmSend, CRON_SECRET, createAccount, createWishlist, db, signIn, uniqueEmail, waitForReact } from "../fixtures";
+import { chooseOption, confirmSend, CRON_SECRET, createAccount, createWishlist, db, newMessage, signIn, uniqueEmail, waitForReact } from "../fixtures";
 import { linkIn, waitForEmail } from "../mailbox";
 import { dateIn, nextDate } from "../../src/lib/event-updates";
 import { FlowCapture } from "./capture";
@@ -338,29 +338,24 @@ test("event hosting flow", async ({ page, browser }) => {
     note: "Counts at the top, then each guest with their answer and note. Cara still hasn't replied.",
   });
 
-  // Named: the dialog that asks first is a dialog too while it closes.
-  const dialog = page.getByRole("dialog", { name: "Message guests" });
-  await expect(async () => {
-    await page.getByRole("button", { name: "Message guests" }).click();
-    await expect(dialog).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  const dialog = await newMessage(page, "Message");
   await dialog.getByRole("textbox", { name: "Message" }).fill("Parking is behind the building. Come in through the side gate.");
   await flow.page(page, {
     id: "host-message-dialog",
-    via: "Message guests",
+    via: "New message",
     focus: dialog,
     lane: "host",
     who: HOST,
     title: "Message the guests",
     note: "The host picks who gets it (everyone going, by default) and writes a message.",
   });
-  await dialog.getByRole("button", { name: /^Send to \d+ guests?$/ }).click();
+  await dialog.getByRole("button", { name: /^Send message to \d+ guests?$/ }).click();
   await confirmSend(page);
   await expect(dialog).toBeHidden();
   const messageEmail = await waitForEmail(annEmail, /^About /);
   await flow.email(browser, messageEmail, {
     id: "email-host-message",
-    via: "Send to 1 guest",
+    via: "Send message to 1 guest",
     who: "Ann (guest)",
     title: "Email: the host's message",
     note: "From the host's name, and a reply goes straight to her.",

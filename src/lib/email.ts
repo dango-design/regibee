@@ -1313,7 +1313,10 @@ export async function sendEventInvitations(opts: Parameters<typeof emailInvitati
     event,
     opts.guests.filter((g) => sent.has(g.token)),
     {
-      notice: eventSendPush(event, invitationSubject(opts), send ? sendFromName(send.content, hostName) : hostName),
+      notice:
+        send?.kind === "message"
+          ? guestMessagePush(event, sendFromName(send.content, hostName), invitationSubject(opts), send.content.message)
+          : eventSendPush(event, invitationSubject(opts), send ? sendFromName(send.content, hostName) : hostName),
       kind: SEND_PUSH_KINDS[kind],
     },
   );
@@ -1324,6 +1327,7 @@ const SEND_PUSH_KINDS: Record<SendKind, PushKind> = {
   invitation: "invitation",
   save_the_date: "save_the_date",
   reminder: "rsvp_reminder",
+  message: "event_message",
 };
 
 function invitationSubject(opts: Pick<Parameters<typeof emailInvitations>[0], "event" | "send" | "reminder">): string {
@@ -2087,6 +2091,7 @@ export async function sendDayBeforeReminders(opts: {
           calendarUrl: googleCalendarUrl(event, eventUrl),
           icsUrl: calendarFileUrl(opts.event.slug, guest.token),
           signups: guest.signups,
+          note: opts.event.day_before_note,
         }),
       };
     }),

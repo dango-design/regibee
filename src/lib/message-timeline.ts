@@ -1,0 +1,350 @@
+// The host's Messages tab as one timeline: every email to guests in the order
+// it goes, from the invitation to the event. What went out is above "Today".
+// Below it are drafts, scheduled emails, the two reminders Regibee sends by
+// itself, and suggestions. Each row says who it's for and why it goes then.
+//
+// A suggestion is only a row: nothing is saved and nothing goes until the
+// host writes it. They can turn one down (events.dismissed_suggestions).
+//
+// Only relative imports of shared files, so the phone app can use it. The
+// website's is src/components/message-timeline.tsx.
+
+import {
+  guestsInGroup,
+  isUnsentCopy,
+  readInviteMethod,
+  sendGroupLabel,
+  sendKindLabel,
+  type EventSendSummary,
+  type GroupGuest,
+  type SendKind,
+  type SendTo,
+} from "./event-sends.ts";
+import { addDays, dateIn, rsvpReminderDays, type EventMessage } from "./event-updates.ts";
+
+export type Suggestion = "invitation" | "reply_reminder" | "signup";
+export const SUGGESTIONS: Suggestion[] = ["invitation", "reply_reminder", "signup"];
+
+export function isSuggestion(value: unknown): value is Suggestion {
+  return typeof value === "string" && (SUGGESTIONS as string[]).includes(value);
+}
+
+/** How long before the event an invitation usually goes. */
+export const INVITE_DAYS_BEFORE = 28;
+/** How long after the invitation a reminder to reply helps, with no reply-by date to count back from. */
+export const REPLY_REMINDER_DAYS_AFTER = 10;
+/** How long before the event to ask again about the sign-up sheet. */
+export const SIGNUP_DAYS_BEFORE = 7;
+
+/** What the timeline reads from the event. */
+export interface TimelineEvent {
+  event_date: string | null;
+  rsvp_by: string | null;
+  time_zone: string | null;
+  cancelled_at?: string | null;
+  auto_rsvp_reminder?: boolean | null;
+  rsvp_reminder_days?: number | null;
+  rsvp_reminded_for?: string | null;
+  remind_day_before?: boolean | null;
+  reminded_for?: string | null;
+  dismissed_suggestions?: string[] | null;
+}
+
+export type TimelineGuest = GroupGuest & {
+  invited_at: string | null;
+  email: string | null;
+  email_hidden?: boolean;
+  invite_method?: string | null;
+};
+
+/** The sign-up sheet, when the event has one that isn't a meal train's. */
+export interface TimelineSignup {
+  /** The ids of the guests who signed up for something. */
+  signedUp: ReadonlySet<string>;
+  /** Something is still open to sign up for. */
+  open: boolean;
+}
+
+/** Every invitation the host sent, on one row however many times they sent some. */
+export interface InvitationsItem {
+  type: "invitations";
+  id: "invitations";
+  at: string;
+  /** Oldest first. Empty when every invitation went another way. */
+  sends: EventSendSummary[];
+  /** Guests the emails reached. */
+  reached: number;
+  /** Guests invited by text, in person or by mail, or by an email from before sends were kept. */
+  otherWays: number;
+  /** Of everyone invited. */
+  opened: number;
+  replied: number;
+  bounced: number;
+  /** Guests on the list with no invitation, sent or scheduled. */
+  notInvited: string[];
+}
+
+export type TimelineItem =
+  | InvitationsItem
+  /** `message` is what the invitation shows for a message that was sent, or null once the host took it off. */
+  | { type: "send"; id: string; at: string | null; send: EventSendSummary; message: EventMessage | null }
+  /** A change notice, the day-before reminder, or a message that isn't a send. */
+  | { type: "message"; id: string; at: string; message: EventMessage }
+  /** A reminder Regibee will send by itself. `on` is false when the host turned it off. */
+  | { type: "automatic"; id: "reply_reminder" | "day_before"; date: string; on: boolean; count: number }
+  /** `date` is null for "now". */
+  | { type: "suggestion"; id: Suggestion; date: string | null; count: number }
+  | { type: "event"; id: "event"; date: string };
+
+export interface MessageTimeline {
+  /** What went out, oldest first. The event too, once it's over. */
+  past: TimelineItem[];
+  /** What's still to go: drafts first, since they have no day yet, then by day. */
+  upcoming: TimelineItem[];
+  today: string;
+}
+
+const ms = (at: string | null | undefined) => (at ? Date.parse(at) || 0 : 0);
+
+// The daily job sends the reminders at 15:00 UTC. A suggestion goes after
+// them and the event last, when they're on the same day.
+function order(item: TimelineItem): number {
+  if (item.type === "automatic") return Date.parse(`${item.date}T15:00:00Z`);
+  if (item.type === "suggestion") return item.date ? Date.parse(`${item.date}T16:00:00Z`) : 0;
+  if (item.type === "event") return Date.parse(`${item.date}T23:59:00Z`);
+  return ms(item.at);
+}
+
+const isWaiting = (send: EventSendSummary) => send.status === "scheduled" || send.status === "sending";
+const pendingWithInvitation = (g: TimelineGuest) =>
+  g.rsvp_status === "pending" && Boolean(g.invited_at) && !readInviteMethod(g.invite_method) && (Boolean(g.email) || Boolean(g.email_hidden));
+
+function invitationsItem(sends: readonly EventSendSummary[], guests: readonly TimelineGuest[]): InvitationsItem | null {
+  const sent = sends
+    .filter((s) => s.kind === "invitation" && s.status === "sent")
+    .sort((a, b) => ms(a.sentAt) - ms(b.sentAt));
+  // Guests taken off the list since still count as reached.
+  const results = new Map<string, string>();
+  for (const send of sent) for (const [id, result] of Object.entries(send.results ?? {})) results.set(id, result);
+  const others = guests.filter((g) => (g.invited_at || readInviteMethod(g.invite_method)) && !results.has(g.id));
+  const starts = [...sent.map((s) => s.sentAt ?? s.createdAt), ...others.map((g) => g.invited_at)].filter((at): at is string => Boolean(at));
+  if (starts.length === 0) return null;
+  const waiting = new Set(sends.filter((s) => s.kind === "invitation" && isWaiting(s)).flatMap((s) => s.guestIds));
+  const invited = guests.filter((g) => results.has(g.id) || others.includes(g));
+  return {
+    type: "invitations",
+    id: "invitations",
+    at: starts.reduce((a, b) => (ms(b) < ms(a) ? b : a)),
+    sends: sent,
+    // Sends from before each guest's result was kept only have a count.
+    reached: results.size || sent.reduce((n, s) => n + s.sentCount, 0),
+    // Without results, an emailed guest can't be told from one invited another way.
+    otherWays: sent.length > 0 && results.size === 0 ? 0 : others.length,
+    opened: invited.filter((g) => results.get(g.id) === "opened" || g.first_opened_at).length,
+    replied: invited.filter((g) => g.rsvp_status !== "pending").length,
+    bounced: [...results.values()].filter((r) => r === "bounced").length,
+    notInvited: guests.filter((g) => needsInvitation(g) && !waiting.has(g.id)).map((g) => g.id),
+  };
+}
+
+/** A guest the host added who hasn't been invited any way, and hasn't answered. */
+function needsInvitation(guest: TimelineGuest): boolean {
+  return guest.rsvp_status === "pending" && !guest.invited_at && !readInviteMethod(guest.invite_method);
+}
+
+function automaticItems(event: TimelineEvent, guests: readonly TimelineGuest[], today: string, mailedExchange: boolean): TimelineItem[] {
+  const items: TimelineItem[] = [];
+  if (event.rsvp_by && event.rsvp_reminded_for !== event.rsvp_by) {
+    const date = addDays(event.rsvp_by, -rsvpReminderDays(event));
+    if (date >= today) {
+      items.push({
+        type: "automatic",
+        id: "reply_reminder",
+        date,
+        on: event.auto_rsvp_reminder !== false,
+        count: guests.filter(pendingWithInvitation).length,
+      });
+    }
+  }
+  // A mailed gift exchange has no get-together to remind anyone about.
+  if (event.event_date && event.reminded_for !== event.event_date && !mailedExchange) {
+    const date = addDays(event.event_date, -1);
+    if (date >= today) {
+      items.push({
+        type: "automatic",
+        id: "day_before",
+        date,
+        on: event.remind_day_before !== false,
+        count: guests.filter((g) => g.rsvp_status === "yes").length,
+      });
+    }
+  }
+  return items;
+}
+
+/** Whether the host already wrote, scheduled or sent something for this group or kind. */
+function alreadyOn(sends: readonly EventSendSummary[], kind: SendKind, group?: SendTo["group"]): boolean {
+  return sends.some((s) => s.kind === kind && !s.automatic && (kind === "message" ? s.to?.group === group : !isUnsentCopy(s)));
+}
+
+function suggestedItems(
+  event: TimelineEvent,
+  guests: readonly TimelineGuest[],
+  sends: readonly EventSendSummary[],
+  invitations: InvitationsItem | null,
+  signup: TimelineSignup | null,
+  today: string,
+): TimelineItem[] {
+  const items: TimelineItem[] = [];
+  const dismissed = new Set(event.dismissed_suggestions ?? []);
+  // A day that has come is "now".
+  const from = (date: string) => (date > today ? date : null);
+
+  // Every event needs this one, so it can't be turned down.
+  if (!invitations && !sends.some((s) => s.kind === "invitation")) {
+    items.push({
+      type: "suggestion",
+      id: "invitation",
+      date: event.event_date ? from(addDays(event.event_date, -INVITE_DAYS_BEFORE)) : null,
+      count: guests.filter(needsInvitation).length,
+    });
+  }
+
+  // The day before, the event has its own reminder, and it's too late for these.
+  const last = event.event_date && addDays(event.event_date, -2);
+  if (last && last < today) return items;
+
+  const waitingOn = guests.filter(pendingWithInvitation).length;
+  if (
+    invitations &&
+    !event.rsvp_by &&
+    waitingOn > 0 &&
+    !dismissed.has("reply_reminder") &&
+    !alreadyOn(sends, "reminder") &&
+    !alreadyOn(sends, "message", "pending")
+  ) {
+    const date = addDays(dateIn(event.time_zone, new Date(invitations.at)), REPLY_REMINDER_DAYS_AFTER);
+    items.push({ type: "suggestion", id: "reply_reminder", date: from(last && date > last ? last : date), count: waitingOn });
+  }
+
+  if (signup?.open && event.event_date && !dismissed.has("signup") && !alreadyOn(sends, "message", "no_signup")) {
+    const count = guestsInGroup({ group: "no_signup", tagId: null }, guests, signup.signedUp).length;
+    if (count > 0) items.push({ type: "suggestion", id: "signup", date: from(addDays(event.event_date, -SIGNUP_DAYS_BEFORE)), count });
+  }
+  return items;
+}
+
+/** Puts an event's emails to guests on one timeline. */
+export function messageTimeline(opts: {
+  event: TimelineEvent;
+  guests: readonly TimelineGuest[];
+  /** Every send, messages included. */
+  sends: readonly EventSendSummary[];
+  /** What event_messages holds: messages, change notices and day-before reminders. */
+  messages: readonly EventMessage[];
+  signup?: TimelineSignup | null;
+  /** The event is a gift exchange by mail, with no get-together. */
+  mailedExchange?: boolean;
+  /** The composer can't open, as in the demo, so nothing is suggested. */
+  noSuggestions?: boolean;
+  now?: Date;
+}): MessageTimeline {
+  const { event, guests, sends, messages, signup = null, mailedExchange = false, noSuggestions = false, now = new Date() } = opts;
+  const today = dateIn(event.time_zone, now);
+  const invitations = invitationsItem(sends, guests);
+  const ids = new Set(sends.map((s) => s.id));
+
+  const past: TimelineItem[] = [
+    ...(invitations ? [invitations] : []),
+    ...sends
+      .filter((s) => s.status === "sent" && s.kind !== "invitation")
+      .map((send) => ({
+        type: "send" as const,
+        id: send.id,
+        at: send.sentAt ?? send.createdAt,
+        send,
+        message: messages.find((m) => m.send_id === send.id) ?? null,
+      })),
+    // A message that came from a send is on its row.
+    ...messages
+      .filter((m) => !m.send_id || !ids.has(m.send_id))
+      .map((message) => ({ type: "message" as const, id: message.id, at: message.created_at, message })),
+  ];
+
+  const over = Boolean(event.event_date && event.event_date < today);
+  const drafts = sends.filter((s) => s.status === "draft").sort((a, b) => ms(b.updatedAt ?? b.createdAt) - ms(a.updatedAt ?? a.createdAt));
+  const upcoming: TimelineItem[] = sends
+    .filter(isWaiting)
+    .map((send) => ({ type: "send" as const, id: send.id, at: send.sendAt, send, message: null }));
+  if (!event.cancelled_at && !over) {
+    upcoming.push(...automaticItems(event, guests, today, mailedExchange));
+    if (!noSuggestions) upcoming.push(...suggestedItems(event, guests, sends, invitations, signup, today));
+  }
+  if (event.event_date) (over ? past : upcoming).push({ type: "event", id: "event", date: event.event_date });
+
+  const byTime = (a: TimelineItem, b: TimelineItem) => order(a) - order(b);
+  return {
+    past: past.sort(byTime),
+    upcoming: [
+      ...drafts.map((send) => ({ type: "send" as const, id: send.id, at: null, send, message: null })),
+      ...upcoming.sort(byTime),
+    ],
+    today,
+  };
+}
+
+// ── The words on each row ────────────────────────────────────
+
+const guestsWord = (n: number, one: string, many: string) => (n === 1 ? `1 guest ${one}` : `${n} guests ${many}`);
+
+/** "Invitation", "Reminder to reply", "Save the date", or a message's own subject. */
+export function sendTitle(send: Pick<EventSendSummary, "kind">, subject: string): string {
+  if (send.kind === "message") return subject;
+  return send.kind === "reminder" ? "Reminder to reply" : sendKindLabel(send.kind);
+}
+
+/** Who a group send is for: "Everyone going", "Family, everyone going". `tagName` is the tag's, while it exists. */
+export function sendToLabel(to: SendTo, tagName?: string | null): string {
+  const label = sendGroupLabel(to.group);
+  return to.tagId ? `${tagName ?? "A deleted tag"}, ${label.charAt(0).toLowerCase()}${label.slice(1)}` : label;
+}
+
+/** A reminder Regibee sends by itself: what it is, who gets it and why then. */
+export function automaticWords(
+  item: Extract<TimelineItem, { type: "automatic" }>,
+  event: Pick<TimelineEvent, "rsvp_reminder_days">,
+): { title: string; who: string; why: string | null } {
+  if (item.id === "day_before") {
+    return { title: "Day-before reminder", who: `Everyone going, ${item.count} now`, why: null };
+  }
+  const days = rsvpReminderDays(event);
+  return {
+    title: "Reminder to reply",
+    who: `Guests who haven't replied, ${item.count} now`,
+    why: `${days === 1 ? "The day" : `${days} days`} before your reply-by date`,
+  };
+}
+
+/** A suggestion: what it is, who it's for and why then. */
+export function suggestionWords(item: Extract<TimelineItem, { type: "suggestion" }>): { title: string; who: string; why: string | null } {
+  switch (item.id) {
+    case "invitation":
+      return {
+        title: "Invitation",
+        who: item.count > 0 ? `${guestsWord(item.count, "isn't", "aren't")} invited yet` : "You can write it before you add guests",
+        why: item.date ? "About a month before the event" : null,
+      };
+    case "reply_reminder":
+      return {
+        title: "Reminder to reply",
+        who: guestsWord(item.count, "hasn't replied", "haven't replied"),
+        why: item.date ? "A week or two after the invitation" : null,
+      };
+    case "signup":
+      return {
+        title: "Sign-up reminder",
+        who: `${guestsWord(item.count, "is", "are")} coming and ${item.count === 1 ? "hasn't" : "haven't"} signed up`,
+        why: item.date ? "A week before the event" : null,
+      };
+  }
+}

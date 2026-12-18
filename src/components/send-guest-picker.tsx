@@ -161,7 +161,7 @@ export function SendGuestPicker({
             {PICK_FILTERS.map(({ id, label }) => {
               const count = filtered(id, chosen).length;
               // An answer nobody gave, and "Selected" with nobody in it, take room for nothing.
-              if (count === 0 && filter !== id && id !== "not_sent" && id !== "all") return null;
+              if (count === 0 && filter !== id && (id !== "not_sent" || kind === "message") && id !== "all") return null;
               return (
                 <button
                   key={id}

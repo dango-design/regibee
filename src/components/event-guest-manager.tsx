@@ -312,6 +312,8 @@ export interface EventGuestManagerProps {
   sends?: EventSendSummary[];
   /** The messages sent to guests, so the composer counts them among the emails each guest got. */
   messages?: { guest_ids?: string[] | null }[];
+  /** The ids of the guests who signed up for something, for a message to the ones who haven't. */
+  signedUp?: string[];
   /** Stand-ins for the composer's server actions, for stories. */
   sendActions?: Partial<SendActions>;
 }
@@ -424,6 +426,7 @@ export function EventGuestManager({
   timeZone = null,
   sendSetup,
   sends = [],
+  signedUp,
   messages,
   sendActions,
 }: EventGuestManagerProps) {
@@ -1083,8 +1086,10 @@ export function EventGuestManager({
               sendSetup
                 ? () =>
                     setComposing({
-                      // Guests not sent anything yet get the invitation; anyone else, too, unless the host picks another.
-                      kind: "invitation",
+                      // The invitation while anyone picked needs it. Once they all have it, it's about something else.
+                      kind: selectedGuests.every((g) => g.invited_at || g.invite_method || g.rsvp_status !== "pending")
+                        ? "message"
+                        : "invitation",
                       guestIds: selectedGuests.map((g) => g.id),
                     })
                 : undefined
@@ -1308,6 +1313,7 @@ export function EventGuestManager({
           sends={sends}
           messages={messages}
           tags={tags}
+          signedUp={signedUp}
           replyToEmail={replyToEmail}
           actions={sendActions}
         />

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import type { EventPageData } from "@/lib/events-page-types";
 import { guestForHost } from "@/lib/events";
-import { sampleEvent, sampleGuests, sampleJoinRequests, sampleSendSetup, sampleSends } from "@/lib/event-sample-data";
+import { sampleEvent, sampleGuests, sampleJoinRequests, sampleMessageSends, sampleSendSetup, sampleSends } from "@/lib/event-sample-data";
 import { PHONE_MODES } from "@/stories/viewports";
 import { EventManageView } from "./event-manage-view";
 import { leadsTo } from "@/stories/flows/flow-edges";
@@ -93,12 +93,13 @@ export const GuestsTab: Story = {
   parameters: { chromatic: { disableSnapshot: false }, ...onTab("guests") },
 };
 
-/** Who each email went to. A click on one opens it. */
+/** Every email to guests on one timeline, sent and still to go. */
 export const MessagesTab: Story = {
   args: {
     data: {
       ...ownerPage,
       sends: sampleSends,
+      messageSends: sampleMessageSends,
       sendSetup: sampleSendSetup,
       messages: [
         {

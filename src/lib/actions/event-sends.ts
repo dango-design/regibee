@@ -6,7 +6,14 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getEventForManager, getEventGuests } from "@/lib/events-server";
 import { VIEW_ONLY_ERROR } from "@/lib/event-host-roles";
 import { withStopped } from "@/lib/email-bounces";
-import { familyEmails } from "@/lib/event-updates";
+import {
+  MAX_DAY_BEFORE_NOTE_LENGTH,
+  MAX_RSVP_REMINDER_DAYS,
+  TOO_MANY_MESSAGES,
+  autoReminderDate,
+  familyEmails,
+} from "@/lib/event-updates";
+import { SUGGESTIONS, isSuggestion } from "@/lib/message-timeline";
 import { eventEmailDetails, sendTestInvitation } from "@/lib/email";
 import { eventInvitationHtml } from "@/lib/email-templates";
 import { withAddressFor } from "@/lib/signups";
@@ -17,16 +24,28 @@ import {
   cleanSendContent,
   greetingName,
   isSendKind,
+  messagePosting,
   readInviteMethod,
+  readSendTo,
   sendAudience,
   sendGiftsPath,
   sendSubject,
   sendTimeProblem,
   type SendKind,
+  type SendTo,
 } from "@/lib/event-sends";
 import { designCardUrl } from "@/lib/share-links-server";
 import { eventEmailColors } from "@/lib/event-email-colors";
-import { deliverSend, getSend, loadSendContext, senderName, sendReplies, underTestLimit } from "@/lib/event-sends-server";
+import {
+  atMessageLimit,
+  deliverSend,
+  getSend,
+  loadSendContext,
+  senderName,
+  sendReplies,
+  sendTargets,
+  underTestLimit,
+} from "@/lib/event-sends-server";
 import { looksLikeEmail, normalizeEmail } from "@/lib/email-address";
 import { NO_TESTS_LEFT } from "@/lib/account-levels";
 import { noEmailsMessage, reserveEmails, settleEmails } from "@/lib/email-budget";
@@ -34,7 +53,8 @@ import { withoutStopped } from "@/lib/email-bounces-server";
 import type { EventDetails } from "@/lib/events";
 
 // Sends (src/lib/event-sends.ts): a host emails an invitation, a save the
-// date or a reminder to guests they picked, now or later, and keeps drafts.
+// date, a reminder or a message to guests they picked or to a group, now or
+// later, and keeps drafts.
 // The website's composer and the phone app call these. A send to go now
 // waits SEND_UNDO_SECONDS so the host can undo it; the page then calls
 // deliverEventSend, and the hourly job sends anything left waiting.
@@ -69,9 +89,11 @@ export interface SendInput {
   /** The host's choices (SendContent). Anything missing takes the default. */
   content: unknown;
   guestIds: string[];
+  /** A group to send it to instead, worked out again when it goes. */
+  to?: SendTo | null;
   /** When to send it, as an ISO time. Leave it out to send now, after the undo wait. */
   sendAt?: string | null;
-  /** A draft this send comes from. It becomes the send. */
+  /** The draft this send comes from, or the scheduled send being changed. It becomes the send. */
   draftId?: string | null;
 }
 
@@ -97,20 +119,30 @@ export async function sendEventEmail(
   }
 
   const all = withStopped(await getEventGuests(eventId), event);
-  const ids = new Set(Array.isArray(input.guestIds) ? input.guestIds : []);
-  const picked = all.filter((g) => ids.has(g.id));
+  const to = readSendTo(input.to);
+  const picked = await sendTargets(eventId, { guestIds: Array.isArray(input.guestIds) ? input.guestIds : [], to }, all);
   const audience = sendAudience(input.kind, picked, Date.now(), all).send;
-  if (audience.length === 0) return { error: "No one you picked can get this email." };
+  // A message with nobody to email can still be posted for guests the host
+  // texted the link. One scheduled for a group can go before anyone is in it.
+  const posting = input.kind === "message" && to ? messagePosting(to) : "nowhere";
+  const posts = posting === "everyone" || (posting === "guests" && picked.length > 0);
+  if (audience.length === 0 && !posts && !(later && to)) return { error: "No one you picked can get this email." };
 
   const { context } = await loadSendContext(event);
   const content = cleanSendContent(input.content, input.kind, context);
+  if (input.kind === "message") {
+    if (!content.message) return { error: "Write your message." };
+    if (await atMessageLimit(eventId, later ? new Date(later) : new Date(), input.draftId)) return { error: TOO_MANY_MESSAGES };
+  }
   const sendAt = later ? new Date(later).toISOString() : new Date(Date.now() + SEND_UNDO_SECONDS * 1000).toISOString();
   const row = {
     event_id: eventId,
     kind: input.kind,
     status: "scheduled",
     content,
-    guest_ids: picked.map((g) => g.id),
+    // A group's guests are worked out when it goes.
+    guest_ids: to ? [] : picked.map((g) => g.id),
+    send_to: to,
     send_at: sendAt,
     created_by: user.id,
     updated_at: new Date().toISOString(),
@@ -123,10 +155,14 @@ export async function sendEventEmail(
       .update(row)
       .eq("id", input.draftId)
       .eq("event_id", eventId)
-      .eq("status", "draft")
+      .in("status", ["draft", "scheduled"])
       .select("id")
       .maybeSingle();
     sendId = (data?.id as string | undefined) ?? null;
+    // A scheduled one the hourly job took while the host was changing it:
+    // saving a new one would email everyone twice.
+    const before = sendId ? null : await getSend(eventId, input.draftId);
+    if (before && before.status !== "draft") return { error: "It already went." };
   }
   if (!sendId) {
     const { data, error } = await supabaseAdmin.from("event_sends").insert(row).select("id").single();
@@ -173,14 +209,16 @@ export async function deliverEventSend(
 /**
  * Stops a send that hasn't gone yet. It goes back to being a draft, to change
  * and send again. With `undo`, the draft keeps no guests, so the composer
- * opens with it next time, whoever the host picks (sendStart).
+ * opens with it next time, whoever the host picks (sendStart). A message
+ * keeps its guests: it's a draft of its own.
  */
 export async function cancelEventSend(eventId: string, sendId: string, opts?: { undo?: boolean }): Promise<Result> {
   const access = await requireEditor(eventId);
   if (access.error !== null) return { error: access.error };
+  const copy = opts?.undo && (await getSend(eventId, sendId))?.kind !== "message";
   const { data } = await supabaseAdmin
     .from("event_sends")
-    .update({ status: "draft", send_at: null, updated_at: new Date().toISOString(), ...(opts?.undo && { guest_ids: [] }) })
+    .update({ status: "draft", send_at: null, updated_at: new Date().toISOString(), ...(copy && { guest_ids: [], send_to: null }) })
     .eq("id", sendId).eq("event_id", eventId).eq("status", "scheduled").select("id");
   revalidateEvent(access.event);
   if (!data || data.length === 0) {
@@ -193,18 +231,20 @@ export async function cancelEventSend(eventId: string, sendId: string, opts?: { 
 /** Saves the composer as a draft, new or over an earlier draft. */
 export async function saveSendDraft(
   eventId: string,
-  input: { draftId?: string | null; kind: SendKind; content: unknown; guestIds: string[] },
+  input: { draftId?: string | null; kind: SendKind; content: unknown; guestIds: string[]; to?: SendTo | null },
 ): Promise<Result<{ sendId: string }>> {
   const access = await requireEditor(eventId);
   if (access.error !== null) return { error: access.error };
   if (!isSendKind(input?.kind)) return { error: "Pick what to send." };
   const { context } = await loadSendContext(access.event);
+  const to = readSendTo(input.to);
   const row = {
     event_id: eventId,
     kind: input.kind,
     status: "draft",
     content: cleanSendContent(input.content, input.kind, context),
-    guest_ids: (await guestsOnEvent(eventId, input.guestIds)).map((g) => g.id),
+    guest_ids: to ? [] : (await guestsOnEvent(eventId, input.guestIds)).map((g) => g.id),
+    send_to: to,
     send_at: null,
     created_by: access.user.id,
     updated_at: new Date().toISOString(),
@@ -362,4 +402,72 @@ export async function sendTestEmail(
   });
   if (reservation) await settleEmails(reservation, error === null ? 1 : 0);
   return error === null ? { error: null, to } : { error };
+}
+
+// ── The reminders Regibee sends by itself, and suggestions ───
+
+async function saveEventColumns(event: EventDetails, columns: Record<string, unknown>): Promise<Result> {
+  const { error } = await supabaseAdmin.from("events").update(columns).eq("id", event.id);
+  if (error) {
+    console.error("[sends] Failed to save an automatic reminder:", error.message);
+    return { error: "That didn't save. Try again." };
+  }
+  revalidateEvent(event);
+  return { error: null };
+}
+
+/**
+ * Changes the reminder Regibee sends before the reply-by date: its words, how
+ * many days before it goes, or whether it goes at all. Anything left out
+ * stays. Null `content` goes back to the usual one, with the latest
+ * invitation's look.
+ */
+export async function saveReplyReminder(
+  eventId: string,
+  input: { on?: boolean; days?: number; content?: unknown },
+): Promise<Result> {
+  const access = await requireEditor(eventId);
+  if (access.error !== null) return { error: access.error };
+  const { event } = access;
+  const columns: Record<string, unknown> = {};
+  if (typeof input?.on === "boolean") columns.auto_rsvp_reminder = input.on;
+  if (input?.days !== undefined) {
+    const days = Number(input.days);
+    if (!Number.isInteger(days) || days < 1 || days > MAX_RSVP_REMINDER_DAYS) return { error: "Pick a day before your reply-by date." };
+    // Moving it to a day that has passed would turn it off without saying so.
+    if (!autoReminderDate({ ...event, auto_rsvp_reminder: true, rsvp_reminder_days: days })) {
+      return { error: "That day has passed. Pick a later one." };
+    }
+    columns.rsvp_reminder_days = days;
+  }
+  if (input?.content !== undefined) {
+    const { context } = await loadSendContext(event);
+    columns.rsvp_reminder_content = input.content === null ? null : cleanSendContent(input.content, "reminder", context);
+  }
+  if (Object.keys(columns).length === 0) return { error: null };
+  return saveEventColumns(event, columns);
+}
+
+/** Changes the reminder to everyone going the day before: the host's note in it, or whether it goes. */
+export async function saveDayBeforeReminder(eventId: string, input: { on?: boolean; note?: string | null }): Promise<Result> {
+  const access = await requireEditor(eventId);
+  if (access.error !== null) return { error: access.error };
+  const columns: Record<string, unknown> = {};
+  if (typeof input?.on === "boolean") columns.remind_day_before = input.on;
+  if (input?.note !== undefined) {
+    columns.day_before_note = String(input.note ?? "").trim().slice(0, MAX_DAY_BEFORE_NOTE_LENGTH) || null;
+  }
+  if (Object.keys(columns).length === 0) return { error: null };
+  return saveEventColumns(access.event, columns);
+}
+
+/** Takes a suggestion off the host's timeline, or puts it back. */
+export async function dismissSuggestion(eventId: string, suggestion: string, dismissed = true): Promise<Result> {
+  const access = await requireEditor(eventId);
+  if (access.error !== null) return { error: access.error };
+  if (!isSuggestion(suggestion)) return { error: "That suggestion isn't there anymore." };
+  const now = new Set((access.event.dismissed_suggestions ?? []).filter(isSuggestion));
+  if (dismissed) now.add(suggestion);
+  else now.delete(suggestion);
+  return saveEventColumns(access.event, { dismissed_suggestions: SUGGESTIONS.filter((id) => now.has(id)) });
 }

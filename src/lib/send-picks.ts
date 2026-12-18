@@ -86,6 +86,8 @@ export function stillNeeds<G extends PickGuest>(
 ): boolean {
   if (guest.rsvp_status !== "pending" || readInviteMethod(guest.invite_method)) return false;
   if (kind === "reminder" && !guest.invited_at) return false;
+  // Nobody is due a message: each is about something new.
+  if (kind === "message") return false;
   return sentSoFar(kind, guest, sends, everyone) === null;
 }
 

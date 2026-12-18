@@ -261,7 +261,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
       : updatesForGuest(
           allUpdates.filter((u) => updateShowsTo(u, viewing)),
           guest,
-        ).map(({ audience: _audience, guest_id: _guestId, ...update }) => update);
+        ).map(({ audience: _audience, guest_id: _guestId, guest_ids: _guestIds, ...update }) => update);
 
   // Group gifts started from this event, on a guest's own link only. Gifts
   // for lists the guest manages stay hidden, so their surprise holds.

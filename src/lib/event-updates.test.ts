@@ -22,6 +22,7 @@ import {
   readWhenAndWhere,
   guestsToNudge,
   remindableGuests,
+  autoReminderDate,
   showsOnInvitation,
   unremindableGuests,
   updateShowsTo,
@@ -401,4 +402,23 @@ test("a host's message shows to everyone, to its audience, or to one guest", () 
 test("a reminder and a message to a tag are never on the invitation", () => {
   assert.equal(updateReach({ ...dateChange, kind: "reminder", body: null }, reachGuests), null);
   assert.equal(updateReach({ ...dateChange, kind: "message", tag_name: "Family" }, reachGuests), null);
+});
+
+test("the reminder to reply goes on the day the host picked", () => {
+  const event = { rsvp_by: "2026-03-07", time_zone: "America/Los_Angeles" };
+  const now = new Date("2026-02-20T18:00:00Z");
+  assert.equal(autoReminderDate(event, now), "2026-03-04");
+  assert.equal(autoReminderDate({ ...event, rsvp_reminder_days: 7 }, now), "2026-02-28");
+  // Something that isn't a number of days falls back to the usual 3.
+  assert.equal(autoReminderDate({ ...event, rsvp_reminder_days: 0 }, now), "2026-03-04");
+});
+
+test("a message to picked guests shows on their links only, and a nudge to sign up on none", () => {
+  const guest = (id: string) => ({ id, rsvp_status: "yes" });
+  const picked = { audience: "picked", guest_ids: ["a", "b"] };
+  assert.equal(updateShowsTo(picked, guest("a")), true);
+  assert.equal(updateShowsTo(picked, guest("c")), false);
+  assert.equal(updateShowsTo(picked, null), false);
+  assert.equal(showsOnInvitation({ kind: "message", body: "Pick a dish.", audience: "no_signup" }), false);
+  assert.equal(showsOnInvitation({ kind: "message", body: "Park out back.", audience: "picked" }), true);
 });

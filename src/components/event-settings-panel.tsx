@@ -19,6 +19,7 @@ import {
 import { ChoiceRow, EditRow, LinkRow, SettingGroup, SwitchRow, useEventSettings } from "@/components/setting-rows";
 import { GUEST_LIST_WHEN, guestListGroups, guestListGroupsLabel } from "@/lib/event-guest-list";
 import { JOIN_MODES, joinMode } from "@/lib/event-rsvp-rules";
+import { rsvpReminderDays } from "@/lib/event-updates";
 import type { EventDetails } from "@/lib/events";
 import { partyLimitChoices, partyLimitText } from "@/lib/party-limits";
 import { storedQuestions } from "@/lib/rsvp-questions";
@@ -32,6 +33,7 @@ type SettingsEvent = Pick<
   | "rsvp_by"
   | "close_at_rsvp_by"
   | "auto_rsvp_reminder"
+  | "rsvp_reminder_days"
   | "ask_kids"
   | "rsvp_questions"
   | "hide_address"
@@ -118,7 +120,7 @@ export function EventSettingsPanel({
               />
               <SwitchRow
                 sub
-                label="Remind guests who haven't replied, 3 days before"
+                label={`Remind guests who haven't replied, ${rsvpReminderDays(event) === 1 ? "the day" : `${rsvpReminderDays(event)} days`} before`}
                 value={event.auto_rsvp_reminder ?? true}
                 onChange={(on) => ({ autoRsvpReminder: String(on) })}
               />

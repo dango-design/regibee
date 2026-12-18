@@ -98,8 +98,16 @@ export interface EventDetails {
   rsvp_questions?: RsvpQuestion[];
   /** Email everyone going a reminder the day before. */
   remind_day_before?: boolean;
-  /** Remind guests who haven't replied, 3 days before rsvp_by (src/lib/event-reminders-server.ts). */
+  /** What the day-before reminder says from the host, such as where to park. */
+  day_before_note?: string | null;
+  /** Remind guests who haven't replied, before rsvp_by (src/lib/event-reminders-server.ts). */
   auto_rsvp_reminder?: boolean;
+  /** How many days before. Read it with rsvpReminderDays (src/lib/event-updates.ts). */
+  rsvp_reminder_days?: number | null;
+  /** The host's own words for that reminder (SendContent), or null for the latest invitation's look. */
+  rsvp_reminder_content?: unknown;
+  /** The timeline's suggestions the host turned down (src/lib/message-timeline.ts). */
+  dismissed_suggestions?: string[] | null;
   /** The reply-by date that reminder last went out for. */
   rsvp_reminded_for?: string | null;
   /**

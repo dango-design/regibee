@@ -2,8 +2,8 @@
 // /api/cron/event-reminders once a day (vercel.json). They send:
 //
 // - the reminder the day before, to everyone going (#100)
-// - one RSVP reminder, 3 days before the reply-by date, to invited guests
-//   who haven't replied, unless the host turned it off
+// - one RSVP reminder, 3 days before the reply-by date or as many as the host
+//   picked, to invited guests who haven't replied, unless the host turned it off
 // - a gift exchange reminder to each Secret Santa before the event
 //
 // Each is sent once per date: a *_for column holds the date it was sent for,
@@ -23,7 +23,7 @@ import { sendDayBeforeReminders } from "@/lib/email";
 import { sendAutomaticReminder } from "@/lib/event-sends-server";
 import { sendExchangeAssignments } from "@/lib/event-email";
 import { emailedGuestIds, familyEmails } from "@/lib/event-updates";
-import { RSVP_REMINDER_DAYS, addDays, isDaysBefore, isTomorrowFor } from "@/lib/event-updates";
+import { MAX_RSVP_REMINDER_DAYS, addDays, isDaysBefore, isTomorrowFor, rsvpReminderDays } from "@/lib/event-updates";
 import { daysUntil, retryStillUseful, type ReminderKind } from "@/lib/event-reminder-retries";
 import { claimsByGuest, describeClaim } from "@/lib/signups";
 import type { EventDetails, EventGuest, GiftExchange } from "@/lib/events";
@@ -144,7 +144,7 @@ async function hostNameOf(event: EventDetails): Promise<string> {
 const RECENT_REMINDER_MS = 2 * 24 * 60 * 60 * 1000;
 
 /**
- * One reminder, RSVP_REMINDER_DAYS before the reply-by date, to the invited
+ * One reminder, rsvpReminderDays before the reply-by date, to the invited
  * guests who haven't replied. The same email as the host's Remind button.
  */
 export async function processRsvpReminders(now: Date = new Date()): Promise<ReminderJobResult> {
@@ -154,11 +154,12 @@ export async function processRsvpReminders(now: Date = new Date()): Promise<Remi
     .select("*")
     .is("cancelled_at", null)
     .eq("auto_rsvp_reminder", true)
-    .gte("rsvp_by", addDays(today, RSVP_REMINDER_DAYS - 1))
-    .lte("rsvp_by", addDays(today, RSVP_REMINDER_DAYS + 1));
+    // Each event picks its own day, checked below. A day either side is for time zones.
+    .gte("rsvp_by", today)
+    .lte("rsvp_by", addDays(today, MAX_RSVP_REMINDER_DAYS + 1));
   const due = ((data || []) as (EventDetails & { rsvp_reminded_for: string | null })[]).filter(
     (event) =>
-      isDaysBefore(event.rsvp_by, RSVP_REMINDER_DAYS, event.time_zone, now) && event.rsvp_reminded_for !== event.rsvp_by,
+      isDaysBefore(event.rsvp_by, rsvpReminderDays(event), event.time_zone, now) && event.rsvp_reminded_for !== event.rsvp_by,
   );
 
   const result: ReminderJobResult = { events: 0, emails: 0 };

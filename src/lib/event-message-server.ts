@@ -1,4 +1,7 @@
-// A host's message to guests, on the server: who it reaches and sending it.
+// A host's message to one guest from their row, on the server: who it reaches
+// and sending it. The phone app's older builds send every message this way.
+// On the website, a message to more guests is a send
+// (src/lib/event-sends-server.ts).
 // The actions in src/lib/actions/event-messages.ts check who's asking, then
 // call these. A held message goes out from src/lib/held-emails-server.ts
 // once its undo wait is over, so this lives outside the actions file: the
@@ -13,10 +16,10 @@ import { notEnoughLeftMessage } from "@/lib/account-levels";
 import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { guestsForMessage } from "@/lib/guest-tags";
 import { withStopped } from "@/lib/email-bounces";
-import { senderName } from "@/lib/event-sends-server";
+import { atMessageLimit, senderName } from "@/lib/event-sends-server";
 import type { EventDetails } from "@/lib/events";
 import {
-  MAX_MESSAGES_PER_DAY,
+  TOO_MANY_MESSAGES,
   MAX_MESSAGE_BODY_LENGTH,
   MAX_MESSAGE_SUBJECT_LENGTH,
   emailedGuestIds,
@@ -64,16 +67,7 @@ export async function planGuestMessage(event: EventDetails, raw: MessageInput) {
   if (!body) return { error: "Write your message." } as const;
 
   // A host can write a few times a day, so a message can't turn into a flood.
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const { count } = await supabaseAdmin
-    .from("event_messages")
-    .select("id", { count: "exact", head: true })
-    .eq("event_id", event.id)
-    .eq("kind", "message")
-    .gte("created_at", since);
-  if ((count ?? 0) >= MAX_MESSAGES_PER_DAY) {
-    return { error: `You can send ${MAX_MESSAGES_PER_DAY} messages a day. Try again tomorrow.` } as const;
-  }
+  if (await atMessageLimit(event.id)) return { error: TOO_MANY_MESSAGES } as const;
 
   // With a tag, only the guests who have it, then the audience among them.
   // A message to one guest ignores the tag.

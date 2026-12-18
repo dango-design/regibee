@@ -1215,7 +1215,7 @@ export function EventForm({
             <Checkbox
               isSelected={autoRsvpReminder}
               onChange={setAutoRsvpReminder}
-              label={<span className="font-normal">Remind guests who haven&apos;t replied, 3 days before the reply-by date</span>}
+              label={<span className="font-normal">Remind guests who haven&apos;t replied, before the reply-by date</span>}
             />
           )}
           <Checkbox
