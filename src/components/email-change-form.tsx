@@ -49,6 +49,14 @@ export function EmailChangeForm({
   const [error, setError] = useState("");
   const [sentAgain, setSentAgain] = useState(false);
 
+  // Changing the password ends a waiting link. The page then loads again and
+  // says so in `email`, so this follows it.
+  const [loadedEnded, setLoadedEnded] = useState(email.ended);
+  if (email.ended !== loadedEnded) {
+    setLoadedEnded(email.ended);
+    setPending(email);
+  }
+
   async function send(address: string, again = false) {
     setBusy("send");
     setError("");

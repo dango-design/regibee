@@ -68,7 +68,7 @@ A gift registry app built with Next.js, Supabase, and Tailwind CSS. It started a
 
 ### Accounts and demo
 
-- **Sign-up and password reset** - Accounts use an email and password. "Forgot password" sends a reset link by email.
+- **Sign-up and password reset** - Accounts use an email and password. "Forgot password" sends a reset link by email. The Account page changes the password.
 - **Delete account** - On the Account page and in the app. The confirmation lists what goes: registries only you manage, with their items, gifts and photos; your events, with their guest lists; your profile and follows. A registry other people help manage stays with them, and the co-manager who joined first becomes its owner. `DELETE /api/account` does it (`src/lib/account-deletion.ts`).
 - **Demo** - `/demo/dashboard` is the owner's side, signed in as the sample couple Remi & Max: a baby registry and a birthday wishlist, events with guest lists and RSVPs, following and profiles, and a guide to all of it. `/demo` is the gift giver view. No account needed, and nothing is saved. The demo pages mirror the real ones under `/demo` (`/demo/r/...`, `/demo/e/...`, `/demo/u/...`) and use the same components, with stand-ins for their server actions.
 

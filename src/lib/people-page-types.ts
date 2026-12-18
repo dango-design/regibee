@@ -123,6 +123,8 @@ export interface AccountPageData {
   giftEmails?: GiftEmails;
   /** The account's saved address, or null. Only its owner sees it. Missing from older servers. */
   shippingAddress?: string | null;
+  /** Whether the account has a password (src/lib/account-password.ts). Missing from older servers, and when it can't be read. */
+  hasPassword?: boolean;
   /** The account's email address and any change waiting. Missing from older servers. */
   email?: AccountEmail;
 }

@@ -120,6 +120,7 @@ on:
       - src/lib/payment-marks.ts
       - src/lib/people-page-types.ts
       - src/lib/account-email.ts
+      - src/lib/account-password.ts
       - src/lib/place-search.ts
       - src/lib/plan-again.ts
       - src/lib/photo-ask.ts
