@@ -664,6 +664,8 @@ export function EventSendComposer({
   };
 
   const sendTest = async () => {
+    // Enter in the address field still submits the form while the button is loading.
+    if (busy !== null) return;
     setBusy("test");
     setError("");
     setTestedTo(null);
@@ -1038,7 +1040,8 @@ export function EventSendComposer({
                 onFocus={(e) => (e.target as HTMLInputElement).select()}
                 className="flex-1"
               />
-              <Button type="submit" disabled={busy !== null}>
+              {/* Loading, not disabled, so the button someone just pressed keeps focus. */}
+              <Button type="submit" loading={busy === "test"} disabled={busy !== null && busy !== "test"}>
                 {busy === "test" ? "Sending…" : "Send test"}
               </Button>
               {/* Always on the page, so a screen reader reads the words when they come. */}

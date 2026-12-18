@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, mocked, screen, userEvent, waitFor, within } from "storybook/test";
 import { EventSendComposer } from "./event-send-composer";
 import { sampleEvent, sampleGuests, sampleSendSetup, sampleSends } from "@/lib/event-sample-data";
 import { PHONE_MODES } from "@/stories/viewports";
@@ -466,7 +466,21 @@ export const NoGuestsYet: Story = {
     await expect(to).toHaveValue("linda@example.com");
     await userEvent.clear(to);
     await userEvent.type(to, "jo@example.com");
+    // The server takes a while, so the story can look at the form while it sends.
+    let answer = () => {};
+    mocked(args.actions!.sendTest!).mockImplementationOnce(
+      (_eventId, input) => new Promise((resolve) => (answer = () => resolve({ error: null, to: input.to }))),
+    );
     await userEvent.click(dialog.getByRole("button", { name: "Send test" }));
+    // The button keeps focus, and neither it nor Enter in the field sends a second one.
+    await expect(await dialog.findByRole("button", { name: "Sending…" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(to);
+    await userEvent.keyboard("{Enter}");
+    await userEvent.tab();
+    await expect(dialog.getByRole("button", { name: "Sending…" })).toHaveFocus();
+    await expect(args.actions!.sendTest).toHaveBeenCalledTimes(1);
+    answer();
     await expect(args.actions!.sendTest).toHaveBeenCalledWith(
       sampleEvent.id,
       expect.objectContaining({
@@ -479,7 +493,7 @@ export const NoGuestsYet: Story = {
     // It says so next to the button, on screen, and stays there.
     const sent = await dialog.findByText("Sent a test to jo@example.com");
     await waitFor(() => expect(sent.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight));
-    await expect(dialog.getByRole("button", { name: "Send test" })).toBeEnabled();
+    await expect(dialog.getByRole("button", { name: "Send test" })).toHaveFocus();
   },
 };
 
@@ -501,7 +515,7 @@ export const NoAnswer: Story = {
     const problem = await dialog.findByRole("alert");
     await expect(problem).toHaveTextContent(/^Something went wrong/);
     await waitFor(() => expect(problem.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight));
-    await expect(dialog.getByRole("button", { name: "Send test" })).toBeEnabled();
+    await expect(dialog.getByRole("button", { name: "Send test" })).toHaveFocus();
     await expect(dialog.getByRole("button", { name: "Save draft" })).toBeEnabled();
     await expect(dialog.queryByText(/^Sent a test/)).toBeNull();
   },

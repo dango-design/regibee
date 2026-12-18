@@ -69,12 +69,20 @@ function Button({
   size = "default",
   asChild = false,
   disabled,
+  loading,
   children,
   ...props
 }: React.ComponentProps<"button"> & {
   variant?: ButtonVariant
   size?: ButtonSize
   asChild?: boolean
+  /**
+   * Shows a spinner beside the words and ignores presses, for the button
+   * someone just pressed. Unlike `disabled`, the button keeps keyboard focus:
+   * the browser takes focus off a button that becomes disabled. Not used with
+   * `asChild`.
+   */
+  loading?: boolean
 }) {
   const utColor = variantMap[variant]
   const utSize = sizeMap[size]
@@ -129,6 +137,8 @@ function Button({
       color={utColor}
       size={utSize}
       isDisabled={disabled}
+      isLoading={loading}
+      showTextWhileLoading
       type={type}
       className={cn(
         isIconSize && "aspect-square p-0 max-sm:min-w-11",
