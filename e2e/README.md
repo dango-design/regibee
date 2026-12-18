@@ -92,6 +92,7 @@ The last job always runs, and fails when a machine was cancelled. GitHub counts 
 - On GitHub, a machine stops after 5 failed tests (`maxFailures`), so a broken site fails the check in a few minutes instead of running into the 25-minute limit. Now and then the dev server can't compile one of the invitation's Google fonts ("next/font/google queries have exactly one entry" in the log), and every page after it fails. That's a Turbopack bug, not the branch: run the failed job again.
 - When a test fails, the run keeps its trace as `e2e-test-results-<n>` on the run's page for a week, where `<n>` is the machine that ran it. It keeps the trace of a flaky test's failed try too, even though the check passes. Download it and open the trace with `npx playwright show-trace <file>.zip` to step through what the browser saw.
 - It's a required check, so a pull request can't merge while it runs or fails. The ruleset on `main` in the repository's settings sets that.
+- The tests' server loads `e2e/one-route-scan-at-a-time.cjs`. Without it, Next.js 16.1 could start without `/dashboard` and every page four or more folders deep in `src/app`, and answer 404 for them until it stopped, so a machine's tests failed even on their second try. The file explains the cause and when to delete it.
 
 ### The daily test of main
 
