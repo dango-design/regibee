@@ -6,11 +6,12 @@ import { getEventForEditor, getEventForGuestManager, getEventGuests, getGiftExch
 import { isUuid } from "@/lib/extension";
 import { isRegistryManager } from "@/lib/extension-server";
 import { senderName } from "@/lib/event-sends-server";
-import { claimsByGuest, hidesAddressUntilSignup } from "@/lib/signups";
-import { eventChangeEmail, giftThanksParts, guestRsvpUrl } from "@/lib/email";
+import { claimsByGuest, describeClaim, hidesAddressUntilSignup, withAddressFor } from "@/lib/signups";
+import { eventChangeEmail, eventEmailDetails, giftThanksParts, guestRsvpUrl } from "@/lib/email";
 import { MAX_THANKS_LENGTH, thanksSubject } from "@/lib/gift-thanks";
 import { giftToThank } from "@/lib/gift-thanks-server";
 import {
+  dayBeforeReminderHtml,
   eventCancelledHtml,
   eventCancelledSubject,
   followInviteHtml,
@@ -31,10 +32,12 @@ import {
 import { readCoHostRole } from "@/lib/event-host-roles";
 import { withStopped } from "@/lib/email-bounces";
 import {
+  MAX_DAY_BEFORE_NOTE_LENGTH,
   MAX_MESSAGE_BODY_LENGTH,
   MAX_MESSAGE_SUBJECT_LENGTH,
   changeRecipients,
   changedParts,
+  dayBeforeSubject,
   isChangeAudience,
   readWhenAndWhere,
   type ChangeAudience,
@@ -82,6 +85,35 @@ export async function previewEventMessage(eventId: string, input: { subject: str
       eventTitle: host.event.title,
       body: text(input?.body, MAX_MESSAGE_BODY_LENGTH),
       rsvpUrl: guestRsvpUrl(host.event.slug, "preview"),
+    }),
+  };
+}
+
+/**
+ * The reminder the day before, as these guests would get it: the ones one
+ * email is for, so a parent's has what their child signed up for too. The
+ * website draws its own (dayBeforePreview in src/components/day-before-dialog.tsx).
+ */
+export async function previewDayBefore(eventId: string, input: { note: string; guestIds: string[] }): Promise<Result> {
+  const host = await hostOf(eventId);
+  if (host.error !== null) return { error: host.error };
+  const { event } = host;
+  const sheet = await getSignupSheet(eventId);
+  const claims = sheet ? claimsByGuest(sheet) : new Map();
+  const ids = Array.isArray(input?.guestIds) ? input.guestIds : [];
+  const signups = ids.flatMap((id) => (claims.get(id) ?? []).map(describeClaim));
+  return {
+    error: null,
+    from: host.from,
+    subject: dayBeforeSubject(event.title),
+    html: dayBeforeReminderHtml({
+      guestName: "Guest",
+      hostName: host.hostName,
+      event: eventEmailDetails(withAddressFor(event, signups.length > 0)),
+      rsvpUrl: guestRsvpUrl(event.slug, "preview"),
+      signups,
+      note: typeof input?.note === "string" ? input.note.slice(0, MAX_DAY_BEFORE_NOTE_LENGTH) : null,
+      ...(event.event_date && { calendarUrl: SAMPLE_SITE, icsUrl: SAMPLE_SITE }),
     }),
   };
 }

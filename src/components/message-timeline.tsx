@@ -6,18 +6,22 @@
 // sends by itself, and suggestions. "New message" asks what it's for, then
 // opens the composer with the guests already chosen.
 //
-// A sent or scheduled email opens to show it, with who got it. A message the
+// Every email is a card that opens it, and pointing at one shows who it went
+// to (RecipientsHover). A sent or scheduled email opens to show it, with who
+// got it. A reminder Regibee sends by itself opens in its editor. A message the
 // host sent also shows on the invitation, and its "…" menu edits or deletes
 // it there. The demo has no composer, so it passes `onWrite` instead of
 // `setup`.
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   Bell,
   BellOff,
   CalendarClock,
   CalendarDays,
+  ChevronDown,
+  ChevronRight,
   CircleCheck,
   CircleDashed,
   ClipboardList,
@@ -39,14 +43,15 @@ import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
-import { DayBeforeDialog } from "@/components/day-before-dialog";
+import { DayBeforeDialog, dayBeforePreview } from "@/components/day-before-dialog";
 import { EventSendComposer, formatSendTime, type ComposerStart, type SendActions } from "@/components/event-send-composer";
+import { RecipientsHover, type RecipientsPreview } from "@/components/recipients-hover";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
 import { SentEmailDialog, type SentEmail } from "@/components/sent-email-dialog";
 import { answerFrom } from "@/lib/action-answer";
 import { canAddGuests, canChangeGuest, canEditEvent, canManageGuests, type EventHostRole } from "@/lib/event-host-roles";
 import { canEmail } from "@/lib/guest-emails";
-import { dayBeforeReminderHtml, eventInvitationHtml, guestMessageHtml } from "@/lib/email-templates";
+import { eventInvitationHtml, guestMessageHtml } from "@/lib/email-templates";
 import {
   defaultGroup,
   defaultSendSubject,
@@ -54,12 +59,14 @@ import {
   guestsInGroup,
   mayWriteSend,
   newMessageContent,
+  openSendContent,
   replyNames,
   sendAudience,
   sendFromName,
   sendKindLabel,
   sendPurposes,
   signupNudge,
+  usualReminder,
   type EventEmailDetails,
   type EventSendSummary,
   type SendPurpose,
@@ -68,6 +75,7 @@ import {
   MAX_MESSAGE_BODY_LENGTH,
   MAX_MESSAGE_SUBJECT_LENGTH,
   MESSAGE_AUDIENCES,
+  dayBeforeSubject,
   deleteUpdateText,
   editUpdateText,
   isMessageAudience,
@@ -83,11 +91,16 @@ import { formatShortEventDate, type EventGuest } from "@/lib/events";
 import type { SendSetup } from "@/lib/events-page-types";
 import type { GuestTag } from "@/lib/guest-tags";
 import {
+  automaticGuests,
   automaticWords,
+  invitationSending,
+  invitedLine,
   messageTimeline,
   sendTitle,
   sendToLabel,
+  skippedIds,
   suggestionWords,
+  type AutomaticId,
   type InvitationsItem,
   type Suggestion,
   type TimelineEvent,
@@ -113,7 +126,7 @@ export interface TimelineActions {
   deleteUpdate: (eventId: string, messageId: string) => Promise<ActionResult>;
   dismiss: (eventId: string, suggestion: Suggestion, dismissed?: boolean) => Promise<ActionResult>;
   replyReminder: (eventId: string, input: { on: boolean }) => Promise<ActionResult>;
-  dayBefore: (eventId: string, input: { on?: boolean; note?: string }) => Promise<ActionResult>;
+  dayBefore: (eventId: string, input: { on?: boolean; note?: string; skip?: string[] }) => Promise<ActionResult>;
 }
 
 const DEFAULT_ACTIONS: TimelineActions = {
@@ -187,6 +200,7 @@ export function MessageTimeline({
   hostName: givenName,
   tags = [],
   signup = null,
+  signupsByGuest = {},
   mailedExchange = false,
   guestsOnly = false,
   replyToEmail = null,
@@ -210,6 +224,8 @@ export function MessageTimeline({
   tags?: GuestTag[];
   /** The sign-up sheet, when the event has one that isn't a meal train's. */
   signup?: { signedUp: string[]; open: boolean } | null;
+  /** What each guest signed up for, by their id. The day-before reminder lists it. */
+  signupsByGuest?: Record<string, string[]>;
   mailedExchange?: boolean;
   /** The event's plain link shows no updates: it asks people to join, or hides its address. */
   guestsOnly?: boolean;
@@ -235,7 +251,8 @@ export function MessageTimeline({
   const hostName = setup?.hostName ?? (givenName?.trim() || "Your host");
   const [composing, setComposing] = useState<ComposerStart | null>(null);
   const [viewing, setViewing] = useState<SentEmail | null>(null);
-  const [editingNote, setEditingNote] = useState(false);
+  // The day-before reminder, with the day it goes.
+  const [editingDayBefore, setEditingDayBefore] = useState<string | null>(null);
   const [deletingDraft, setDeletingDraft] = useState<EventSendSummary | null>(null);
   const [working, setWorking] = useState(false);
   const [allShown, setAllShown] = useState(false);
@@ -336,6 +353,8 @@ export function MessageTimeline({
         today: timeline.today,
         days: rsvpReminderDays(event),
         content: event.rsvp_reminder_content ?? null,
+        on: event.auto_rsvp_reminder !== false,
+        skip: skippedIds("reply_reminder", event),
       },
     });
   };
@@ -355,6 +374,27 @@ export function MessageTimeline({
         : "",
     ].filter(Boolean);
   };
+
+  /** A composer email as a guest by this name gets it. */
+  const sendHtml = (from: SendSetup, send: Pick<EventSendSummary, "kind" | "content">, guest: string | undefined, beforeRsvp = false) =>
+    eventInvitationHtml({
+      guestName: "Guest",
+      hostName: from.hostName,
+      event: (beforeRsvp && from.detailsBeforeRsvp) || from.details,
+      rsvpUrl: "#",
+      giftsUrl: "#",
+      send: {
+        kind: send.kind,
+        content: send.content,
+        // Each guest's email has their own name. This shows the first one's.
+        greeting: greetingName(guest ?? "Alex"),
+        designUrl: from.designUrl,
+        gifts: from.gifts,
+        colors: from.colors,
+        // "Null" is whoever sent it, whom the line names as the host.
+        replyNames: replyNames(send.content, "", from.replyHosts ?? []),
+      },
+    });
 
   const showSend = (send: EventSendSummary, message: EventMessage | null = null) => {
     if (!setup) return;
@@ -386,25 +426,45 @@ export function MessageTimeline({
         ...(message ? messageNotes(message) : []),
         send.error ?? "",
       ].filter(Boolean),
-      html: eventInvitationHtml({
-        guestName: "Guest",
-        hostName: setup.hostName,
-        event: setup.details,
-        rsvpUrl: "#",
-        giftsUrl: "#",
-        send: {
-          kind: send.kind,
-          content: send.content,
-          // Each guest's email has their own name. This shows the first one's.
-          greeting: greetingName(recipients[0]?.name ?? "Alex"),
-          designUrl: setup.designUrl,
-          gifts: setup.gifts,
-          colors: setup.colors,
-          // "Null" is whoever sent it, whom the line names as the host.
-          replyNames: replyNames(send.content, "", setup.replyHosts ?? []),
-        },
-      }),
+      html: sendHtml(setup, send, recipients[0]?.name),
     });
+  };
+
+  /** A reminder Regibee will send, for a host who can't change it. */
+  const showAutomatic = (id: AutomaticId, date: string, on: boolean) => {
+    if (!details) return;
+    const getting = automaticGuests(id, guests, skippedIds(id, event), date).emailed.filter((g) => !g.off);
+    const about = {
+      kind: "Automatic",
+      when: on ? `Goes ${formatShortEventDate(date)}` : "Turned off",
+      recipients: getting.map((g) => ({ id: g.id, name: g.name })),
+      notes: ["Regibee checks the list again on the day."],
+    };
+    if (id === "day_before") {
+      setViewing({
+        ...about,
+        subject: dayBeforeSubject(event.title),
+        from: `${hostName} via Regibee`,
+        recipientsNote: "Everyone going, as of now",
+        html: dayBeforePreview({
+          details,
+          hostName,
+          note: event.day_before_note,
+          signups: getting[0]?.covers.flatMap((guest) => signupsByGuest[guest] ?? []),
+        }),
+      });
+    } else if (setup) {
+      const content = event.rsvp_reminder_content
+        ? openSendContent(event.rsvp_reminder_content, "reminder", setup.context)
+        : usualReminder(sends, setup.context);
+      setViewing({
+        ...about,
+        subject: content.subject || defaultSendSubject("reminder", setup.details.title),
+        from: `${sendFromName(content, setup.hostName)} via Regibee`,
+        recipientsNote: "Guests who haven't replied, as of now",
+        html: sendHtml(setup, { kind: "reminder", content }, getting[0]?.name, true),
+      });
+    }
   };
 
   const showMessage = (message: EventMessage) => {
@@ -431,10 +491,47 @@ export function MessageTimeline({
         message.kind === "message"
           ? guestMessageHtml({ guestName: "Guest", hostName, eventTitle: event.title, body: message.body ?? "", rsvpUrl: "#" })
           : message.kind === "reminder" && details
-            ? dayBeforeReminderHtml({ guestName: "Guest", hostName, event: details, rsvpUrl: "#", note: event.day_before_note })
+            ? dayBeforePreview({ details, hostName, note: event.day_before_note })
             : null,
       body: message.body,
     });
+  };
+
+  // ── Who it went to, on hover ───────────────────────────────
+
+  const sendPreview = (send: EventSendSummary, note: string | null = null): RecipientsPreview => {
+    const sent = send.status === "sent";
+    const people =
+      send.to && !sent
+        ? guestsInGroup(send.to, guests, signedUp).map((g) => ({ id: g.id, name: g.name }))
+        : sendRecipients(send, guests)
+            .filter((r) => r.result !== "Skipped")
+            .map((r) => ({ id: r.id, name: r.name, problem: r.bad ? "Bounced" : null }));
+    const total = sent ? Math.max(send.sentCount, people.length) : people.length;
+    return {
+      title: `${sent ? "Sent to" : "For"} ${plural(total, "guest", "guests")}`,
+      line: subjectOf(send),
+      people,
+      more: total - people.length,
+      note,
+    };
+  };
+
+  const messagePreview = (message: EventMessage): RecipientsPreview => {
+    const ids = new Set(message.guest_ids ?? (message.guest_id ? [message.guest_id] : []));
+    const people = guests.filter((g) => ids.has(g.id)).map((g) => ({ id: g.id, name: g.name }));
+    return { title: `Sent to ${plural(people.length, "guest", "guests")}`, line: message.subject, people };
+  };
+
+  const automaticPreview = (id: AutomaticId, date: string, on: boolean): RecipientsPreview => {
+    const { emailed } = automaticGuests(id, guests, skippedIds(id, event), date);
+    const people = emailed.filter((g) => !g.off);
+    return {
+      title: `${on ? "Would go to" : "It would go to"} ${plural(people.length, "person", "people")} now`,
+      line: on ? null : "It's off, so nobody gets it.",
+      people,
+      note: people.length < emailed.length ? `You left out ${emailed.length - people.length}.` : null,
+    };
   };
 
   // ── Rows ───────────────────────────────────────────────────
@@ -505,6 +602,7 @@ export function MessageTimeline({
           [sent && send.sentCount > 0 ? sendOutcome(send) : "", reach ? updateReachText(reach) : ""].filter(Boolean).join(" · "),
         ]}
         error={sent ? send.error : null}
+        preview={sendPreview(send, sent && send.sentCount > 0 ? sendOutcome(send) : null)}
         onOpen={draft ? (canWrite && canChange(send) && setup ? () => openDraft(send) : undefined) : setup ? () => showSend(send, message) : undefined}
         action={
           sent
@@ -534,10 +632,9 @@ export function MessageTimeline({
           <InvitationsRow
             key={item.id}
             item={item}
-            names={(item.sends[0] ? sendRecipients(item.sends[0], guests) : [])
-              .filter((r) => r.result !== "Skipped")
-              .map((r) => r.name)}
+            guests={guests}
             subjectOf={subjectOf}
+            previewOf={sendPreview}
             onOpen={setup ? (send) => showSend(send) : undefined}
             onInvite={canWrite && setup && toInvite.length > 0 ? () => write("invitation") : undefined}
             inviting={toInvite.length}
@@ -561,6 +658,7 @@ export function MessageTimeline({
               capital(messageTo(message, guests)),
               reach && updateReachText(reach),
             ]}
+            preview={messagePreview(message)}
             onOpen={() => showMessage(message)}
             action={updateMenu(message, message.subject, false)}
           />
@@ -569,6 +667,14 @@ export function MessageTimeline({
       case "automatic": {
         const words = automaticWords(item, event);
         const reply = item.id === "reply_reminder";
+        // The reminder to reply is drawn from what the composer needs, which the demo has none of.
+        const open = !(reply ? setup : details)
+          ? undefined
+          : !canEdit
+            ? () => showAutomatic(item.id, item.date, item.on)
+            : reply
+              ? editReplyReminder
+              : () => setEditingDayBefore(item.date);
         const set = (on: boolean) =>
           run(
             () => (reply ? actions.replyReminder(eventId, { on }) : actions.dayBefore(eventId, { on })),
@@ -587,16 +693,18 @@ export function MessageTimeline({
               words.why,
               !reply && event.day_before_note ? `Your note: ${event.day_before_note}` : null,
             ]}
+            preview={automaticPreview(item.id, item.date, item.on)}
+            onOpen={open}
             action={
               canEdit &&
               (item.on ? (
                 <>
-                  {(reply ? setup : details) && (
+                  {open && (
                     <Button
                       variant="outline"
                       size="sm"
                       aria-label={`Edit ${words.title.toLowerCase()}`}
-                      onClick={() => (reply ? editReplyReminder() : setEditingNote(true))}
+                      onClick={open}
                     >
                       Edit
                     </Button>
@@ -722,7 +830,7 @@ export function MessageTimeline({
         <ol aria-label="Sent" className="flex flex-col">
           {timeline.past.slice(folded).map(row)}
         </ol>
-        <p className="mb-5 flex items-center gap-3 text-sm font-semibold text-brand-secondary">
+        <p className="mt-5 mb-5 flex items-center gap-3 text-sm font-semibold text-brand-secondary">
           {`Today, ${formatShortEventDate(timeline.today).replace(/^\w+, /, "")}`}
           <span aria-hidden="true" className="h-px flex-1 bg-brand-solid/30" />
         </p>
@@ -753,13 +861,15 @@ export function MessageTimeline({
         />
       )}
 
-      {editingNote && details && event.event_date && (
+      {editingDayBefore && details && (
         <DayBeforeDialog
           open
-          onOpenChange={setEditingNote}
+          onOpenChange={(open) => !open && setEditingDayBefore(null)}
           eventId={eventId}
-          note={event.day_before_note ?? null}
-          day={dayBeforeText(timeline.upcoming)}
+          event={event}
+          date={editingDayBefore}
+          guests={guests}
+          signupsByGuest={signupsByGuest}
           hostName={hostName}
           details={details}
           save={actions.dayBefore}
@@ -803,16 +913,12 @@ function formatShortDay(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 }
 
-/** The day the day-before reminder goes, from its own row. */
-function dayBeforeText(upcoming: TimelineItem[]): string {
-  const item = upcoming.find((i) => i.type === "automatic" && i.id === "day_before");
-  return item?.type === "automatic" ? formatShortEventDate(item.date) : "the day before";
-}
-
 /**
  * One row: its day on the left, a line joining it to the next, and what it is.
- * A click anywhere on one that opens something opens it. Its own buttons need
- * `card-action` to stay on top of that. On a phone the day sits above the title.
+ * One that opens something is a card, with an arrow. A click anywhere on it
+ * opens it, and pointing at it shows who it's for (`preview`). Its own buttons
+ * need `card-action` to stay on top of that. On a phone the day sits above the
+ * title.
  */
 function Row({
   date,
@@ -822,6 +928,7 @@ function Row({
   badge,
   lines = [],
   error,
+  preview = null,
   onOpen,
   action,
   children,
@@ -835,88 +942,104 @@ function Row({
   badge?: { label: string; on?: boolean };
   lines?: (string | null | false | undefined)[];
   error?: string | null;
+  preview?: RecipientsPreview | null;
   onOpen?: () => void;
   action?: ReactNode;
+  /** Rows inside the card, such as each sending of the invitations. */
   children?: ReactNode;
   last?: boolean;
 }) {
+  const card = useRef<HTMLDivElement>(null);
   return (
     <li className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 sm:grid-cols-[6.5rem_1.25rem_minmax(0,1fr)]">
       {/* The server can be in another time zone than the host. */}
-      <span suppressHydrationWarning className="pt-0.5 text-right text-sm text-tertiary max-sm:hidden">
+      <span suppressHydrationWarning className="pt-3.5 text-right text-sm text-tertiary max-sm:hidden">
         {date}
       </span>
       <span className="flex flex-col items-center">
         <Icon
           aria-hidden="true"
           className={cx(
-            "mt-0.5 size-5 shrink-0",
+            "mt-3.5 size-5 shrink-0",
             tone === "done" ? "text-success-primary" : tone === "on" ? "text-brand-tertiary" : "text-quaternary",
           )}
         />
-        {!last && <span aria-hidden="true" className="my-1 w-px flex-1 bg-border-secondary" />}
+        {!last && <span aria-hidden="true" className="-mb-2.5 mt-1 w-px flex-1 bg-border-secondary" />}
       </span>
       <div
+        ref={card}
         className={cx(
-          "relative mb-5 flex min-w-0 items-start gap-3 max-sm:flex-wrap",
-          onOpen &&
-            "-mx-2 -my-1 mb-4 cursor-pointer rounded-lg px-2 py-1 hover:bg-primary_hover has-[.card-link:focus-visible]:outline-2 has-[.card-link:focus-visible]:outline-focus-ring",
+          "mb-3 min-w-0 rounded-xl border",
+          onOpen || children ? "border-secondary shadow-xs" : "border-transparent",
+          onOpen && OPENS,
         )}
       >
-        <div className="min-w-0 flex-1 text-sm text-tertiary">
-          <p suppressHydrationWarning className="sm:hidden">
-            {date}
-          </p>
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-md font-medium text-primary">
-            {onOpen ? (
-              <button type="button" onClick={onOpen} className="card-link min-w-0 cursor-pointer text-left break-words">
-                {title}
-              </button>
-            ) : (
-              <span className="min-w-0 break-words">{title}</span>
-            )}
-            {badge && (
-              <span
-                className={cx(
-                  "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
-                  badge.on ? "bg-brand-primary text-brand-secondary" : "bg-secondary text-secondary",
-                )}
-              >
-                {badge.label}
-              </span>
-            )}
-          </p>
-          {lines.filter(Boolean).map((line) => (
-            <p key={line as string} suppressHydrationWarning className="mt-0.5 break-words">
-              {line}
+        <div className="flex min-w-0 items-start gap-3 px-4 py-3 max-sm:flex-wrap">
+          <div className="min-w-0 flex-1 text-sm text-tertiary">
+            <p suppressHydrationWarning className="sm:hidden">
+              {date}
             </p>
-          ))}
-          {children}
-          {error && <p className="mt-0.5 text-error-primary">{error}</p>}
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-md font-medium text-primary">
+              {onOpen ? (
+                <RecipientsHover preview={preview} anchor={card}>
+                  <button type="button" onClick={onOpen} className="card-link min-w-0 cursor-pointer text-left break-words">
+                    {title}
+                  </button>
+                </RecipientsHover>
+              ) : (
+                <span className="min-w-0 break-words">{title}</span>
+              )}
+              {badge && (
+                <span
+                  className={cx(
+                    "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
+                    badge.on ? "bg-brand-primary text-brand-secondary" : "bg-secondary text-secondary",
+                  )}
+                >
+                  {badge.label}
+                </span>
+              )}
+            </p>
+            {lines.filter(Boolean).map((line) => (
+              <p key={line as string} suppressHydrationWarning className="mt-0.5 break-words">
+                {line}
+              </p>
+            ))}
+            {error && <p className="mt-0.5 text-error-primary">{error}</p>}
+          </div>
+          {action && <div className="card-action flex shrink-0 items-center gap-1">{action}</div>}
+          {onOpen && <ChevronRight aria-hidden="true" className="mt-1.5 size-4 shrink-0 text-quaternary max-sm:hidden" />}
         </div>
-        {action && <div className="card-action flex shrink-0 items-center gap-1">{action}</div>}
+        {children}
       </div>
     </li>
   );
 }
 
+/** A card, or a row in one, that opens something. The focus ring is on all of it. */
+const OPENS =
+  "relative cursor-pointer transition duration-150 hover:border-primary hover:bg-primary_hover has-[.card-link:focus-visible]:outline-2 has-[.card-link:focus-visible]:outline-focus-ring";
+
 /**
- * Every invitation on one row, since a host often sends them a few at a time.
- * With several sends, each has a line of its own that opens it.
+ * Every invitation in one card, since a host often sends them a few at a time.
+ * Each sending is a row of its own, with who got it, that opens its email.
+ * Guests invited another way are the last row, which lists them. With one
+ * sending and nobody else, the whole card opens it.
  */
 function InvitationsRow({
   item,
-  names,
+  guests,
   subjectOf,
+  previewOf,
   onOpen,
   onInvite,
   inviting,
   emailable,
 }: {
   item: InvitationsItem;
-  /** Who the first send reached, shown when it's the only one. */
-  names: string[];
+  guests: EventGuest[];
   subjectOf: (send: EventSendSummary) => string;
+  previewOf: (send: EventSendSummary, note?: string | null) => RecipientsPreview;
   onOpen?: (send: EventSendSummary) => void;
   /** Writes to the guests not invited yet. Missing when nobody is left or the viewer can't. */
   onInvite?: () => void;
@@ -925,31 +1048,31 @@ function InvitationsRow({
   emailable: number;
 }) {
   const { sends } = item;
-  const only = sends.length === 1 ? sends[0] : null;
+  const only = sends.length === 1 && item.otherWays === 0 ? sends[0] : null;
+  const onlySent = only && invitationSending(only, guests);
   const unreachable = Math.max(item.notInvited.length - emailable, 0);
   const errors = [...new Set(sends.map((s) => s.error).filter(Boolean))].join(" ");
-  const outcome = [
-    item.opened > 0 && `${item.opened} may have opened`,
-    `${item.replied} replied`,
-    item.bounced > 0 && `${item.bounced} bounced`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const others = new Set(item.otherGuests);
+  const left = item.notInvited.length > 0 && (
+    <p className="border-t border-secondary px-4 py-3 text-sm font-medium text-warning-primary">
+      {item.notInvited.length === 1 ? "1 guest isn't invited yet" : `${item.notInvited.length} guests aren't invited yet`}
+      {/* The button only counts guests an email can reach, and that the viewer can invite. */}
+      {unreachable > 0 && <span className="font-normal text-tertiary">{` · ${unreachable} can't be emailed`}</span>}
+    </p>
+  );
   return (
     <Row
       date={formatDay(item.at)}
       icon={CircleCheck}
       tone="done"
       title="Invitation"
-      lines={[
-        only?.content.subject ? subjectOf(only) : null,
-        sends.length > 0
-          ? `${only ? recipientsLine(names, only.sentCount) : `${plural(item.reached, "guest", "guests")} by email`}${item.otherWays > 0 ? `, and ${item.otherWays} more` : ""}`
-          : // By text, in person or by mail, or emailed before sends were kept.
-            `${plural(item.otherWays, "guest", "guests")} invited`,
-        outcome,
-      ]}
+      lines={
+        only && onlySent
+          ? [only.content.subject ? subjectOf(only) : null, recipientsLine(onlySent.names, only.sentCount, NAMES_SHOWN), onlySent.outcome]
+          : [invitedLine(item)]
+      }
       error={errors || null}
+      preview={only && previewOf(only, onlySent?.outcome)}
       onOpen={only && onOpen ? () => onOpen(only) : undefined}
       action={
         onInvite && (
@@ -959,37 +1082,93 @@ function InvitationsRow({
         )
       }
     >
-      {sends.length > 1 && (
-        <ul aria-label="Invitations sent" className="mt-1.5 flex flex-col gap-1">
-          {sends.map((send) => {
-            const words = `${formatDay(send.sentAt ?? send.createdAt)} to ${plural(send.sentCount, "guest", "guests")}`;
-            return (
-              <li key={send.id} suppressHydrationWarning>
-                {onOpen ? (
-                  <button
-                    type="button"
-                    onClick={() => onOpen(send)}
-                    className="cursor-pointer rounded text-left font-medium text-brand-secondary underline-offset-2 outline-focus-ring hover:underline focus-visible:outline-2 max-sm:min-h-9"
-                  >
-                    {words}
-                  </button>
-                ) : (
-                  words
-                )}
-                {send.content.subject && <span>{` · ${send.content.subject}`}</span>}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {item.notInvited.length > 0 && (
-        <p className="mt-0.5 font-medium text-warning-primary">
-          {item.notInvited.length === 1 ? "1 guest isn't invited yet" : `${item.notInvited.length} guests aren't invited yet`}
-          {/* The button only counts guests an email can reach, and that the viewer can invite. */}
-          {unreachable > 0 && <span className="font-normal text-tertiary">{` · ${unreachable} can't be emailed`}</span>}
-        </p>
+      {only ? (
+        left || undefined
+      ) : (
+        <>
+          <ul aria-label="Invitations">
+            {sends.map((send) => (
+              <Sending key={send.id} send={send} guests={guests} previewOf={previewOf} onOpen={onOpen && (() => onOpen(send))} />
+            ))}
+            {item.otherWays > 0 && (
+              <OtherWays count={item.otherWays} alone={sends.length === 0} people={guests.filter((g) => others.has(g.id))} />
+            )}
+          </ul>
+          {left}
+        </>
       )}
     </Row>
+  );
+}
+
+/** Names on a row before "and 12 others". */
+const NAMES_SHOWN = 5;
+
+/** One sending of invitations: when, how many, who, and how it went. */
+function Sending({
+  send,
+  guests,
+  previewOf,
+  onOpen,
+}: {
+  send: EventSendSummary;
+  guests: EventGuest[];
+  previewOf: (send: EventSendSummary, note?: string | null) => RecipientsPreview;
+  onOpen?: () => void;
+}) {
+  const row = useRef<HTMLLIElement>(null);
+  const { names, outcome } = invitationSending(send, guests);
+  const title = `Emailed ${plural(send.sentCount, "guest", "guests")} on ${formatDay(send.sentAt ?? send.createdAt)}`;
+  return (
+    <li ref={row} className={cx("flex items-center gap-3 border-t border-secondary px-4 py-3 text-sm text-tertiary", onOpen && OPENS)}>
+      <div className="min-w-0 flex-1">
+        {onOpen ? (
+          <RecipientsHover preview={previewOf(send, outcome)} anchor={row}>
+            <button type="button" suppressHydrationWarning onClick={onOpen} className="card-link cursor-pointer text-left font-medium text-primary">
+              {title}
+            </button>
+          </RecipientsHover>
+        ) : (
+          <p suppressHydrationWarning className="font-medium text-primary">
+            {title}
+          </p>
+        )}
+        {send.content.subject && <p className="mt-0.5 break-words">{send.content.subject}</p>}
+        {names.length > 0 && <p className="mt-0.5 break-words">{recipientsLine(names, send.sentCount, NAMES_SHOWN)}</p>}
+        {outcome && <p className="mt-0.5">{outcome}</p>}
+      </div>
+      {onOpen && <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-quaternary max-sm:hidden" />}
+    </li>
+  );
+}
+
+/** Guests invited with no email from Messages. There's no email to open, so it opens the list of their names. */
+function OtherWays({ count, alone, people }: { count: number; alone: boolean; people: EventGuest[] }) {
+  const row = useRef<HTMLLIElement>(null);
+  const [open, setOpen] = useState(false);
+  const title = `${plural(count, "guest", "guests")} invited ${alone ? "" : "another way"}`.trim();
+  const names = people.map((g) => g.name);
+  return (
+    <li ref={row} className={cx("flex items-center gap-3 border-t border-secondary px-4 py-3 text-sm text-tertiary", OPENS)}>
+      <div className="min-w-0 flex-1">
+        <RecipientsHover
+          preview={open ? null : { title, people: people.map((g) => ({ id: g.id, name: g.name })) }}
+          anchor={row}
+        >
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className="card-link cursor-pointer text-left font-medium text-primary"
+          >
+            {title}
+          </button>
+        </RecipientsHover>
+        <p className="mt-0.5">By text, in person or by mail, or by an older email</p>
+        <p className="mt-0.5 break-words">{open ? names.join(", ") : recipientsLine(names, count, NAMES_SHOWN)}</p>
+      </div>
+      <ChevronDown aria-hidden="true" className={cx("size-4 shrink-0 text-quaternary transition", open && "rotate-180")} />
+    </li>
   );
 }
 

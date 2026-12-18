@@ -64,6 +64,11 @@ export function timelineSignup(
   };
 }
 
+/** Whether the server can leave guests out of the reminders Regibee sends by itself, and draw the day-before one. */
+export function canLeaveOutGuests(data: Pick<EventPageData, "event">): boolean {
+  return Array.isArray(data.event.day_before_skip);
+}
+
 /** The guests a send's group holds now. */
 export function groupNow(to: SendTo, data: EventPageData): EventGuest[] {
   return guestsInGroup(to, data.guests, timelineSignup(data)?.signedUp ?? new Set());

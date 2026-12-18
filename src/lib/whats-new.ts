@@ -82,7 +82,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-18",
     size: "small",
-    title: "An event's Messages tab shows the reminders Regibee will send for you, and when",
+    title: "Open a reminder Regibee will send for your event to see the email and who gets it, change it, or leave guests out",
   },
   {
     date: "2026-12-18",

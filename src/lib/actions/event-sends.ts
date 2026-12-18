@@ -459,15 +459,20 @@ async function saveEventColumns(event: EventDetails, columns: Record<string, unk
   return { error: null };
 }
 
+/** The guests the host left out of a reminder, without any who aren't on the event. */
+async function cleanSkip(eventId: string, skip: unknown): Promise<string[]> {
+  return (await guestsOnEvent(eventId, skip)).map((g) => g.id);
+}
+
 /**
  * Changes the reminder Regibee sends before the reply-by date: its words, how
- * many days before it goes, or whether it goes at all. Anything left out
- * stays. Null `content` goes back to the usual one, with the latest
+ * many days before it goes, the guests left out of it (`skip`), or whether it
+ * goes at all. Anything left out stays. Null `content` goes back to the usual one, with the latest
  * invitation's look.
  */
 export async function saveReplyReminder(
   eventId: string,
-  input: { on?: boolean; days?: number; content?: unknown },
+  input: { on?: boolean; days?: number; content?: unknown; skip?: string[] },
 ): Promise<Result> {
   const access = await requireEditor(eventId);
   if (access.error !== null) return { error: access.error };
@@ -483,6 +488,7 @@ export async function saveReplyReminder(
     }
     columns.rsvp_reminder_days = days;
   }
+  if (input?.skip !== undefined) columns.rsvp_reminder_skip = await cleanSkip(eventId, input.skip);
   if (input?.content !== undefined) {
     const { context } = await loadSendContext(event);
     columns.rsvp_reminder_content = input.content === null ? null : cleanSendContent(input.content, "reminder", context);
@@ -491,12 +497,16 @@ export async function saveReplyReminder(
   return saveEventColumns(event, columns);
 }
 
-/** Changes the reminder to everyone going the day before: the host's note in it, or whether it goes. */
-export async function saveDayBeforeReminder(eventId: string, input: { on?: boolean; note?: string | null }): Promise<Result> {
+/** Changes the reminder to everyone going the day before: the host's note in it, the guests left out of it, or whether it goes. */
+export async function saveDayBeforeReminder(
+  eventId: string,
+  input: { on?: boolean; note?: string | null; skip?: string[] },
+): Promise<Result> {
   const access = await requireEditor(eventId);
   if (access.error !== null) return { error: access.error };
   const columns: Record<string, unknown> = {};
   if (typeof input?.on === "boolean") columns.remind_day_before = input.on;
+  if (input?.skip !== undefined) columns.day_before_skip = await cleanSkip(eventId, input.skip);
   if (input?.note !== undefined) {
     columns.day_before_note = String(input.note ?? "").trim().slice(0, MAX_DAY_BEFORE_NOTE_LENGTH) || null;
   }
