@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { Input } from "@/components/base/input/input";
 import { SelectField } from "@/components/base/select/select-field";
 import { TextArea } from "@/components/base/textarea/textarea";
+import { AddressFields } from "@/components/address-fields";
 import { PhotoUploadButton } from "@/components/photo-upload-button";
 import { ProfileListingField } from "@/components/profile-listing-field";
 import { ListAccessField } from "@/components/list-access-field";
@@ -74,6 +75,7 @@ export function DemoRegistrySettings({ registryId }: { registryId: string }) {
   const zip = useFakeSave();
   const payment = useFakeSave();
   const address = useFakeSave();
+  const [shippingAddress, setShippingAddress] = useState(registry.settings.shipping_address || "");
 
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
@@ -306,12 +308,11 @@ export function DemoRegistrySettings({ registryId }: { registryId: string }) {
               </CardHeader>
               <CardContent>
                 <form onSubmit={submitWith(address.save)} className="space-y-4">
-                  <TextArea
-                    label="Address"
-                    name="shippingAddress"
-                    placeholder={"Remi & Max Porter\n123 Main Street, Apt 4B\nNew York, NY 10001"}
-                    defaultValue={registry.settings.shipping_address || ""}
-                    rows={3}
+                  <AddressFields
+                    label="Shipping address"
+                    hideLabel
+                    value={shippingAddress}
+                    onChange={setShippingAddress}
                   />
                   <Button type="submit" disabled={address.saving}>
                     {address.label("Save")}

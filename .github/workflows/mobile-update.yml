@@ -23,6 +23,7 @@ on:
       - src/lib/account-deletion-summary.ts
       - src/lib/account-levels.ts
       - src/lib/account-prompt.ts
+      - src/lib/address-parts.ts
       - src/lib/address-requests.ts
       - src/lib/analytics-urls.ts
       - src/lib/audience-icons.ts

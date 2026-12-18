@@ -51,7 +51,9 @@ paths:
   - "src/components/event-group-gifts*"
   - "src/components/hosted-by-field*"
   - "src/components/signup-sheet*"
-  - "src/components/place-fields*"
+  - "src/components/place-*"
+  - "src/components/address-fields*"
+  - "src/lib/address-parts*"
   - "src/components/plan-picker*"
   - "src/components/exchange-manager*"
   - "src/components/guest-wish-lists*"
@@ -65,6 +67,8 @@ paths:
   - "mobile/src/components/event/setting-rows*"
   - "mobile/src/lib/event-form-parts*"
   - "mobile/src/components/event/place-fields*"
+  - "mobile/src/components/place-suggestions*"
+  - "mobile/src/components/address-fields*"
   - "mobile/src/components/event/occasion-picker*"
   - "mobile/src/components/event/exchange-panel*"
   - "mobile/src/components/event/gifts-panel*"
@@ -137,7 +141,14 @@ paths:
 - Only the server talks to Google (`src/lib/places-server.ts`), through the server actions `suggestPlaces` and `pickPlace` (`src/lib/actions/places.ts`), which need a signed-in account. The app calls the same actions. With no `GOOGLE_PLACES_API_KEY`, they answer `off` and the fields stay plain.
 - Picking a business fills in the Place, the Address and `events.location_place_id`, Google's id for the place. Picking a plain address fills in only the Address. Typing in either field by hand clears the id, and so does the server when an older app build changes the place without sending one.
 - Maps links (`mapsUrl`, `appleMapsUrl`) search the address alone, since a name like "Sandra and Chris'" sends Maps looking for a business. With a place id, they add the name and open that exact place. A meal train hides the place id along with its address (`withAddressFor`).
-- Google's terms ask for its attribution next to its suggestions: the lists end with "Google Maps". The privacy policy names Google Maps and what it gets: what the host types and their rough location from their IP address.
+- Google's terms ask for its attribution next to its suggestions: the lists end with "Google Maps". The privacy policy names Google Maps and what it gets: what the person types in that field and their rough location from their IP address.
+
+## Mailing addresses
+
+- Every field for a mailing address is `AddressFields` (`src/components/address-fields.tsx`, and `mobile/src/components/address-fields.tsx` in the app): the account's saved address, a list's, the answer to a guest who asks, and a mailed gift exchange's RSVP. Use it for any new one. Don't use a text box that needs a new line: many people don't know how to start one.
+- It has a field each for the name, street, apartment, city, state and ZIP. The address is still saved as one text with line breaks. `splitAddress` and `joinAddress` (`src/lib/address-parts.ts`, with tests, shared with the app) go between the two. Splitting is a guess at what people typed before the fields existed, so it never drops a word.
+- Typing the street suggests addresses from Google, through the same hook as the event form (`usePlaceSuggestions`, in `place-suggestions.tsx` on each side). Picking one fills in the street, city, state and ZIP, and leaves the name and apartment.
+- A guest who RSVPs signed out gets no suggestions, since `suggestPlaces` needs an account. Their browser's or phone's autofill still fills in the fields.
 
 ## Gift exchange addresses
 

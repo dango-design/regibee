@@ -49,9 +49,13 @@ test("a guest asks for an address, and the owner sends it and saves it for next 
     await ownerPage.goto("/dashboard");
     await ownerPage.getByRole("link", { name: /Alex Kim asked for your address/ }).click();
     await expect(ownerPage.getByRole("heading", { name: "Alex Kim asked where to send you a gift" })).toBeVisible();
-    const address = ownerPage.getByRole("textbox", { name: /Your address/ });
-    await waitForReact(address);
-    await address.fill(ADDRESS);
+    const name = ownerPage.getByRole("textbox", { name: "Name" });
+    await waitForReact(name);
+    await name.fill("Maya Ortiz");
+    await ownerPage.getByRole("combobox", { name: "Street address" }).fill("9 Elm Street");
+    await ownerPage.getByRole("textbox", { name: "City" }).fill("Reno");
+    await ownerPage.getByRole("textbox", { name: "State" }).fill("NV");
+    await ownerPage.getByRole("textbox", { name: "ZIP code" }).fill("89501");
     await ownerPage.getByRole("button", { name: "Send address" }).click();
     await expect(ownerPage.getByRole("heading", { name: "Address sent" })).toBeVisible();
 
@@ -64,7 +68,12 @@ test("a guest asks for an address, and the owner sends it and saves it for next 
     expect(await page.content()).not.toContain("9 Elm Street");
     const next = await waitForEmail(owner.email, "Bo Lee asked for your address");
     await ownerPage.goto(linkIn(next, /\/address-request\/[0-9a-f-]+$/));
-    await expect(ownerPage.getByRole("textbox", { name: /Your address/ })).toHaveValue(ADDRESS);
+    await expect(ownerPage.getByRole("textbox", { name: "Name" })).toHaveValue("Maya Ortiz");
+    await expect(ownerPage.getByRole("combobox", { name: "Street address" })).toHaveValue("9 Elm Street");
+    await expect(ownerPage.getByRole("textbox", { name: "City" })).toHaveValue("Reno");
+    await expect(ownerPage.getByRole("textbox", { name: "ZIP code" })).toHaveValue("89501");
+    const { data: profile } = await db.from("profiles").select("shipping_address").eq("id", owner.id).single();
+    expect(profile?.shipping_address).toBe(ADDRESS);
   } finally {
     await context.close();
   }

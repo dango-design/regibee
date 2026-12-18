@@ -1,12 +1,13 @@
-// The list's shipping address, for guests sending gifts. One field with its
-// own Save; leaving with an unsaved change asks first.
+// The list's shipping address, for guests sending gifts. It has its own
+// Save; leaving with an unsaved change asks first.
 
 import { useState } from "react";
 import { View } from "react-native";
 
+import { AddressFields } from "@/components/address-fields";
 import { ErrorText, ListSettingsScreen, useSavedLabel } from "@/components/list-settings";
 import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
-import { Button, Field } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useSaveShippingAddress } from "@/lib/settings-data";
 import { spacing } from "@/lib/theme";
@@ -29,14 +30,7 @@ function Shipping({ detail }: { detail: RegistryDetail }) {
 
   return (
     <View style={{ gap: spacing.lg }}>
-      <Field
-        label="Address"
-        value={address}
-        onChangeText={setAddress}
-        placeholder={"Remi & Max Porter\n123 Main Street, Apt 4B\nNew York, NY 10001"}
-        multiline
-        textContentType="fullStreetAddress"
-      />
+      <AddressFields value={address} onChange={setAddress} />
       <ErrorText error={error} />
       <Button
         title={saveLabel}

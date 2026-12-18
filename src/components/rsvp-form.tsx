@@ -12,6 +12,7 @@ import { answerFrom } from "@/lib/action-answer";
 import { ACCENT_BUTTON } from "@/lib/invitation-style";
 import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
+import { AddressFields } from "@/components/address-fields";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { saveRsvpAnswers, submitRsvp, type RsvpAnswersInput, type RsvpInput } from "@/lib/actions/events";
 import { formatEventDate, type ExchangeKind } from "@/lib/events";
@@ -1004,7 +1005,7 @@ export function RsvpForm({
                       <Input label="Wishlist" value={card.wishlistUrl} onChange={(v) => update(card.key, { wishlistUrl: v })} />
                       <TextArea label="Gift ideas" value={card.giftIdeas} onChange={(v) => update(card.key, { giftIdeas: v })} rows={2} maxLength={1000} />
                       {exchange.mailed && (
-                        <TextArea label="Shipping address" value={card.address} onChange={(v) => update(card.key, { address: v })} rows={3} maxLength={300} />
+                        <AddressFields label="Shipping address" value={card.address} onChange={(v) => update(card.key, { address: v })} />
                       )}
                     </div>
                   )}
@@ -1108,14 +1109,11 @@ export function RsvpForm({
         )}
 
         {everyone && attending && exchange?.mailed && !asking && (
-          <TextArea
+          <AddressFields
             label="Shipping address"
             value={address}
             onChange={setAddress}
-            rows={3}
-            maxLength={300}
             isRequired
-            placeholder={"Your name\n123 Main St\nSan Francisco, CA 94102"}
             hint={addressFieldHint(exchange.addresses ?? "guests")}
           />
         )}
@@ -1160,14 +1158,11 @@ export function RsvpForm({
                   placeholder="Cozy socks (size M), anything with cats, a good mystery novel"
                 />
                 {exchange.mailed && (
-                  <TextArea
+                  <AddressFields
                     label="Shipping address"
                     value={address}
                     onChange={setAddress}
-                    rows={3}
-                    maxLength={300}
                     isRequired
-                    placeholder={"Your name\n123 Main St\nSan Francisco, CA 94102"}
                     hint="Only the person who draws you sees it."
                   />
                 )}

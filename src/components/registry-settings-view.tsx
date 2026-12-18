@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
 import { SelectField } from "@/components/base/select/select-field";
 import { TextArea } from "@/components/base/textarea/textarea";
+import { AddressFields } from "@/components/address-fields";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
@@ -866,14 +867,7 @@ export function RegistrySettingsView({
                 }}
                 className="space-y-4"
               >
-                <TextArea
-                  label="Address"
-                  name="shippingAddress"
-                  placeholder={"Remi & Max Porter\n123 Main Street, Apt 4B\nNew York, NY 10001"}
-                  value={address}
-                  onChange={setAddress}
-                  rows={3}
-                />
+                <AddressFields label="Shipping address" hideLabel value={address} onChange={setAddress} />
                 {addressError && <p className="text-sm text-error-primary">{addressError}</p>}
                 <Button type="submit" disabled={savingAddress || (!addressChanged && !addressSuccess)}>
                   {savingAddress ? "Saving..." : addressSuccess ? "Saved" : "Save"}
