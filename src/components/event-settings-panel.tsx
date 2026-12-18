@@ -6,7 +6,8 @@
 // the support team, see the values with nothing to change.
 //
 // The event's own details, like its name, date and message, are on the
-// Overview, and its gift settings are on the Gifts tab.
+// Overview, and its gift settings are on the Gifts tab. A gift exchange has its
+// own tab once there is one. Until then, the row here starts it.
 
 import type { ReactNode } from "react";
 import {
@@ -15,7 +16,7 @@ import {
   QuestionsEditor,
   ReplyByEditor,
 } from "@/components/event-setting-editors";
-import { ChoiceRow, EditRow, SettingGroup, SwitchRow, useEventSettings } from "@/components/setting-rows";
+import { ChoiceRow, EditRow, LinkRow, SettingGroup, SwitchRow, useEventSettings } from "@/components/setting-rows";
 import { GUEST_LIST_WHEN, guestListGroups, guestListGroupsLabel } from "@/lib/event-guest-list";
 import { JOIN_MODES, joinMode } from "@/lib/event-rsvp-rules";
 import type { EventDetails } from "@/lib/events";
@@ -60,6 +61,7 @@ export function EventSettingsPanel({
   event: saved,
   answerCounts = {},
   mealTrain,
+  exchangeHref,
   hosts,
 }: {
   event: SettingsEvent;
@@ -67,6 +69,8 @@ export function EventSettingsPanel({
   answerCounts?: Record<string, number>;
   /** A meal train always hides its address until someone signs up, so there's no choice to show. */
   mealTrain: boolean;
+  /** Where to set up a gift exchange. Null when the event has one, or can't. */
+  exchangeHref: string | null;
   /** The hosts' card. */
   hosts: ReactNode;
 }) {
@@ -208,6 +212,12 @@ export function EventSettingsPanel({
             onChange={(on) => ({ retryBouncedEmails: String(on) })}
           />
         </SettingGroup>
+
+        {exchangeHref && (
+          <SettingGroup title="Gifts">
+            <LinkRow label="Gift exchange" hint="Guests give gifts to each other." value="Off" href={exchangeHref} />
+          </SettingGroup>
+        )}
       </div>
       <aside className="flex flex-col gap-4">{hosts}</aside>
     </div>

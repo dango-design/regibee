@@ -3,7 +3,8 @@
 // who can only view sees the values, with nothing to tap.
 //
 // The event's own details and message are on the Overview, and its gift
-// settings are on the Gifts tab. The website's EventSettingsPanel
+// settings are on the Gifts tab. A gift exchange has its own tab once there is
+// one. Until then, the row here starts it. The website's EventSettingsPanel
 // (src/components/event-settings-panel.tsx) has the same rows in the same
 // words. Change both together.
 
@@ -198,6 +199,18 @@ export function SettingsPanel({
           settings={(on) => ({ retryBouncedEmails: String(on) })}
         />
       </SettingGroup>
+
+      {data.exchange || mealTrain ? null : (
+        <SettingGroup title="Gifts">
+          <SettingLink
+            viewOnly={viewOnly}
+            label="Gift exchange"
+            hint="Guests give gifts to each other."
+            value="Off"
+            onPress={() => onEdit("exchange")}
+          />
+        </SettingGroup>
+      )}
     </View>
   );
 

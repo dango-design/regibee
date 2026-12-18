@@ -654,7 +654,7 @@ export function EventSendComposer({
                       />
                     )}
                     {context.hasGifts && !hasLists && !saveTheDate && (
-                      <Checkbox size="sm" label="Gift note" isSelected={content.gifts} onChange={(on) => set("gifts", on)} />
+                      <Checkbox size="sm" label="Note about gifts" isSelected={content.gifts} onChange={(on) => set("gifts", on)} />
                     )}
                     {setup.details.signup && !saveTheDate && (
                       <Checkbox

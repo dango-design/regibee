@@ -14,9 +14,10 @@ import { EventGiftsPanel } from "@/components/event-gifts-panel";
 import { EventSettingsPanel } from "@/components/event-settings-panel";
 import { EventSettingsProvider, type SaveSettingsAction } from "@/components/setting-rows";
 import { readEventSettings } from "@/lib/event-form-data";
+import { giftsTabLabel } from "@/lib/event-gifts";
 import { eventTabs, type EventTab } from "@/lib/event-tabs";
 import { eventCanHide, offersHidingGifts } from "@/lib/gifts";
-import { usuallyHasGifts } from "@/lib/occasions";
+import { isRegistry, usuallyHasGifts } from "@/lib/occasions";
 import { planAgainEvent } from "@/lib/plan-again";
 import { answerCounts } from "@/lib/rsvp-questions";
 import { hostedByText } from "@/lib/shown-hosts";
@@ -745,10 +746,11 @@ function HostPage({ event: saved, today }: { event: DemoEvent; today: string }) 
       <EventGiftsPanel
         registries={
           registry
-            ? [{ id: registry.id, title: registry.title, honoree: registry.honoree_names, href: demoRegistryPath(registry) }]
+            ? [{ id: registry.id, title: registry.title, honoree: registry.honoree_names, href: demoRegistryPath(registry), isRegistry: isRegistry(registry.registry_type, registry.event_type) }]
             : []
         }
         eventId={event.id}
+        eventType={event.event_type}
         listRequests={[]}
         giftNote={event.gift_note}
         hideGifts={
@@ -758,7 +760,7 @@ function HostPage({ event: saved, today }: { event: DemoEvent; today: string }) 
         }
         editPath={editPath}
         viewOnly={false}
-        offerExchange={!exchange}
+        exchange={exchange}
       />
     ),
     exchange: exchange && status && (
@@ -779,6 +781,7 @@ function HostPage({ event: saved, today }: { event: DemoEvent; today: string }) 
         event={event}
         answerCounts={answerCounts(guests.map((g) => g.answers))}
         mealTrain={hidesAddressUntilSignup(event.event_type)}
+        exchangeHref={exchange || hidesAddressUntilSignup(event.event_type) ? null : editSectionHref(editPath, "exchange", "settings")}
         hosts={
           <EventCoHosts eventId={event.id} hosts={hosts} invites={invites} viewerId={DEMO_ME_ID} emailAbout={emailAbout} actions={coHostActions} />
         }
@@ -831,6 +834,10 @@ function HostPage({ event: saved, today }: { event: DemoEvent; today: string }) 
         <EventTabs
           panels={tabs.map((id) => ({
             id,
+            label:
+              id === "gifts" && registry
+                ? giftsTabLabel([{ isRegistry: isRegistry(registry.registry_type, registry.event_type) }])
+                : undefined,
             count: id === "guests" ? guests.length : undefined,
             content: content[id],
           }))}

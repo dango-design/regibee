@@ -6,8 +6,8 @@
 // The page is the band in the invitation's color (EventHostBand), then tabs
 // (EventTabs, src/lib/event-tabs.ts): Overview, Guests, Messages, Gifts,
 // Comments and Settings, plus Sign-ups and Gift exchange once the host adds
-// one. The event's details change in place on the Overview, its gift note on
-// Gifts, and how guests RSVP on Settings (EventSettingsProvider,
+// one. The event's details change in place on the Overview, its note about
+// gifts on Gifts, and how guests RSVP on Settings (EventSettingsProvider,
 // src/components/setting-rows.tsx). The design, the linked lists and the gift
 // exchange open their section of the edit page.
 //
@@ -50,6 +50,7 @@ import { joinMode, spotsLeft } from "@/lib/event-rsvp-rules";
 import { exchangeKind } from "@/lib/events";
 import { offersHidingGifts } from "@/lib/gifts";
 import { editSectionHref } from "@/lib/edit-event-sections";
+import { giftsTabLabel } from "@/lib/event-gifts";
 import { eventTabs, type EventTab } from "@/lib/event-tabs";
 import { usuallyHasGifts } from "@/lib/occasions";
 import { planAgainEvent } from "@/lib/plan-again";
@@ -217,10 +218,12 @@ export function EventManageView({
     gifts: (
       <EventGiftsPanel
         eventId={event.id}
+        eventType={event.event_type}
         registries={registries.map((r) => ({
           id: r.id,
           title: r.title,
           honoree: r.honoree,
+          isRegistry: r.isRegistry,
           // The support team opens the list's support page, as its owner sees it.
           href: readOnly ? `/support/lists/${r.id}` : `/r/${r.slug}`,
         }))}
@@ -234,7 +237,7 @@ export function EventManageView({
         editPath={editPath}
         viewOnly={viewOnly}
         readOnly={readOnly}
-        offerExchange={!exchange}
+        exchange={exchange}
       />
     ),
     exchange: exchange && status && (
@@ -266,6 +269,7 @@ export function EventManageView({
         event={event}
         answerCounts={answerCounts(guests.map((g) => g.answers))}
         mealTrain={mealTrain}
+        exchangeHref={exchange || mealTrain ? null : editSectionHref(editPath, "exchange", "settings")}
         hosts={
           <ReadOnly on={readOnly}>
             <EventCoHosts eventId={event.id} hosts={hosts} invites={invites} viewerId={data.viewerId} emailAbout={emailAbout} />
@@ -343,6 +347,7 @@ export function EventManageView({
         top={notices.length > 0 ? notices : null}
         panels={tabs.map((id) => ({
           id,
+          label: id === "gifts" ? giftsTabLabel(registries) : undefined,
           count: id === "guests" ? guests.length : id === "comments" ? comments?.comments.length : undefined,
           alert: id === "guests" && waiting > 0 ? (waiting === 1 ? "1 asked to join" : `${waiting} asked to join`) : undefined,
           content: content[id],

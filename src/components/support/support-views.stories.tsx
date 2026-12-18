@@ -284,7 +284,7 @@ const eventPage = {
   viewerId: OWNER_ID,
   replyToEmail: "remi@example.com",
   guests: sampleGuests.map(guestForHost),
-  registries: [{ id: LIST_ID, slug: "remi-max-s-baby-registry-k7m2p9qx4tab", title: "Remi & Max's Baby Registry", honoree: null }],
+  registries: [{ id: LIST_ID, slug: "remi-max-s-baby-registry-k7m2p9qx4tab", title: "Remi & Max's Baby Registry", honoree: null, eventCanHide: false, isRegistry: true }],
   exchange: null,
   exchangeStatus: null,
   exclusions: [],
@@ -461,7 +461,7 @@ export const EditEvent: Story = {
             eventId={sampleEvent.id}
             initial={{ ...sampleEvent, capacity: 30, show_guest_list: true, allow_comments: true }}
             registries={[{ id: LIST_ID, title: "Remi & Max's Baby Registry" }]}
-            linkedRegistries={[{ id: LIST_ID, title: "Remi & Max's Baby Registry", honoree: null }]}
+            linkedRegistries={[{ id: LIST_ID, title: "Remi & Max's Baby Registry", honoree: null, isRegistry: true }]}
             readOnly
           />
         </div>

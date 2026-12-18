@@ -28,6 +28,7 @@ import {
   type GiftExchange,
 } from "@/lib/events";
 import { ADDRESS_AUDIENCES, addressAudience, type AddressAudience } from "@/lib/exchange-addresses";
+import { giftNoteUse } from "@/lib/event-gifts";
 import { offersHidingGifts } from "@/lib/gifts";
 import { startingExchange } from "@/lib/occasions";
 import { isJoinMode, JOIN_MODES, joinMode, type JoinMode } from "@/lib/event-rsvp-rules";
@@ -76,7 +77,7 @@ import {
 } from "@/lib/event-steps";
 import { isFinishedDate } from "@/lib/step-nav";
 import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
-import type { EditEventSection } from "@/lib/edit-event-sections";
+import { savedEditHref, type EditEventSection } from "@/lib/edit-event-sections";
 import {
   SECTION_NAV_GRID,
   SECTION_SCROLL_MARGIN,
@@ -140,13 +141,15 @@ export interface FormRegistry {
   link?: string;
   /** An event can hide its gifts (eventCanHide in src/lib/gifts.ts). Missing from older servers. */
   eventCanHide?: boolean;
+  /** A registry, not a wishlist (isRegistry in src/lib/occasions.ts). Missing from older servers. */
+  isRegistry?: boolean;
 }
 
 type LookupAction = (
   link: string,
 ) => Promise<
   | { error: string }
-  | { error: null; registry: { id: string; title: string; honoree: string | null; eventCanHide?: boolean } }
+  | { error: null; registry: { id: string; title: string; honoree: string | null; eventCanHide?: boolean; isRegistry?: boolean } }
 >;
 
 type ActionResult = { error: string | null };
@@ -347,7 +350,7 @@ export function EventForm({
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
     if (linkedRegistries) return linkedRegistries;
     const start = registries.find((r) => r.id === startRegistryId);
-    return start ? [{ id: start.id, title: start.title, eventCanHide: start.eventCanHide }] : [];
+    return start ? [{ id: start.id, title: start.title, eventCanHide: start.eventCanHide, isRegistry: start.isRegistry }] : [];
   });
   const [pasted, setPasted] = useState("");
   const [lookingUp, setLookingUp] = useState(false);
@@ -588,6 +591,8 @@ export function EventForm({
     return data;
   };
 
+  const afterSave = savedEditHref(backTo, only, exchangeOn);
+
   // ── Unsaved changes ──────────────────────────────────────────
 
   // Everything a save would send, as one string. The edit page compares it
@@ -667,8 +672,7 @@ export function EventForm({
         setPendingChange(result.change);
         return;
       }
-      // Back to the tab where the edit started.
-      leave(backTo);
+      leave(afterSave);
       return;
     }
 
@@ -765,7 +769,9 @@ export function EventForm({
           value=""
           onChange={(value) => {
             const picked = registries.find((r) => r.id === value);
-            if (picked) setLinked([...linked, { id: picked.id, title: picked.title, eventCanHide: picked.eventCanHide }]);
+            if (!picked) return;
+            const { id, title, eventCanHide, isRegistry } = picked;
+            setLinked([...linked, { id, title, eventCanHide, isRegistry }]);
           }}
           placeholder={linked.length > 0 ? "Add another of your registries…" : "Add one of your registries…"}
           options={pickable.map((r) => ({
@@ -1239,7 +1245,12 @@ export function EventForm({
 
   const giftNoteField = (
     <div className="flex flex-col gap-2">
-      <p className="text-sm font-medium text-secondary">Gift note (optional)</p>
+      <div>
+        <p className="text-sm font-medium text-secondary">Note about gifts (optional)</p>
+        <p className="text-sm text-tertiary">
+          {giftNoteUse({ eventType, lists: linked, everyoneGives: exchangeOn && kind === "everyone" })}
+        </p>
+      </div>
       <GiftNoteField value={giftNote} onChange={setGiftNote} />
     </div>
   );
@@ -1692,7 +1703,7 @@ export function EventForm({
           eventId={eventId}
           change={pendingChange}
           actions={changeActions}
-          onDone={() => leave(backTo)}
+          onDone={() => leave(afterSave)}
         />
       )}
     </div>
