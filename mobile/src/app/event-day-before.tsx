@@ -2,7 +2,7 @@
 // on the Messages tab: the website's DayBeforeDialog
 // (src/components/day-before-dialog.tsx). Its words are set, so each guest
 // gets the event as it is that day and what they signed up for. The host can
-// add a note.
+// add a note, and sees the email under it as they type.
 
 import { router, Stack } from "expo-router";
 import { useState } from "react";
@@ -12,6 +12,7 @@ import { formatShortEventDate } from "@shared/events";
 import type { EventPageData } from "@shared/events-page-types";
 
 import { EventEditScreen } from "@/components/event/edit-screen";
+import { ActionEmailPreview } from "@/components/event/email-preview";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { showToast } from "@/components/toast";
 import { Button, Field, haptic, Text } from "@/components/ui";
@@ -83,6 +84,7 @@ function NoteForm({ data }: { data: EventPageData }) {
           maxLength={MAX_DAY_BEFORE_NOTE_LENGTH}
           placeholder="Parking is behind the building."
         />
+        <ActionEmailPreview action="emailPreviews.previewDayBeforeReminder" args={[event.id, { note }]} showSubject hideIfMissing />
       </KeyboardScrollView>
     </>
   );

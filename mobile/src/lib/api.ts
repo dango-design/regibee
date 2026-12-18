@@ -19,6 +19,9 @@ import { guestSupabase, SITE_URL, supabase } from "@/lib/supabase";
 /** An error to show people as it is: the server's own words. */
 export class ApiError extends Error {}
 
+/** The website is older than this app and doesn't have the action yet. */
+export class UnknownActionError extends ApiError {}
+
 const SIGNED_OUT = "You're signed out. Sign in again.";
 
 /** The signed-in account's access token, or null. getSession refreshes it first if it has run out. */
@@ -70,6 +73,8 @@ async function post(path: string, body: unknown, token: string | null): Promise<
   }
   const json = (await response.json().catch(() => null)) as Record<string, unknown> | null;
   if (!response.ok || !json) {
+    // The words src/app/api/app/action/route.ts uses for an action it doesn't have.
+    if (response.status === 404 && json?.error === "Unknown action") throw new UnknownActionError("Something went wrong. Try again.");
     throw new ApiError(typeof json?.error === "string" ? json.error : "Something went wrong. Try again.");
   }
   return json;
