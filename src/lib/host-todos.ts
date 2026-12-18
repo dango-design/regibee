@@ -99,7 +99,7 @@ export function hostTodos(input: {
   }
 
   if (input.needsGifts) {
-    todos.push({ id: "gifts", text: "Link a gift list or add a gift note", tab: "gifts" });
+    todos.push({ id: "gifts", text: "Link a gift list or add a note about gifts", tab: "gifts" });
   }
 
   return todos;

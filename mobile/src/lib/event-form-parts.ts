@@ -38,7 +38,7 @@ export const EVENT_FORM_PARTS: Record<EventFormPart, { title: string; fields?: E
   guestLimit: { title: "Guest limit", fields: ["capacity"] },
   questions: { title: "Questions", fields: ["rsvpQuestions"] },
   guestList: { title: "Who the guest list shows", fields: ["guestListGroups"] },
-  giftNote: { title: "Gift note", fields: ["giftNote"] },
+  giftNote: { title: "Note about gifts", fields: ["giftNote"] },
   invitation: { title: "Invitation" },
   gifts: { title: "Gifts" },
   exchange: { title: "Gifts among the guests" },

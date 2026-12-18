@@ -65,6 +65,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-18",
     size: "small",
+    title: "An event with a registry now has a Registry tab. Start a gift exchange from the event's Settings",
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
     title: "Before an email goes to your guests, you see who gets it, and you have 15 seconds to undo it",
   },
   {

@@ -506,13 +506,22 @@ async function hideReservationsOnLinkedLists(eventId: string, _userId: string) {
 /** Finds a registry from a pasted link, so the event form can show its name before saving. */
 export async function lookupRegistryLink(
   link: string,
-): Promise<Result<{ registry: { id: string; title: string; honoree: string | null; eventCanHide: boolean } }>> {
+): Promise<Result<{ registry: { id: string; title: string; honoree: string | null; eventCanHide: boolean; isRegistry: boolean } }>> {
   const { user, error } = await requireAccount();
   if (error || !user) return { error: error ?? "You need an account to do this." };
   if (!registrySlugFromLink(link)) return { error: "Paste a registry link, like regibee.com/r/remi-and-max-1a2b." };
   const found = await resolveRegistryLink(link);
   if (!found) return { error: "No registry has that link. Check it and try again." };
-  return { error: null, registry: { id: found.id, title: found.title, honoree: found.honoree, eventCanHide: found.eventCanHide } };
+  return {
+    error: null,
+    registry: {
+      id: found.id,
+      title: found.title,
+      honoree: found.honoree,
+      eventCanHide: found.eventCanHide,
+      isRegistry: found.isRegistry,
+    },
+  };
 }
 
 /**

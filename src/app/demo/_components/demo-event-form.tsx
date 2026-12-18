@@ -8,6 +8,7 @@ import { backFromEdit, type EditEventSection } from "@/lib/edit-event-sections";
 import { findDemoEvent, isDemoHost } from "@/lib/demo-events";
 import { demoOwnRegistries } from "@/lib/demo-registries";
 import { eventCanHide } from "@/lib/gifts";
+import { isRegistry } from "@/lib/occasions";
 import { listLook } from "@/lib/list-look";
 import { hidesAddressUntilSignup, signupForPreview } from "@/lib/signups";
 import { useDemoToday } from "../demo-today";
@@ -30,6 +31,7 @@ function demoLookup(today: string) {
             title: found.title,
             honoree: found.honoree_names ?? null,
             eventCanHide: eventCanHide(found),
+            isRegistry: isRegistry(found.registry_type, found.event_type),
           },
         }
       : { error: "In the demo, paste the link to a demo registry, like /demo/r/remi-and-max." };
@@ -69,7 +71,13 @@ export function DemoEventForm({
   const event = eventId ? findDemoEvent(today, { id: eventId }) : null;
   // Only hosts edit an event, like the real site.
   if (eventId && (!event || !isDemoHost(event))) notFound();
-  const registries = demoOwnRegistries(today).map((r) => ({ id: r.id, title: r.title, look: listLook(r), eventCanHide: eventCanHide(r) }));
+  const registries = demoOwnRegistries(today).map((r) => ({
+    id: r.id,
+    title: r.title,
+    look: listLook(r),
+    eventCanHide: eventCanHide(r),
+    isRegistry: isRegistry(r.registry_type, r.event_type),
+  }));
 
   const back = event ? backFromEdit(`/demo/dashboard/events/${event.id}`, from) : "/demo/dashboard/events";
 
