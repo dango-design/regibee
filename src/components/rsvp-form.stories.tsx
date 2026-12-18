@@ -694,7 +694,7 @@ export const AnsweredSignedOut: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole("link", { name: "Make your own invitation" })).toHaveAttribute(
       "href",
-      accountSignupHref("/dashboard/new?first=events", "fiyero@example.com", "Fiyero"),
+      accountSignupHref("/dashboard/new?first=events", "offer_rsvp", "fiyero@example.com", "Fiyero"),
     );
   },
 };

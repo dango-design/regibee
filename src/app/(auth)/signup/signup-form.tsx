@@ -11,11 +11,15 @@ import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { createClient } from "@/utils/supabase/client";
 import { SocialSignIn } from "@/components/social-sign-in";
 import type { SignInProvider } from "@/lib/sign-in-providers";
+import { accountPageHref, signupSource } from "@/lib/signup-source";
+import { useCountSignupOpened } from "@/lib/use-count-signup-opened";
 
 export function SignupForm({ providers }: { providers: SignInProvider[] }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTo = searchParams.get("redirect") || "/dashboard";
+  const source = signupSource(searchParams.get("from"), redirectTo);
+  useCountSignupOpened(source);
   // A guest coming from their RSVP or gift has their name and email filled in
   // (src/lib/account-prompt.ts). The email is what lets the account find what
   // they did; the name saves them typing it again.
@@ -43,6 +47,8 @@ export function SignupForm({ providers }: { providers: SignInProvider[] }) {
           // Read by the handle_new_user trigger, which sets both search
           // settings on the new profile (017_profile_links_and_email_search.sql).
           findable,
+          // Counted once the account is confirmed (src/lib/new-accounts.ts).
+          signup_source: source,
         },
         emailRedirectTo: `${siteUrl}/auth/callback?next=${encodeURIComponent(redirectTo)}`,
       },
@@ -92,7 +98,7 @@ export function SignupForm({ providers }: { providers: SignInProvider[] }) {
       }
     >
       <div className="space-y-4">
-        <SocialSignIn providers={providers} next={redirectTo} />
+        <SocialSignIn providers={providers} next={redirectTo} source={source} />
         <form onSubmit={handleSignup} className="space-y-4">
           <Input
             label="Your name"
@@ -147,7 +153,7 @@ export function SignupForm({ providers }: { providers: SignInProvider[] }) {
         </form>
         <p className="text-center text-sm text-tertiary">
           Already have an account?{" "}
-          <Link href={redirectTo !== "/dashboard" ? `/login?redirect=${encodeURIComponent(redirectTo)}` : "/login"} className="text-brand-tertiary underline-offset-4 hover:underline">
+          <Link href={accountPageHref("/login", redirectTo !== "/dashboard" ? redirectTo : null, source)} className="text-brand-tertiary underline-offset-4 hover:underline">
             Sign in
           </Link>
         </p>

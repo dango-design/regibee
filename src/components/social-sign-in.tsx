@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/utils/supabase/client";
 import { PROVIDER_LABELS, type SignInProvider } from "@/lib/sign-in-providers";
+import type { SignupSource } from "@/lib/signup-source";
 
 /**
  * "Continue with Google" and "Continue with Apple" on the sign-in and sign-up
@@ -14,13 +15,16 @@ import { PROVIDER_LABELS, type SignInProvider } from "@/lib/sign-in-providers";
  * which signs it in and opens `next`. A new account made this way starts out
  * of search, as if the sign-up page's "Let friends find me" box were clear:
  * the person never saw the box. They can turn it on on the Account page.
+ * The callback counts it under `source`.
  */
 export function SocialSignIn({
   providers,
   next,
+  source,
 }: {
   providers: SignInProvider[];
   next: string;
+  source: SignupSource;
 }) {
   const [busy, setBusy] = useState<SignInProvider | null>(null);
   const [error, setError] = useState("");
@@ -32,6 +36,7 @@ export function SocialSignIn({
     setError("");
     const callback = new URL("/auth/callback", window.location.origin);
     callback.searchParams.set("next", next);
+    callback.searchParams.set("from", source);
     const { error } = await createClient().auth.signInWithOAuth({
       provider,
       options: { redirectTo: callback.toString() },

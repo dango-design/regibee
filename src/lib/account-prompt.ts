@@ -11,7 +11,9 @@
 //   (src/lib/gifts-given-server.ts)
 // - following people, with birthday reminders (src/lib/birthdays-server.ts)
 //
-// No imports, so the phone app can share it.
+// Only a type is imported, so the phone app can share it.
+
+import type { SignupSource } from "./signup-source.ts";
 
 /** "quiet" is an RSVP to an event where asking "Planning something too?" could be in bad taste. */
 export type AccountPromptContext = "rsvp" | "quiet" | "gift";
@@ -90,13 +92,24 @@ export function accountPromptEmailHint(context: AccountPromptContext, email: str
   return `Sign up or log in with ${trimmed} to find ${context === "gift" ? "your gifts" : "this event"} there.`;
 }
 
+/** What an account made from the card counts as having come from (src/lib/signup-source.ts). */
+export function offerSource(context: AccountPromptContext): SignupSource {
+  return `offer_${context}`;
+}
+
 /**
  * The sign-up page, with the guest's email and name filled in, so they only
  * have to pick a password. It goes on to `next`: what the offer leads to
- * (AccountOffer.startAt), or the page the guest was on.
+ * (AccountOffer.startAt), or the page the guest was on. `from` is where the
+ * link is, so a new account can be counted under it.
  */
-export function accountSignupHref(next: string, email?: string | null, name?: string | null): string {
-  const params = new URLSearchParams({ redirect: next });
+export function accountSignupHref(
+  next: string,
+  from: SignupSource,
+  email?: string | null,
+  name?: string | null,
+): string {
+  const params = new URLSearchParams({ redirect: next, from });
   const trimmed = email?.trim();
   if (trimmed) params.set("email", trimmed);
   const trimmedName = name?.trim();
@@ -104,7 +117,7 @@ export function accountSignupHref(next: string, email?: string | null, name?: st
   return `/signup?${params.toString()}`;
 }
 
-/** The log-in page, coming back to `returnTo`. */
-export function accountLoginHref(returnTo: string): string {
-  return `/login?${new URLSearchParams({ redirect: returnTo }).toString()}`;
+/** The log-in page, coming back to `returnTo`. It keeps `from` for someone who makes an account there instead. */
+export function accountLoginHref(returnTo: string, from: SignupSource): string {
+  return `/login?${new URLSearchParams({ redirect: returnTo, from }).toString()}`;
 }

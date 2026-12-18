@@ -24,6 +24,7 @@ import { useEffect } from "react";
 import { Platform } from "react-native";
 
 import type { AccountPromptContext } from "@shared/account-prompt";
+import type { SignupSource } from "@shared/signup-source";
 import { isUntrackedPath, scrubEventProperties, scrubPath } from "@shared/analytics-urls";
 import { SITE_URL } from "@/lib/supabase";
 
@@ -59,13 +60,21 @@ export const analytics: PostHog | null =
  * or giving a gift (src/components/account-prompt.tsx), as the website does.
  * It goes under the phone's random id, never with anything about the guest.
  */
-export function trackOffer(event: "account_offer_seen", properties: { context: AccountPromptContext }): void;
+export function trackOffer(
+  event: "account_offer_seen" | "account_offer_closed",
+  properties: { context: AccountPromptContext },
+): void;
 export function trackOffer(
   event: "account_offer_clicked",
   properties: { context: AccountPromptContext; choice: "sign_up" | "log_in" },
 ): void;
 export function trackOffer(event: string, properties: Record<string, string>): void {
   analytics?.capture(event, properties);
+}
+
+/** Counts the sign-up screen, with the kind of page that led there, as the website's sign-up page does. */
+export function trackSignupOpened(source: SignupSource): void {
+  analytics?.capture("signup_opened", { source });
 }
 
 /** Sends a screen view each time the app's route changes. */
