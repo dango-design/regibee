@@ -1,5 +1,5 @@
 // The invitation's "Hosted by" line names the people the host picks: hosts
-// on Regibee, each linked to their profile or not, and anyone else by name.
+// on Regibee, and anyone else by name. Each name can link to a profile.
 // See src/lib/shown-hosts.ts.
 
 import { createClient } from "@supabase/supabase-js";
@@ -14,6 +14,7 @@ test("the host names a co-host, someone without an account and themself, and gue
 }) => {
   const owner = await createAccount("Sandra Okafor");
   const coHost = await createAccount("Dana Reyes");
+  const aunt = await createAccount("Linda Chen");
   const id = uniqueId();
   const { data: event, error } = await db
     .from("events")
@@ -23,6 +24,11 @@ test("the host names a co-host, someone without an account and themself, and gue
   if (error) throw error;
   const { error: hostError } = await db.from("event_hosts").insert({ event_id: event.id, user_id: coHost.id, role: "view" });
   if (hostError) throw hostError;
+  // Linda doesn't host the event. Sandra follows her, and she approved it.
+  const { error: followError } = await db
+    .from("follows")
+    .insert({ follower_id: owner.id, followee_id: aunt.id, status: "approved" });
+  if (followError) throw followError;
 
   // Dana first, then Ben, who has no part in the event online, then Sandra
   // by her first name.
@@ -59,13 +65,26 @@ test("the host names a co-host, someone without an account and themself, and gue
   // Sandra turns off Dana's link. Dana stays on the line by name.
   await hostPage.goto(`/dashboard/events/${event.id}/edit`);
   await waitForReact(field.getByRole("button", { name: "Someone else" }));
-  await field.getByRole("listitem").first().getByRole("checkbox", { name: "Link profile" }).uncheck({ force: true });
+  await field.getByRole("button", { name: "Profile for Dana Reyes" }).click();
+  await hostPage.getByRole("option", { name: "Don't link" }).click();
+  // Ben's name links to Linda's profile, and still reads as Sandra typed it.
+  await field.getByRole("button", { name: "Profile for Ben" }).click();
+  await hostPage.getByRole("option", { name: "Linda Chen" }).click();
+  await expect(field.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Ben");
   await saveEventEdits(hostPage);
   await hostPage.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);
   await page.goto(`/e/${event.slug}`);
   await expect(page.getByText("Hosted by Dana Reyes, Ben & Sandra")).toBeVisible();
   await expect(page.getByRole("link", { name: "Dana Reyes" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Sandra" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ben" })).toHaveAttribute("href", /^\/u\/linda-chen-[a-z0-9]{10}$/);
+
+  // Linda removes Sandra as a follower, and her link comes off. The name stays.
+  const { error: unfollowError } = await db.from("follows").delete().eq("followee_id", aunt.id);
+  if (unfollowError) throw unfollowError;
+  await page.reload();
+  await expect(page.getByText("Hosted by Dana Reyes, Ben & Sandra")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ben" })).toHaveCount(0);
 
   // An older app build sends only the text. The same text keeps the list;
   // new text replaces it, and the line has no links.

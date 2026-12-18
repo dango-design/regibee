@@ -272,18 +272,19 @@ export function OverviewPanel({
             <DetailLine
               icon="location"
               copy={where ? { text: where, label: "Copy place" } : undefined}
-              edit={edit("where", where ? "Edit place" : "Add a place")}
+              edit={edit("where", where ? "Edit place" : data.mealTrain || event.video_url ? "Add a place" : "Add a place or video link")}
             >
               {where || "No place yet"}
             </DetailLine>
           ) : null}
-          {!data.mealTrain && (event.video_url || !viewOnly) ? (
+          {/* Most events never have one, so there's no row until it's added, in the place's part of the form. */}
+          {!data.mealTrain && event.video_url ? (
             <DetailLine
               icon="video"
-              copy={event.video_url ? { text: event.video_url, label: "Copy video link" } : undefined}
-              edit={edit("video", event.video_url ? "Edit video link" : "Add a video link")}
+              copy={{ text: event.video_url, label: "Copy video link" }}
+              edit={edit("video", "Edit video link")}
             >
-              {event.video_url ? `Join on ${videoHost(event.video_url)}` : "No video link"}
+              {`Join on ${videoHost(event.video_url)}`}
             </DetailLine>
           ) : null}
           {event.hosted_by || !viewOnly ? (

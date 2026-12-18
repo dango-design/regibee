@@ -24,6 +24,7 @@ import { guestPageNoun } from "@/lib/occasions";
 import { RSVP_STATUS_STYLES } from "@/lib/rsvp-status-styles";
 import { designerHref, editSectionHref } from "@/lib/edit-event-sections";
 import type { EventFormHost } from "@/lib/events-page-types";
+import type { LinkablePerson } from "@/lib/shown-hosts";
 import { cx } from "@/lib/utils/cx";
 
 type OverviewEvent = ThumbEvent & DetailsEvent & Pick<EventDetails, "auto_rsvp_reminder" | "rsvp_reminded_for">;
@@ -51,6 +52,7 @@ export function EventOverview({
   viewOnly,
   signupStarter,
   hostChoices,
+  linkable,
   registries = [],
   exchange = null,
   mealTrain = false,
@@ -74,6 +76,8 @@ export function EventOverview({
   signupStarter?: ReactNode;
   /** The event's hosts, for its "Hosted by" line. Without them, as in the demo, it's a text box. */
   hostChoices?: Omit<EventFormHost, "path">[];
+  /** Who else a name on that line can link to. */
+  linkable?: LinkablePerson[];
   /** For the picture of the invitation. */
   registries?: { title: string; slug: string; honoree: string | null }[];
   exchange?: GiftExchange | null;
@@ -209,7 +213,7 @@ export function EventOverview({
           />
         </Card>
 
-        <EventDetailsCard event={event} hosts={hostChoices} mealTrain={mealTrain} />
+        <EventDetailsCard event={event} hosts={hostChoices} linkable={linkable} mealTrain={mealTrain} />
 
         {!viewOnly && (!hasGiftsTab || signupStarter) && (
           <div className="flex flex-col items-start gap-2">

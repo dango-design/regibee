@@ -28,7 +28,7 @@ export default async function EditEventPage({
   // The phone app loads the same data (src/lib/events-page.ts).
   const data = await loadEventForm(eventId);
   if (!data?.event) notFound();
-  const { event, registries, linkedRegistries, exchange, signup, hosts, answerCounts } = data;
+  const { event, registries, linkedRegistries, exchange, signup, hosts, linkable, answerCounts } = data;
   const back = backFromEdit(`/dashboard/events/${event.id}`, from);
 
   // The event's page opens one section at a time. Without one, it's the whole form.
@@ -54,6 +54,7 @@ export default async function EditEventPage({
           exchange={exchange}
           signup={signup}
           hosts={hosts}
+          linkable={linkable}
           answerCounts={answerCounts}
           // "Edit design" on the event's page opens the designer straight away.
           openDesigner={design === "1"}

@@ -6,7 +6,7 @@ import { signupForPreview } from "@/lib/signups";
 import { defaultQuestions } from "@/lib/rsvp-questions";
 import { DESKTOP_MODES, PHONE_MODES } from "@/stories/viewports";
 import { leadsTo } from "@/stories/flows/flow-edges";
-import { sampleFormHosts, sampleShownHosts } from "@/stories/sample-hosts";
+import { sampleFormHosts, sampleLinkable, sampleShownHosts } from "@/stories/sample-hosts";
 import { typeInto } from "@/stories/type-into";
 
 const registries = [
@@ -59,6 +59,7 @@ const meta: Meta<typeof EventForm> = {
   args: {
     registries,
     hosts: sampleFormHosts,
+    linkable: sampleLinkable,
     createAction: fn(async () => ({ error: "This is a story, so nothing was saved." })),
     updateAction: fn(async () => ({ error: "This is a story, so nothing was saved." })),
     setImageAction: fn(async () => ({ error: null })),
