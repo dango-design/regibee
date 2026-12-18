@@ -130,6 +130,36 @@ test("an address that isn't findable offers an invite, the same whether or not i
   ]);
 });
 
+test("a name that finds nobody says what to do, and the page has your own link to share", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const sid = await createAccount("Sid Sharer");
+  // Hal turned off showing up in people search.
+  const hal = await createAccount("Hal Quillfeather");
+  const { error } = await db.from("profiles").update({ discoverable: false }).eq("id", hal.id);
+  if (error) throw error;
+
+  await signIn(page, sid);
+  await page.goto("/dashboard/following");
+  const box = page.getByRole("searchbox", { name: "Find people" });
+  await waitForReact(box);
+  // Nothing about not finding someone until there's been a search.
+  const help = page.getByText(/They may be hidden from search/);
+  await expect(help).toHaveCount(0);
+  await box.fill("Quillfeather");
+  await expect(help).toHaveText(/^No one found\./);
+  await box.fill("");
+  await expect(help).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Share your profile" }).click();
+  await expect(page.getByRole("button", { name: "Copied!" })).toBeVisible();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(link).toMatch(/\/u\/sid-sharer-[a-z0-9]{10}$/);
+
+  // Their own profile has the button too.
+  await page.goto(link);
+  await expect(page.getByRole("button", { name: "Share your profile" })).toBeVisible();
+});
+
 test("someone signed out can see who wants to follow them before they answer", async ({ page, browser }) => {
   const sid = await createAccount("Sid Inviter");
   const nobody = uniqueEmail("nobody");

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
+import { CopyLinkButton } from "@/components/copy-link-button";
 import { PeopleSearch } from "@/components/people-search";
 import { BirthdaysComingUp } from "@/components/birthdays-coming-up";
 import { BirthdayPost, ComingUpTogether, FaceButtonCircle, FriendFaces, FriendsPostCard } from "@/components/friends-feed";
@@ -133,6 +134,7 @@ export function FollowingFeed({
   eventsTogether = [],
   followRequests = [],
   followRequestCount = 0,
+  profilePath,
   today,
   now: nowIso,
   searchAction,
@@ -140,7 +142,7 @@ export function FollowingFeed({
   followActions,
   basePath = "",
 }: Pick<FollowingTabData, "people" | "registries" | "today"> &
-  Partial<Pick<FollowingTabData, "shared" | "birthdays" | "posts" | "eventsTogether" | "followRequests" | "followRequestCount">> & {
+  Partial<Pick<FollowingTabData, "shared" | "birthdays" | "posts" | "eventsTogether" | "followRequests" | "followRequestCount" | "profilePath">> & {
     /** Now, as an ISO time, for "2 hours ago". Passed in so stories stay the same. */
     now: string;
     searchAction?: typeof searchPeople;
@@ -213,13 +215,18 @@ export function FollowingFeed({
         {/* Below a wide screen this box leaves no trace, so its sections sit
             in the page's one column, between the faces and the feed. */}
         <div className="contents lg:col-start-2 lg:row-[1/-1] lg:flex lg:flex-col lg:gap-8">
-          <div ref={searchBox} id="find-people" className={cx(!finding && "max-lg:hidden")}>
+          <div ref={searchBox} id="find-people" className={cx("flex flex-col gap-3", !finding && "max-lg:hidden")}>
             <PeopleSearch
               searchAction={searchAction}
               inviteAction={inviteAction}
               followActions={followActions}
               basePath={basePath}
             />
+            {profilePath && (
+              <div>
+                <CopyLinkButton path={profilePath} label="Share your profile" size="sm" />
+              </div>
+            )}
           </div>
           {/* After approving a follow request here. It's outside the section,
               which goes away with the last request. */}

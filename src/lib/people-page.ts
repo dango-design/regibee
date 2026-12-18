@@ -13,6 +13,7 @@ import { accountEmail, type AccountEmail } from "./account-email";
 import { listUpcomingBirthdays } from "@/lib/birthdays-server";
 import { listRegistriesSharedWithViewer } from "@/lib/groups-server";
 import { cleanPublicNote, parseGiftProfile } from "@/lib/gift-profile";
+import { profilePath } from "@/lib/profile-link";
 import { profilePhotoUrl } from "@/lib/profile-photos";
 import { listLook } from "@/lib/list-look";
 import { listNextEventsTogether } from "@/lib/shared-events-server";
@@ -34,7 +35,7 @@ export async function loadFollowingTab(): Promise<FollowingTabData | null> {
   const today = new Date().toISOString().slice(0, 10);
   // An email counts for group membership and invitations only once it's confirmed.
   const account = { id: user.id, email: user.email_confirmed_at ? (user.email ?? null) : null };
-  const [feed, shared, birthdays, followRequests, followRequestCount] = await Promise.all([
+  const [feed, shared, birthdays, followRequests, followRequestCount, { data: profile }] = await Promise.all([
     listFollowingFeed(user.id).then(async ({ people, registries, feedLists, friends, friendAccounts }) => {
       const [posts, eventsTogether] = await Promise.all([
         loadFriendsPosts(feedLists, friends),
@@ -46,8 +47,17 @@ export async function loadFollowingTab(): Promise<FollowingTabData | null> {
     listUpcomingBirthdays(user.id, today),
     loadFollowRequests(user.id),
     countFollowRequests(user.id),
+    supabaseAdmin.from("profiles").select("public_id, full_name").eq("id", user.id).maybeSingle(),
   ]);
-  return { ...feed, shared, birthdays, followRequests, followRequestCount, today };
+  return {
+    ...feed,
+    shared,
+    birthdays,
+    followRequests,
+    followRequestCount,
+    profilePath: profile ? profilePath(profile) : undefined,
+    today,
+  };
 }
 
 /** The Account page. Null for guests and people who aren't signed in. */
