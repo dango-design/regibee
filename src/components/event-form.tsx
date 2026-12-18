@@ -68,6 +68,7 @@ import {
   type EventDesign,
 } from "@/lib/event-design";
 import { InvitationStudio, Segmented } from "@/components/invitation-studio";
+import { DesignerSkeleton } from "@/components/page-skeletons";
 import { InvitationPreview, type PreviewPlay } from "@/components/invitation-preview";
 import { InvitationSectionsField } from "@/components/invitation-sections-field";
 import { GiftNoteField } from "@/components/gift-note-field";
@@ -203,8 +204,12 @@ export interface EventFormProps {
   readOnly?: boolean;
   /** Today's date (YYYY-MM-DD), for the countdown in the invitation designer's preview. Stories pass a fixed date. */
   today?: string;
-  /** Open the invitation designer straight away: the event page's "Edit design" (designerHref). */
-  openDesigner?: boolean;
+  /**
+   * Editing: the invitation designer alone, with no form around it, for the
+   * event page's "Edit design" (designerHref). Done saves, and Done and the X
+   * both go back to `backHref`.
+   */
+  designerOnly?: boolean;
   /** Where saving and Cancel go when editing: the tab the edit started on. The Settings tab unless given. */
   backHref?: string;
   /** Editing: show this section alone, with no section navigation. Save still saves the whole form. */
@@ -259,7 +264,7 @@ export function EventForm({
   uploadImage = uploadEventImage,
   readOnly,
   today,
-  openDesigner = false,
+  designerOnly = false,
   backHref,
   only,
 }: EventFormProps) {
@@ -348,7 +353,7 @@ export function EventForm({
   });
   // The invitation designer, which fills the screen (InvitationStudio).
   const backTo = backHref ?? `/dashboard/events/${eventId}?tab=settings`;
-  const [studioOpen, setStudioOpen] = useState(openDesigner);
+  const [studioOpen, setStudioOpen] = useState(designerOnly);
   // The part of the invitation open in the designer, which its preview outlines.
   const [designPart, setDesignPart] = useState<InvitationPart | null>(null);
   // Each goes up to play the opening or the reply effect in the preview.
@@ -635,10 +640,17 @@ export function EventForm({
   const unsaved = !readOnly && current !== baseline;
   // Leaving with unsaved changes, by a link, Back, a reload or closing the
   // tab, asks first. `leave` moves on after saving or creating (see the hook).
-  const { warning: leaveWarning, leave } = useUnsavedChangesWarning(unsaved && !saving);
+  const { warning: leaveWarning, leave, close } = useUnsavedChangesWarning(unsaved && !saving);
+  // Once an edit is saved. The designer's page doesn't stay in the history:
+  // Back from the event would open the designer again.
+  const leaveSaved = () => (designerOnly ? close(backTo) : leave(backTo));
 
-  const handleSubmit = async (event: React.FormEvent) => {
+  const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    void save();
+  };
+
+  const save = async () => {
     if (!title.trim()) {
       if (editing) {
         setError("Give your event a name.");
@@ -681,7 +693,7 @@ export function EventForm({
         setPendingChange(result.change);
         return;
       }
-      leave(backTo);
+      leaveSaved();
       return;
     }
 
@@ -966,7 +978,7 @@ export function EventForm({
     showGuestList,
     allowComments,
   });
-  const [designerStart, setDesignerStart] = useState(() => (openDesigner ? designerFields() : null));
+  const [designerStart, setDesignerStart] = useState(() => (designerOnly ? designerFields() : null));
   const designerKey = (fields: ReturnType<typeof designerFields>) =>
     JSON.stringify({ ...fields, imageFile: fields.imageFile && [fields.imageFile.name, fields.imageFile.size, fields.imageFile.lastModified] });
   const designerChanged = designerStart !== null && designerKey(designerStart) !== designerKey(designerFields());
@@ -978,6 +990,10 @@ export function EventForm({
   };
 
   const discardDesign = () => {
+    if (designerOnly) {
+      close(backTo);
+      return;
+    }
     if (designerStart) {
       setThemeColor(designerStart.themeColor);
       setDesign(designerStart.design);
@@ -997,9 +1013,16 @@ export function EventForm({
   const studio = (
     <InvitationStudio
       isOpen={studioOpen}
-      onClose={() => setStudioOpen(false)}
+      onClose={() => {
+        if (!designerOnly) setStudioOpen(false);
+        else if (unsaved) void save();
+        else close(backTo);
+      }}
       onDiscard={discardDesign}
       hasChanges={designerChanged}
+      // In the form, its own buttons save and its own line shows the error.
+      saving={designerOnly && saving}
+      error={designerOnly && error ? error : null}
       readOnly={readOnly}
       controls={invitationControls}
       previewTools={
@@ -1529,6 +1552,22 @@ export function EventForm({
     );
   }
 
+  const changeNotice = eventId && (
+    <ChangeNoticeDialog eventId={eventId} change={pendingChange} actions={changeActions} onDone={leaveSaved} />
+  );
+
+  if (designerOnly) {
+    return (
+      <>
+        {/* The designer draws only in the browser, so this shows until it does. */}
+        <DesignerSkeleton />
+        {studio}
+        {leaveWarning}
+        {changeNotice}
+      </>
+    );
+  }
+
   // The edit page's sections, in the order below, for its navigation.
   const editSections: (PageSection & { id: EditEventSection })[] = [
     { id: "details", label: "Occasion and name" },
@@ -1716,14 +1755,7 @@ export function EventForm({
 
       {leaveWarning}
 
-      {eventId && (
-        <ChangeNoticeDialog
-          eventId={eventId}
-          change={pendingChange}
-          actions={changeActions}
-          onDone={() => leave(backTo)}
-        />
-      )}
+      {changeNotice}
     </div>
   );
 }
