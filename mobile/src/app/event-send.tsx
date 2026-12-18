@@ -1,14 +1,15 @@
-// The composer: the email a host sends to the guests they picked, with a
-// preview of it as the first guest gets it. The website's EventSendComposer
+// The composer: the email a host sends to guests, with a preview of it as the
+// first guest gets it. The website's EventSendComposer
 // (src/components/event-send-composer.tsx), in its words, running the same
 // server actions (src/lib/actions/event-sends.ts).
 //
-// The guest list opens it with the guests chosen there, and the Messages tab
-// opens it for a draft. Params: `eventId`, `kind`, `guests` (guest ids, comma
-// separated) and, for a draft, `draftId`. Send and Schedule ask first, with
-// who gets it (askToSend). Send now then closes the screen and shows a toast
-// with Undo while the send waits (startUndoableSend). Later saves it for the
-// website's hourly job.
+// The guest list opens it with the guests chosen there. The Messages tab
+// opens it for a new email, a draft or a scheduled send, with what it's for
+// already picked, and to change the reminder Regibee sends by itself. The
+// params are ComposerOptions in src/lib/event-sends-data.ts, set by
+// openComposer. Send and Schedule ask first, with who gets it (askToSend).
+// Send now then closes the screen and shows a toast with Undo while the send
+// waits (startUndoableSend). Later saves it for the website's hourly job.
 
 import { router, Stack, useLocalSearchParams, usePreventRemove } from "expo-router";
 import { useState } from "react";
@@ -16,26 +17,35 @@ import { Alert, Platform, Pressable, View } from "react-native";
 
 import { canEditEvent, pageRole } from "@shared/event-host-roles";
 import type { EventPageData, SendSetup } from "@shared/events-page-types";
-import { familyEmails } from "@shared/event-updates";
+import { dateIn, familyEmails, rsvpReminderDays } from "@shared/event-updates";
+import { formatShortEventDate } from "@shared/events";
+import { sortTags } from "@shared/guest-tags";
 import { namesList } from "@shared/households";
-import { composerConfirm } from "@shared/send-confirm";
+import { reminderDayChoices } from "@shared/message-timeline";
+import { composerConfirm, messageConfirm } from "@shared/send-confirm";
 import {
   cleanSendContent,
+  defaultGroup,
   defaultSendContent,
   defaultSendSubject,
   giftChoice,
   isSendKind,
+  maxSendMessage,
+  messagePosting,
+  newMessageContent,
   openSendContent,
   replyHostIds,
   replyNames,
   GIFT_CHOICES,
   MAX_SEND_FROM_LENGTH,
-  MAX_SEND_MESSAGE_LENGTH,
   MAX_SEND_SUBJECT_LENGTH,
-  SEND_KINDS,
+  POSTING_WORDS,
+  SEND_KIND_OPTIONS,
   sameSendContent,
   sendAudience,
   sendFromName,
+  sendGroupLabel,
+  sendGroupOptions,
   sendKindLabel,
   sendStart,
   sendTimeProblem,
@@ -44,12 +54,16 @@ import {
   setReplyHost,
   setSendLine,
   showsSendLine,
+  signupNudge,
   skippedLines,
   switchSendKind,
+  usualReminder,
   type SendContent,
+  type SendGroup,
   type SendHero,
   type SendKind,
   type SendLine,
+  type SendTo,
   type SendWordField,
 } from "@shared/event-sends";
 
@@ -64,7 +78,17 @@ import { showToast } from "@/components/toast";
 import { Button, EmptyState, ErrorState, Field, FieldLabel, haptic, IconButton, LoadingState, SwitchRow, Text } from "@/components/ui";
 import { ValueRow } from "@/components/value-row";
 import { errorMessage } from "@/lib/data";
-import { askToSend, formatSendTime, startUndoableSend } from "@/lib/event-sends-data";
+import {
+  allSends,
+  askToSend,
+  canComposeMessages,
+  formatSendTime,
+  groupFromParams,
+  groupLabel,
+  groupNow,
+  startUndoableSend,
+  timelineSignup,
+} from "@/lib/event-sends-data";
 import { useEventPage, useRunEventAction } from "@/lib/events-data";
 import { toYmd } from "@/lib/format";
 import { pageContent } from "@/lib/layout";
@@ -90,12 +114,52 @@ function laterTime(date: string | null, hour: string): string {
   return Number.isFinite(at.getTime()) ? at.toISOString() : "";
 }
 
+/** A send's time as the "Later" fields hold it, in the host's own time zone. */
+function dayAndHour(iso: string): { date: string; hour: string } {
+  const at = new Date(iso);
+  return { date: toYmd(at), hour: String(Math.min(Math.max(at.getHours(), 6), 23)) };
+}
+
+/** What the composer opens with. */
+interface ComposerStart {
+  kind: SendKind;
+  /** The guests ticked when it opens. Empty to write the email first. */
+  guestIds: string[];
+  /** The group it goes to, instead of guests picked by name. */
+  to: SendTo | null;
+  /** A draft's content, or the content to start from. */
+  content: SendContent | null;
+  /** The draft or scheduled send being opened, which the send replaces. */
+  draftId: string | null;
+  /** When the scheduled send being changed goes. */
+  sendAt: string | null;
+  /** The day to suggest, as YYYY-MM-DD. Without it, the email goes now. */
+  sendOn: string | null;
+  /** The reminder Regibee sends before the reply-by date, instead of a send of the host's. */
+  automatic: { rsvpBy: string; today: string; days: number; content: unknown } | null;
+}
+
 export default function EventSendScreen() {
-  const params = useLocalSearchParams<{ eventId: string; kind?: string; guests?: string; draftId?: string }>();
+  const params = useLocalSearchParams<{
+    eventId: string;
+    kind?: string;
+    guests?: string;
+    draftId?: string;
+    group?: string;
+    tag?: string;
+    sendOn?: string;
+    signup?: string;
+    automatic?: string;
+  }>();
   const theme = useTheme();
   const page = useEventPage(params.eventId);
   const data = page.data;
-  const draft = params.draftId ? (data?.sends ?? []).find((s) => s.id === params.draftId && s.status === "draft") : undefined;
+  // A scheduled send opens here too, to change it. A draft stays found while
+  // it's being sent, since it turns into a scheduled send.
+  const draft =
+    data && params.draftId
+      ? allSends(data).find((s) => s.id === params.draftId && (s.status === "draft" || s.status === "scheduled"))
+      : undefined;
 
   let body;
   if (!data) {
@@ -106,18 +170,33 @@ export default function EventSendScreen() {
   } else if (!canEditEvent(pageRole(data))) {
     body = <EmptyState icon="lock" title="You can't send emails" message="Ask the event's owner if you need to." />;
   } else if (params.draftId && !draft) {
-    body = <EmptyState icon="error" title="This draft is gone" message="It may have been sent or deleted on another device." />;
+    body = <EmptyState icon="error" title="This email is gone" message="It may have been sent or deleted on another device." />;
+  } else if (params.automatic && !data.event.rsvp_by) {
+    body = <EmptyState icon="bellOff" title="No reminder to change" message="Regibee sends it before the RSVP deadline, and this event has none." />;
   } else {
-    const kind: SendKind = draft?.kind ?? (isSendKind(params.kind) ? params.kind : "invitation");
-    const guestIds = draft?.guestIds ?? (params.guests ? params.guests.split(",").filter(Boolean) : []);
+    const { event } = data;
     body = (
       <Composer
         data={data}
         setup={data.sendSetup}
-        startKind={kind}
-        startGuestIds={guestIds}
-        startContent={draft?.content ?? null}
-        draftId={draft?.id ?? null}
+        start={{
+          kind: draft?.kind ?? (isSendKind(params.kind) ? params.kind : "invitation"),
+          guestIds: draft?.guestIds ?? (params.guests ? params.guests.split(",").filter(Boolean) : []),
+          to: draft ? (draft.to ?? null) : groupFromParams(params),
+          content: draft?.content ?? (params.signup ? signupNudge(newMessageContent(allSends(data), data.sendSetup.context), event.title) : null),
+          draftId: draft?.id ?? null,
+          sendAt: draft?.status === "scheduled" ? draft.sendAt : null,
+          sendOn: params.sendOn ?? null,
+          automatic:
+            params.automatic && event.rsvp_by
+              ? {
+                  rsvpBy: event.rsvp_by,
+                  today: dateIn(event.time_zone),
+                  days: rsvpReminderDays(event),
+                  content: event.rsvp_reminder_content ?? null,
+                }
+              : null,
+        }}
       />
     );
   }
@@ -126,7 +205,7 @@ export default function EventSendScreen() {
     <>
       <Stack.Screen
         options={{
-          title: "Email guests",
+          title: params.automatic ? "Reminder to reply" : "Email guests",
           headerLeft:
             Platform.OS === "ios"
               ? () => <IconButton icon="close" accessibilityLabel="Close" onPress={() => router.back()} />
@@ -148,45 +227,55 @@ interface Written {
   draftId: string | null;
 }
 
-function Composer({
-  data,
-  setup,
-  startKind,
-  startGuestIds,
-  startContent,
-  draftId: startDraftId,
-}: {
-  data: EventPageData;
-  setup: SendSetup;
-  startKind: SendKind;
-  startGuestIds: string[];
-  startContent: SendContent | null;
-  draftId: string | null;
-}) {
+/** What "Send to" holds for guests picked by name. */
+const PICKED = "picked";
+
+function Composer({ data, setup, start: opened }: { data: EventPageData; setup: SendSetup; start: ComposerStart }) {
   const theme = useTheme();
   const { run } = useRunEventAction();
   const { context } = setup;
   const eventId = data.event.id;
-  const sends = data.sends ?? [];
+  const sends = allSends(data);
+  const tags = data.tags ?? [];
+  // An older server has no messages and no groups, only guests picked by name.
+  const composes = canComposeMessages(data);
+  // As it was when the composer opened. Sending or saving loads the event again.
+  const [start] = useState(opened);
+  const { automatic } = start;
 
-  const [kind, setKind] = useState<SendKind>(startKind);
+  const [kind, setKind] = useState<SendKind>(start.kind);
   // Each kind's email as it is now, and as it opened. Picking another kind
   // keeps this one's changes, and closing saves every kind that changed.
   const [written, setWritten] = useState<Partial<Record<SendKind, Written>>>(() => {
-    const saved = sendStart(startKind, sends, context);
-    const opened = startContent ? openSendContent(startContent, startKind, context) : saved.content;
-    return { [startKind]: { content: opened, opened, draftId: startDraftId ?? (startContent ? null : saved.draftId) } };
+    if (automatic) {
+      const reminder = automatic.content ? openSendContent(automatic.content, "reminder", context) : usualReminder(sends, context);
+      return { reminder: { content: reminder, opened: reminder, draftId: null } };
+    }
+    const saved = sendStart(start.kind, sends, context);
+    const first = start.content ? openSendContent(start.content, start.kind, context) : saved.content;
+    return { [start.kind]: { content: first, opened: first, draftId: start.draftId ?? (start.content ? null : saved.draftId) } };
   });
   const { content, draftId } = written[kind]!;
   const setContent = (change: (c: SendContent) => SendContent) =>
     setWritten((all) => ({ ...all, [kind]: { ...all[kind]!, content: change(all[kind]!.content) } }));
-  const [chosen, setChosen] = useState<Set<string>>(() => new Set(startGuestIds));
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(start.guestIds));
+  // A message or a reminder can go to a group, worked out when it goes.
+  const [groups, setGroups] = useState<Partial<Record<SendKind, SendTo | null>>>({ [start.kind]: start.to });
+  const to = groups[kind] ?? null;
+  const setTo = (next: SendTo | null) => setGroups((all) => ({ ...all, [kind]: next }));
+  // How many days before the reply-by date Regibee's reminder goes.
+  const [days, setDays] = useState(automatic?.days ?? 0);
+  // Choosing what else goes in a plain message.
+  const [showLook, setShowLook] = useState(false);
   const [showWords, setShowWords] = useState(false);
-  const [when, setWhen] = useState<"now" | "later">("now");
-  const [date, setDate] = useState<string | null>(tomorrow);
-  const [hour, setHour] = useState("9");
+  const [planned] = useState(() => (start.sendAt ? dayAndHour(start.sendAt) : null));
+  const [when, setWhen] = useState<"now" | "later">(planned || start.sendOn ? "later" : "now");
+  const [date, setDate] = useState<string | null>(
+    () => planned?.date ?? (start.sendOn && start.sendOn > tomorrow() ? start.sendOn : tomorrow()),
+  );
+  const [hour, setHour] = useState(planned?.hour ?? "9");
   const [view, setView] = useState<"edit" | "preview">("edit");
-  const [choosing, setChoosing] = useState<"hour" | null>(null);
+  const [choosing, setChoosing] = useState<"kind" | "to" | "tag" | "days" | "hour" | null>(null);
   const [busy, setBusy] = useState<"send" | "draft" | "test" | null>(null);
   const [testing, setTesting] = useState(false);
   const [testTo, setTestTo] = useState(data.replyToEmail ?? "");
@@ -200,7 +289,7 @@ function Composer({
   const setLine = (line: SendLine, on: boolean) => setContent((c) => setSendLine(c, line, on));
 
   // The guests as the list has them now. One removed since is left out.
-  const included = data.guests.filter((g) => chosen.has(g.id));
+  const included = to ? groupNow(to, data) : data.guests.filter((g) => chosen.has(g.id));
   const audience = sendAudience(kind, included, undefined, data.guests);
   const count = audience.send.length;
   // One email per address: someone with none, like a kid, hears through
@@ -212,9 +301,16 @@ function Composer({
       ? audience.send.filter((g) => g.invited_at).length
       : kind === "save_the_date"
         ? audience.send.filter((g) => g.save_the_date_at).length
-        : audience.send.filter((g) => g.reminded_at).length;
+        : kind === "reminder"
+          ? audience.send.filter((g) => g.reminded_at).length
+          : 0;
   const skipped = skippedLines(audience.skipped);
   const saveTheDate = kind === "save_the_date";
+  const ownMessage = kind === "message";
+  // Where a message shows besides the email. With nobody to email, it can
+  // still be posted for guests the host texted the link.
+  const posting = ownMessage ? messagePosting(to) : "nowhere";
+  const posts = Boolean(to) && (posting === "everyone" || (posting === "guests" && included.length > 0));
   // With only a gift note, there's no list to link to or mention.
   const hasLists = setup.gifts.titles.length > 0;
   // Who a guest's reply reaches. The host's own account without a choice.
@@ -246,9 +342,15 @@ function Composer({
     if (!written[next]) {
       // One the host wrote before opens as they left it. A new one keeps this one's look, with its own words.
       const saved = sendStart(next, sends, context);
-      const fresh = saved.own ? saved.content : cleanSendContent(switchSendKind(content, saved.content), next, context);
+      // A message looks nothing like an invitation, so going to or from one keeps only who it's from.
+      const fresh = saved.own
+        ? saved.content
+        : next === "message" || ownMessage
+          ? { ...saved.content, from: content.from, replyTo: content.replyTo }
+          : cleanSendContent(switchSendKind(content, saved.content), next, context);
       setWritten({ ...written, [next]: { content: fresh, opened: fresh, draftId: saved.draftId } });
     }
+    if (composes && !(next in groups)) setGroups({ ...groups, [next]: chosen.size > 0 ? null : defaultGroup(next, data.guests) });
     setKind(next);
   }
 
@@ -261,21 +363,40 @@ function Composer({
         draftId: written[k]!.draftId,
         kind: k,
         content: written[k]!.content,
-        // A draft the host opened keeps its guests. Otherwise it's the email alone, for whoever they pick next.
-        guestIds: startDraftId && k === startKind ? included.map((g) => g.id) : [],
+        // A draft the host opened keeps its guests, and so does a message,
+        // which is a draft of its own. Otherwise it's the email alone, for
+        // whoever they pick next.
+        ...((start.draftId && k === start.kind) || k === "message"
+          ? { guestIds: groups[k] ? [] : [...chosen], to: groups[k] ?? null }
+          : { guestIds: [] }),
       });
     }
   }
 
   // Closing the screen any way, a swipe down included, saves what the host
-  // changed first. If that fails, it asks before leaving without it.
+  // changed first. If that fails, it asks before leaving without it. Regibee's
+  // reminder and a scheduled send go by themselves, so closing doesn't change
+  // what goes out: it asks first instead.
+  const goesByItself = Boolean(automatic || start.sendAt);
   const [leaving, setLeaving] = useState(false);
-  const letGo = usePreventRemove(changed.length > 0 && !leaving, async ({ repeat }) => {
+  // For a scheduled send, when it goes and who gets it would be lost too.
+  const moved = planned !== null && (when === "now" || date !== planned.date || hour !== planned.hour || JSON.stringify(to) !== JSON.stringify(start.to));
+  const unsaved = changed.length > 0 || days !== (automatic?.days ?? 0) || moved;
+  const letGo = usePreventRemove(unsaved && !leaving, async ({ repeat }) => {
     if (busy) return;
     const leave = () => {
       setLeaving(true);
       repeat();
     };
+    const askToLeave = (message: string) =>
+      Alert.alert("Leave without saving?", message, [
+        { text: "Keep editing", style: "cancel" },
+        { text: "Leave", style: "destructive", onPress: leave },
+      ]);
+    if (goesByItself) {
+      askToLeave("Your changes will be lost.");
+      return;
+    }
     setBusy("draft");
     try {
       await keepChanges(changed);
@@ -283,10 +404,7 @@ function Composer({
       leave();
     } catch (e) {
       setBusy(null);
-      Alert.alert("Leave without saving?", `${errorMessage(e)} Your changes will be lost.`, [
-        { text: "Keep editing", style: "cancel" },
-        { text: "Leave", style: "destructive", onPress: leave },
-      ]);
+      askToLeave(`${errorMessage(e)} Your changes will be lost.`);
     }
   });
 
@@ -298,7 +416,7 @@ function Composer({
     router.back();
   }
 
-  const usual = defaultSendContent(kind, context);
+  const usual = automatic ? usualReminder(sends, context) : defaultSendContent(kind, context);
 
   function startOver() {
     const before = content;
@@ -308,6 +426,7 @@ function Composer({
   }
 
   const sendAt = when === "later" ? laterTime(date, hour) : null;
+  const sendsTo = { guestIds: to ? [] : included.map((g) => g.id), to };
 
   async function send() {
     const timeProblem = sendAt !== null ? sendTimeProblem(sendAt) : null;
@@ -316,14 +435,24 @@ function Composer({
       setError(timeProblem);
       return;
     }
+    if (ownMessage && !content.message.trim()) {
+      haptic("warning");
+      setError("Write your message.");
+      setView("edit");
+      return;
+    }
+    setError(null);
     // The last look: who gets it, the subject and when.
     const yes = await askToSend(
-      composerConfirm({
-        kind: sendKindLabel(kind),
-        names: audience.send.map((g) => g.name),
-        subject,
-        when: sendAt ? formatSendTime(sendAt) : null,
-      }),
+      count === 0 && posts && !sendAt
+        ? messageConfirm({ names: [], emails: 0, subject, everyone: posting === "everyone" })
+        : composerConfirm({
+            group: to && groupLabel(to, data),
+            kind: sendKindLabel(kind),
+            names: audience.send.map((g) => g.name),
+            subject,
+            when: sendAt ? formatSendTime(sendAt) : null,
+          }),
     );
     if (!yes) return;
     setBusy("send");
@@ -332,7 +461,7 @@ function Composer({
       const result = await run<{ sendId: string; sendAt: string; guests: number; emails: number }>(
         "eventSends.sendEventEmail",
         eventId,
-        { kind, content, guestIds: included.map((g) => g.id), sendAt, draftId },
+        { kind, content, ...sendsTo, sendAt, draftId },
       );
       await closeAfterSaving();
       if (sendAt) {
@@ -351,10 +480,27 @@ function Composer({
     setBusy("draft");
     setError(null);
     try {
-      await run("eventSends.saveSendDraft", eventId, { draftId, kind, content, guestIds: included.map((g) => g.id) });
+      await run("eventSends.saveSendDraft", eventId, { draftId, kind, content, ...sendsTo });
       haptic("success");
       await closeAfterSaving();
       showToast("Saved as a draft, in Messages");
+    } catch (e) {
+      setError(errorMessage(e));
+      setBusy(null);
+    }
+  }
+
+  async function saveReminder() {
+    setBusy("send");
+    setError(null);
+    try {
+      const same = sameSendContent(content, usual);
+      await run("eventSends.saveReplyReminder", eventId, { days, content: same ? null : content });
+      haptic("success");
+      showToast("Reminder saved");
+      setLeaving(true);
+      letGo();
+      router.back();
     } catch (e) {
       setError(errorMessage(e));
       setBusy(null);
@@ -380,15 +526,45 @@ function Composer({
   }
 
   const sendLabel =
-    when === "later" ? "Schedule" : `Send ${sendKindLabel(kind).toLowerCase()}${count > 0 ? ` to ${plural(count, "1 guest", "# guests")}` : ""}`;
+    when === "later"
+      ? "Schedule"
+      : count === 0 && posts
+        ? "Post on the invitation"
+        : `Send ${sendKindLabel(kind).toLowerCase()}${count > 0 ? ` to ${plural(count, "1 guest", "# guests")}` : ""}`;
+  const groupChoices = sendGroupOptions(kind, timelineSignup(data) !== null, to?.group)
+    .map((group) => ({ group, size: groupNow({ group, tagId: to?.tagId ?? null }, data).length }))
+    // The waitlist only matters on an event with one.
+    .filter(({ group, size }) => group !== "waitlist" || size > 0 || to?.group === group);
+  const pickGroup = (value: string) => setTo(value === PICKED ? null : { group: value as SendGroup, tagId: to?.tagId ?? null });
+  const dayLabel = (n: number) => `${plural(n, "The day", "# days")} before the RSVP deadline`;
+  const dayChoices = automatic ? reminderDayChoices({ ...automatic }) : [];
+  const reminderDay = dayChoices.find((choice) => choice.days === days);
+  const kindOptions = SEND_KIND_OPTIONS.filter((option) => composes || option.value !== "message");
   const heroOptions: { value: SendHero; label: string }[] = [
     { value: "design", label: "Your design" },
     ...(context.hasPicture ? [{ value: "picture" as const, label: "Your picture" }] : []),
     { value: "none", label: "None" },
   ];
 
+  // Beside the button that was tapped: Save is in the header, Send at the end.
+  const errorLine = error ? (
+    <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
+      {error}
+    </Text>
+  ) : null;
+
   return (
     <>
+      {/* At the top, as on the app's other edit screens: the form is long. */}
+      {automatic ? (
+        <Stack.Screen
+          options={{
+            headerRight: () => (
+              <Button title="Save" size="small" loading={busy === "send"} disabled={busy !== null || !unsaved} onPress={saveReminder} />
+            ),
+          }}
+        />
+      ) : null}
       <KeyboardScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
@@ -396,10 +572,15 @@ function Composer({
         contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.lg, paddingBottom: 80 })}
       >
         <Text variant="footnote" tone="secondary">
-          {count === 0 ? "No one gets this yet" : `${plural(count, "1 guest gets", "# guests get")} this`}
-          {emails !== count ? ` (${plural(emails, "1 email", "# emails")})` : ""}.
+          {automatic
+            ? "Guests who haven't replied when it goes get this."
+            : `${count === 0 ? "No one gets this yet" : `${plural(count, "1 guest gets", "# guests get")} this`}${
+                emails !== count ? ` (${plural(emails, "1 email", "# emails")})` : ""
+              }.`}
           {replyTo ? ` ${replyTo}` : ""}
         </Text>
+
+        {automatic ? errorLine : null}
 
         <SegmentedControl
           accessibilityLabel="Show"
@@ -414,23 +595,59 @@ function Composer({
 
         {view === "edit" ? (
           <>
-            <View style={{ gap: spacing.sm }}>
-              <FieldLabel>What to send</FieldLabel>
-              <SegmentedControl
-                accessibilityLabel="What to send"
-                options={SEND_KINDS.map((k) => ({ value: k.id, label: k.label, main: k.id === "invitation" }))}
-                value={kind}
-                onChange={pickKind}
-              />
-              {kind === "reminder" && setup.autoReminderOn ? (
-                <Text variant="footnote" tone="tertiary">
-                  Regibee sends one like this on {setup.autoReminderOn} to guests who haven&apos;t replied.
-                </Text>
-              ) : null}
-            </View>
+            {/* Picked before it opened, so it's one quiet row. */}
+            {automatic || start.sendAt ? null : (
+              <View style={{ gap: spacing.sm }}>
+                <ValueRow
+                  label="What to send"
+                  value={kindOptions.find((option) => option.value === kind)?.label ?? ""}
+                  onPress={() => setChoosing("kind")}
+                />
+                {kind === "reminder" && setup.autoReminderOn ? (
+                  <Text variant="footnote" tone="tertiary">
+                    Regibee sends one like this on {setup.autoReminderOn} to guests who haven&apos;t replied.
+                  </Text>
+                ) : null}
+              </View>
+            )}
 
-            {data.guests.length > 0 ? (
+            {automatic ? (
+              <View style={{ gap: spacing.sm }}>
+                <ValueRow label="When" value={reminderDay ? formatShortEventDate(reminderDay.date) : ""} onPress={() => setChoosing("days")} />
+                <Text variant="footnote" tone="tertiary">
+                  {dayLabel(days)}.
+                </Text>
+              </View>
+            ) : null}
+
+            {composes && !automatic && (ownMessage || kind === "reminder") && data.guests.length > 0 ? (
+              <View style={{ gap: spacing.sm }}>
+                <ValueRow
+                  label="Send to"
+                  value={to ? `${sendGroupLabel(to.group)} · ${groupNow(to, data).length}` : "Guests I pick"}
+                  onPress={() => setChoosing("to")}
+                />
+                {to && ownMessage && tags.length > 0 ? (
+                  <ValueRow
+                    label="Tag"
+                    value={to.tagId ? (tags.find((t) => t.id === to.tagId)?.name ?? "A deleted tag") : "Any tag"}
+                    onPress={() => setChoosing("tag")}
+                  />
+                ) : null}
+                {to
+                  ? [...(posting === "nowhere" ? [] : [POSTING_WORDS[posting]]), ...skipped].map((line) => (
+                      <Text key={line} variant="footnote" tone="tertiary">
+                        {line}
+                      </Text>
+                    ))
+                  : null}
+              </View>
+            ) : null}
+
+            {data.guests.length > 0 && !to && !automatic ? (
               <SendGuestPicker
+                // Its filter starts again for another kind.
+                key={kind}
                 kind={kind}
                 guests={data.guests}
                 sends={sends}
@@ -449,44 +666,41 @@ function Composer({
                     ) : null}
                   </Text>
                 }
-                notes={skipped}
+                notes={posting === "guests" && count > 0 ? [POSTING_WORDS.guests, ...skipped] : skipped}
               />
             ) : null}
 
-            <View style={{ gap: spacing.sm }}>
-              <FieldLabel>Top of the email</FieldLabel>
-              <SegmentedControl
-                accessibilityLabel="Top of the email"
-                options={heroOptions}
-                value={content.hero}
-                onChange={(hero) => set("hero", hero)}
-              />
-            </View>
-
-            <Field
-              label="From"
-              value={content.from}
-              onChangeText={(value) => set("from", value)}
-              placeholder={setup.hostName}
-              hint={`Guests see "${fromName} via Regibee".`}
-              maxLength={MAX_SEND_FROM_LENGTH}
-            />
-            {replyHosts.length > 0 ? (
-              <View style={{ gap: spacing.xs }}>
-                <FieldLabel>Guests can reply to</FieldLabel>
-                {replyHosts.map((host) => (
-                  <SwitchRow
-                    key={host.id}
-                    label={host.isYou ? "You" : host.name}
-                    value={replyIds.includes(host.id)}
-                    onValueChange={(on) => setContent((c) => setReplyHost(c, host.id, on, you, hostIds))}
-                  />
-                ))}
-                <Text variant="footnote" tone="tertiary">
-                  {replyIds.length === 0 ? "Replies won't reach any host." : "A guest who replies sees the email address."}
-                </Text>
+            {automatic ? null : (
+              <View style={{ gap: spacing.sm }}>
+                <FieldLabel>When</FieldLabel>
+                <SegmentedControl
+                  accessibilityLabel="When"
+                  options={[
+                    { value: "now", label: "Now" },
+                    { value: "later", label: "Later" },
+                  ]}
+                  value={when}
+                  onChange={(next) => {
+                    setWhen(next);
+                    setError(null);
+                  }}
+                />
+                {when === "later" ? (
+                  <>
+                    <DateField label="Day" value={date} onChange={setDate} clearable={false} />
+                    <ValueRow
+                      label="Time"
+                      value={HOURS.find((h) => h.value === hour)?.label ?? ""}
+                      onPress={() => setChoosing("hour")}
+                    />
+                    <Text variant="footnote" tone="tertiary">
+                      It goes out within the hour after.
+                    </Text>
+                  </>
+                ) : null}
               </View>
-            ) : null}
+            )}
+
             <Field
               label="Subject"
               value={content.subject}
@@ -499,151 +713,179 @@ function Composer({
               value={content.message}
               onChangeText={(value) => set("message", value)}
               multiline
-              maxLength={MAX_SEND_MESSAGE_LENGTH}
+              maxLength={maxSendMessage(kind)}
+              placeholder={ownMessage ? "Parking is behind the building. See you Saturday!" : undefined}
             />
 
-            <View style={{ gap: spacing.xs }}>
-              <FieldLabel>Show in the email</FieldLabel>
-              <SwitchRow label="Their first name" value={content.greeting} onValueChange={(on) => set("greeting", on)} />
-              {hostedField && (hostedField.line || !hostedField.shown) ? (
-                <SwitchRow
-                  label={`"${content.words.hosted || hostedField.placeholder || "Hosted by"}"`}
-                  value={hostedField.shown}
-                  onValueChange={(on) => setLine("hosted", on)}
-                />
-              ) : null}
-              <SwitchRow label="Date, time and place" value={content.details} onValueChange={(on) => set("details", on)} />
-              {context.hasReplyBy && !saveTheDate ? (
-                <SwitchRow
-                  label={`"Please reply by ${setup.details.rsvpBy ?? ""}"`}
-                  value={content.replyBy}
-                  onValueChange={(on) => set("replyBy", on)}
-                />
-              ) : null}
-              {context.hasGifts && !hasLists && !saveTheDate ? (
-                <SwitchRow label="Note about gifts" value={content.gifts} onValueChange={(on) => set("gifts", on)} />
-              ) : null}
-              {setup.details.signup && !saveTheDate ? (
-                <SwitchRow label="Sign-ups" value={showsSendLine(content, "signup")} onValueChange={(on) => setLine("signup", on)} />
-              ) : null}
-              {setup.details.exchange && !saveTheDate ? (
-                <SwitchRow
-                  label="Gift exchange"
-                  value={showsSendLine(content, "exchange")}
-                  onValueChange={(on) => setLine("exchange", on)}
-                />
-              ) : null}
-              <SwitchRow
-                label="Last line, about the link and replies"
-                value={showsSendLine(content, "footer")}
-                onValueChange={(on) => setLine("footer", on)}
-              />
-            </View>
-
-            {context.hasGifts && hasLists && !saveTheDate ? (
-              <View style={{ gap: spacing.sm }}>
-                <FieldLabel>Gift lists</FieldLabel>
-                <SegmentedControl
-                  accessibilityLabel="Gift lists"
-                  options={GIFT_CHOICES}
-                  value={giftChoice(content)}
-                  onChange={(choice) => setContent((c) => setGiftChoice(c, choice))}
-                />
-              </View>
-            ) : null}
-
-            <View style={{ borderWidth: 1, borderColor: theme.border, borderRadius: radius.md, backgroundColor: theme.surface, padding: spacing.md, gap: spacing.md }}>
+            {/* A message is mostly its words, so the rest waits behind a button. */}
+            {ownMessage ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityState={{ expanded: showWords }}
+                accessibilityState={{ expanded: showLook }}
                 onPress={() => {
                   haptic();
-                  setShowWords(!showWords);
+                  setShowLook(!showLook);
                 }}
-                style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 32, opacity: pressed ? 0.6 : 1 })}
+                style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 44, opacity: pressed ? 0.6 : 1 })}
               >
-                <Text variant="callout" style={{ flex: 1, fontWeight: "600" }}>
-                  Change other words
+                <Text variant="callout" tone="tint" style={{ fontWeight: "600" }}>
+                  Change the look and sender
                 </Text>
-                <Icon name={showWords ? "chevronUp" : "chevronDown"} size={14} color={theme.textTertiary} weight="semibold" />
+                <Icon name={showLook ? "chevronUp" : "chevronDown"} size={14} color={theme.tint} weight="semibold" />
               </Pressable>
-              {showWords
-                ? wordFields.map((field) => {
-                    const { line } = field;
-                    return (
-                      <View key={field.id} style={{ gap: 6 }}>
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
-                          <FieldLabel style={{ flex: 1 }}>
-                            {field.label}
-                            {field.shown ? null : (
-                              <Text variant="footnote" tone="tertiary">
-                                {" "}
-                                · Not in the email
-                              </Text>
-                            )}
-                          </FieldLabel>
-                          {line ? (
-                            <Pressable
-                              accessibilityRole="button"
-                              accessibilityLabel={`${field.shown ? "Leave out" : "Add"}: ${field.label}`}
-                              hitSlop={12}
-                              onPress={() => {
-                                haptic();
-                                setLine(line, !field.shown);
-                              }}
-                              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-                            >
-                              <Text variant="footnote" style={{ color: theme.tint, fontWeight: "600" }}>
-                                {field.shown ? "Leave out" : "Add"}
-                              </Text>
-                            </Pressable>
-                          ) : null}
-                        </View>
-                        {field.shown ? (
-                          <Field
-                            accessibilityLabel={field.label}
-                            value={field.id === "button" ? content.button : content.words[field.id]}
-                            onChangeText={(value) => setWord(field.id, value)}
-                            placeholder={field.placeholder}
-                            hint={field.hint}
-                            maxLength={field.maxLength}
-                            multiline={field.id === "closing" || field.id === "footer"}
-                          />
-                        ) : null}
-                      </View>
-                    );
-                  })
-                : null}
-            </View>
-
-            <View style={{ gap: spacing.sm }}>
-              <FieldLabel>When</FieldLabel>
-              <SegmentedControl
-                accessibilityLabel="When"
-                options={[
-                  { value: "now", label: "Now" },
-                  { value: "later", label: "Later" },
-                ]}
-                value={when}
-                onChange={(next) => {
-                  setWhen(next);
-                  setError(null);
-                }}
-              />
-              {when === "later" ? (
-                <>
-                  <DateField label="Day" value={date} onChange={setDate} clearable={false} />
-                  <ValueRow
-                    label="Time"
-                    value={HOURS.find((h) => h.value === hour)?.label ?? ""}
-                    onPress={() => setChoosing("hour")}
+            ) : null}
+            {!ownMessage || showLook ? (
+              <>
+                <View style={{ gap: spacing.sm }}>
+                  <FieldLabel>Top of the email</FieldLabel>
+                  <SegmentedControl
+                    accessibilityLabel="Top of the email"
+                    options={heroOptions}
+                    value={content.hero}
+                    onChange={(hero) => set("hero", hero)}
                   />
-                  <Text variant="footnote" tone="tertiary">
-                    It goes out within the hour after.
-                  </Text>
-                </>
-              ) : null}
-            </View>
+                </View>
+
+                <View style={{ gap: spacing.xs }}>
+                  <FieldLabel>Show in the email</FieldLabel>
+                  <SwitchRow label="Their first name" value={content.greeting} onValueChange={(on) => set("greeting", on)} />
+                  {hostedField && (hostedField.line || !hostedField.shown) ? (
+                    <SwitchRow
+                      label={`"${content.words.hosted || hostedField.placeholder || "Hosted by"}"`}
+                      value={hostedField.shown}
+                      onValueChange={(on) => setLine("hosted", on)}
+                    />
+                  ) : null}
+                  <SwitchRow label="Date, time and place" value={content.details} onValueChange={(on) => set("details", on)} />
+                  {context.hasReplyBy && !saveTheDate ? (
+                    <SwitchRow
+                      label={`"Please reply by ${setup.details.rsvpBy ?? ""}"`}
+                      value={content.replyBy}
+                      onValueChange={(on) => set("replyBy", on)}
+                    />
+                  ) : null}
+                  {context.hasGifts && !hasLists && !saveTheDate ? (
+                    <SwitchRow label="Note about gifts" value={content.gifts} onValueChange={(on) => set("gifts", on)} />
+                  ) : null}
+                  {setup.details.signup && !saveTheDate ? (
+                    <SwitchRow label="Sign-ups" value={showsSendLine(content, "signup")} onValueChange={(on) => setLine("signup", on)} />
+                  ) : null}
+                  {setup.details.exchange && !saveTheDate ? (
+                    <SwitchRow
+                      label="Gift exchange"
+                      value={showsSendLine(content, "exchange")}
+                      onValueChange={(on) => setLine("exchange", on)}
+                    />
+                  ) : null}
+                  <SwitchRow
+                    label="Last line, about the link and replies"
+                    value={showsSendLine(content, "footer")}
+                    onValueChange={(on) => setLine("footer", on)}
+                  />
+                </View>
+
+                {context.hasGifts && hasLists && !saveTheDate ? (
+                  <View style={{ gap: spacing.sm }}>
+                    <FieldLabel>Gift lists</FieldLabel>
+                    <SegmentedControl
+                      accessibilityLabel="Gift lists"
+                      options={GIFT_CHOICES}
+                      value={giftChoice(content)}
+                      onChange={(choice) => setContent((c) => setGiftChoice(c, choice))}
+                    />
+                  </View>
+                ) : null}
+
+                <View style={{ borderWidth: 1, borderColor: theme.border, borderRadius: radius.md, backgroundColor: theme.surface, padding: spacing.md, gap: spacing.md }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: showWords }}
+                    onPress={() => {
+                      haptic();
+                      setShowWords(!showWords);
+                    }}
+                    style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 32, opacity: pressed ? 0.6 : 1 })}
+                  >
+                    <Text variant="callout" style={{ flex: 1, fontWeight: "600" }}>
+                      Change other words
+                    </Text>
+                    <Icon name={showWords ? "chevronUp" : "chevronDown"} size={14} color={theme.textTertiary} weight="semibold" />
+                  </Pressable>
+                  {showWords
+                    ? wordFields.map((field) => {
+                        const { line } = field;
+                        return (
+                          <View key={field.id} style={{ gap: 6 }}>
+                            <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+                              <FieldLabel style={{ flex: 1 }}>
+                                {field.label}
+                                {field.shown ? null : (
+                                  <Text variant="footnote" tone="tertiary">
+                                    {" "}
+                                    · Not in the email
+                                  </Text>
+                                )}
+                              </FieldLabel>
+                              {line ? (
+                                <Pressable
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`${field.shown ? "Leave out" : "Add"}: ${field.label}`}
+                                  hitSlop={12}
+                                  onPress={() => {
+                                    haptic();
+                                    setLine(line, !field.shown);
+                                  }}
+                                  style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+                                >
+                                  <Text variant="footnote" style={{ color: theme.tint, fontWeight: "600" }}>
+                                    {field.shown ? "Leave out" : "Add"}
+                                  </Text>
+                                </Pressable>
+                              ) : null}
+                            </View>
+                            {field.shown ? (
+                              <Field
+                                accessibilityLabel={field.label}
+                                value={field.id === "button" ? content.button : content.words[field.id]}
+                                onChangeText={(value) => setWord(field.id, value)}
+                                placeholder={field.placeholder}
+                                hint={field.hint}
+                                maxLength={field.maxLength}
+                                multiline={field.id === "closing" || field.id === "footer"}
+                              />
+                            ) : null}
+                          </View>
+                        );
+                      })
+                    : null}
+                </View>
+
+                <Field
+                  label="From"
+                  value={content.from}
+                  onChangeText={(value) => set("from", value)}
+                  placeholder={setup.hostName}
+                  hint={`Guests see "${fromName} via Regibee".`}
+                  maxLength={MAX_SEND_FROM_LENGTH}
+                />
+                {replyHosts.length > 0 ? (
+                  <View style={{ gap: spacing.xs }}>
+                    <FieldLabel>Guests can reply to</FieldLabel>
+                    {replyHosts.map((host) => (
+                      <SwitchRow
+                        key={host.id}
+                        label={host.isYou ? "You" : host.name}
+                        value={replyIds.includes(host.id)}
+                        onValueChange={(on) => setContent((c) => setReplyHost(c, host.id, on, you, hostIds))}
+                      />
+                    ))}
+                    <Text variant="footnote" tone="tertiary">
+                      {replyIds.length === 0 ? "Replies won't reach any host." : "A guest who replies sees the email address."}
+                    </Text>
+                  </View>
+                ) : null}
+              </>
+            ) : null}
           </>
         ) : (
           <View style={{ gap: spacing.sm }}>
@@ -671,20 +913,19 @@ function Composer({
           </View>
         )}
 
-        {error ? (
-          <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
-            {error}
-          </Text>
-        ) : null}
+        {automatic ? null : errorLine}
         <View style={{ gap: spacing.sm }}>
-          <Button
-            title={sendLabel}
-            icon={when === "later" ? "clock" : "send"}
-            size="medium"
-            loading={busy === "send"}
-            disabled={busy !== null || count === 0}
-            onPress={send}
-          />
+          {automatic ? null : (
+            <Button
+              title={sendLabel}
+              icon={when === "later" ? "clock" : "send"}
+              size="medium"
+              loading={busy === "send"}
+              // A group can fill up before a scheduled one goes.
+              disabled={busy !== null || (count === 0 && !posts && !(to && when === "later"))}
+              onPress={send}
+            />
+          )}
           {testing ? (
             <>
               <Field
@@ -708,20 +949,72 @@ function Composer({
           ) : (
             <Button title="Send a test" size="medium" variant="secondary" disabled={busy !== null} onPress={() => setTesting(true)} />
           )}
-          <Button
-            title="Save draft"
-            size="medium"
-            variant="secondary"
-            loading={busy === "draft"}
-            disabled={busy !== null}
-            onPress={saveDraft}
-          />
+          {/* A scheduled send goes back to being a draft from its "…" menu. */}
+          {goesByItself ? null : (
+            <Button
+              title="Save draft"
+              size="medium"
+              variant="secondary"
+              loading={busy === "draft"}
+              disabled={busy !== null}
+              onPress={saveDraft}
+            />
+          )}
           {sameSendContent(content, usual) ? null : (
             <Button title="Start over" size="medium" variant="ghost" disabled={busy !== null} onPress={startOver} />
           )}
         </View>
       </KeyboardScrollView>
 
+      <ChoiceSheet
+        visible={choosing === "kind"}
+        onClose={() => setChoosing(null)}
+        title="What to send"
+        choices={kindOptions.map((option) => ({
+          key: option.value,
+          label: option.label,
+          selected: option.value === kind,
+          onPress: () => pickKind(option.value),
+        }))}
+      />
+      <ChoiceSheet
+        visible={choosing === "to"}
+        onClose={() => setChoosing(null)}
+        title="Send to"
+        choices={[
+          ...groupChoices.map(({ group, size }) => ({
+            key: group as string,
+            label: sendGroupLabel(group),
+            detail: plural(size, "1 guest", "# guests"),
+            selected: to?.group === group,
+            onPress: () => pickGroup(group),
+          })),
+          { key: PICKED, label: "Guests I pick", selected: !to, separate: true, onPress: () => pickGroup(PICKED) },
+        ]}
+      />
+      <ChoiceSheet
+        visible={choosing === "tag"}
+        onClose={() => setChoosing(null)}
+        title="Tag"
+        choices={[{ id: null, name: "Any tag" }, ...sortTags(tags)].map((t) => ({
+          key: t.id ?? "any",
+          label: t.name,
+          selected: (to?.tagId ?? null) === t.id,
+          onPress: () => to && setTo({ ...to, tagId: t.id }),
+        }))}
+      />
+      <ChoiceSheet
+        visible={choosing === "days"}
+        onClose={() => setChoosing(null)}
+        title="When"
+        choices={dayChoices.map((choice) => ({
+          key: String(choice.days),
+          label: formatShortEventDate(choice.date),
+          detail: dayLabel(choice.days),
+          selected: choice.days === days,
+          onPress: () => setDays(choice.days),
+        }))}
+      />
       <ChoiceSheet
         visible={choosing === "hour"}
         onClose={() => setChoosing(null)}

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import type { EventPageData } from "@/lib/events-page-types";
 import { exchangeStatus, guestForHost } from "@/lib/events";
-import { sampleEvent, sampleExchange, sampleGuests, sampleJoinRequests, sampleSendSetup, sampleSends } from "@/lib/event-sample-data";
+import { sampleEvent, sampleExchange, sampleGuests, sampleJoinRequests, sampleMessageSends, sampleSendSetup, sampleSends } from "@/lib/event-sample-data";
 import { PHONE_MODES } from "@/stories/viewports";
 import { EventManageView } from "./event-manage-view";
 import { leadsTo } from "@/stories/flows/flow-edges";
@@ -93,12 +93,13 @@ export const GuestsTab: Story = {
   parameters: { chromatic: { disableSnapshot: false }, ...onTab("guests") },
 };
 
-/** Who each email went to, and the ones Regibee will send by itself. A click on one that went opens it. */
+/** Every email to guests on one timeline, sent and still to go. */
 export const MessagesTab: Story = {
   args: {
     data: {
       ...ownerPage,
       sends: sampleSends,
+      messageSends: sampleMessageSends,
       sendSetup: sampleSendSetup,
       messages: [
         {
@@ -119,9 +120,11 @@ export const MessagesTab: Story = {
   parameters: onTab("messages"),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/^Reminder to RSVP · Sends automatically /)).toBeVisible();
-    await expect(canvas.getByText("Reminder the day before · Sends automatically Fri, Mar 13")).toBeVisible();
-    await expect(canvas.getByRole("link", { name: "Change: Reminder the day before" })).toBeVisible();
+    // The two reminders Regibee will send by itself, before they go.
+    const next = within(canvas.getByRole("list", { name: "Coming up" }));
+    await expect(next.getByText("3 days before the RSVP deadline")).toBeVisible();
+    await expect(next.getByRole("button", { name: "Edit reminder to reply" })).toBeVisible();
+    await expect(next.getByRole("button", { name: "Edit day-before reminder" })).toBeVisible();
   },
 };
 
