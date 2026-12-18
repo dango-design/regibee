@@ -1,6 +1,6 @@
 "use client";
 
-// The event's details beside its invitation on the Overview: the name, when,
+// The event's details under its invitation on the Overview: the name, when,
 // where and who hosts it. Each one changes in place. The buttons under the
 // picture of the invitation, with its message, are here too.
 

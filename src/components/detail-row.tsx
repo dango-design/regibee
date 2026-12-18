@@ -8,16 +8,17 @@ const ROW_BUTTON = cx(
   "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-quaternary outline-focus-ring",
   "hover:bg-secondary hover:text-primary focus-visible:outline-2 max-sm:size-10",
 );
-// Copy shows when the pointer is over the row, or the keyboard is in it. A
-// touch screen has no pointer to hover with, so there it stays.
+// The buttons show when the pointer is over the row, or the keyboard is in it,
+// so the details read as plain text the rest of the time. A touch screen has
+// no pointer to hover with, so there they stay.
 const ON_HOVER = cx(
   "opacity-0 transition-opacity duration-100",
-  "group-focus-within/row:opacity-100 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100",
+  "group-has-focus-visible/row:opacity-100 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100",
 );
 
 /**
  * A detail of the event, like its date, with a button to copy it and one to
- * change it. Either can be left out.
+ * change it. Either can be left out. Both show on hover.
  */
 export function DetailRow({
   children,
@@ -49,7 +50,7 @@ export function DetailRow({
               aria-label={edit.label}
               title={edit.label}
               onClick={edit.onClick}
-              className={ROW_BUTTON}
+              className={cx(ROW_BUTTON, ON_HOVER)}
             >
               <Pencil aria-hidden="true" className="size-4" />
             </button>
