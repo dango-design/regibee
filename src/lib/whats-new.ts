@@ -72,6 +72,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-18",
     size: "small",
+    title: "Any name on an event's Hosted by line can link to the profile of a co-host or someone you follow",
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
     title: "An event's Messages tab shows the reminders Regibee will send for you, and when",
   },
   {

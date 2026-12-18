@@ -20,6 +20,7 @@ import {
   guestsHostCanChange,
   getEventGuests,
   getEventHosts,
+  linkableProfiles,
   getEventRegistries,
   getExchangeExclusions,
   getGiftExchange,
@@ -169,7 +170,7 @@ import type { PhotoAsk } from "@/lib/photo-ask";
 import { photoAskFor } from "@/lib/photo-ask-server";
 import { DEFAULT_LIST_VISIBILITY } from "@/lib/list-access";
 import { insertRegistry } from "@/lib/registry-create";
-import { keepOnlyHosts, readShownHosts, shownHostsColumns, type ShownHost } from "@/lib/shown-hosts";
+import { keepOnlyHosts, linkedProfiles, readShownHosts, shownHostsColumns, type ShownHost } from "@/lib/shown-hosts";
 import { DATE_PATTERN, olderBuildGroups, readEventForm, readEventSettings, text } from "@/lib/event-form-data";
 import {
   NOT_YOUR_GUEST_ERROR,
@@ -537,8 +538,8 @@ export async function createEvent(formData: FormData): Promise<Result<{ id: stri
 
   // A form that didn't send questions gets the occasion's.
   const questions = form.fields.rsvp_questions ?? defaultQuestions(occasionDefaults(form.fields.event_type)?.questions);
-  // A new event has one host: whoever made it. Anyone else on the line is a name.
-  const sentHosts = form.hostsShown && keepOnlyHosts(form.hostsShown, new Set([user.id]));
+  // A new event has one host: whoever made it.
+  const sentHosts = await checkedHosts([user.id], form.hostsShown);
   const { data, error } = await supabaseAdmin
     .from("events")
     .insert({
@@ -595,7 +596,7 @@ export async function updateEvent(
   const links = await readRegistryLinks(formData, access.user.id, linked);
   if ("error" in links) return { error: links.error };
 
-  const sentHosts = await onlyEventHosts(access.event, form.hostsShown);
+  const sentHosts = await checkedEventHosts(access.event, form.hostsShown);
   const changes: Record<string, unknown> = {
     ...form.fields,
     ...olderBuildGroups(form.fields, access.event),
@@ -645,7 +646,7 @@ export async function updateEventSettings(
   if ("error" in read) return { error: read.error };
   const changes: Record<string, unknown> = { ...read.changes };
   if (read.changes.hosted_by !== undefined) {
-    const sentHosts = await onlyEventHosts(access.event, read.hostsShown);
+    const sentHosts = await checkedEventHosts(access.event, read.hostsShown);
     Object.assign(changes, shownHostsColumns(sentHosts, read.changes.hosted_by, access.event.hosts_shown));
   }
   // The link follows the title. The old one redirects (src/lib/event-links.ts).
@@ -680,9 +681,19 @@ export async function updateExchangeSettings(eventId: string, formData: FormData
 
 type EventAccess = Extract<Awaited<ReturnType<typeof requireEventManager>>, { error: null }>;
 
-/** Only the event's hosts stay on the "Hosted by" line as accounts. Null when the form didn't send the line as a list. */
-async function onlyEventHosts(event: EventDetails, sent: ShownHost[] | null): Promise<ShownHost[] | null> {
-  return sent && keepOnlyHosts(sent, new Set((await getEventHosts(event)).map((h) => h.userId)));
+/**
+ * The "Hosted by" line from a form, keeping only the links it may have: to
+ * the event's hosts and to people they follow (linkableProfiles). Null when
+ * the form didn't send the line as a list.
+ */
+async function checkedHosts(hostIds: string[], sent: ShownHost[] | null): Promise<ShownHost[] | null> {
+  if (!sent) return null;
+  const people = await linkableProfiles(hostIds, linkedProfiles(sent));
+  return keepOnlyHosts(sent, new Set(hostIds), new Set(people.map((p) => p.publicId)));
+}
+
+async function checkedEventHosts(event: EventDetails, sent: ShownHost[] | null): Promise<ShownHost[] | null> {
+  return sent && checkedHosts((await getEventHosts(event)).map((h) => h.userId), sent);
 }
 
 /**

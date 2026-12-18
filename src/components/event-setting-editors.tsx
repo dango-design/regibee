@@ -21,7 +21,7 @@ import { addressFieldHint } from "@/lib/event-rsvp-rules";
 import { EVENT_TYPE_OPTIONS, timeZoneOptions, type EventDetails } from "@/lib/events";
 import type { EventFormHost } from "@/lib/events-page-types";
 import type { RsvpQuestion } from "@/lib/rsvp-questions";
-import { hostedByText, readShownHosts, startingShownHosts, type ShownHost } from "@/lib/shown-hosts";
+import { hostedByText, readShownHosts, startingShownHosts, type LinkablePerson, type ShownHost } from "@/lib/shown-hosts";
 
 type Done = { onDone: (saved: boolean) => void };
 
@@ -84,7 +84,7 @@ export function PlaceEditor({
   mealTrain,
   onDone,
 }: Done & {
-  event: Pick<EventDetails, "location_name" | "location_address" | "location_place_id" | "hide_address">;
+  event: Pick<EventDetails, "location_name" | "location_address" | "location_place_id" | "hide_address" | "video_url">;
   /** Only the drop-off address, which waits until someone signs up. */
   mealTrain: boolean;
 }) {
@@ -93,9 +93,18 @@ export function PlaceEditor({
     address: event.location_address ?? "",
     placeId: event.location_place_id ?? null,
   });
+  // Once there's a link, it has its own row and editor.
+  const offersVideo = !mealTrain && !event.video_url;
+  const [videoUrl, setVideoUrl] = useState("");
   return (
     <SettingForm
-      settings={{ locationName: place.name, locationAddress: place.address, locationPlaceId: place.placeId ?? "" }}
+      settings={{
+        locationName: place.name,
+        locationAddress: place.address,
+        locationPlaceId: place.placeId ?? "",
+        // Left out while it's empty, so it can't clear a link another host just added.
+        ...(videoUrl.trim() && { videoUrl }),
+      }}
       onDone={onDone}
     >
       {mealTrain ? (
@@ -114,22 +123,20 @@ export function PlaceEditor({
           addressHint={addressFieldHint(Boolean(event.hide_address))}
         />
       )}
+      {offersVideo && <VideoLinkInput label="Link to join online (optional)" value={videoUrl} onChange={setVideoUrl} />}
     </SettingForm>
   );
+}
+
+function VideoLinkInput(props: { label: string; value: string; onChange: (value: string) => void }) {
+  return <Input {...props} type="url" maxLength={500} placeholder="zoom.us/j/123456789" />;
 }
 
 export function VideoLinkEditor({ event, onDone }: Done & { event: Pick<EventDetails, "video_url"> }) {
   const [videoUrl, setVideoUrl] = useState(event.video_url ?? "");
   return (
     <SettingForm settings={{ videoUrl }} onDone={onDone}>
-      <Input
-        label="Link to join online"
-        type="url"
-        value={videoUrl}
-        onChange={setVideoUrl}
-        maxLength={500}
-        placeholder="zoom.us/j/123456789"
-      />
+      <VideoLinkInput label="Link to join online" value={videoUrl} onChange={setVideoUrl} />
     </SettingForm>
   );
 }
@@ -137,15 +144,18 @@ export function VideoLinkEditor({ event, onDone }: Done & { event: Pick<EventDet
 export function HostedByEditor({
   event,
   hosts,
+  linkable = [],
   onDone,
 }: Done & {
   event: Pick<EventDetails, "hosted_by" | "hosts_shown">;
   /** The event's hosts, who can be on the line as accounts. Without them, as in the demo, it's a text box. */
   hosts?: Omit<EventFormHost, "path">[];
+  /** Who else a name can link to. */
+  linkable?: LinkablePerson[];
 }) {
   const [typed, setTyped] = useState(event.hosted_by ?? "");
   const [shown, setShown] = useState<ShownHost[]>(() =>
-    startingShownHosts(event, new Set((hosts ?? []).map((h) => h.userId))),
+    startingShownHosts(event, hosts ?? [], linkable),
   );
   const clean = readShownHosts(shown) ?? [];
   const hint = hosts ? "Emails to guests come from these names." : "Emails to guests come from this name.";
@@ -155,7 +165,7 @@ export function HostedByEditor({
       onDone={onDone}
     >
       {hosts ? (
-        <HostedByField value={shown} onChange={setShown} hosts={hosts} hint={hint} />
+        <HostedByField value={shown} onChange={setShown} hosts={hosts} linkable={linkable} hint={hint} />
       ) : (
         <Input label="Hosted by (optional)" value={typed} onChange={setTyped} maxLength={120} hint={hint} />
       )}

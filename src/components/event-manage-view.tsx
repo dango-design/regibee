@@ -150,7 +150,8 @@ export function EventManageView({
         viewOnly={viewOnly}
         role={role}
         signupStarter={!signupSheet && !viewOnly && !readOnly ? <SignupSheetStarter eventId={event.id} /> : undefined}
-        hostChoices={hosts.map((h) => ({ userId: h.userId, name: h.name, isOwner: h.isOwner, isYou: h.userId === data.viewerId }))}
+        hostChoices={hosts.map((h) => ({ userId: h.userId, name: h.name, isOwner: h.isOwner, isYou: h.userId === data.viewerId, publicId: h.publicId }))}
+        linkable={data.linkable}
         registries={registries}
         exchange={exchange}
         mealTrain={mealTrain}

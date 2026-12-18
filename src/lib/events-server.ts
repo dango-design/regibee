@@ -18,8 +18,9 @@ import { itemsHiddenFromOwner, listsForItems, loadItemsForLists } from "@/lib/li
 import { givenOnElfster } from "@/lib/elfster-sync-server";
 import { listPreview, type PreviewItem } from "@/lib/event-list-preview";
 import { displayName, profilePath } from "@/lib/profile-link";
+import { profilePhotoUrl } from "@/lib/profile-photos";
 import { revealedThroughAcrossLists, revealMomentFor } from "@/lib/reveal";
-import { hostedByPeople, readShownHosts, type HostedByPerson } from "@/lib/shown-hosts";
+import { hostedByPeople, linkKey, linkPaths, linkedProfiles, readShownHosts, type HostedByPerson, type LinkablePerson } from "@/lib/shown-hosts";
 import { giveGuestsTheirLinkedLists } from "@/lib/guest-linked-lists";
 import {
   exchangeKind,
@@ -765,6 +766,8 @@ export interface EventHost {
   role: EventHostRole;
   /** Their profile's path (/u/…), for the "Hosted by" line (src/lib/shown-hosts.ts). */
   path: string;
+  /** The id in that path. Missing for an account with no profile. */
+  publicId?: string;
 }
 
 /** The owner and co-hosts, owner first. */
@@ -790,22 +793,69 @@ export async function getEventHosts(event: Pick<EventDetails, "id" | "owner_id">
       isOwner: id === event.owner_id,
       role: roles.get(id) ?? "edit",
       path: profile ? profilePath(profile) : "",
+      publicId: profile?.public_id,
     };
   });
 }
 
 /**
- * The invitation's "Hosted by" line with links to the profiles of the hosts
- * who asked for one (src/lib/shown-hosts.ts). Only accounts that still host
- * the event link. Null when nobody links: the invitation shows hosted_by.
+ * Of the profiles in `publicIds`, the ones the "Hosted by" line may link to:
+ * people one of the event's hosts follows, who approved it, and the hosts
+ * themselves. Checked when the line is saved and each time it's shown, so
+ * someone who removes the host as a follower, or blocks them, takes their
+ * link off the invitation.
+ */
+export async function linkableProfiles(hostIds: string[], publicIds: string[]): Promise<LinkablePerson[]> {
+  if (hostIds.length === 0 || publicIds.length === 0) return [];
+  const { data: profiles } = await supabaseAdmin
+    .from("profiles")
+    .select("id, public_id, full_name, avatar_url")
+    .in("public_id", publicIds);
+  if (!profiles?.length) return [];
+  const { data: follows } = await supabaseAdmin
+    .from("follows")
+    .select("followee_id")
+    .eq("status", "approved")
+    .in("follower_id", hostIds)
+    .in(
+      "followee_id",
+      profiles.map((p) => p.id),
+    );
+  const allowed = new Set([...hostIds, ...(follows ?? []).map((row) => row.followee_id as string)]);
+  return profiles.filter((p) => allowed.has(p.id)).map(asLinkable);
+}
+
+/** A profile as the form's list and the invitation's preview need it. */
+export function asLinkable(profile: {
+  public_id: string;
+  full_name: string | null;
+  avatar_url?: string | null;
+  photoUrl?: string | null;
+}): LinkablePerson {
+  return {
+    publicId: profile.public_id,
+    name: displayName(profile),
+    path: profilePath(profile),
+    photoUrl: profile.photoUrl ?? profilePhotoUrl(profile),
+  };
+}
+
+/**
+ * The invitation's "Hosted by" line with links to the profiles of the people
+ * on it who have one (src/lib/shown-hosts.ts): accounts that still host the
+ * event, and linkableProfiles. Null when nobody links: the invitation shows hosted_by.
  */
 export async function getHostedByPeople(
   event: Pick<EventDetails, "id" | "owner_id" | "hosts_shown">,
 ): Promise<HostedByPerson[] | null> {
   const shown = readShownHosts(event.hosts_shown);
-  if (!shown?.some((h) => h.user_id && h.link !== false)) return null;
+  if (!shown?.some((h) => linkKey(h))) return null;
   const hosts = await getEventHosts(event);
-  return hostedByPeople(shown, new Map(hosts.filter((h) => h.path).map((h) => [h.userId, h.path])));
+  const people = await linkableProfiles(
+    hosts.map((h) => h.userId),
+    linkedProfiles(shown),
+  );
+  return hostedByPeople(shown, linkPaths(hosts, people));
 }
 
 export interface HostInvite {
