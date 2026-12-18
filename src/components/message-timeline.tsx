@@ -695,28 +695,14 @@ export function MessageTimeline({
             ]}
             preview={automaticPreview(item.id, item.date, item.on)}
             onOpen={open}
-            action={
+            button={
               canEdit &&
               (item.on ? (
-                <>
-                  {open && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={`Edit ${words.title.toLowerCase()}`}
-                      onClick={open}
-                    >
-                      Edit
-                    </Button>
-                  )}
-                  <RowActionsMenu
-                    label={`More actions for "${words.title}"`}
-                    className="max-sm:size-11"
-                    disabled={working}
-                    actions={[{ id: "off", label: "Turn off", icon: BellOff }]}
-                    onAction={() => void set(false)}
-                  />
-                </>
+                open && (
+                  <Button variant="outline" size="sm" aria-label={`Edit ${words.title.toLowerCase()}`} onClick={open}>
+                    Edit
+                  </Button>
+                )
               ) : (
                 <Button
                   variant="outline"
@@ -728,6 +714,18 @@ export function MessageTimeline({
                   Turn on
                 </Button>
               ))
+            }
+            action={
+              canEdit &&
+              item.on && (
+                <RowActionsMenu
+                  label={`More actions for "${words.title}"`}
+                  className="max-sm:size-11"
+                  disabled={working}
+                  actions={[{ id: "off", label: "Turn off", icon: BellOff }]}
+                  onAction={() => void set(false)}
+                />
+              )
             }
           />
         );
@@ -744,32 +742,33 @@ export function MessageTimeline({
             title={words.title}
             badge={{ label: "Suggested" }}
             lines={[words.who, words.why]}
+            button={
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={`Write ${words.title.toLowerCase()}`}
+                onClick={() => write(purpose, item.date)}
+              >
+                Write
+              </Button>
+            }
             action={
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  aria-label={`Write ${words.title.toLowerCase()}`}
-                  onClick={() => write(purpose, item.date)}
-                >
-                  Write
-                </Button>
-                {item.id !== "invitation" && canEdit && (
-                  <RowActionsMenu
-                    label={`More actions for "${words.title}"`}
-                    className="max-sm:size-11"
-                    disabled={working}
-                    actions={[{ id: "dismiss", label: "Remove suggestion", icon: X }]}
-                    onAction={() =>
-                      void run(
-                        () => actions.dismiss(eventId, item.id),
-                        "Suggestion removed",
-                        () => void run(() => actions.dismiss(eventId, item.id, false), "Suggestion back"),
-                      )
-                    }
-                  />
-                )}
-              </>
+              item.id !== "invitation" &&
+              canEdit && (
+                <RowActionsMenu
+                  label={`More actions for "${words.title}"`}
+                  className="max-sm:size-11"
+                  disabled={working}
+                  actions={[{ id: "dismiss", label: "Remove suggestion", icon: X }]}
+                  onAction={() =>
+                    void run(
+                      () => actions.dismiss(eventId, item.id),
+                      "Suggestion removed",
+                      () => void run(() => actions.dismiss(eventId, item.id, false), "Suggestion back"),
+                    )
+                  }
+                />
+              )
             }
           />
         );
@@ -930,6 +929,7 @@ function Row({
   error,
   preview = null,
   onOpen,
+  button,
   action,
   children,
   last = false,
@@ -944,6 +944,9 @@ function Row({
   error?: string | null;
   preview?: RecipientsPreview | null;
   onOpen?: () => void;
+  /** Its main button, such as Edit. On a phone it goes under the words, which have no room beside it. */
+  button?: ReactNode;
+  /** The "…" menu. */
   action?: ReactNode;
   /** Rows inside the card, such as each sending of the invitations. */
   children?: ReactNode;
@@ -974,8 +977,8 @@ function Row({
           onOpen && OPENS,
         )}
       >
-        <div className="flex min-w-0 items-start gap-3 px-4 py-3 max-sm:flex-wrap">
-          <div className="min-w-0 flex-1 text-sm text-tertiary">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1 gap-y-2 px-4 py-3 sm:flex sm:gap-1">
+          <div className="min-w-0 flex-1 text-sm text-tertiary sm:mr-2">
             <p suppressHydrationWarning className="sm:hidden">
               {date}
             </p>
@@ -1007,8 +1010,9 @@ function Row({
             ))}
             {error && <p className="mt-0.5 text-error-primary">{error}</p>}
           </div>
-          {action && <div className="card-action flex shrink-0 items-center gap-1">{action}</div>}
-          {onOpen && <ChevronRight aria-hidden="true" className="mt-1.5 size-4 shrink-0 text-quaternary max-sm:hidden" />}
+          {button && <div className="card-action shrink-0 max-sm:col-span-2 max-sm:row-start-2">{button}</div>}
+          {action && <div className="card-action -mr-2 shrink-0 max-sm:-mt-2 sm:mr-0">{action}</div>}
+          {onOpen && <ChevronRight aria-hidden="true" className="mt-1.5 ml-2 size-4 shrink-0 text-quaternary max-sm:hidden" />}
         </div>
         {children}
       </div>
@@ -1074,7 +1078,7 @@ function InvitationsRow({
       error={errors || null}
       preview={only && previewOf(only, onlySent?.outcome)}
       onOpen={only && onOpen ? () => onOpen(only) : undefined}
-      action={
+      button={
         onInvite && (
           <Button variant="outline" size="sm" aria-label={`Invite ${plural(inviting, "guest", "guests")}`} onClick={onInvite}>
             {`Invite ${inviting}`}
