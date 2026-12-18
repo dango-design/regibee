@@ -172,7 +172,7 @@ test("guests see each other's lists and who reserved what, and the owner sees it
   const mayaLists = mayaPage.getByRole("region", { name: "Everyone's wishlists" });
   await expect(mayaLists.getByRole("link", { name: "See Maya's list" })).toHaveCount(0);
   await mayaLists.getByRole("link", { name: "See your list" }).click();
-  await mayaPage.waitForURL(`**/dashboard/registry/${mayaList.id}`);
+  await mayaPage.waitForURL((url) => url.pathname === `/dashboard/registry/${mayaList.id}`);
   await expect(mayaPage.getByText(scarf.title).first()).toBeVisible();
   await expect(mayaPage.getByText("Ben Brother")).toHaveCount(0);
   await mayaPage.goto(`/dashboard/registry/${mayaList.id}?tab=purchases`);

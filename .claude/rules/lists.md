@@ -5,6 +5,9 @@ paths:
   - "src/app/*/dashboard/*/lists/**"
   - "src/lib/list-*"
   - "src/lib/link-names*"
+  - "src/lib/open-guest-page*"
+  - "src/components/link-code-in-address*"
+  - "src/utils/supabase/middleware.ts"
   - "src/lib/occasions*"
   - "src/lib/item-placements*"
   - "src/lib/list-items*"
@@ -55,6 +58,7 @@ paths:
   - "mobile/src/lib/settings-data.ts"
   - "e2e/list-*"
   - "e2e/renamed-links*"
+  - "e2e/edit-links*"
   - "e2e/item-order*"
   - "e2e/private-lists*"
   - "e2e/owner-registry*"
@@ -82,6 +86,9 @@ paths:
 - Renaming a list changes the readable part of its link and keeps the random code (`renameListLink` in `src/lib/list-links.ts`; the shape is in `src/lib/link-names.ts`). Call it wherever a list's title is saved. Links from before the rename redirect to the new one for anyone who can open the list.
 - "Get a new link" makes a new code, so every earlier link stops working, the ones from before a rename too. `registry_old_links` keeps them all. An old link redirects only while its code matches the list's current one (`sameLinkCode`). After that it's only for guests' gift emails (`listForOldLink`): don't use it to send anyone else to the new link.
 - Find a list from a link with `findListBySlug` or `getPublicRegistry`, not by its slug alone, or links from before a rename don't work there. Both can return a private list, so check that too.
+- The address of a list's edit, settings and checklist pages holds its link code, `/dashboard/registry/<id>?link=<code>` (`LinkCodeInAddress`, `src/components/link-code-in-address.tsx`), so a manager can send that address to anyone. Someone who doesn't manage the list goes to its guest page (`guestPathFromEditLink` in `src/lib/list-links.ts`): from the middleware when they're signed out, from the page (`openGuestPage`) when they're signed in. A private list, a missing code or one from before "Get a new link" gives the sign-in page or not found.
+- Never lead someone to a list's guest page from its id alone. Guests can have a list's id without its link: an uploaded photo's address holds the id of the list it was added to, on every list the item is on.
+- Don't put the code in the links in managers' emails. Those open the sign-in page for a signed-out manager, and the guest page would show them gifts the list hides from them.
 - One item can be shared with its own link, `/r/<slug>?item=<id>` (`src/lib/item-share.ts`, which the phone app shares). It's the list's link with the item named, so it opens for exactly the people the list's link opens for. The guest page shows that item first, under "Shared with you", and its link preview shows the item's name and photo. Managers share it from the item's "…" menu, or its long-press card in the app, and guests from the share button on each item. A private list offers neither (`canShareItems`).
 
 ## List order

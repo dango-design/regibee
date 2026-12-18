@@ -51,6 +51,24 @@ export function sameLinkCode(oldSlug: string, currentSlug: string): boolean {
   return code !== "" && code === linkCode(currentSlug);
 }
 
+/**
+ * The query param that holds a list's link code in the address of its edit,
+ * settings and checklist pages: /dashboard/registry/<id>?link=k7m2p9qx4tab.
+ * When a manager sends someone that address, the code shows it came from
+ * someone with the list's link, so it can open the guest page
+ * (guestPathFromEditLink in src/lib/list-links.ts).
+ */
+export const EDIT_LINK_PARAM = "link";
+
+/** The list in the address of its edit page, or of a page under it. Null for any other path. */
+export function listIdInEditPath(pathname: string): string | null {
+  return (
+    pathname.match(
+      /^\/dashboard\/registry\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/|$)/i,
+    )?.[1] ?? null
+  );
+}
+
 /** A page's search params as they came, for a redirect to the same page's new link: "?g=abc", or "". */
 export function queryString(params: Record<string, string | string[] | undefined>): string {
   const query = new URLSearchParams();
