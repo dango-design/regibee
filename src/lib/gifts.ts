@@ -1247,6 +1247,11 @@ export function eventHoldText(events: HoldEvent[], before: GiftVisibility) {
  */
 export function reservationsHiddenText(opts: {
   revealedCount?: number;
+  /**
+   * Some gifts are revealed, on a page that doesn't say who gave them: the
+   * owner's guest view. Only the title changes.
+   */
+  someRevealed?: boolean;
   next?: { date: string; eventTitle: string } | null;
   turnedOnByExchange?: boolean;
   /** An event is holding the list at hidden. */
@@ -1259,7 +1264,7 @@ export function reservationsHiddenText(opts: {
   return {
     title: gifted
       ? "Who gave what is hidden from you"
-      : revealed > 0
+      : revealed > 0 || opts.someRevealed
         ? "New reservations are hidden from you"
         : "What's been reserved is hidden from you",
     revealed:
@@ -1400,6 +1405,28 @@ export interface CardReveals {
   eventReveals: Map<string, string>;
 }
 
+/** An item's gifts that have been revealed to an owner who hides what's taken. */
+export function revealedItemGifts<T extends CardGift>(
+  itemId: string,
+  gifts: T[],
+  reveals: CardReveals,
+  now: Date = new Date(),
+): T[] {
+  return gifts.filter(
+    (gift) =>
+      gift.status !== "cancelled" &&
+      isGiftRevealed(
+        gift.created_at,
+        reveals.throughByItem.get(itemId),
+        {
+          recorded: Boolean(gift.recorded_by) && gift.recorded_by === reveals.ownerId,
+          eventRevealAt: gift.event_guest_id ? reveals.eventReveals.get(gift.event_guest_id) : null,
+        },
+        now,
+      ),
+  );
+}
+
 /**
  * What a list's card on Home and the Gift lists tab counts.
  *
@@ -1426,20 +1453,7 @@ export function cardGiftCounts<
   const shown = items.map((item) => {
     const gifts = item.purchases ?? [];
     if (reveals) {
-      const through = reveals.throughByItem.get(item.id);
-      const revealed = gifts.filter(
-        (gift) =>
-          gift.status !== "cancelled" &&
-          isGiftRevealed(
-            gift.created_at,
-            through,
-            {
-              recorded: Boolean(gift.recorded_by) && gift.recorded_by === reveals.ownerId,
-              eventRevealAt: gift.event_guest_id ? reveals.eventReveals.get(gift.event_guest_id) : null,
-            },
-            now,
-          ),
-      );
+      const revealed = revealedItemGifts(item.id, gifts, reveals, now);
       revealedGifts += revealed.length;
       covered.set(item.id, coveredQuantity(revealed));
       return itemAsRevealed(item, revealed);

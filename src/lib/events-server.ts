@@ -5,13 +5,20 @@ import { emailFilter, exactEmailFirst } from "@/lib/email-address";
 import { splitEventFamilies } from "@/lib/household-split-server";
 import { bandIcon, eventBandLook, eventDesign, type EventBandLook } from "@/lib/event-design";
 import { LIST_LOOK_COLUMNS, listLook, type ListLook, type PickableList } from "@/lib/list-look";
-import { eventCanHide, giftStatusHiddenFrom, reservationsHiddenFrom, type HoldableList } from "@/lib/gifts";
+import {
+  eventCanHide,
+  giftStatusHiddenFrom,
+  reservationsHiddenFrom,
+  revealedItemGifts,
+  type CardGift,
+  type HoldableList,
+} from "@/lib/gifts";
 import { isRegistry } from "@/lib/occasions";
-import { itemsHiddenFromOwner, loadItemsForLists } from "@/lib/list-items";
+import { itemsHiddenFromOwner, listsForItems, loadItemsForLists } from "@/lib/list-items";
 import { givenOnElfster } from "@/lib/elfster-sync-server";
 import { listPreview, type PreviewItem } from "@/lib/event-list-preview";
 import { displayName, profilePath } from "@/lib/profile-link";
-import { revealMomentFor } from "@/lib/reveal";
+import { revealedThroughAcrossLists, revealMomentFor } from "@/lib/reveal";
 import { hostedByPeople, readShownHosts, type HostedByPerson } from "@/lib/shown-hosts";
 import { giveGuestsTheirLinkedLists } from "@/lib/guest-linked-lists";
 import {
@@ -636,8 +643,8 @@ export async function getEventRegistries(
     ? registries.filter((r) => !managed.has(r.id)).flatMap((r) => (itemsByList.get(r.id) ?? []).map((item) => item.id))
     : [];
   // An owner can hide what's been reserved from themselves (src/lib/gifts.ts).
-  // On their own lists, the preview then shows nothing reserved, as the list's
-  // own page does. Only an owner can be hiding, and an item is only placed on
+  // On their own lists, the preview then counts only the gifts already
+  // revealed to them, as the list's own page does. Only an owner can be hiding, and an item is only placed on
   // its owner's other lists, so only the viewer's own lists need checking.
   const ownItemIds = viewerId
     ? registries
@@ -651,6 +658,7 @@ export async function getEventRegistries(
       return new Set<string>();
     }),
   ]);
+  const revealed = viewerId ? await revealedGiftsOnItems([...hiddenIds], viewerId) : new Map<string, RevealedGift[]>();
 
   for (const registry of registries) {
     const asGuest = managed !== null && !managed.has(registry.id);
@@ -659,6 +667,7 @@ export async function getEventRegistries(
       PREVIEW_ITEMS,
       asGuest ? elfsterGiven : undefined,
       hiddenIds,
+      revealed,
     );
     registry.itemsLeft = preview.itemsLeft;
     registry.items = preview.items;
@@ -1365,4 +1374,106 @@ export async function getGiftsRevealedThrough(registryId: string): Promise<strin
     return null;
   }
   return typeof data === "string" ? data : null;
+}
+
+/** A gift its list's owner may see, though the list hides what's been reserved from them. */
+export interface RevealedGift extends CardGift {
+  id: string;
+  registry_item_id: string | null;
+  cash_fund_id: string | null;
+  amount: number | string | null;
+  reserved_until: string | null;
+}
+
+const REVEALED_GIFT_COLUMNS =
+  "id, registry_item_id, cash_fund_id, status, created_at, quantity, amount, reserved_until, event_guest_id, recorded_by";
+
+/**
+ * The gifts already revealed to the owner on these items, by item id. Pass
+ * items whose gifts are hidden from them (itemsHiddenFromOwner). For pages that
+ * show an item once, whichever list hides it: the Saved tab, the owner's guest
+ * view and the preview on an invitation. The same rule as the list's own page
+ * and its card, and as item_gift_hidden_from_owner in the database. When the
+ * gifts or the lists' reveals can't be read, none are revealed.
+ */
+export async function revealedGiftsOnItems(itemIds: string[], ownerId: string): Promise<Map<string, RevealedGift[]>> {
+  const result = new Map<string, RevealedGift[]>();
+  const ids = [...new Set(itemIds)];
+  if (ids.length === 0) return result;
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("purchases")
+      .select(REVEALED_GIFT_COLUMNS)
+      .in("registry_item_id", ids)
+      .neq("status", "cancelled");
+    if (error) throw error;
+    const gifts = (data ?? []) as RevealedGift[];
+    if (gifts.length === 0) return result;
+
+    const listsByItem = await listsForItems(gifts.map((gift) => gift.registry_item_id as string));
+    const { data: registries, error: listsError } = await supabaseAdmin
+      .from("registries")
+      .select("id, owner_id, settings")
+      .in("id", [...new Set([...listsByItem.values()].flat())]);
+    if (listsError) throw listsError;
+    const hiding = (registries ?? []).filter((list) => reservationsHiddenFrom(list, ownerId));
+    const [lists, eventReveals] = await Promise.all([
+      Promise.all(
+        hiding.map(async (list) => {
+          const [revealedThrough, events] = await Promise.all([
+            getGiftsRevealedThrough(list.id as string),
+            getEventsForReveal(list.id as string),
+          ]);
+          return { id: list.id as string, revealedThrough, events };
+        }),
+      ),
+      eventRevealsFor(gifts),
+    ]);
+    const throughByItem = new Map(
+      [...listsByItem].map(([itemId, on]) => [
+        itemId,
+        revealedThroughAcrossLists(lists.filter((list) => on.includes(list.id))),
+      ]),
+    );
+    for (const itemId of listsByItem.keys()) {
+      const own = gifts.filter((gift) => gift.registry_item_id === itemId);
+      result.set(itemId, revealedItemGifts(itemId, own, { ownerId, throughByItem, eventReveals }));
+    }
+    return result;
+  } catch (error) {
+    console.error("[reveal] Failed to load revealed gifts:", error);
+    return new Map();
+  }
+}
+
+/**
+ * The gifts already revealed to the owner on one list's gift funds, by fund
+ * id. A fund is on one list, so only that list's reveals count, as in
+ * gift_hidden_from_owner in the database.
+ */
+export async function revealedGiftsOnFunds(
+  fundIds: string[],
+  registryId: string,
+  ownerId: string,
+): Promise<Map<string, RevealedGift[]>> {
+  const result = new Map<string, RevealedGift[]>();
+  if (fundIds.length === 0) return result;
+  const { data, error } = await supabaseAdmin
+    .from("purchases")
+    .select(REVEALED_GIFT_COLUMNS)
+    .in("cash_fund_id", fundIds)
+    .neq("status", "cancelled");
+  if (error) {
+    console.error("[reveal] Failed to load revealed gifts to funds:", error);
+    return result;
+  }
+  const gifts = (data ?? []) as RevealedGift[];
+  if (gifts.length === 0) return result;
+  const [through, eventReveals] = await Promise.all([getGiftsRevealedThrough(registryId), eventRevealsFor(gifts)]);
+  const throughByItem = new Map(fundIds.map((id) => [id, through]));
+  for (const fundId of fundIds) {
+    const own = gifts.filter((gift) => gift.cash_fund_id === fundId);
+    result.set(fundId, revealedItemGifts(fundId, own, { ownerId, throughByItem, eventReveals }));
+  }
+  return result;
 }

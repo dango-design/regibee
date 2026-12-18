@@ -186,6 +186,7 @@ export default async function PublicRegistryPage({
           turnedOnByExchange={page.hiddenByExchange}
           turnedOnByEvent={page.hiddenByEvent}
           level={page.giftVisibility}
+          reveal={{ someRevealed: page.giftsRevealed }}
         />
       )}
       {santaFor && (

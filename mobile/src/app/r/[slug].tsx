@@ -481,6 +481,7 @@ function HiddenNotice({ page }: { page: PublicListPageData }) {
     turnedOnByExchange: page.hiddenByExchange,
     turnedOnByEvent: page.hiddenByEvent,
     level: page.giftVisibility,
+    someRevealed: page.giftsRevealed,
   });
   return (
     <Notice

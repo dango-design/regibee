@@ -23,6 +23,9 @@ import {
   eventGuestFromToken,
   eventIncludesRegistry,
   getGiftExchange,
+  revealedGiftsOnFunds,
+  revealedGiftsOnItems,
+  type RevealedGift,
 } from "@/lib/events-server";
 import { exchangeKind } from "@/lib/events";
 import { isUuid } from "@/lib/extension";
@@ -39,12 +42,13 @@ import { getViewer, getViewerRelation } from "@/lib/viewer";
 import { visibleListGiftProfile } from "@/lib/list-gift-profile-server";
 import { parseRetailerRegistries, type StoreId } from "@/lib/retailers";
 import {
-  fundAsUnpledged,
+  coveredQuantity,
+  fundAsRevealed,
   fundsPosition,
   giftHoldHours,
   isExpiredReservation,
   isOpenReservation,
-  itemAsUnreserved,
+  itemAsRevealed,
   listProgress,
   hiddenByRegibee,
   giftStatusHiddenFrom,
@@ -70,6 +74,8 @@ import type {
 } from "@/lib/public-list-page-types";
 
 const PURCHASE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const noReveals = Promise.resolve(new Map<string, RevealedGift[]>());
 
 /** What the list loader needs besides the page's own columns. */
 interface ListItemColumns {
@@ -410,8 +416,9 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
   const showBirthday = Boolean(giftProfile?.birthday);
 
   // The owner can hide what's been reserved from themselves (src/lib/gifts.ts).
-  // When they open their own list's page, it shows nothing reserved, the same
-  // as their dashboard. Everyone else sees what's taken.
+  // When they open their own list's page, it shows only the gifts already
+  // revealed to them, the same as their dashboard. Everyone else sees what's
+  // taken.
   const hideReservations = reservationsHiddenFrom(registry, viewer?.id);
   // At "What's been gifted", the owner sees what's taken, just not who gave it.
   const hideStatus = giftStatusHiddenFrom(registry, viewer?.id);
@@ -457,6 +464,11 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
       ? await itemsHiddenFromOwner(allItems.map((i) => i.id), viewer.id, "status").catch(() => new Set<string>())
       : new Set<string>();
   const hidesItem = (id: string) => hideStatus || hiddenItemIds.has(id);
+  // The gifts revealed to the owner show as taken, without who gave them.
+  const [revealedOnItems, revealedOnFunds] = await Promise.all([
+    viewer ? revealedGiftsOnItems(allItems.filter((i) => hidesItem(i.id)).map((i) => i.id), viewer.id) : noReveals,
+    viewer && hideStatus ? revealedGiftsOnFunds((cashFunds || []).map((f) => f.id as string), registry.id, viewer.id) : noReveals,
+  ]);
   // A list kept in sync with an Elfster wishlist: what's been bought or
   // received there counts as taken, for guests only (src/lib/wishlist-import.ts).
   // Elfster never shows owners what's been bought for them, so neither do we.
@@ -474,7 +486,7 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
       goal_amount: fund.goal_amount,
       current_amount: fund.current_amount,
     };
-    return hideStatus ? fundAsUnpledged(shown) : shown;
+    return hideStatus ? fundAsRevealed(shown, revealedOnFunds.get(fund.id) ?? []) : shown;
   });
   // A list with no name for its owner uses the owner's name when the page
   // already shows it, and "The list's owner" otherwise.
@@ -660,20 +672,30 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     const counts = isExpiredReservation(p, now) && !myPurchaseIds.has(p.id) ? expiredCounts : reservedCounts;
     counts[p.registry_item_id] = (counts[p.registry_item_id] || 0) + (p.quantity || 1);
   }
+  // An item whose gifts are hidden counts only the revealed ones. One whose
+  // reservation ran out is open again, as it is for guests.
+  const revealedOn = (id: string) => (revealedOnItems.get(id) ?? []).filter((p) => !isExpiredReservation(p, now));
   const shownItems = allItems.map((i) =>
     hidesItem(i.id)
-      ? itemAsUnreserved(i)
+      ? itemAsRevealed(i, revealedOn(i.id))
       : withElfsterGifts(
           expiredCounts[i.id] ? { ...i, quantity_fulfilled: Math.max(0, i.quantity_fulfilled - expiredCounts[i.id]) } : i,
           elfsterGiven,
         )
   );
-  for (const id of Object.keys(reservedCounts)) {
-    if (hidesItem(id)) delete reservedCounts[id];
+  for (const item of allItems) {
+    if (!hidesItem(item.id)) continue;
+    delete reservedCounts[item.id];
+    delete coverCounts[item.id];
+    const revealed = revealedOn(item.id);
+    if (item.is_parent_purchased) {
+      if (revealed.length > 0) coverCounts[item.id] = coveredQuantity(revealed);
+      continue;
+    }
+    const open = revealed.filter((p) => isOpenReservation(p));
+    if (open.length > 0) reservedCounts[item.id] = coveredQuantity(open);
   }
-  for (const id of Object.keys(coverCounts)) {
-    if (hidesItem(id)) delete coverCounts[id];
-  }
+  const giftsRevealed = [...revealedOnItems.values(), ...revealedOnFunds.values()].some((gifts) => gifts.length > 0);
 
   const savedDesign = listDesign(registry.settings);
   const savedShippingAddress = (registry.settings as RegistrySettings | null)?.shipping_address ?? null;
@@ -716,6 +738,7 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     hiddenByExchange: hiddenByRegibee(registry.settings) === "exchange",
     hiddenByEvent: hiddenByRegibee(registry.settings) === "event",
     giftVisibility: giftVisibility(registry.settings),
+    giftsRevealed: hideStatus && giftsRevealed,
     categories: allCategories,
     items: shownItems,
     cashFunds: allFunds,

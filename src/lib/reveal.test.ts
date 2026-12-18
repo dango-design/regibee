@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { addDays, formatRevealDate, nextReveal, revealDateFor, revealMomentFor, revealedThroughForItem } from "./reveal.ts";
+import { addDays, formatRevealDate, nextReveal, revealDateFor, revealMomentFor, revealedThroughAcrossLists, revealedThroughForItem } from "./reveal.ts";
 import { cardGiftCounts, fundAsRevealed, isGiftRevealed, itemAsRevealed, type CardReveals } from "./gifts.ts";
 
 const christmas = { title: "Christmas", event_date: "2026-12-25" };
@@ -117,6 +117,21 @@ test("another hidden list with no event coming holds nothing back", () => {
 test("an event made after the reveal doesn't hide a gift the owner has seen", () => {
   const later = { event_date: birthday.event_date, created_at: "2027-01-02T00:00:00Z" };
   assert.equal(revealedThroughForItem(through, [later], afterChristmas), through);
+});
+
+test("an item on several hidden lists is revealed once one of them reveals it", () => {
+  const coming = { event_date: birthday.event_date, created_at: "2026-11-01T00:00:00Z" };
+  const christmasList = { revealedThrough: through, events: [{ event_date: christmas.event_date, created_at: "2026-11-01T00:00:00Z" }] };
+  const across = (...lists: Parameters<typeof revealedThroughAcrossLists>[0]) => revealedThroughAcrossLists(lists, afterChristmas);
+  assert.equal(across(christmasList), through);
+  // An all-year list holds nothing back, and one on a coming event does.
+  assert.equal(across({ revealedThrough: null, events: [] }, christmasList), through);
+  assert.equal(across(christmasList, { revealedThrough: null, events: [coming] }), null);
+  // The latest of two reveals counts, in either order.
+  const earlier = { revealedThrough: "2026-12-10T12:00:00.000Z", events: [] };
+  assert.equal(across(christmasList, earlier), through);
+  assert.equal(across(earlier, christmasList), through);
+  assert.equal(across(), null);
 });
 
 test("a gift from a coming event's invitation stays off the card", () => {
