@@ -194,8 +194,6 @@ export function EventOverview({
       </div>
 
       <aside className="flex flex-col gap-4">
-        <EventDetailsCard event={event} hosts={hostChoices} mealTrain={mealTrain} />
-
         <Card className="gap-0 overflow-hidden py-0">
           <EventInvitationThumb
             event={event}
@@ -214,6 +212,8 @@ export function EventOverview({
             previewHref={publicPath}
           />
         </Card>
+
+        <EventDetailsCard event={event} hosts={hostChoices} mealTrain={mealTrain} />
 
         {!viewOnly && (!hasGiftsTab || signupStarter) && (
           <div className="flex flex-col items-start gap-2">

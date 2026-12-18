@@ -208,6 +208,59 @@ export function OverviewPanel({
 
   const aside = (
     <View style={{ gap: spacing.lg }}>
+      <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
+        {/* The top of what guests open: the scene, the name, when and where. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Open the ${noun}`}
+          onPress={onPreview}
+          style={({ pressed }) => [styles.invitation, pressed && { opacity: 0.9 }]}
+        >
+          <InvitationPreview
+            event={
+              // A meal train's address waits until a guest signs up.
+              data.mealTrain ? { ...event, location_name: null, location_address: null, location_place_id: null, video_url: null } : event
+            }
+            registries={data.registries}
+            exchange={data.exchange}
+            rsvp={{
+              openRsvp: event.open_rsvp,
+              askToJoin: joinMode(event) === "ask",
+              maxPartySize: event.max_party_size,
+              askKids: event.ask_kids,
+              questions: data.questions,
+              mealTrain: data.mealTrain,
+            }}
+            // Both would be made-up people beside the event's real numbers.
+            showGuestList={false}
+            allowComments={false}
+            today={dateIn(event.time_zone)}
+          />
+        </Pressable>
+        <View style={{ flexDirection: "row", gap: spacing.sm, padding: spacing.md }}>
+          {viewOnly ? (
+            <View style={{ flex: 1 }}>
+              <Button title="Preview" icon="external" size="small" variant="secondary" onPress={onPreview} />
+            </View>
+          ) : (
+            <>
+              <View style={{ flex: 1 }}>
+                <Button title="Edit design" icon="paintbrush" size="small" variant="secondary" onPress={() => onEdit("invitation")} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button
+                  title={event.message ? "Edit message" : "Add a message"}
+                  icon="chat"
+                  size="small"
+                  variant="secondary"
+                  onPress={() => onEdit("message")}
+                />
+              </View>
+            </>
+          )}
+        </View>
+      </Card>
+
       <Card>
         <View style={{ gap: spacing.sm }}>
           <DetailLine icon="party" edit={edit("name", "Edit name and occasion")} detail={data.typeLabel}>
@@ -291,59 +344,6 @@ export function OverviewPanel({
         >
           {viewOnly ? "See settings" : "Change settings"}
         </Text>
-      </Card>
-
-      <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
-        {/* The top of what guests open: the scene, the name, when and where. */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Open the ${noun}`}
-          onPress={onPreview}
-          style={({ pressed }) => [styles.invitation, pressed && { opacity: 0.9 }]}
-        >
-          <InvitationPreview
-            event={
-              // A meal train's address waits until a guest signs up.
-              data.mealTrain ? { ...event, location_name: null, location_address: null, location_place_id: null, video_url: null } : event
-            }
-            registries={data.registries}
-            exchange={data.exchange}
-            rsvp={{
-              openRsvp: event.open_rsvp,
-              askToJoin: joinMode(event) === "ask",
-              maxPartySize: event.max_party_size,
-              askKids: event.ask_kids,
-              questions: data.questions,
-              mealTrain: data.mealTrain,
-            }}
-            // Both would be made-up people beside the event's real numbers.
-            showGuestList={false}
-            allowComments={false}
-            today={dateIn(event.time_zone)}
-          />
-        </Pressable>
-        <View style={{ flexDirection: "row", gap: spacing.sm, padding: spacing.md }}>
-          {viewOnly ? (
-            <View style={{ flex: 1 }}>
-              <Button title="Preview" icon="external" size="small" variant="secondary" onPress={onPreview} />
-            </View>
-          ) : (
-            <>
-              <View style={{ flex: 1 }}>
-                <Button title="Edit design" icon="paintbrush" size="small" variant="secondary" onPress={() => onEdit("invitation")} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Button
-                  title={event.message ? "Edit message" : "Add a message"}
-                  icon="chat"
-                  size="small"
-                  variant="secondary"
-                  onPress={() => onEdit("message")}
-                />
-              </View>
-            </>
-          )}
-        </View>
       </Card>
 
       {!viewOnly && (!hasGiftsTab || signupStarter) ? (
