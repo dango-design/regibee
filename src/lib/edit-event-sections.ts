@@ -31,7 +31,8 @@ export function readEditSection(value: string | undefined): EditEventSection | u
 
 /**
  * A link to the edit event page with one section on it, for what doesn't
- * change in place on the event's page: the design and the linked lists.
+ * change in place on the event's page: the linked lists. The design has
+ * designerHref.
  * `editPath` is the page itself: /dashboard/events/<id>/edit, or the demo's.
  * Saving or cancelling there goes back to the tab the link was on.
  */
@@ -49,9 +50,8 @@ export function backFromEdit(eventPath: string, from: string | undefined): strin
 }
 
 /**
- * The edit event page with the invitation designer already open, for "Edit
- * design" on the event's page. Closing the designer leaves the host on the
- * Invitation section, alone on the page.
+ * The invitation designer alone, for "Edit design" on the event's page. Done
+ * saves, and closing it goes back to the tab the link was on.
  */
 export function designerHref(editPath: string, from: EditFrom) {
   return `${editSectionHref(editPath, "invitation", from)}&design=1`;
