@@ -15,10 +15,17 @@ const nextConfig: NextConfig = {
       { source: "/ingest/:path*", destination: "https://us.i.posthog.com/:path*" },
     ];
   },
-  // The invitations' scenes (src/lib/event-scenes.ts). Their addresses carry a
-  // version, so browsers and the phone app can keep them.
   async headers() {
     return [
+      // Which links open the iPhone app. Apple wants it served as JSON, and its
+      // name has no extension to say so. See "How links open the app" in
+      // mobile/README.md.
+      {
+        source: "/.well-known/apple-app-site-association",
+        headers: [{ key: "Content-Type", value: "application/json" }],
+      },
+      // The invitations' scenes (src/lib/event-scenes.ts). Their addresses carry
+      // a version, so browsers and the phone app can keep them.
       { source: "/scenes/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
     ];
   },
