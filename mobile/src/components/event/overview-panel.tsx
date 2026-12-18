@@ -7,7 +7,6 @@ import * as Clipboard from "expo-clipboard";
 import type { ReactNode } from "react";
 import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 
-import type { EditEventSection } from "@shared/edit-event-sections";
 import { joinMode, joinModeText, spotsLeft as spotsLeftFor, videoHost } from "@shared/event-rsvp-rules";
 import type { EventTab } from "@shared/event-tabs";
 import { dateIn } from "@shared/event-updates";
@@ -21,6 +20,7 @@ import { STATUS_TONE } from "@/components/event/activity-list";
 import { InvitationPreview } from "@/components/invitation/invitation-preview";
 import { showToast } from "@/components/toast";
 import { Button, Card, GroupHeading, haptic, IconButton, Pill, Text } from "@/components/ui";
+import type { EventFormPart } from "@/lib/event-form-parts";
 import { spacing, useTheme } from "@/lib/theme";
 
 function shortDate(date: string): string {
@@ -62,7 +62,7 @@ export function OverviewPanel({
   onOpenTab: (tab: EventTab) => void;
   /** What guests did, newest first, on its own screen. */
   onOpenActivity: () => void;
-  onEdit: (section: EditEventSection) => void;
+  onEdit: (part: EventFormPart) => void;
   onPreview: () => void;
   /** "Add a sign-up sheet", for an event without one. */
   signupStarter?: ReactNode;
@@ -81,7 +81,7 @@ export function OverviewPanel({
   const noun = guestPageNoun(event.event_type);
   const when = event.event_date ? `${formatEventDate(event.event_date)}${data.time ? ` · ${data.time}` : ""}` : null;
   const where = [event.location_name, event.location_address].filter(Boolean).join("\n");
-  const edit = (section: EditEventSection, label: string) => (viewOnly ? undefined : { label, onPress: () => onEdit(section) });
+  const edit = (part: EventFormPart, label: string) => (viewOnly ? undefined : { label, onPress: () => onEdit(part) });
   const goToGuests = () => {
     haptic();
     onOpenTab("guests");
@@ -207,49 +207,11 @@ export function OverviewPanel({
 
   const aside = (
     <View style={{ gap: spacing.lg }}>
-      <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
-        {/* The top of what guests open: the scene, the name, when and where. */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Open the ${noun}`}
-          onPress={onPreview}
-          style={({ pressed }) => [styles.invitation, pressed && { opacity: 0.9 }]}
-        >
-          <InvitationPreview
-            event={
-              // A meal train's address waits until a guest signs up.
-              data.mealTrain ? { ...event, location_name: null, location_address: null, location_place_id: null, video_url: null } : event
-            }
-            registries={data.registries}
-            exchange={data.exchange}
-            rsvp={{
-              openRsvp: event.open_rsvp,
-              askToJoin: joinMode(event) === "ask",
-              maxPartySize: event.max_party_size,
-              askKids: event.ask_kids,
-              questions: data.questions,
-              mealTrain: data.mealTrain,
-            }}
-            // Both would be made-up people beside the event's real numbers.
-            showGuestList={false}
-            allowComments={false}
-            today={dateIn(event.time_zone)}
-          />
-        </Pressable>
-        <View style={{ flexDirection: "row", gap: spacing.sm, padding: spacing.md }}>
-          {viewOnly ? null : (
-            <View style={{ flex: 1 }}>
-              <Button title={`Edit ${noun}`} icon="paintbrush" size="small" variant="secondary" onPress={() => onEdit("invitation")} />
-            </View>
-          )}
-          <View style={{ flex: 1 }}>
-            <Button title="Preview" icon="external" size="small" variant="secondary" onPress={onPreview} />
-          </View>
-        </View>
-      </Card>
-
       <Card>
         <View style={{ gap: spacing.sm }}>
+          <DetailLine icon="party" edit={edit("name", "Edit name and occasion")} detail={data.typeLabel}>
+            {event.title}
+          </DetailLine>
           <DetailLine icon="calendar" copy={when ? { text: when, label: "Copy date" } : undefined} edit={edit("when", when ? "Edit date" : "Add a date")}>
             {when ?? "No date yet"}
           </DetailLine>
@@ -262,9 +224,18 @@ export function OverviewPanel({
               {where || "No place yet"}
             </DetailLine>
           ) : null}
-          {event.video_url ? (
-            <DetailLine icon="video" copy={{ text: event.video_url, label: "Copy video link" }} edit={edit("where", "Edit video link")}>
-              {`Join on ${videoHost(event.video_url)}`}
+          {!data.mealTrain && (event.video_url || !viewOnly) ? (
+            <DetailLine
+              icon="video"
+              copy={event.video_url ? { text: event.video_url, label: "Copy video link" } : undefined}
+              edit={edit("video", event.video_url ? "Edit video link" : "Add a video link")}
+            >
+              {event.video_url ? `Join on ${videoHost(event.video_url)}` : "No video link"}
+            </DetailLine>
+          ) : null}
+          {event.hosted_by || !viewOnly ? (
+            <DetailLine icon="people" edit={edit("hosts", "Edit hosted by")}>
+              {event.hosted_by ? `Hosted by ${event.hosted_by}` : 'No "Hosted by" line'}
             </DetailLine>
           ) : null}
         </View>
@@ -306,8 +277,70 @@ export function OverviewPanel({
               </Text>
             ) : null}
           </View>
-          {viewOnly ? null : (
-            <IconButton icon="edit" size={16} color={theme.textTertiary} accessibilityLabel="Edit RSVP settings" onPress={() => onEdit("rsvps")} />
+        </View>
+        <Text
+          variant="footnote"
+          tone="tint"
+          accessibilityRole="link"
+          onPress={() => {
+            haptic();
+            onOpenTab("settings");
+          }}
+          style={{ fontWeight: "600" }}
+        >
+          {viewOnly ? "See settings" : "Change settings"}
+        </Text>
+      </Card>
+
+      <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
+        {/* The top of what guests open: the scene, the name, when and where. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Open the ${noun}`}
+          onPress={onPreview}
+          style={({ pressed }) => [styles.invitation, pressed && { opacity: 0.9 }]}
+        >
+          <InvitationPreview
+            event={
+              // A meal train's address waits until a guest signs up.
+              data.mealTrain ? { ...event, location_name: null, location_address: null, location_place_id: null, video_url: null } : event
+            }
+            registries={data.registries}
+            exchange={data.exchange}
+            rsvp={{
+              openRsvp: event.open_rsvp,
+              askToJoin: joinMode(event) === "ask",
+              maxPartySize: event.max_party_size,
+              askKids: event.ask_kids,
+              questions: data.questions,
+              mealTrain: data.mealTrain,
+            }}
+            // Both would be made-up people beside the event's real numbers.
+            showGuestList={false}
+            allowComments={false}
+            today={dateIn(event.time_zone)}
+          />
+        </Pressable>
+        <View style={{ flexDirection: "row", gap: spacing.sm, padding: spacing.md }}>
+          {viewOnly ? (
+            <View style={{ flex: 1 }}>
+              <Button title="Preview" icon="external" size="small" variant="secondary" onPress={onPreview} />
+            </View>
+          ) : (
+            <>
+              <View style={{ flex: 1 }}>
+                <Button title="Edit design" icon="paintbrush" size="small" variant="secondary" onPress={() => onEdit("invitation")} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button
+                  title={event.message ? "Edit message" : "Add a message"}
+                  icon="chat"
+                  size="small"
+                  variant="secondary"
+                  onPress={() => onEdit("message")}
+                />
+              </View>
+            </>
           )}
         </View>
       </Card>
@@ -353,9 +386,12 @@ function DetailLine({
   icon,
   copy,
   edit,
+  detail,
   children,
 }: {
-  icon: "calendar" | "location" | "video";
+  icon: "party" | "calendar" | "location" | "video" | "people";
+  /** A second, quieter line. */
+  detail?: string;
   copy?: { text: string; label: string };
   edit?: { label: string; onPress: () => void };
   children: string;
@@ -366,9 +402,16 @@ function DetailLine({
       <View style={{ paddingTop: 3 }}>
         <Icon name={icon} size={15} color={theme.textTertiary} />
       </View>
-      <Text variant="subhead" tone="secondary" style={{ flex: 1 }}>
-        {children}
-      </Text>
+      <View style={{ flex: 1 }}>
+        <Text variant="subhead" tone="secondary">
+          {children}
+        </Text>
+        {detail ? (
+          <Text variant="footnote" tone="tertiary">
+            {detail}
+          </Text>
+        ) : null}
+      </View>
       {copy ? (
         <IconButton
           icon="copy"

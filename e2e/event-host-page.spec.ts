@@ -61,8 +61,8 @@ test("the Overview opens what it shows, and copies the date and place", async ({
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}`);
 
-  // The band says who hosts it.
-  await expect(page.getByText("Hosted by Hal & Oz")).toBeVisible();
+  // The band says who hosts it, and so do the details.
+  await expect(page.getByText("Hosted by Hal & Oz")).toHaveCount(2);
   // The real invitation, down to the host's message.
   await expect(page.frameLocator('iframe[title="Invitation"]').getByText("Bring a game you love.")).toBeVisible();
 
@@ -95,11 +95,16 @@ test("the Overview opens what it shows, and copies the date and place", async ({
   await page.getByRole("button", { name: "Copy place" }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Boq's place\n123 Main St\nSan Jose, CA 95131");
 
-  // A get-together has an event page, not an invitation.
-  await expect(page.getByRole("link", { name: "Edit event page" })).toBeVisible();
-  // Editing from the Overview comes back to it.
-  await page.getByRole("link", { name: "Edit RSVP settings" }).click();
-  await page.waitForURL("**/edit?from=overview#rsvps");
+  // The details say how guests RSVP. Changing that is on Settings.
+  await page.getByRole("link", { name: "Change settings" }).click();
+  await page.waitForURL("**?tab=settings");
+  await expect(page.getByRole("heading", { name: "What guests see" })).toBeVisible();
+  // The design opens on a page of its own, and comes back to the Overview.
+  await page.goto(`/dashboard/events/${event.id}`);
+  await expect(page.getByRole("link", { name: "Edit design" })).toBeVisible();
+  await page.goto(`/dashboard/events/${event.id}/edit?section=invitation&from=overview`);
+  await expect(page.getByRole("heading", { name: "Invitation", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "RSVPs" })).toHaveCount(0);
   await page.getByRole("link", { name: "Cancel" }).click();
   await page.waitForURL(new RegExp(`/dashboard/events/${event.id}$`));
 });
@@ -204,7 +209,7 @@ test("Plan it again copies what the host ticks to the date they pick", async ({ 
   const date = dialog.getByLabel("New date (optional)");
   await expect(date).toHaveValue("2028-03-14");
   await date.fill("2027-06-20");
-  await dialog.getByRole("checkbox", { name: /Message to guests/ }).locator("xpath=ancestor::label[1]").click();
+  await dialog.getByRole("checkbox", { name: /Message on the invitation/ }).locator("xpath=ancestor::label[1]").click();
   await dialog.getByRole("checkbox", { name: /^Place/ }).locator("xpath=ancestor::label[1]").click();
   await dialog.getByRole("button", { name: "Make the event" }).click();
   await page.waitForURL(/\/dashboard\/events\/[0-9a-f-]+\/edit$/);

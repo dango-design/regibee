@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EventForm } from "@/components/event-form";
 import { SupportSubpage } from "@/components/support/support-subpage";
+import { readEditSection } from "@/lib/edit-event-sections";
 import { loadEventFormForSupport } from "@/lib/events-page";
 import { recordSupportView, requireSupport } from "@/lib/support";
 
@@ -9,9 +10,15 @@ export const metadata: Metadata = { title: "Edit event" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default async function SupportEditEventPage({ params }: { params: Promise<{ eventId: string }> }) {
+export default async function SupportEditEventPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ eventId: string }>;
+  searchParams: Promise<{ section?: string }>;
+}) {
   const support = await requireSupport();
-  const { eventId } = await params;
+  const [{ eventId }, { section }] = await Promise.all([params, searchParams]);
   if (!UUID.test(eventId)) notFound();
 
   // The event's edit page as its owner sees it, with the same data
@@ -39,6 +46,7 @@ export default async function SupportEditEventPage({ params }: { params: Promise
             hosts={hosts}
             answerCounts={answerCounts}
             readOnly
+            only={readEditSection(section)}
           />
         </div>
       </div>

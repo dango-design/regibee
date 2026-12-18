@@ -12,6 +12,7 @@ import { TextArea } from "@/components/base/textarea/textarea";
 import { SelectField } from "@/components/base/select/select-field";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { RowActionsMenu } from "@/components/row-actions-menu";
+import { EventTabLink } from "@/components/event-tabs";
 import { ReadOnly } from "@/components/read-only";
 import { WithEmailPreview } from "@/components/email-pane";
 import { EmailRow, SentEmailDialog, type SentEmail } from "@/components/sent-email-dialog";
@@ -370,8 +371,8 @@ export interface GuestMessagesProps {
   messages: EventMessage[];
   /** Whether the day-before reminder is on. */
   remindDayBefore: boolean;
-  /** Where Edit goes, to turn the reminder on or off. Null leaves the link out. */
-  editHref: string | null;
+  /** Links to Settings, to turn the reminder on or off. */
+  canChangeReminder: boolean;
   /** Everyone on the guest list, to name who got each message and who still sees it. */
   guests?: EventGuest[];
   /** The event's plain link shows no updates: it asks people to join, or hides its address. */
@@ -405,7 +406,7 @@ export function GuestMessages({
   stopped,
   messages,
   remindDayBefore,
-  editHref,
+  canChangeReminder,
   guests = [],
   guestsOnly = false,
   details,
@@ -526,10 +527,10 @@ export function GuestMessages({
               {remindDayBefore
                 ? "Everyone going gets a reminder the day before. "
                 : "The day-before reminder is off. "}
-              {editHref && (
-                <a href={editHref} className="font-medium text-brand-tertiary hover:underline">
+              {canChangeReminder && (
+                <EventTabLink tab="settings" className="font-medium text-brand-tertiary hover:underline">
                   Change
-                </a>
+                </EventTabLink>
               )}
             </p>
           </div>

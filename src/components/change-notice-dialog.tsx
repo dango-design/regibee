@@ -15,7 +15,7 @@ import {
 import { WithEmailPreview, type LoadEmail, type PreviewedEmail } from "@/components/email-pane";
 import { answerFrom } from "@/lib/action-answer";
 import { previewEventChange } from "@/lib/actions/email-previews";
-import { SendConfirmDialog } from "@/components/send-confirm-dialog";
+import { CONFIRM_CLOSE_MS, SendConfirmDialog } from "@/components/send-confirm-dialog";
 import { CHANGE_ACTIONS, startHeldSend, type ChangeInput, type HeldSendActions } from "@/components/held-send";
 import { changeConfirm, type SendConfirm } from "@/lib/send-confirm";
 import {
@@ -87,11 +87,13 @@ export function ChangeNoticeDialog({
       actions.hold(eventId, { before: change.before, audience }),
       "Your email may have been saved. Look in Messages before you send it again.",
     );
-    setSending(false);
     if (result.error !== null) {
+      setSending(false);
       setConfirmError(result.error);
       return;
     }
+    // The question closes first, so focus goes back to where the host was
+    // when this closes too (CONFIRM_CLOSE_MS). Its buttons stay off until then.
     setConfirm(null);
     startHeldSend({
       eventId,
@@ -101,7 +103,10 @@ export function ChangeNoticeDialog({
       sentLine: ({ sent }) => (sent === 0 ? "Posted on the invitation" : sent === 1 ? "Emailed 1 guest" : `Emailed ${sent} guests`),
       onDone: () => router.refresh(),
     });
-    onDone();
+    setTimeout(() => {
+      setSending(false);
+      onDone();
+    }, CONFIRM_CLOSE_MS);
   };
 
   const count = change?.counts[audience] ?? 0;

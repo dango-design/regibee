@@ -34,7 +34,7 @@ on:
       - src/lib/checklist-picks.ts
       - src/lib/dashboard-page-types.ts
       - src/lib/demo-data.ts
-      - src/lib/edit-event-sections.ts
+      - src/lib/event-setting-fields.ts
       - src/lib/email-address.ts
       - src/lib/email-font.ts
       - src/lib/elfster-sync-words.ts

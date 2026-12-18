@@ -95,7 +95,7 @@ const meta: Meta<typeof GuestMessages> = {
     messages,
     guests: sampleGuests,
     remindDayBefore: true,
-    editHref: "#",
+    canChangeReminder: true,
     messageActions: storyHeldActions(going),
     editAction: fn(async () => ({ error: null })),
     deleteAction: fn(async () => ({ error: null })),
