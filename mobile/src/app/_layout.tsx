@@ -18,6 +18,7 @@ import { AuthProvider, useSession } from "@/lib/auth";
 import { useOpenTappedNotification } from "@/lib/notifications";
 import { usePlayUpdateChecks } from "@/lib/play-update";
 import { QueryProvider } from "@/lib/query";
+import { opensDesigner } from "@/lib/event-form-parts";
 import { fonts, useTheme } from "@/lib/theme";
 
 SplashScreen.preventAutoHideAsync();
@@ -146,7 +147,15 @@ function RootNavigator({ ready }: { ready: boolean }) {
           <Stack.Screen name="fund" options={{ presentation: "modal", title: "Gift fund" }} />
           <Stack.Screen name="idea" options={{ presentation: "modal", title: "Gift idea" }} />
           <Stack.Screen name="new" options={{ presentation: "modal", title: "Start something new" }} />
-          <Stack.Screen name="event-form" options={{ presentation: "modal", title: "Plan an event" }} />
+          {/* "Edit design" opens the invitation designer here, which fills the screen and has its own header. */}
+          <Stack.Screen
+            name="event-form"
+            options={({ route }) =>
+              opensDesigner(route.params)
+                ? { presentation: "fullScreenModal", headerShown: false, title: "Invitation" }
+                : { presentation: "modal", title: "Plan an event" }
+            }
+          />
           {/* One guest's details on an event's guest list, or their family's, opened from their row. */}
           <Stack.Screen name="event-guest" options={{ presentation: "modal", title: "Guest" }} />
           {/* The forms behind Edit and Edit family, and an email to that guest. */}

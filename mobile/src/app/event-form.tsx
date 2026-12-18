@@ -19,7 +19,8 @@
 // Editing takes a `part` param (src/lib/event-form-parts.ts): the rows on the
 // event's screen open the form with only that part on it, and most of them
 // save only its fields. Without one, as after "Plan it again", it's the whole
-// form.
+// form. The invitation's part ("Edit design") is the designer alone, with no
+// form behind it: Done saves, and Done and the X both go back to the event.
 
 import { Image } from "expo-image";
 import type { ImagePickerAsset } from "expo-image-picker";
@@ -126,7 +127,7 @@ import { DateField } from "@/components/date-field";
 import { ChangeNoticeDialog } from "@/components/event/change-notice";
 import { InvitationTopPreview } from "@/components/event/invitation-design-field";
 import { InvitationDesigner } from "@/components/event/invitation-designer";
-import { InvitationStudio } from "@/components/event/invitation-studio";
+import { InvitationStudio, StudioPlaceholder } from "@/components/event/invitation-studio";
 import { InvitationSectionsField } from "@/components/event/invitation-sections-field";
 import { HostedByField } from "@/components/event/hosted-by-field";
 import { OccasionChoices, OccasionSheet } from "@/components/event/occasion-picker";
@@ -158,7 +159,7 @@ import { ValueRow } from "@/components/value-row";
 import { form, runAction } from "@/lib/api";
 import { useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
-import { EVENT_FORM_PARTS, readEventFormPart, type EventFormPart } from "@/lib/event-form-parts";
+import { EVENT_FORM_PARTS, opensDesigner, readEventFormPart, type EventFormPart } from "@/lib/event-form-parts";
 import { useEventForm, useRunEventAction } from "@/lib/events-data";
 import { pickPhoto, uploadEventImage } from "@/lib/photos";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -184,6 +185,11 @@ export default function EventFormScreen() {
   const { demo } = useSession();
   const query = useEventForm(eventId ?? null);
   const editing = Boolean(eventId);
+  // The form fills in its fields once, and most saves send them all. So it
+  // waits for data loaded since it opened: the phone's saved copy can be days
+  // old, and saving that would undo what changed since.
+  const [openedAt] = useState(() => Date.now());
+  const data = query.dataUpdatedAt >= openedAt ? query.data : undefined;
 
   let body;
   if (demo) {
@@ -195,12 +201,17 @@ export default function EventFormScreen() {
         message="This is the demo, so nothing is saved. Make an account to plan your own."
       />
     );
-  } else if (query.data) {
-    body = <EventForm eventId={eventId} startRegistryId={registryId ?? null} part={part} data={query.data} />;
-  } else if (query.error) {
+  } else if (data) {
+    body = <EventForm eventId={eventId} startRegistryId={registryId ?? null} part={part} data={data} />;
+  } else if (query.error && !query.isFetching) {
     body = <ErrorState message={errorMessage(query.error)} onRetry={() => query.refetch()} />;
   } else {
     body = <LoadingState />;
+  }
+
+  // The designer has its own header (the route's options are in _layout.tsx).
+  if (opensDesigner({ eventId, part: partParam })) {
+    return data && !demo ? body : <StudioPlaceholder onClose={() => router.back()}>{body}</StudioPlaceholder>;
   }
 
   return (
@@ -328,6 +339,7 @@ function EventForm({
   const keyboardFooter = useKeyboardFooter();
   const { run } = useRunEventAction();
   const editing = Boolean(eventId);
+  const designerOnly = part === "invitation";
   const { registries, exchange, hosts, linkable = [] } = data;
 
   const [eventType, setEventType] = useState<EventType>(data.event?.event_type ?? "baby_shower");
@@ -707,6 +719,10 @@ function EventForm({
   const [opened] = useState(current);
   const leave = useUnsavedChangesWarning(editing && current !== opened);
 
+  const capacityNumber = Number(capacity.trim());
+  const capacityWrong =
+    capacity.trim() !== "" && (!Number.isInteger(capacityNumber) || capacityNumber < 1 || capacityNumber > MAX_CAPACITY);
+
   const submit = async () => {
     if (!title.trim()) {
       if (editing) {
@@ -1027,7 +1043,7 @@ function EventForm({
     showGuestList,
     allowComments,
   });
-  const [designerStart, setDesignerStart] = useState<ReturnType<typeof designerFields> | null>(null);
+  const [designerStart, setDesignerStart] = useState(() => (designerOnly ? designerFields() : null));
   const designerKey = (fields: ReturnType<typeof designerFields>) => JSON.stringify({ ...fields, picked: fields.picked?.uri ?? null });
   const designerChanged = designerStart !== null && designerKey(designerStart) !== designerKey(designerFields());
 
@@ -1038,22 +1054,30 @@ function EventForm({
   };
 
   const discardDesign = () => {
-    setStudioOpen(false);
     const start = designerStart;
+    if (designerOnly) {
+      leave();
+      router.back();
+    } else {
+      setStudioOpen(false);
+    }
     if (!start) return;
-    setThemeColor(start.themeColor);
-    setHeaderPattern(start.headerPattern);
-    setTitleFont(start.titleFont);
-    setLayout(start.layout);
-    setPicked(start.picked);
-    setTitle(start.title);
-    if (start.title.trim()) setTitleError(false);
-    setHostedBy(start.hostedBy);
-    setShownHosts(start.shownHosts);
-    setMessage(start.message);
-    setShowGuestList(start.showGuestList);
-    setAllowComments(start.allowComments);
-    setImageError("");
+    // With no form behind the designer, there are no fields to put back.
+    if (!designerOnly) {
+      setThemeColor(start.themeColor);
+      setHeaderPattern(start.headerPattern);
+      setTitleFont(start.titleFont);
+      setLayout(start.layout);
+      setPicked(start.picked);
+      setTitle(start.title);
+      if (start.title.trim()) setTitleError(false);
+      setHostedBy(start.hostedBy);
+      setShownHosts(start.shownHosts);
+      setMessage(start.message);
+      setShowGuestList(start.showGuestList);
+      setAllowComments(start.allowComments);
+      setImageError("");
+    }
     if (!eventId || start.imageUrl === imageUrl) {
       setImageUrl(start.imageUrl);
       return;
@@ -1067,12 +1091,24 @@ function EventForm({
       .finally(() => setUploading(false));
   };
 
+  // In the form, Done only closes the designer, and the form's own button
+  // saves. Alone, Done saves. A new picture is saved already.
+  const closeStudio = () => {
+    if (!designerOnly) setStudioOpen(false);
+    else if (current !== opened) void submit();
+    else router.back();
+  };
+
   const hidesAddress = hidesAddressUntilSignup(eventType);
   const studio = (
     <InvitationStudio
+      screen={designerOnly}
       visible={studioOpen}
-      onClose={() => setStudioOpen(false)}
+      onClose={closeStudio}
       onDiscard={discardDesign}
+      // A picture still uploading would save after the host left.
+      saving={designerOnly && (saving || uploading)}
+      error={designerOnly && error ? error : null}
       hasChanges={designerChanged}
       controls={invitationControls}
       previewTools={
@@ -1192,9 +1228,6 @@ function EventForm({
     />
   );
 
-  const capacityNumber = Number(capacity.trim());
-  const capacityWrong =
-    capacity.trim() !== "" && (!Number.isInteger(capacityNumber) || capacityNumber < 1 || capacityNumber > MAX_CAPACITY);
   /** Who can RSVP from the event link: anyone, people who ask, or only invited guests. */
   const joinField = (
     <View style={{ gap: 6 }}>
@@ -1587,6 +1620,28 @@ function EventForm({
       </View>
     ) : null;
 
+  const changeNotice =
+    eventId && pendingChange ? (
+      <ChangeNoticeDialog
+        visible={askingAboutChange}
+        eventId={eventId}
+        change={pendingChange}
+        onDone={() => {
+          setAskingAboutChange(false);
+          router.back();
+        }}
+      />
+    ) : null;
+
+  if (designerOnly) {
+    return (
+      <>
+        {studio}
+        {changeNotice}
+      </>
+    );
+  }
+
   if (!editing) {
     // Each step's card. They show in the order of newEventSteps
     // (src/lib/event-steps.ts), which puts gifts last for occasions without them.
@@ -1785,7 +1840,7 @@ function EventForm({
   const hostsField = hostedByField(hosts ? "Emails to guests come from these names." : "Emails to guests come from this name.");
 
   /** One part on its own. Its title is in the header, so most fields go without a label. */
-  const partContent: Record<EventFormPart, () => ReactNode> = {
+  const partContent: Record<Exclude<EventFormPart, "invitation">, () => ReactNode> = {
     name: () => (
       <>
         {nameField}
@@ -1833,7 +1888,6 @@ function EventForm({
     ),
     guestList: () => groupChips,
     giftNote: () => giftNoteField,
-    invitation: () => invitationSummary,
     gifts: () => giftsFields,
     exchange: () => exchangeGroupFields,
   };
@@ -1906,17 +1960,7 @@ function EventForm({
       </KeyboardFooter>
       {sheets}
       {studio}
-      {pendingChange ? (
-        <ChangeNoticeDialog
-          visible={askingAboutChange}
-          eventId={eventId!}
-          change={pendingChange}
-          onDone={() => {
-            setAskingAboutChange(false);
-            router.back();
-          }}
-        />
-      ) : null}
+      {changeNotice}
     </>
   );
 }

@@ -74,9 +74,13 @@ export function useEventPage(eventId: string) {
   return usePage<EventPageData>(eventKeys.event(eventId), "eventPage", eventId);
 }
 
-/** The event form's choices; for an event being edited, its details too. */
+/**
+ * The event form's choices; for an event being edited, its details too. It
+ * loads every time the form opens: the form doesn't start from a saved copy.
+ */
 export function useEventForm(eventId?: string | null) {
-  return usePage<EventFormData>(eventKeys.form(eventId ?? "new"), "eventForm", eventId ?? null);
+  const options = usePageOptions<EventFormData>(eventKeys.form(eventId ?? "new"), "eventForm", [eventId ?? null]);
+  return useQuery({ ...options, refetchOnMount: "always" });
 }
 
 export function usePlanPicker() {

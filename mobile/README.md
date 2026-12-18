@@ -238,6 +238,7 @@ npx expo-doctor
 - The tests use the real root layout and the real screens, through Expo Router's testing library. The stand-ins for native modules are in `tests/setup.tsx`, and each test file answers the app's requests itself, so nothing reaches Supabase or the website.
 - When you add a package with native code, the tests may fail with "Cannot find native module" or "doesn't seem to be linked". Add a stand-in for it to `tests/setup.tsx`. Many packages ship one.
 - When you add a screen for a guest link, add the link to the list in `tests/launch.test.tsx`.
+- `tests/event-designer.test.tsx` checks that "Edit design" opens the invitation designer with no form behind it, and that Done saves and the X doesn't.
 - `tests/app-links.test.ts` checks that iPhones and Android open the same website links in the app, and that the app has a page for each (see "How links open the app").
 - Keep tests out of `src/app/`: Expo Router makes a screen of every file there.
 - `fingerprint.config.js` leaves the `test` script out of the native fingerprint (see "Updates"). Any other change to the npm scripts counts as a native change, so installed builds stop getting updates.
