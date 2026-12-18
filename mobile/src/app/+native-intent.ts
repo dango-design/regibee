@@ -8,8 +8,9 @@
 // regibee://r/<slug> or https://www.regibee.com/e/<slug>, opens inside the
 // app: on the app's own screen at the same path when it has one (nativePath
 // in src/lib/web.ts), and otherwise in the web view (src/app/web.tsx). That
-// holds signed out too: Android App Links reach a signed-out app, and the
-// native guest screens work without an account.
+// holds signed out too: links from outside (Android App Links and iPhone
+// Universal Links) reach a signed-out app, and the native guest screens work
+// without an account.
 //
 // regibee://auth-callback is where Google and Apple sign-in come back to
 // (src/lib/social-sign-in.ts). The browser sheet hands the link to the
