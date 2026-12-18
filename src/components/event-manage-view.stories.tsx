@@ -139,7 +139,7 @@ export const SettingsEditing: Story = {
 export const SettingsPhone: Story = {
   args: { data: ownerPage },
   globals: { viewport: { value: "mobile1" } },
-  parameters: onTab("settings"),
+  parameters: { chromatic: { modes: PHONE_MODES }, storyScreenshot: { skip: true }, ...onTab("settings") },
 };
 
 export const SettingsDark: Story = {
