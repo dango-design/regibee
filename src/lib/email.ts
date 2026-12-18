@@ -405,7 +405,7 @@ async function accountOfferFor(
   return {
     question: offer.title,
     rest: offer.emailLine,
-    signupUrl: `${siteUrl()}${accountSignupHref(offer.startAt, email, name)}`,
+    signupUrl: `${siteUrl()}${accountSignupHref(offer.startAt, context === "gift" ? "email_gift" : "email_rsvp", email, name)}`,
   };
 }
 

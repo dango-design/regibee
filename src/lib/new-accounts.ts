@@ -12,10 +12,18 @@ import type { User } from "@supabase/supabase-js";
 import { track, type AnalyticsPlatform } from "@/lib/analytics-server";
 import { sendWelcomeEmail } from "@/lib/email";
 import { mayBeNewAccount } from "@/lib/sign-in-providers";
+import { readSignupSource } from "@/lib/signup-source";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
-/** Call with whoever is signed in. It returns at once, and does nothing for an older account. */
-export function noteNewAccount(user: User, platform: AnalyticsPlatform = "web"): void {
+/**
+ * Call with whoever is signed in. It returns at once, and does nothing for an older account.
+ *
+ * Where the account came from (src/lib/signup-source.ts) is saved on it by the
+ * email form, since the confirmation link may open in another browser. Google
+ * and Apple can't save it, so the callback's link or the app's header says it,
+ * as `source`. Both come from the browser, so only words on the list count.
+ */
+export function noteNewAccount(user: User, platform: AnalyticsPlatform = "web", source?: string | null): void {
   if (!mayBeNewAccount(user)) return;
   after(async () => {
     try {
@@ -27,7 +35,12 @@ export function noteNewAccount(user: User, platform: AnalyticsPlatform = "web"):
         .select("full_name");
       if (error) throw error;
       if (!claimed || claimed.length === 0) return;
-      track("account_confirmed", { userId: user.id }, {}, { platform });
+      track(
+        "account_confirmed",
+        { userId: user.id },
+        { source: readSignupSource(user.user_metadata?.signup_source) ?? readSignupSource(source) ?? "unknown" },
+        { platform },
+      );
       await sendWelcomeEmail({ userId: user.id, fullName: claimed[0].full_name as string | null });
     } catch (err) {
       console.error("[accounts] Failed to note a new account:", err);

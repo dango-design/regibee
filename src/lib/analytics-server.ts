@@ -20,13 +20,19 @@
 import { after } from "next/server";
 import { inAppRequest } from "@/lib/app-request";
 import type { ListVisibility } from "@/lib/list-access";
+import type { SignupSource } from "@/lib/signup-source";
 
 type NoProperties = Record<string, never>;
 
 /** Every event the server sends, with the only properties it may carry. */
 export type AnalyticsEvents = {
-  /** A new account's first visit, once its email is confirmed. Once per account (src/lib/new-accounts.ts). */
-  account_confirmed: NoProperties;
+  /**
+   * A new account's first visit, once its email is confirmed. Once per account
+   * (src/lib/new-accounts.ts). `source` is the kind of page or email it came
+   * from, never which one. "unknown" is an app from before December 2026, or
+   * Google or Apple on a first visit that never came through the callback.
+   */
+  account_confirmed: { source: SignupSource | "unknown" };
   /** A signed-in account opened the website. It never says which page. */
   account_active: NoProperties;
   list_created: { occasion: string; access: ListVisibility };

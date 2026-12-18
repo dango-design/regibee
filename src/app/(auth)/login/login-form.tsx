@@ -10,11 +10,14 @@ import { Input } from "@/components/base/input/input";
 import { createClient } from "@/utils/supabase/client";
 import { SocialSignIn } from "@/components/social-sign-in";
 import type { SignInProvider } from "@/lib/sign-in-providers";
+import { accountPageHref, signupSource } from "@/lib/signup-source";
 
 export function LoginForm({ providers }: { providers: SignInProvider[] }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTo = searchParams.get("redirect") || "/dashboard";
+  // For someone who makes an account from here instead.
+  const source = signupSource(searchParams.get("from"), redirectTo);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -53,7 +56,7 @@ export function LoginForm({ providers }: { providers: SignInProvider[] }) {
       intro="Gift lists and invitations for every celebration."
     >
       <div className="space-y-4">
-        <SocialSignIn providers={providers} next={redirectTo} />
+        <SocialSignIn providers={providers} next={redirectTo} source={source} />
         <form onSubmit={handleLogin} className="space-y-4">
           <Input
             label="Email"
@@ -90,7 +93,7 @@ export function LoginForm({ providers }: { providers: SignInProvider[] }) {
         </form>
         <p className="text-center text-sm text-tertiary">
           New to Regibee?{" "}
-          <Link href={redirectTo !== "/dashboard" ? `/signup?redirect=${encodeURIComponent(redirectTo)}` : "/signup"} className="text-brand-tertiary underline-offset-4 hover:underline">
+          <Link href={accountPageHref("/signup", redirectTo !== "/dashboard" ? redirectTo : null, source)} className="text-brand-tertiary underline-offset-4 hover:underline">
             Create an account
           </Link>
         </p>

@@ -11,6 +11,7 @@ import {
   accountOffer,
   accountPromptEmailHint,
   accountSignupHref,
+  offerSource,
   type AccountPromptContext,
 } from "@/lib/account-prompt";
 import { trackClick } from "@/lib/analytics-client";
@@ -102,6 +103,7 @@ export function AccountPrompt({ context, returnTo, email, name, variant = "card"
   const ref = useCountSeen(context, closed);
   if (closed) return null;
 
+  const source = offerSource(context);
   const compact = variant === "compact";
   const offer = accountOffer(context);
   const hint = accountPromptEmailHint(context, email);
@@ -127,7 +129,10 @@ export function AccountPrompt({ context, returnTo, email, name, variant = "card"
         {!compact && (
           <AriaButton
             aria-label="Close"
-            onPress={closeForGood}
+            onPress={() => {
+              trackClick("account_offer_closed", { context });
+              closeForGood();
+            }}
             className="-mt-1 -mr-1.5 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-tertiary transition outline-none hover:bg-primary_hover hover:text-secondary focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:size-11"
           >
             <X aria-hidden="true" className="size-4" />
@@ -145,14 +150,17 @@ export function AccountPrompt({ context, returnTo, email, name, variant = "card"
       <div className={cx("flex flex-wrap items-center gap-2", compact ? "mt-3" : "mt-4")}>
         <Button variant={compact ? "outline" : "default"} asChild>
           <Link
-            href={accountSignupHref(offer.startAt ?? returnTo, email, name)}
+            href={accountSignupHref(offer.startAt ?? returnTo, source, email, name)}
             onClick={() => trackClick("account_offer_clicked", { context, choice: "sign_up" })}
           >
             {offer.action}
           </Link>
         </Button>
         <Button variant="ghost" asChild>
-          <Link href={accountLoginHref(returnTo)} onClick={() => trackClick("account_offer_clicked", { context, choice: "log_in" })}>
+          <Link
+            href={accountLoginHref(returnTo, source)}
+            onClick={() => trackClick("account_offer_clicked", { context, choice: "log_in" })}
+          >
             Log in
           </Link>
         </Button>
