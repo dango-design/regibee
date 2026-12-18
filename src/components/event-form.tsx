@@ -141,13 +141,15 @@ export interface FormRegistry {
   link?: string;
   /** An event can hide its gifts (eventCanHide in src/lib/gifts.ts). Missing from older servers. */
   eventCanHide?: boolean;
+  /** A registry, not a wishlist (isRegistry in src/lib/occasions.ts). Missing from older servers. */
+  isRegistry?: boolean;
 }
 
 type LookupAction = (
   link: string,
 ) => Promise<
   | { error: string }
-  | { error: null; registry: { id: string; title: string; honoree: string | null; eventCanHide?: boolean } }
+  | { error: null; registry: { id: string; title: string; honoree: string | null; eventCanHide?: boolean; isRegistry?: boolean } }
 >;
 
 type ActionResult = { error: string | null };
@@ -348,7 +350,7 @@ export function EventForm({
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
     if (linkedRegistries) return linkedRegistries;
     const start = registries.find((r) => r.id === startRegistryId);
-    return start ? [{ id: start.id, title: start.title, eventCanHide: start.eventCanHide }] : [];
+    return start ? [{ id: start.id, title: start.title, eventCanHide: start.eventCanHide, isRegistry: start.isRegistry }] : [];
   });
   const [pasted, setPasted] = useState("");
   const [lookingUp, setLookingUp] = useState(false);
@@ -767,7 +769,9 @@ export function EventForm({
           value=""
           onChange={(value) => {
             const picked = registries.find((r) => r.id === value);
-            if (picked) setLinked([...linked, { id: picked.id, title: picked.title, eventCanHide: picked.eventCanHide }]);
+            if (!picked) return;
+            const { id, title, eventCanHide, isRegistry } = picked;
+            setLinked([...linked, { id, title, eventCanHide, isRegistry }]);
           }}
           placeholder={linked.length > 0 ? "Add another of your registries…" : "Add one of your registries…"}
           options={pickable.map((r) => ({
@@ -1244,7 +1248,7 @@ export function EventForm({
       <div>
         <p className="text-sm font-medium text-secondary">Note about gifts (optional)</p>
         <p className="text-sm text-tertiary">
-          {giftNoteUse({ eventType, lists: linked.map(() => ({})), everyoneGives: exchangeOn && kind === "everyone" })}
+          {giftNoteUse({ eventType, lists: linked, everyoneGives: exchangeOn && kind === "everyone" })}
         </p>
       </div>
       <GiftNoteField value={giftNote} onChange={setGiftNote} />

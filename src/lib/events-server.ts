@@ -56,6 +56,7 @@ export async function getManageableRegistries(userId: string): Promise<PickableL
     title: row.title,
     look: listLook(row),
     eventCanHide: eventCanHide(row),
+    isRegistry: isRegistry(row.registry_type, row.event_type),
   }));
 }
 
@@ -673,7 +674,7 @@ export async function getEventRegistries(
  */
 export async function resolveRegistryLink(
   input: string,
-): Promise<{ id: string; slug: string; title: string; honoree: string | null; eventCanHide: boolean } | null> {
+): Promise<{ id: string; slug: string; title: string; honoree: string | null; eventCanHide: boolean; isRegistry: boolean } | null> {
   const slug = registrySlugFromLink(input);
   if (!slug) return null;
   const list = await findListBySlug(slug);
@@ -692,6 +693,7 @@ export async function resolveRegistryLink(
     title: data.title,
     honoree: data.honoree_names?.trim() || data.parent_names?.trim() || null,
     eventCanHide: eventCanHide(data),
+    isRegistry: isRegistry(data.registry_type, data.event_type),
   };
 }
 

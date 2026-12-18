@@ -461,7 +461,7 @@ export const EditEvent: Story = {
             eventId={sampleEvent.id}
             initial={{ ...sampleEvent, capacity: 30, show_guest_list: true, allow_comments: true }}
             registries={[{ id: LIST_ID, title: "Remi & Max's Baby Registry" }]}
-            linkedRegistries={[{ id: LIST_ID, title: "Remi & Max's Baby Registry", honoree: null }]}
+            linkedRegistries={[{ id: LIST_ID, title: "Remi & Max's Baby Registry", honoree: null, isRegistry: true }]}
             readOnly
           />
         </div>

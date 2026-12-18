@@ -204,6 +204,9 @@ test("with only a registry linked the tab is Registry, and Settings starts a gif
   await expect(page.getByText("above the registry, and in invitation emails.")).toBeVisible();
   // A birthday with a registry isn't offered a gift exchange here.
   await expect(page.getByRole("link", { name: "Set up" })).toHaveCount(0);
+  // The edit form calls the list a registry too.
+  await page.goto(`/dashboard/events/${event.id}/edit`);
+  await expect(page.getByText("above the registry, and in invitation emails.")).toBeVisible();
 
   await page.goto(`/dashboard/events/${event.id}?tab=settings`);
   await page.getByRole("link", { name: "Edit Gift exchange: Off" }).click();
