@@ -41,27 +41,28 @@ test("the hint names the guest's email, and is left out without one", () => {
 });
 
 test("sign-up goes on to the page it was given and fills in the email", () => {
-  const href = accountSignupHref("/e/party-abc?g=tok_1", "sam+gifts@example.com");
+  const href = accountSignupHref("/e/party-abc?g=tok_1", "offer_rsvp", "sam+gifts@example.com");
   const url = new URL(href, "https://example.com");
   assert.equal(url.pathname, "/signup");
   assert.equal(url.searchParams.get("redirect"), "/e/party-abc?g=tok_1");
+  assert.equal(url.searchParams.get("from"), "offer_rsvp");
   assert.equal(url.searchParams.get("email"), "sam+gifts@example.com");
 });
 
 test("sign-up fills in the guest's name too", () => {
-  const url = new URL(accountSignupHref("/r/list-abc", "sam@example.com", " Sam & Jo Lee "), "https://example.com");
+  const url = new URL(accountSignupHref("/r/list-abc", "offer_gift", "sam@example.com", " Sam & Jo Lee "), "https://example.com");
   assert.equal(url.searchParams.get("email"), "sam@example.com");
   assert.equal(url.searchParams.get("name"), "Sam & Jo Lee");
 });
 
 test("sign-up without an email or name has neither param", () => {
-  const url = new URL(accountSignupHref("/r/list-abc", null, "  "), "https://example.com");
+  const url = new URL(accountSignupHref("/r/list-abc", "offer_gift", null, "  "), "https://example.com");
   assert.equal(url.searchParams.has("email"), false);
   assert.equal(url.searchParams.has("name"), false);
 });
 
 test("log-in comes back to the page", () => {
-  const url = new URL(accountLoginHref("/r/list-abc?item=1"), "https://example.com");
+  const url = new URL(accountLoginHref("/r/list-abc?item=1", "offer_gift"), "https://example.com");
   assert.equal(url.pathname, "/login");
   assert.equal(url.searchParams.get("redirect"), "/r/list-abc?item=1");
 });

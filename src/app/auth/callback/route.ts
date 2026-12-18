@@ -36,7 +36,7 @@ export async function GET(request: Request) {
       if (type === "recovery" || next === "/reset-password") {
         return NextResponse.redirect(`${origin}/reset-password`);
       }
-      if (data.user) noteNewAccount(data.user);
+      if (data.user) noteNewAccount(data.user, "web", searchParams.get("from"));
       if (data.user && (await needsName(data.user))) {
         return NextResponse.redirect(`${origin}${NAME_STEP_PATH}?next=${encodeURIComponent(next)}`);
       }

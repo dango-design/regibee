@@ -14,6 +14,7 @@ import {
   ACCOUNT_PROMPT_CLOSED_KEY,
   accountOffer,
   accountPromptEmailHint,
+  offerSource,
   type AccountPromptContext,
 } from "@shared/account-prompt";
 
@@ -114,7 +115,16 @@ export function AccountPrompt({ context, returnTo, email, name, variant = "card"
           {offer.title}
         </Text>
         {!compact ? (
-          <IconButton icon="close" size={18} color={theme.textTertiary} accessibilityLabel="Close" onPress={closeForGood} />
+          <IconButton
+            icon="close"
+            size={18}
+            color={theme.textTertiary}
+            accessibilityLabel="Close"
+            onPress={() => {
+              trackOffer("account_offer_closed", { context });
+              closeForGood();
+            }}
+          />
         ) : null}
       </View>
       <View style={{ gap: 6 }}>
@@ -135,7 +145,7 @@ export function AccountPrompt({ context, returnTo, email, name, variant = "card"
           onPress={() => {
             const next = offer.startAt ?? returnTo;
             trackOffer("account_offer_clicked", { context, choice: "sign_up" });
-            rememberReturn(next);
+            rememberReturn(next, offerSource(context));
             router.push({ pathname: "/sign-up", params: { email: trimmedEmail, name: trimmedName, returnTo: next } });
           }}
         />
@@ -145,7 +155,7 @@ export function AccountPrompt({ context, returnTo, email, name, variant = "card"
           variant="ghost"
           onPress={() => {
             trackOffer("account_offer_clicked", { context, choice: "log_in" });
-            rememberReturn(returnTo);
+            rememberReturn(returnTo, offerSource(context));
             // Back to the sign-in screen under this page, or in its place.
             router.dismissTo({ pathname: "/sign-in", params: { email: trimmedEmail } });
           }}
