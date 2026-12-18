@@ -19,11 +19,13 @@ import {
   type GiftExchange,
 } from "@/lib/events";
 import { ACTIVITY_ID } from "@/lib/guest-activity";
-import { hostTodos, latestReplies } from "@/lib/host-todos";
+import type { EventHostRole } from "@/lib/event-host-roles";
+import { hostTodosFor, latestReplies } from "@/lib/host-todos";
 import { guestPageNoun } from "@/lib/occasions";
 import { RSVP_STATUS_STYLES } from "@/lib/rsvp-status-styles";
 import { designerHref, editSectionHref } from "@/lib/edit-event-sections";
 import type { EventFormHost } from "@/lib/events-page-types";
+import type { LinkablePerson } from "@/lib/shown-hosts";
 import { cx } from "@/lib/utils/cx";
 
 type OverviewEvent = ThumbEvent & DetailsEvent & Pick<EventDetails, "auto_rsvp_reminder" | "rsvp_reminded_for">;
@@ -49,8 +51,10 @@ export function EventOverview({
   needsGifts,
   drawStale,
   viewOnly,
+  role,
   signupStarter,
   hostChoices,
+  linkable,
   registries = [],
   exchange = null,
   mealTrain = false,
@@ -68,12 +72,16 @@ export function EventOverview({
   /** The occasion usually has gifts and none were added. */
   needsGifts: boolean;
   drawStale: boolean;
-  /** A co-host who can only view: no to-dos, and nothing that leads to a change. */
+  /** A co-host who can't edit the event: nothing that leads to a change of it. */
   viewOnly: boolean;
+  /** The viewer's role, for which to-dos are theirs (hostTodosFor). */
+  role: EventHostRole;
   /** "Add a sign-up sheet", for an event without one. */
   signupStarter?: ReactNode;
   /** The event's hosts, for its "Hosted by" line. Without them, as in the demo, it's a text box. */
   hostChoices?: Omit<EventFormHost, "path">[];
+  /** Who else a name on that line can link to. */
+  linkable?: LinkablePerson[];
   /** For the picture of the invitation. */
   registries?: { title: string; slug: string; honoree: string | null }[];
   exchange?: GiftExchange | null;
@@ -83,14 +91,14 @@ export function EventOverview({
 }) {
   const noun = guestPageNoun(event.event_type);
   const summary = summarizeRsvps(guests);
-  const todos = viewOnly ? [] : hostTodos({
-        event,
-        guests,
-        requests,
-        needsGifts,
-        drawStale,
-        now: today ? Date.parse(`${today}T12:00:00Z`) : undefined,
-      });
+  const todos = hostTodosFor(role, {
+    event,
+    guests,
+    requests,
+    needsGifts,
+    drawStale,
+    now: today ? Date.parse(`${today}T12:00:00Z`) : undefined,
+  });
   const replies = latestReplies(guests);
 
   return (
@@ -209,7 +217,7 @@ export function EventOverview({
           />
         </Card>
 
-        <EventDetailsCard event={event} hosts={hostChoices} mealTrain={mealTrain} />
+        <EventDetailsCard event={event} hosts={hostChoices} linkable={linkable} mealTrain={mealTrain} />
 
         {!viewOnly && (!hasGiftsTab || signupStarter) && (
           <div className="flex flex-col items-start gap-2">

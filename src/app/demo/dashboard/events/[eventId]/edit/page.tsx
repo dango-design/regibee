@@ -9,5 +9,5 @@ export default async function DemoEditEventPage({
   searchParams: Promise<{ design?: string; from?: string; section?: string }>;
 }) {
   const [{ eventId }, { design, from, section }] = await Promise.all([params, searchParams]);
-  return <DemoEventForm eventId={eventId} openDesigner={design === "1"} from={from} only={readEditSection(section)} />;
+  return <DemoEventForm eventId={eventId} designerOnly={design === "1"} from={from} only={readEditSection(section)} />;
 }

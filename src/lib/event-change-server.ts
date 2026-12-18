@@ -89,6 +89,7 @@ export async function sendChangeNotice(
             name: g.greeting,
             email: g.email,
             token: g.token,
+            rsvp_status: g.rsvp_status,
             profile_id: g.profile_id,
             signedUp: g.covers.some((c) => signedUp.has(c.id)),
           })),

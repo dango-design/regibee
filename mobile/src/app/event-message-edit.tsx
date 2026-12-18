@@ -5,6 +5,7 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 
+import { canManageGuests } from "@shared/event-host-roles";
 import {
   MAX_MESSAGE_BODY_LENGTH,
   MAX_MESSAGE_SUBJECT_LENGTH,
@@ -28,7 +29,7 @@ import { spacing, useTheme } from "@/lib/theme";
 export default function EventMessageEditScreen() {
   const { messageId } = useLocalSearchParams<{ messageId: string }>();
   return (
-    <EventEditScreen>
+    <EventEditScreen can={canManageGuests}>
       {(data) => {
         const message = data.messages.find((m) => m.id === messageId);
         return message ? (

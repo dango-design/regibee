@@ -2,6 +2,7 @@
 // for the website's cards and the phone app's screens. The phone app shares
 // this file, so it only imports others it shares.
 
+import { roleInviteNote, type CoHostRole } from "./event-host-roles.ts";
 import type { TextPart } from "./home-feed.ts";
 import type { FollowInviteView, HostInvitePage, ListRequestPage, ManagerInvitePage } from "./invite-page-types.ts";
 
@@ -58,8 +59,10 @@ export function hostInviteWords(page: HostInvitePage): InviteWords {
   };
 }
 
-/** Under the words, for a co-host who'll only be able to view. */
-export const VIEW_ONLY_HOST_NOTE = "You'll see the guest list and RSVPs, but won't be able to change the event.";
+/** Under the words, what a co-host who won't be able to edit can do. Null for one who can. */
+export function hostInviteRoleNote(page: { viewOnly: boolean; role?: CoHostRole }): string | null {
+  return roleInviteNote(page.role ?? (page.viewOnly ? "view" : "edit"));
+}
 export const HOST_SIGN_IN_NOTE = "Sign in or make a free account to accept.";
 
 /** `view` also has what the page turns into once it's answered. */

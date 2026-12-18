@@ -60,6 +60,10 @@ function hereNow() {
  * which the page calls instead of router.push to move on after saving. Back
  * with no changes left skips past the page's own entry.
  *
+ * A page that works like a dialog, such as the invitation designer, calls
+ * `close` instead of `leave`. It takes the page out of the history, so Back
+ * doesn't open it again.
+ *
  * A jump of several steps from the Back button's long-press menu isn't caught:
  * Next.js has already moved to that page when the page hears about it.
  */
@@ -85,6 +89,21 @@ export function useUnsavedChangesWarning(when: boolean) {
       } else {
         router.push(href);
       }
+    },
+    [router],
+  );
+
+  /** Goes to another page of the site in place of this one, with the extra entry gone too. */
+  const close = useCallback(
+    (href: string) => {
+      if (!onExtraEntry.current) {
+        router.replace(href);
+        return;
+      }
+      // Step back from the extra entry to the page's own, then replace that one.
+      onExtraEntry.current = false;
+      window.addEventListener("popstate", () => router.replace(href), { once: true });
+      window.history.back();
     },
     [router],
   );
@@ -168,5 +187,5 @@ export function useUnsavedChangesWarning(when: boolean) {
     />
   );
 
-  return { warning, leave };
+  return { warning, leave, close };
 }

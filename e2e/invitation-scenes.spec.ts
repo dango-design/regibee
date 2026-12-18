@@ -3,7 +3,7 @@
 // plays once in a browser, and replying Going plays the host's reply effect.
 
 import { expect, test } from "./test";
-import { createAccount, db, saveEventEdits, signIn, uniqueId } from "./fixtures";
+import { createAccount, db, signIn, uniqueId } from "./fixtures";
 
 test("a host picks a baby shower scene, and a guest sees it and replies", async ({ browser }) => {
   const host = await createAccount("Hana Host");
@@ -18,10 +18,10 @@ test("a host picks a baby shower scene, and a guest sees it and replies", async 
 
   const hostPage = await (await browser.newContext()).newPage();
   await signIn(hostPage, host);
-  await hostPage.goto(`/dashboard/events/${event.id}/edit?design=1#invitation`);
+  await hostPage.goto(`/dashboard/events/${event.id}/edit?design=1`);
   const designer = hostPage.getByRole("dialog", { name: "Invitation" });
   const designs = designer.getByRole("group", { name: "Designs" });
-  // ?design=1 opens the designer by itself once the page is ready.
+  // ?design=1 is the designer alone. Done saves.
   await expect(designer).toBeVisible({ timeout: 20_000 });
   await expect(async () => {
     // Designs made for baby showers come first.
@@ -40,7 +40,6 @@ test("a host picks a baby shower scene, and a guest sees it and replies", async 
   await designer.getByRole("tab", { name: "Animation" }).click();
   await designer.getByRole("group", { name: /^After a guest RSVPs/ }).getByRole("button", { name: "Confetti" }).click();
   await designer.getByRole("button", { name: "Done" }).click();
-  await saveEventEdits(hostPage);
   await hostPage.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);
   const { data: saved } = await db.from("events").select("design").eq("id", event.id).single();
   // The RSVP button takes the scene's color (STYLE_ACCENTS in src/lib/event-design.ts).

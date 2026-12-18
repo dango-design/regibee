@@ -44,12 +44,15 @@ import { EventSendComposer, formatSendTime, type ComposerStart, type SendActions
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
 import { SentEmailDialog, type SentEmail } from "@/components/sent-email-dialog";
 import { answerFrom } from "@/lib/action-answer";
+import { canAddGuests, canChangeGuest, canEditEvent, canManageGuests, type EventHostRole } from "@/lib/event-host-roles";
+import { canEmail } from "@/lib/guest-emails";
 import { dayBeforeReminderHtml, eventInvitationHtml, guestMessageHtml } from "@/lib/email-templates";
 import {
   defaultGroup,
   defaultSendSubject,
   greetingName,
   guestsInGroup,
+  mayWriteSend,
   newMessageContent,
   replyNames,
   sendAudience,
@@ -69,6 +72,7 @@ import {
   editUpdateText,
   isMessageAudience,
   reachesNobody,
+  remindableGuests,
   rsvpReminderDays,
   updateNoun,
   updateReach,
@@ -187,6 +191,7 @@ export function MessageTimeline({
   guestsOnly = false,
   replyToEmail = null,
   readOnly = false,
+  role = "owner",
   actions: overrides,
   sendActions,
   onWrite,
@@ -211,6 +216,13 @@ export function MessageTimeline({
   replyToEmail?: string | null;
   /** For a co-host who can only view, and the support page: everything shows, and nothing changes. */
   readOnly?: boolean;
+  /**
+   * The viewer's role (src/lib/event-host-roles.ts). One who can only add
+   * guests emails the guests they added and changes only their own drafts and
+   * scheduled emails. Messages take a host who manages every guest, and the
+   * reminders Regibee sends by itself one who can edit the event.
+   */
+  role?: EventHostRole;
   actions?: Partial<TimelineActions>;
   sendActions?: Partial<SendActions>;
   /** Writes a message without the composer. */
@@ -231,6 +243,9 @@ export function MessageTimeline({
   const [editing, setEditing] = useState<EventMessage | null>(null);
   const [deleting, setDeleting] = useState<EventMessage | null>(null);
 
+  const managesAll = !readOnly && canManageGuests(role);
+  // The guests the viewer can email.
+  const yours = useMemo(() => guests.filter((g) => canChangeGuest(role, g)), [guests, role]);
   const signedUp = useMemo(() => new Set(signup?.signedUp ?? []), [signup]);
   const timeline = useMemo(
     () =>
@@ -241,13 +256,16 @@ export function MessageTimeline({
         messages,
         signup: signup && { signedUp, open: signup.open },
         mailedExchange,
-        noSuggestions: !setup || readOnly,
+        // They count the whole guest list.
+        noSuggestions: !setup || !managesAll,
         now,
       }),
-    [event, guests, sends, messages, signup, signedUp, mailedExchange, setup, readOnly, now],
+    [event, guests, sends, messages, signup, signedUp, mailedExchange, setup, managesAll, now],
   );
   const cancelled = Boolean(event.cancelled_at);
-  const canWrite = !readOnly && !cancelled;
+  const canWrite = !readOnly && canAddGuests(role) && !cancelled;
+  const canEdit = canWrite && canEditEvent(role);
+  const canChange = (send: EventSendSummary) => !readOnly && canAddGuests(role) && send.can_change !== false;
 
   const run = async (action: () => Promise<ActionResult>, done: string, undo?: () => void) => {
     setWorking(true);
@@ -266,12 +284,13 @@ export function MessageTimeline({
   const scheduled = new Set(
     sends.filter((s) => s.kind === "invitation" && (s.status === "scheduled" || s.status === "sending")).flatMap((s) => s.guestIds),
   );
-  const toInvite = sendAudience(
+  const invitable = sendAudience(
     "invitation",
     guests.filter((g) => g.rsvp_status === "pending" && !g.invited_at && !scheduled.has(g.id)),
     undefined,
     guests,
   ).send;
+  const toInvite = invitable.filter((g) => canChangeGuest(role, g));
 
   const write = (purpose: SendPurpose, sendOn: string | null = null) => {
     if (!setup) return;
@@ -287,8 +306,11 @@ export function MessageTimeline({
           ? toInvite.map((g) => g.id)
           : purpose === "save_the_date"
             ? toInvite.filter((g) => !g.save_the_date_at).map((g) => g.id)
-            : [],
-      to: defaultGroup(purpose, guests),
+            : // A group holds every host's guests, so someone who can't email them all gets their own by name.
+              purpose === "reminder" && !managesAll
+              ? remindableGuests(yours, undefined, canEmail).map((g) => g.id)
+              : [],
+      to: managesAll ? defaultGroup(purpose, guests) : null,
       sendOn,
     });
   };
@@ -419,7 +441,7 @@ export function MessageTimeline({
 
   const updateMenu = (message: EventMessage | null, title: string, fromSend: boolean) => {
     const reach = message && reachOf(message);
-    if (!message || !reach || readOnly) return null;
+    if (!message || !reach || !managesAll) return null;
     const gone = reachesNobody(reach);
     const menu: RowAction[] = [
       // New words for an automatic update nobody sees would change nothing.
@@ -483,11 +505,11 @@ export function MessageTimeline({
           [sent && send.sentCount > 0 ? sendOutcome(send) : "", reach ? updateReachText(reach) : ""].filter(Boolean).join(" · "),
         ]}
         error={sent ? send.error : null}
-        onOpen={draft ? (canWrite && setup ? () => openDraft(send) : undefined) : setup ? () => showSend(send, message) : undefined}
+        onOpen={draft ? (canWrite && canChange(send) && setup ? () => openDraft(send) : undefined) : setup ? () => showSend(send, message) : undefined}
         action={
           sent
             ? updateMenu(message, title, true)
-            : !readOnly && (
+            : canChange(send) && (
                 <RowActionsMenu
                   label={`More actions for "${title}"`}
                   className="max-sm:size-11"
@@ -519,6 +541,7 @@ export function MessageTimeline({
             onOpen={setup ? (send) => showSend(send) : undefined}
             onInvite={canWrite && setup && toInvite.length > 0 ? () => write("invitation") : undefined}
             inviting={toInvite.length}
+            emailable={invitable.length}
           />
         );
       case "send":
@@ -565,7 +588,7 @@ export function MessageTimeline({
               !reply && event.day_before_note ? `Your note: ${event.day_before_note}` : null,
             ]}
             action={
-              canWrite &&
+              canEdit &&
               (item.on ? (
                 <>
                   {(reply ? setup : details) && (
@@ -623,7 +646,7 @@ export function MessageTimeline({
                 >
                   Write
                 </Button>
-                {item.id !== "invitation" && (
+                {item.id !== "invitation" && canEdit && (
                   <RowActionsMenu
                     label={`More actions for "${words.title}"`}
                     className="max-sm:size-11"
@@ -666,7 +689,7 @@ export function MessageTimeline({
                 </Button>
                 <Dropdown.Popover placement="bottom end" className="w-auto min-w-72 max-w-80">
                   <Dropdown.Menu aria-label="New message" selectionMode="none" onAction={(key) => write(key as SendPurpose)}>
-                    {sendPurposes(setup.details).map((purpose) => (
+                    {sendPurposes(setup.details, role).map((purpose) => (
                       <Dropdown.Item
                         key={purpose.id}
                         id={purpose.id}
@@ -679,7 +702,8 @@ export function MessageTimeline({
                 </Dropdown.Popover>
               </Dropdown.Root>
             ) : (
-              onWrite && (
+              onWrite &&
+              mayWriteSend(role, { kind: "message" }) && (
                 <Button onClick={onWrite}>
                   <span className="inline-flex items-center gap-1.5">
                     <Plus aria-hidden="true" className="size-4" />
@@ -716,7 +740,8 @@ export function MessageTimeline({
           open
           onOpenChange={(open) => !open && setComposing(null)}
           eventId={eventId}
-          guests={guests}
+          guests={yours}
+          role={role}
           setup={setup}
           start={composing}
           sends={sends}
@@ -886,6 +911,7 @@ function InvitationsRow({
   onOpen,
   onInvite,
   inviting,
+  emailable,
 }: {
   item: InvitationsItem;
   /** Who the first send reached, shown when it's the only one. */
@@ -895,10 +921,12 @@ function InvitationsRow({
   /** Writes to the guests not invited yet. Missing when nobody is left or the viewer can't. */
   onInvite?: () => void;
   inviting: number;
+  /** Guests not invited yet an email can reach, whoever added them. */
+  emailable: number;
 }) {
   const { sends } = item;
   const only = sends.length === 1 ? sends[0] : null;
-  const unreachable = Math.max(item.notInvited.length - inviting, 0);
+  const unreachable = Math.max(item.notInvited.length - emailable, 0);
   const errors = [...new Set(sends.map((s) => s.error).filter(Boolean))].join(" ");
   const outcome = [
     item.opened > 0 && `${item.opened} may have opened`,
@@ -957,7 +985,7 @@ function InvitationsRow({
       {item.notInvited.length > 0 && (
         <p className="mt-0.5 font-medium text-warning-primary">
           {item.notInvited.length === 1 ? "1 guest isn't invited yet" : `${item.notInvited.length} guests aren't invited yet`}
-          {/* The button only counts guests an email can reach. */}
+          {/* The button only counts guests an email can reach, and that the viewer can invite. */}
           {unreachable > 0 && <span className="font-normal text-tertiary">{` · ${unreachable} can't be emailed`}</span>}
         </p>
       )}

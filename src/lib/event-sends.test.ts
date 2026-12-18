@@ -17,6 +17,7 @@ import {
   hostsOnCard,
   guestsInGroup,
   isUnsentCopy,
+  mayWriteSend,
   messagePosting,
   openSendContent,
   readSendTo,
@@ -27,6 +28,7 @@ import {
   replyNames,
   replyByLine,
   sendAudience,
+  sendForViewer,
   sendFromName,
   sendStart,
   sendGiftsPath,
@@ -723,4 +725,61 @@ test("the reminder Regibee sends looks like the latest invitation, with the usua
   const reminder = usualReminder([sent("new", "2026-02-02T10:00:00Z", "none"), sent("old", "2026-01-02T10:00:00Z", "design")], shower);
   assert.equal(reminder.hero, "none");
   assert.equal(reminder.message, DEFAULT_REMINDER_NOTE);
+});
+
+test("a co-host who can only add guests changes only the emails they wrote", () => {
+  const viewer = { id: "me", role: "add_guests" as const };
+  const theirs = { createdBy: "owner", ownGuestsOnly: false, kind: "invitation" as const };
+  const mine = { createdBy: "me", ownGuestsOnly: true, kind: "invitation" as const };
+  assert.deepEqual(sendForViewer(viewer, { ...mine, status: "draft" }), { can_change: true, not_a_start: false });
+  // They start from the invitation the host sent, but never take over the host's draft.
+  assert.deepEqual(sendForViewer(viewer, { ...theirs, status: "sent" }), { can_change: false, not_a_start: false });
+  assert.deepEqual(sendForViewer(viewer, { ...theirs, status: "draft" }), { can_change: false, not_a_start: true });
+  assert.equal(sendForViewer({ id: "venue", role: "view" }, { ...theirs, status: "draft" }).can_change, false);
+  // A message or a group send they wrote while they managed every guest isn't theirs anymore.
+  assert.equal(sendForViewer(viewer, { ...mine, kind: "message", status: "draft" }).can_change, false);
+  assert.equal(sendForViewer(viewer, { ...mine, kind: "reminder", to: { group: "pending", tagId: null }, status: "draft" }).can_change, false);
+});
+
+test("a co-host who can only add guests writes no messages and emails no groups", () => {
+  const pending = { group: "pending" as const, tagId: null };
+  for (const kind of ["invitation", "save_the_date", "reminder"] as const) {
+    assert.equal(mayWriteSend("add_guests", { kind }), true);
+    assert.equal(mayWriteSend("add_guests", { kind, to: pending }), false);
+    assert.equal(mayWriteSend("view", { kind }), false);
+  }
+  assert.equal(mayWriteSend("add_guests", { kind: "message" }), false);
+  for (const role of ["manage_guests", "edit", "owner"] as const) {
+    assert.equal(mayWriteSend(role, { kind: "message", to: pending }), true);
+  }
+  const signup = { title: "Food", mealTrain: false };
+  assert.deepEqual(sendPurposes({ signup }, "add_guests").map((p) => p.id), ["invitation", "reminder", "save_the_date"]);
+  assert.equal(sendPurposes({ signup }, "manage_guests").length, 5);
+});
+
+test("nobody else's next email starts from one a co-host sent to their own guests", () => {
+  const limited = { createdBy: "co-host", ownGuestsOnly: true, kind: "invitation" as const, status: "sent" as const };
+  assert.deepEqual(sendForViewer({ id: "owner", role: "owner" }, limited), { can_change: true, not_a_start: true });
+  assert.equal(sendForViewer({ id: "other", role: "add_guests" }, limited).not_a_start, true);
+
+  const send = (id: string, sentAt: string, extra: Partial<EventSendSummary> = {}) =>
+    ({
+      id,
+      kind: "invitation",
+      status: "sent",
+      content: { ...defaultSendContent("invitation", shower), subject: id },
+      guestIds: ["g1"],
+      sentAt,
+      createdAt: sentAt,
+      automatic: false,
+      ...extra,
+    }) as EventSendSummary;
+  const owners = send("owners", "2026-02-01T00:00:00Z");
+  const coHosts = send("co-hosts", "2026-02-02T00:00:00Z", { not_a_start: true });
+  assert.equal(sendStart("invitation", [coHosts, owners], shower).content.subject, "owners");
+  // Nor do a message's sender and the reminder Regibee sends.
+  const from = (s: EventSendSummary, name: string) => ({ ...s, content: { ...s.content, from: name } });
+  const both = [from(coHosts, "Co-host"), from(owners, "Owner")];
+  assert.equal(sendStart("message", both, shower).content.from, "Owner");
+  assert.equal(usualReminder(both, shower).from, "Owner");
 });

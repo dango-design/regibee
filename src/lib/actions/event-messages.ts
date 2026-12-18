@@ -4,9 +4,9 @@ import { revalidatePath } from "next/cache";
 import { requireAccount } from "@/lib/require-account";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getEventForManager } from "@/lib/events-server";
-import { VIEW_ONLY_ERROR } from "@/lib/event-host-roles";
+import { canEditEvent, canManageGuests, roleError } from "@/lib/event-host-roles";
 import { planGuestMessage, sendGuestMessageNow, type MessageInput } from "@/lib/event-message-server";
-import { deliverHeld, heldState, holdEmail, undoHeld } from "@/lib/held-emails-server";
+import { deliverHeld, heldKind, heldState, holdEmail, undoHeld } from "@/lib/held-emails-server";
 import { cleanUpdateEdit, showsOnInvitation } from "@/lib/event-updates";
 
 // "Message guests" on an event (#100): the host writes to a group of guests
@@ -22,14 +22,26 @@ import { cleanUpdateEdit, showsOnInvitation } from "@/lib/event-updates";
 
 type Result<T = object> = ({ error: null } & T) | { error: string };
 
-/** Someone who can edit this event, as the message actions need. */
-async function requireEditor(eventId: string) {
+/** Someone who can manage every guest of this event, as the message actions need. */
+async function requireMessenger(eventId: string) {
   const { user, error: authError } = await requireAccount();
   if (authError || !user) return { error: authError ?? "You need an account to do this." } as const;
   const found = await getEventForManager(eventId, user.id);
   if (!found) return { error: "That event wasn't found, or you can't manage it." } as const;
-  if (!found.canEdit) return { error: VIEW_ONLY_ERROR } as const;
-  return { error: null, user, event: found.event } as const;
+  // All the hosts share a few messages a day, so a co-host who can only add guests sends none.
+  if (!canManageGuests(found.role)) return { error: roleError(found.role) } as const;
+  return { error: null, user, event: found.event, role: found.role } as const;
+}
+
+/**
+ * Someone who can send or undo this held email: a host who can manage guests
+ * for a message, or one who can edit the event for a change notice.
+ */
+async function requireHeldSender(eventId: string, heldId: string) {
+  const access = await requireMessenger(eventId);
+  if (access.error !== null || canEditEvent(access.role)) return access;
+  if ((await heldKind(eventId, heldId)) === "change") return { error: roleError(access.role) } as const;
+  return access;
 }
 
 /**
@@ -38,7 +50,7 @@ async function requireEditor(eventId: string) {
  * builds still call this.
  */
 export async function sendEventMessage(eventId: string, input: MessageInput): Promise<Result<{ sent: number; posted: boolean }>> {
-  const access = await requireEditor(eventId);
+  const access = await requireMessenger(eventId);
   if (access.error !== null) return { error: access.error };
   return sendGuestMessageNow(access.event, { id: access.user.id, email: access.user.email ?? null }, input);
 }
@@ -51,7 +63,7 @@ export async function checkEventMessage(
   eventId: string,
   input: MessageInput,
 ): Promise<Result<{ names: string[]; emails: number }>> {
-  const access = await requireEditor(eventId);
+  const access = await requireMessenger(eventId);
   if (access.error !== null) return { error: access.error };
   const plan = await planGuestMessage(access.event, input);
   if (plan.error !== null) return { error: plan.error };
@@ -67,7 +79,7 @@ export async function holdEventMessage(
   eventId: string,
   input: MessageInput,
 ): Promise<Result<{ heldId: string; sendAt: string; emails: number }>> {
-  const access = await requireEditor(eventId);
+  const access = await requireMessenger(eventId);
   if (access.error !== null) return { error: access.error };
   if (access.event.cancelled_at) return { error: "This event is cancelled. Undo the cancellation first." };
   const plan = await planGuestMessage(access.event, input);
@@ -86,7 +98,7 @@ export async function deliverHeldEmail(
   eventId: string,
   heldId: string,
 ): Promise<Result<{ sent: number; posted?: boolean; waiting?: boolean }>> {
-  const access = await requireEditor(eventId);
+  const access = await requireHeldSender(eventId, heldId);
   if (access.error !== null) return { error: access.error };
   const state = await heldState(eventId, heldId);
   if (state === "gone") return { error: "That was undone, or it already went. Look in Messages." };
@@ -100,7 +112,7 @@ export async function deliverHeldEmail(
 
 /** Stops a held message or change notice before it goes. */
 export async function undoHeldEmail(eventId: string, heldId: string): Promise<Result> {
-  const access = await requireEditor(eventId);
+  const access = await requireHeldSender(eventId, heldId);
   if (access.error !== null) return { error: access.error };
   if (await undoHeld(eventId, heldId)) return { error: null };
   return { error: (await heldState(eventId, heldId)) === "sending" ? "It already went." : "It already went, or was undone." };
@@ -116,7 +128,7 @@ async function updateForHost(eventId: string, messageId: string) {
   if (authError || !user) return { error: authError ?? "You need an account to do this." } as const;
   const found = await getEventForManager(eventId, user.id);
   if (!found) return { error: "That event wasn't found, or you can't manage it." } as const;
-  if (!found.canEdit) return { error: VIEW_ONLY_ERROR } as const;
+  if (!canManageGuests(found.role)) return { error: roleError(found.role) } as const;
   const { data } = await supabaseAdmin
     .from("event_messages")
     .select("id, kind, body, tag_name")

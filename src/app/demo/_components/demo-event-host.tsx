@@ -697,6 +697,7 @@ function HostPage({ event: saved, today }: { event: DemoEvent; today: string }) 
         needsGifts={usuallyHasGifts(event.event_type) && !registry && !event.gift_note && !exchange}
         drawStale={Boolean(status?.stale)}
         viewOnly={false}
+        role="owner"
         signupStarter={!sheet ? <SignupSheetStarter eventId={event.id} actions={signupActions(setSheet)} /> : undefined}
         registries={registry ? [{ title: registry.title, slug: registry.slug, honoree: registry.honoree_names }] : []}
         exchange={exchange}

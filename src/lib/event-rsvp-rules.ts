@@ -10,8 +10,10 @@
 //   gave that guest a limit of their own (event_guests.max_party_size).
 //
 // The website, the server actions and the phone app all use these rules.
-// No imports, so the phone app can share it (@shared/event-rsvp-rules) and
-// its tests run on plain Node.
+// It imports only another shared file, so the phone app can share it
+// (@shared/event-rsvp-rules) and its tests run on plain Node.
+
+import { cityAndState } from "./address-parts.ts";
 
 /**
  * How many people a guest can RSVP for: the limit the host gave that guest,
@@ -226,7 +228,7 @@ export function joinModeColumns(mode: JoinMode): { open_rsvp: boolean; ask_to_jo
 
 /** What a choice means, under it on the host's settings. */
 export function joinModeHint(mode: JoinMode): string {
-  if (mode === "open") return "Even people you didn't invite.";
+  if (mode === "open") return "Share the link with anyone. Guests can also share the link.";
   if (mode === "ask") return "You approve each person. Guests you invite with their own link don't ask.";
   return "Each guest replies from their own invitation.";
 }
@@ -237,6 +239,14 @@ export function joinModeText(mode: JoinMode): string {
   if (mode === "ask") return "People with the link ask to join, and a host approves them.";
   return "Only invited guests can RSVP.";
 }
+
+// ── The other RSVP settings' hints ───────────────────────────
+//
+// The event form and the Settings tab show these, on the website and in the app.
+
+export const MAX_PEOPLE_HINT = "Including the guest. You can change this max limit for each guest.";
+export const GUEST_LIMIT_HINT = "Once full, people can join a waitlist.";
+export const RSVP_DEADLINE_HINT = "The invitation says “Please reply by” this date. This optionally shows up in emails.";
 
 // ── Requests ─────────────────────────────────────────────────
 
@@ -279,56 +289,126 @@ export function approvedStatus(opts: {
 }
 
 // ── Hiding the address ───────────────────────────────────────
+//
+// The host picks who sees the full address and the link for joining online:
+// - "anyone": anyone with the event link.
+// - "guests": people who are in (isIn). A guest with their own invitation is
+//   in before they answer.
+// - "replied": the same people, once they've answered.
+//
+// Everyone else sees the place's name, and the city and state when the
+// address has them. The database keeps the choice as hide_address and
+// address_after_rsvp, because older phone app builds send hide_address alone.
+// address_after_rsvp only counts while hide_address is on.
+
+export type AddressViewers = "anyone" | "guests" | "replied";
+
+export function isAddressViewers(value: unknown): value is AddressViewers {
+  return value === "anyone" || value === "guests" || value === "replied";
+}
+
+interface AddressChoice {
+  hide_address?: boolean | null;
+  address_after_rsvp?: boolean | null;
+}
+
+export function addressViewers(event: AddressChoice): AddressViewers {
+  if (!event.hide_address) return "anyone";
+  return event.address_after_rsvp ? "replied" : "guests";
+}
+
+/** The columns that save a choice. */
+export function addressViewersColumns(viewers: AddressViewers): { hide_address: boolean; address_after_rsvp: boolean } {
+  return { hide_address: viewers !== "anyone", address_after_rsvp: viewers === "replied" };
+}
 
 /**
- * The event with its address, map place and link for joining online blanked,
- * when the host hides them (events.hide_address) and the viewer isn't in.
- * The place's name stays, so guests know roughly where it is.
+ * Whether someone sees the full address and the link for joining online.
+ * `guestStatus` is the RSVP of the guest whose link or email it is, or null
+ * without one.
+ */
+export function seesFullAddress(event: AddressChoice, viewer: { isHost: boolean; guestStatus: string | null }): boolean {
+  const viewers = addressViewers(event);
+  if (viewers === "anyone" || viewer.isHost) return true;
+  return isIn(viewer) && (viewers === "guests" || viewer.guestStatus !== "pending");
+}
+
+/**
+ * The event as someone sees it who may or may not see the full address
+ * (seesFullAddress). Without it, the address is only its city and state, and
+ * the map place and the link for joining online are blank. The place's name
+ * stays.
  */
 export function withPrivateDetailsFor<
-  T extends { hide_address?: boolean | null; location_address: string | null; video_url?: string | null },
->(event: T, viewerIsIn: boolean): T {
-  if (!event.hide_address || viewerIsIn) return event;
+  T extends AddressChoice & { location_address: string | null; video_url?: string | null },
+>(event: T, seesAll: boolean): T {
+  if (!event.hide_address || seesAll) return event;
   return {
     ...event,
-    location_address: null,
+    location_address: cityAndState(event.location_address),
     ...("location_place_id" in event && { location_place_id: null }),
     ...("video_url" in event && { video_url: null }),
   };
 }
 
+/** Whether withPrivateDetailsFor took something away. */
+export function privateDetailsHidden(
+  event: AddressChoice & { location_address: string | null; video_url?: string | null },
+  seesAll: boolean,
+): boolean {
+  if (!event.hide_address || seesAll) return false;
+  const address = event.location_address?.trim();
+  return Boolean(event.video_url) || Boolean(address && cityAndState(address) !== address);
+}
+
+/** In place of what's hidden, on the invitation. `afterRsvp` when answering is all it takes to see it. */
+export function addressWaitText(afterRsvp: boolean): string {
+  return afterRsvp
+    ? "The full address shows here once you RSVP."
+    : "The full address shows here once you're on the guest list.";
+}
+
 /**
- * The host's choices for who sees the address and the video link. "guests" is
- * events.hide_address. A guest with their own invitation is in before they
- * answer (isIn), so the words say "invited", not only "guests".
+ * The host's choices for who sees the full address. A guest with their own
+ * invitation can see it before they answer, so the words say "invited", not
+ * only "guests".
  */
-export function addressViewerChoices(mode: JoinMode): { value: "anyone" | "guests"; label: string }[] {
-  return [
-    { value: "anyone", label: "Anyone with the link" },
-    {
-      value: "guests",
-      label:
-        mode === "open"
-          ? "Invited guests, and others after they RSVP"
-          : mode === "ask"
-            ? "Invited guests, and others once you approve them"
-            : "Invited guests only",
+export function addressViewerChoices(mode: JoinMode): { value: AddressViewers; label: string }[] {
+  const labels: Record<JoinMode, { guests: string; replied: string }> = {
+    open: {
+      guests: "Invited guests before they RSVP, and others after",
+      replied: "Anyone with the link, only after they RSVP",
     },
+    ask: {
+      guests: "Invited guests before they RSVP, and others once you approve them",
+      replied: "Invited guests after they RSVP, and others once you approve them",
+    },
+    // Nobody else can RSVP.
+    invited: {
+      guests: "Invited guests, before they RSVP",
+      replied: "Invited guests, only after they RSVP",
+    },
+  };
+  return [
+    { value: "anyone", label: "Anyone with the link, before they RSVP" },
+    { value: "guests", label: labels[mode].guests },
+    { value: "replied", label: labels[mode].replied },
   ];
 }
 
+/** Under that choice. */
+export const ADDRESS_VIEWERS_HINT = "City and state are always shown. This also applies to a video chat link.";
+
 /** Under the address field: who sees it. */
-export function addressFieldHint(hidden: boolean): string {
-  return hidden ? "Only invited guests, and people who RSVP, see it." : "Only people with the event link see it.";
+export function addressFieldHint(viewers: AddressViewers): string {
+  if (viewers === "replied") return "Only people who RSVP see all of it.";
+  if (viewers === "guests") return "Only invited guests, and people who RSVP, see all of it.";
+  return "Only people with the event link see it.";
 }
 
-/** Under that choice, while the address is hidden. */
-export const ADDRESS_HIDDEN_HINT = "Invited guests see it before they RSVP too.";
-
-/** Whether withPrivateDetailsFor took something away. */
-export function privateDetailsHidden(
-  event: { hide_address?: boolean | null; location_address: string | null; video_url?: string | null },
-  viewerIsIn: boolean,
-): boolean {
-  return Boolean(event.hide_address) && !viewerIsIn && Boolean(event.location_address || event.video_url);
+/** One line for the host's event page, or null when anyone with the link sees it. */
+export function addressViewersText(viewers: AddressViewers): string | null {
+  if (viewers === "replied") return "Only people who RSVP see the full address and video link.";
+  if (viewers === "guests") return "Only invited guests, and people who RSVP, see the full address and video link.";
+  return null;
 }

@@ -87,6 +87,7 @@ export default async function PublicEventPage({
           signup={page.signup}
           addressHidden={page.addressHidden}
           detailsHidden={page.detailsHidden}
+          addressAfterRsvp={page.addressAfterRsvp}
           updates={page.updates}
           replyCta={invitationReplyCta(rsvp)}
           today={dateIn(page.event.time_zone)}

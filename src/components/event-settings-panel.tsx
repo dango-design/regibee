@@ -29,7 +29,17 @@ import {
   type SaveExchangeAction,
 } from "@/components/setting-rows";
 import { GUEST_LIST_HINT, GUEST_LIST_WHEN, guestListGroups, guestListGroupsLabel } from "@/lib/event-guest-list";
-import { ADDRESS_HIDDEN_HINT, addressViewerChoices, JOIN_MODES, joinMode, joinModeHint } from "@/lib/event-rsvp-rules";
+import {
+  ADDRESS_VIEWERS_HINT,
+  addressViewerChoices,
+  addressViewers,
+  GUEST_LIMIT_HINT,
+  JOIN_MODES,
+  joinMode,
+  joinModeHint,
+  MAX_PEOPLE_HINT,
+  RSVP_DEADLINE_HINT,
+} from "@/lib/event-rsvp-rules";
 import { SETTINGS_PART } from "@/lib/event-tabs";
 import { rsvpReminderDays } from "@/lib/event-updates";
 import { EXCHANGE_KINDS, exchangeKind, type EventDetails } from "@/lib/events";
@@ -51,6 +61,7 @@ type SettingsEvent = Pick<
   | "ask_kids"
   | "rsvp_questions"
   | "hide_address"
+  | "address_after_rsvp"
   | "show_guest_list"
   | "guest_list_shows"
   | "guest_list_groups"
@@ -116,8 +127,8 @@ export function EventSettingsPanel({
             onChange={(joinMode) => ({ joinMode })}
           />
           <ChoiceRow
-            label="People per RSVP"
-            hint="Including the guest. You can give one guest a different number on the Guests tab."
+            label="Max people per RSVP"
+            hint={MAX_PEOPLE_HINT}
             value={String(event.max_party_size)}
             options={partyLimitChoices(event.max_party_size).map((limit) => ({
               value: String(limit),
@@ -126,14 +137,14 @@ export function EventSettingsPanel({
             onChange={(maxPartySize) => ({ maxPartySize })}
           />
           <EditRow
-            label="Guest limit"
-            hint="Past it, people who say yes join a waitlist."
+            label="Event guest limit"
+            hint={GUEST_LIMIT_HINT}
             value={event.capacity ? String(event.capacity) : "No limit"}
             editor={(onDone) => <GuestLimitEditor capacity={event.capacity ?? null} onDone={onDone} />}
           />
           <EditRow
             label="RSVP deadline"
-            hint="The invitation says “Please reply by” this date. You choose whether each email does."
+            hint={RSVP_DEADLINE_HINT}
             value={event.rsvp_by ? longDate(event.rsvp_by) : "Not set"}
             editor={(onDone) => <DeadlineEditor rsvpBy={event.rsvp_by} onDone={onDone} />}
           />
@@ -219,11 +230,11 @@ export function EventSettingsPanel({
           )}
           {!mealTrain && (
             <ChoiceRow
-              label="Who sees the address and video link"
-              hint={event.hide_address ? ADDRESS_HIDDEN_HINT : undefined}
-              value={event.hide_address ? "guests" : "anyone"}
+              label="Who sees the full address"
+              hint={ADDRESS_VIEWERS_HINT}
+              value={addressViewers(event)}
               options={addressViewerChoices(join)}
-              onChange={(who) => ({ hideAddress: String(who === "guests") })}
+              onChange={(addressViewers) => ({ addressViewers })}
             />
           )}
         </SettingGroup>

@@ -15,7 +15,7 @@ import { router, Stack, useLocalSearchParams, usePreventRemove } from "expo-rout
 import { useState } from "react";
 import { Alert, Platform, Pressable, View } from "react-native";
 
-import { canEditEvent, pageRole } from "@shared/event-host-roles";
+import { canAddGuests, canChangeGuest, canEditEvent, canManageGuests, pageRole } from "@shared/event-host-roles";
 import type { EventPageData, SendSetup } from "@shared/events-page-types";
 import { dateIn, familyEmails, rsvpReminderDays } from "@shared/event-updates";
 import { formatShortEventDate } from "@shared/events";
@@ -31,6 +31,7 @@ import {
   giftChoice,
   isSendKind,
   maxSendMessage,
+  mayWriteSend,
   messagePosting,
   newMessageContent,
   openSendContent,
@@ -158,7 +159,9 @@ export default function EventSendScreen() {
   // it's being sent, since it turns into a scheduled send.
   const draft =
     data && params.draftId
-      ? allSends(data).find((s) => s.id === params.draftId && (s.status === "draft" || s.status === "scheduled"))
+      ? allSends(data).find(
+          (s) => s.id === params.draftId && (s.status === "draft" || s.status === "scheduled") && s.can_change !== false,
+        )
       : undefined;
 
   let body;
@@ -167,7 +170,7 @@ export default function EventSendScreen() {
   } else if (!data.sendSetup) {
     // Only opened when the website sends this, so this means an older website.
     body = <EmptyState icon="error" title="Not available yet" message="Send invitations from the guest list instead." />;
-  } else if (!canEditEvent(pageRole(data))) {
+  } else if (!canAddGuests(pageRole(data)) || (params.automatic && !canEditEvent(pageRole(data)))) {
     body = <EmptyState icon="lock" title="You can't send emails" message="Ask the event's owner if you need to." />;
   } else if (params.draftId && !draft) {
     body = <EmptyState icon="error" title="This email is gone" message="It may have been sent or deleted on another device." />;
@@ -177,7 +180,8 @@ export default function EventSendScreen() {
     const { event } = data;
     body = (
       <Composer
-        data={data}
+        // The guests they can email: a co-host who can only add guests emails the ones they added.
+        data={{ ...data, guests: data.guests.filter((g) => canChangeGuest(pageRole(data), g)) }}
         setup={data.sendSetup}
         start={{
           kind: draft?.kind ?? (isSendKind(params.kind) ? params.kind : "invitation"),
@@ -239,6 +243,9 @@ function Composer({ data, setup, start: opened }: { data: EventPageData; setup: 
   const tags = data.tags ?? [];
   // An older server has no messages and no groups, only guests picked by name.
   const composes = canComposeMessages(data);
+  // A co-host who can only add guests picks them by name too, and writes no messages.
+  const role = pageRole(data);
+  const managesAll = canManageGuests(role);
   // As it was when the composer opened. Sending or saving loads the event again.
   const [start] = useState(opened);
   const { automatic } = start;
@@ -350,7 +357,7 @@ function Composer({ data, setup, start: opened }: { data: EventPageData; setup: 
           : cleanSendContent(switchSendKind(content, saved.content), next, context);
       setWritten({ ...written, [next]: { content: fresh, opened: fresh, draftId: saved.draftId } });
     }
-    if (composes && !(next in groups)) setGroups({ ...groups, [next]: chosen.size > 0 ? null : defaultGroup(next, data.guests) });
+    if (composes && managesAll && !(next in groups)) setGroups({ ...groups, [next]: chosen.size > 0 ? null : defaultGroup(next, data.guests) });
     setKind(next);
   }
 
@@ -539,7 +546,9 @@ function Composer({ data, setup, start: opened }: { data: EventPageData; setup: 
   const dayLabel = (n: number) => `${plural(n, "The day", "# days")} before the RSVP deadline`;
   const dayChoices = automatic ? reminderDayChoices({ ...automatic }) : [];
   const reminderDay = dayChoices.find((choice) => choice.days === days);
-  const kindOptions = SEND_KIND_OPTIONS.filter((option) => composes || option.value !== "message");
+  const kindOptions = SEND_KIND_OPTIONS.filter(
+    (option) => mayWriteSend(role, { kind: option.value }) && (composes || option.value !== "message"),
+  );
   const heroOptions: { value: SendHero; label: string }[] = [
     { value: "design", label: "Your design" },
     ...(context.hasPicture ? [{ value: "picture" as const, label: "Your picture" }] : []),
@@ -620,7 +629,7 @@ function Composer({ data, setup, start: opened }: { data: EventPageData; setup: 
               </View>
             ) : null}
 
-            {composes && !automatic && (ownMessage || kind === "reminder") && data.guests.length > 0 ? (
+            {composes && managesAll && !automatic && (ownMessage || kind === "reminder") && data.guests.length > 0 ? (
               <View style={{ gap: spacing.sm }}>
                 <ValueRow
                   label="Send to"

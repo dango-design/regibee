@@ -294,7 +294,7 @@ function GuestForm({
             busy={busy !== null}
             footer={
               <ValueRow
-                label="People per RSVP"
+                label="Max people per RSVP"
                 value={ownLimit === null ? `${partyLimitText(eventLimit)} (event's limit)` : partyLimitText(ownLimit)}
                 onPress={() => setChoosingLimit(true)}
               />
@@ -321,7 +321,7 @@ function GuestForm({
       <ChoiceSheet
         visible={choosingLimit}
         onClose={() => setChoosingLimit(false)}
-        title="People per RSVP"
+        title="Max people per RSVP"
         choices={guestPartyLimitOptions(eventLimit, guest.max_party_size).map((option) => ({
           key: String(option.limit),
           label: option.label,

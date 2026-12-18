@@ -56,17 +56,21 @@ test("each row on Settings saves by itself", async ({ page }) => {
   await chooseOption(page, /Who can RSVP/, "Ask to join");
   await expect.poll(async () => (await saved(event.id)).ask_to_join).toBe(true);
 
-  // Who sees the address names the invited guests, who see it before they RSVP.
-  await chooseOption(page, /Who sees the address and video link/, "Invited guests, and others once you approve them");
-  await expect.poll(async () => (await saved(event.id)).hide_address).toBe(true);
+  // Who sees the full address: each choice saves both of its columns.
+  await chooseOption(page, /Who sees the full address/, "Invited guests after they RSVP, and others once you approve them");
+  await expect.poll(async () => (await saved(event.id)).address_after_rsvp).toBe(true);
+  expect((await saved(event.id)).hide_address).toBe(true);
+  await chooseOption(page, /Who sees the full address/, "Invited guests before they RSVP, and others once you approve them");
+  await expect.poll(async () => (await saved(event.id)).address_after_rsvp).toBe(false);
+  expect((await saved(event.id)).hide_address).toBe(true);
 
   // Another host renames the event while this page is open. Saving a row
   // here leaves the new name alone.
   await db.from("events").update({ title: "Max turns thirty", message: "Bring two hats." }).eq("id", event.id);
-  await page.getByRole("button", { name: /^Edit Guest limit/ }).click();
-  await page.getByRole("spinbutton", { name: "Guest limit" }).fill("12");
+  await page.getByRole("button", { name: /^Edit Event guest limit/ }).click();
+  await page.getByRole("spinbutton", { name: "Event guest limit" }).fill("12");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Edit Guest limit: 12" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit Event guest limit: 12" })).toBeVisible();
   expect(await saved(event.id)).toMatchObject({ capacity: 12, title: "Max turns thirty", message: "Bring two hats." });
 
   // Closing RSVPs needs a date, so it goes off with it.
@@ -102,10 +106,10 @@ test("raising the guest limit lets someone in from the waitlist", async ({ page 
   if (error) throw error;
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=settings`);
-  const limit = page.getByRole("button", { name: "Edit Guest limit: 1" });
+  const limit = page.getByRole("button", { name: "Edit Event guest limit: 1" });
   await waitForReact(limit);
   await limit.click();
-  await page.getByRole("spinbutton", { name: "Guest limit" }).fill("2");
+  await page.getByRole("spinbutton", { name: "Event guest limit" }).fill("2");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await waitForEmail(waiting, /You're in/);
 });
@@ -157,6 +161,14 @@ test("the Overview changes the event's details and message in place", async ({ p
   await guest.goto(`/e/${event.slug}`);
   await expect(guest.getByRole("heading", { level: 1, name: "Max turns 31" })).toBeVisible();
   await expect(guest.getByText("Park behind the building.")).toBeVisible();
+
+  // With no video link there's no row for one. It's added with the place, and then has its own row.
+  await expect(page.getByRole("button", { name: "Edit video link" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit place" }).click();
+  await page.getByRole("textbox", { name: "Link to join online (optional)" }).fill("zoom.us/j/123456789");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Edit video link" })).toBeVisible();
+  expect(await saved(event.id)).toMatchObject({ location_name: "The park", video_url: "https://zoom.us/j/123456789" });
 
   // A new time asks whether to tell guests, as the edit page does.
   await page.getByRole("button", { name: "Edit date" }).click();
