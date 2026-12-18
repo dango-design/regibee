@@ -70,6 +70,8 @@ export interface FollowingTabData {
   followRequests?: DashboardFollowRequest[];
   /** Everyone who wants to follow the user, shown or not. Missing from older servers. */
   followRequestCount?: number;
+  /** The user's own profile, such as /u/jane-doe-k7m2p9qx4t, for sharing it. Missing from older servers. */
+  profilePath?: string;
   /** YYYY-MM-DD in UTC. */
   today: string;
 }

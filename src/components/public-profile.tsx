@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Cake, Calendar, CalendarHeart, Gift } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CopyLinkButton } from "@/components/copy-link-button";
 import { ProfileHeaderPicker } from "@/components/profile-header-picker";
 import { FriendsInCommon } from "@/components/friends-in-common";
 import { ProfileListCard } from "@/components/profile-list-card";
@@ -123,6 +124,7 @@ export function PublicProfile({
   friendsInCommon = [],
   today,
   isOwnProfile = false,
+  sharePath,
   canSeeMore = false,
   followAction,
   publicNote = null,
@@ -151,6 +153,8 @@ export function PublicProfile({
   friendsInCommon?: PersonSummary[];
   today: string;
   isOwnProfile?: boolean;
+  /** This page's path, for the Share button on someone's own profile. */
+  sharePath?: string;
   /**
    * The viewer isn't an approved follower, so an empty profile says why to
    * follow. It says the same whether or not there's anything they can't see.
@@ -201,9 +205,12 @@ export function PublicProfile({
           </h1>
           <div className="sm:pb-3">
             {isOwnProfile ? (
-              <Button variant="outline" size="sm" asChild>
-                <Link href={`${basePath}/dashboard/account`}>Edit profile</Link>
-              </Button>
+              <div className="flex flex-wrap justify-center gap-2">
+                {sharePath && <CopyLinkButton path={sharePath} label="Share your profile" size="sm" />}
+                <Button variant="outline" size="sm" asChild>
+                  <Link href={`${basePath}/dashboard/account`}>Edit profile</Link>
+                </Button>
+              </div>
             ) : (
               followAction
             )}

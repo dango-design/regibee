@@ -170,6 +170,7 @@ export const WithPhoto: Story = {
   args: {
     photoUrl: "/hero/panda.svg",
     isOwnProfile: true,
+    sharePath: "/u/remi-max-k7m2p9qx4t",
   },
 };
 
@@ -199,6 +200,7 @@ export const VisitorNotFollowing: Story = {
 export const OwnGiftProfile: Story = {
   args: {
     isOwnProfile: true,
+    sharePath: "/u/remi-max-k7m2p9qx4t",
     header: listHeader({ color: "lavender", pattern: "stars" }),
     giftProfile: {
       birthday: { month: 3, day: 3 },
@@ -215,7 +217,7 @@ export const OwnGiftProfile: Story = {
 // link to choose registries in the empty state.
 export const OwnProfileNothingListed: Story = {
   parameters: { storyScreenshot: { skip: true } },
-  args: { registries: [], isOwnProfile: true },
+  args: { registries: [], isOwnProfile: true, sharePath: "/u/remi-max-k7m2p9qx4t" },
 };
 
 
