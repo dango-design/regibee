@@ -233,8 +233,15 @@ export interface SendSetup {
   details: EventEmailDetails;
   /** The same for a guest who hasn't replied, who may not see the full address. Missing from older servers. */
   detailsBeforeRsvp?: EventEmailDetails;
+  /** The same for a guest who signed up on a meal train, who sees its address. Only a meal train has it. */
+  detailsAfterSignup?: EventEmailDetails;
   /** The name the emails come from. */
   hostName: string;
+  /**
+   * The name the reminders Regibee sends by itself come from: the owner's when
+   * the event names no host, whoever is looking. Missing from older servers.
+   */
+  automaticHostName?: string;
   /** The invitation's design as a picture (src/app/api/event-card). */
   designUrl: string;
   /** The event's gift lists and note. */

@@ -338,24 +338,28 @@ function Composer({ data, setup, start: opened }: { data: EventPageData; setup: 
   // Who a guest's reply reaches. The host's own account without a choice.
   const replyHosts = setup.replyHosts ?? [];
   const you = replyHosts.find((h) => h.isYou)?.id ?? "";
+  // Whose replies they are without a choice: Regibee's own reminder is the owner's, who is first.
+  const sender = (automatic && replyHosts[0]?.id) || you;
   const hostIds = replyHosts.map((h) => h.id);
-  const replyIds = replyHostIds(content, you, hostIds);
+  const replyIds = replyHostIds(content, sender, hostIds);
   const replyTo =
     replyIds.length === 0
       ? "Replies won't reach any host."
-      : !content.replyTo
+      : !content.replyTo && sender === you
         ? data.replyToEmail && `Replies go to ${data.replyToEmail}.`
         : `Replies go to ${namesList(replyHosts.filter((h) => replyIds.includes(h.id)).map((h) => (h.isYou ? "you" : h.name)))}.`;
   // The preview is the email as the first guest it goes to gets it.
   const sample = audience.send[0] ?? included[0] ?? null;
   const subject = content.subject.trim() || defaultSendSubject(kind, setup.details.title);
-  const fromName = sendFromName(content, setup.hostName);
+  // Regibee's reminder goes in the event's or the owner's name, not the viewer's.
+  const hostName = (automatic && setup.automaticHostName) || setup.hostName;
+  const fromName = sendFromName(content, hostName);
   const wordFields = sendWordFields(kind, content, {
-    hostName: setup.hostName,
+    hostName,
     event: setup.details,
     gifts: setup.gifts,
     context,
-    replyNames: replyNames(content, you, replyHosts),
+    replyNames: replyNames(content, sender, replyHosts),
   });
 
   const hostedField = wordFields.find((field) => field.id === "hosted");
@@ -928,7 +932,7 @@ function Composer({ data, setup, start: opened }: { data: EventPageData; setup: 
                   label="From"
                   value={content.from}
                   onChangeText={(value) => set("from", value)}
-                  placeholder={setup.hostName}
+                  placeholder={hostName}
                   hint={`Guests see "${fromName} via Regibee".`}
                   maxLength={MAX_SEND_FROM_LENGTH}
                 />
@@ -940,7 +944,7 @@ function Composer({ data, setup, start: opened }: { data: EventPageData; setup: 
                         key={host.id}
                         label={host.isYou ? "You" : host.name}
                         value={replyIds.includes(host.id)}
-                        onValueChange={(on) => setContent((c) => setReplyHost(c, host.id, on, you, hostIds))}
+                        onValueChange={(on) => setContent((c) => setReplyHost(c, host.id, on, sender, hostIds))}
                       />
                     ))}
                     <Text variant="footnote" tone="tertiary">
@@ -973,7 +977,7 @@ function Composer({ data, setup, start: opened }: { data: EventPageData; setup: 
                 {subject}
               </Text>
             </View>
-            <EmailPreview eventId={eventId} kind={kind} content={content} guestId={sample?.id ?? null} />
+            <EmailPreview eventId={eventId} kind={kind} content={content} guestId={sample?.id ?? null} automatic={automatic !== null} />
           </View>
         )}
 

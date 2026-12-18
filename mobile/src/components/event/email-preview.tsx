@@ -47,14 +47,20 @@ export function EmailPreview({
   kind,
   content,
   guestId = null,
+  automatic = false,
+  sendId = null,
 }: {
   eventId: string;
   kind: SendKind;
   content: SendContent;
   /** The guest to draw it for, such as the first one it goes to. Null for a sample guest. */
   guestId?: string | null;
+  /** A reminder Regibee sends by itself, which goes in the owner's name. */
+  automatic?: boolean;
+  /** A send that's saved already, which shows the host who sent it. */
+  sendId?: string | null;
 }) {
-  return <ActionEmailPreview action="eventSends.previewEventSend" args={[eventId, { kind, content, guestId }]} />;
+  return <ActionEmailPreview action="eventSends.previewEventSend" args={[eventId, { kind, content, guestId, automatic, sendId }]} />;
 }
 
 /**

@@ -405,15 +405,17 @@ export function EventSendComposer({
   // Who a guest's reply reaches. The host's own account without a choice.
   const replyHosts = useMemo(() => setup.replyHosts ?? [], [setup]);
   const you = replyHosts.find((h) => h.isYou)?.id ?? "";
+  // Whose replies they are without a choice: Regibee's own reminder is the owner's, who is first.
+  const sender = (automatic && replyHosts[0]?.id) || you;
   const hostIds = replyHosts.map((h) => h.id);
-  const replyIds = replyHostIds(content, you, hostIds);
+  const replyIds = replyHostIds(content, sender, hostIds);
   const replyTo =
     replyIds.length === 0
       ? "Replies won't reach any host."
-      : !content.replyTo
+      : !content.replyTo && sender === you
         ? replyToEmail && `Replies go to ${replyToEmail}.`
         : `Replies go to ${namesList(replyHosts.filter((h) => replyIds.includes(h.id)).map((h) => (h.isYou ? "you" : h.name)))}.`;
-  const names = useMemo(() => replyNames(content, you, replyHosts), [content, you, replyHosts]);
+  const names = useMemo(() => replyNames(content, sender, replyHosts), [content, sender, replyHosts]);
 
   // The email as the first guest it goes to gets it.
   const sample = audience.send[0] ?? included[0] ?? null;
@@ -996,7 +998,7 @@ export function EventSendComposer({
                         size="sm"
                         label={host.isYou ? "You" : host.name}
                         isSelected={replyIds.includes(host.id)}
-                        onChange={(on) => setContent((c) => setReplyHost(c, host.id, on, you, hostIds))}
+                        onChange={(on) => setContent((c) => setReplyHost(c, host.id, on, sender, hostIds))}
                       />
                     ))}
                     <p className="text-sm text-tertiary">

@@ -249,6 +249,9 @@ export function MessageTimeline({
   const router = useRouter();
   const actions = { ...DEFAULT_ACTIONS, ...overrides };
   const hostName = setup?.hostName ?? (givenName?.trim() || "Your host");
+  // Regibee's own reminders go out in the event's or the owner's name, not the viewer's.
+  const automaticHostName = setup?.automaticHostName ?? hostName;
+  const automaticSetup = setup && { ...setup, hostName: automaticHostName };
   const [composing, setComposing] = useState<ComposerStart | null>(null);
   const [viewing, setViewing] = useState<SentEmail | null>(null);
   // The day-before reminder, with the day it goes.
@@ -398,6 +401,8 @@ export function MessageTimeline({
 
   const showSend = (send: EventSendSummary, message: EventMessage | null = null) => {
     if (!setup) return;
+    // In the name of the host who sent it, not whoever is looking.
+    const from = { ...setup, hostName: send.senderName ?? (send.automatic ? automaticHostName : hostName) };
     const group = send.to && send.status !== "sent" ? guestsInGroup(send.to, guests, signedUp) : null;
     const recipients = group
       ? group.map((g) => ({ id: g.id, name: g.name, result: null, bad: false }))
@@ -407,7 +412,7 @@ export function MessageTimeline({
     setViewing({
       subject: subjectOf(send),
       kind: sendKindLabel(send.kind),
-      from: `${sendFromName(send.content, setup.hostName)} via Regibee`,
+      from: `${sendFromName(send.content, from.hostName)} via Regibee`,
       when:
         send.status === "scheduled" && send.sendAt
           ? `Goes ${formatSendTime(send.sendAt)}`
@@ -426,7 +431,7 @@ export function MessageTimeline({
         ...(message ? messageNotes(message) : []),
         send.error ?? "",
       ].filter(Boolean),
-      html: sendHtml(setup, send, recipients[0]?.name),
+      html: sendHtml(from, send, recipients[0]?.name),
     });
   };
 
@@ -444,25 +449,26 @@ export function MessageTimeline({
       setViewing({
         ...about,
         subject: dayBeforeSubject(event.title),
-        from: `${hostName} via Regibee`,
+        from: `${automaticHostName} via Regibee`,
         recipientsNote: "Everyone going, as of now",
         html: dayBeforePreview({
           details,
-          hostName,
+          detailsAfterSignup: setup?.detailsAfterSignup,
+          hostName: automaticHostName,
           note: event.day_before_note,
           signups: getting[0]?.covers.flatMap((guest) => signupsByGuest[guest] ?? []),
         }),
       });
-    } else if (setup) {
+    } else if (automaticSetup) {
       const content = event.rsvp_reminder_content
-        ? openSendContent(event.rsvp_reminder_content, "reminder", setup.context)
-        : usualReminder(sends, setup.context);
+        ? openSendContent(event.rsvp_reminder_content, "reminder", automaticSetup.context)
+        : usualReminder(sends, automaticSetup.context);
       setViewing({
         ...about,
-        subject: content.subject || defaultSendSubject("reminder", setup.details.title),
-        from: `${sendFromName(content, setup.hostName)} via Regibee`,
+        subject: content.subject || defaultSendSubject("reminder", automaticSetup.details.title),
+        from: `${sendFromName(content, automaticSetup.hostName)} via Regibee`,
         recipientsNote: "Guests who haven't replied, as of now",
-        html: sendHtml(setup, { kind: "reminder", content }, getting[0]?.name, true),
+        html: sendHtml(automaticSetup, { kind: "reminder", content }, getting[0]?.name, true),
       });
     }
   };
@@ -471,10 +477,11 @@ export function MessageTimeline({
     const ids = message.guest_ids ?? (message.guest_id ? [message.guest_id] : []);
     const recipients = guests.filter((g) => ids.includes(g.id)).map((g) => ({ id: g.id, name: g.name }));
     const audience = messageAudience(message);
+    const sender = message.sender_name ?? (message.sent_by ? hostName : automaticHostName);
     setViewing({
       subject: message.subject,
       kind: MESSAGE_LABELS[message.kind],
-      from: `${hostName} via Regibee`,
+      from: `${sender} via Regibee`,
       when: `Sent ${formatDay(message.created_at)}`,
       recipients,
       recipientsNote:
@@ -489,9 +496,9 @@ export function MessageTimeline({
       ],
       html:
         message.kind === "message"
-          ? guestMessageHtml({ guestName: "Guest", hostName, eventTitle: event.title, body: message.body ?? "", rsvpUrl: "#" })
+          ? guestMessageHtml({ guestName: "Guest", hostName: sender, eventTitle: event.title, body: message.body ?? "", rsvpUrl: "#" })
           : message.kind === "reminder" && details
-            ? dayBeforePreview({ details, hostName, note: event.day_before_note })
+            ? dayBeforePreview({ details, hostName: sender, note: event.day_before_note })
             : null,
       body: message.body,
     });
@@ -849,7 +856,7 @@ export function MessageTimeline({
           eventId={eventId}
           guests={yours}
           role={role}
-          setup={setup}
+          setup={composing.automatic && automaticSetup ? automaticSetup : setup}
           start={composing}
           sends={sends}
           messages={messages}
@@ -869,8 +876,9 @@ export function MessageTimeline({
           date={editingDayBefore}
           guests={guests}
           signupsByGuest={signupsByGuest}
-          hostName={hostName}
+          hostName={automaticHostName}
           details={details}
+          detailsAfterSignup={setup?.detailsAfterSignup}
           save={actions.dayBefore}
         />
       )}

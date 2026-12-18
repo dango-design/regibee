@@ -68,18 +68,30 @@ async function hostOf(eventId: string, need: "edit" | "guests" = "edit") {
   return { error: null, event, hostName, from: `${hostName} via Regibee` } as const;
 }
 
-/** A host's message to guests (sendEventMessage). It says the same to each guest. */
-export async function previewEventMessage(eventId: string, input: { subject: string; body: string }): Promise<Result> {
+/**
+ * A host's message to guests (sendEventMessage). It says the same to each
+ * guest. With `messageId`, one that already went, in the name of the host who
+ * sent it.
+ */
+export async function previewEventMessage(
+  eventId: string,
+  input: { subject: string; body: string; messageId?: string | null },
+): Promise<Result> {
   const host = await hostOf(eventId, "guests");
   if (host.error !== null) return { error: host.error };
+  const { data: sent } =
+    typeof input?.messageId === "string" && isUuid(input.messageId)
+      ? await supabaseAdmin.from("event_messages").select("sent_by").eq("event_id", eventId).eq("id", input.messageId).maybeSingle()
+      : { data: null };
+  const hostName = sent ? await senderName(host.event, sent.sent_by as string | null) : host.hostName;
   const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
   return {
     error: null,
-    from: host.from,
+    from: `${hostName} via Regibee`,
     subject: text(input?.subject, MAX_MESSAGE_SUBJECT_LENGTH),
     html: guestMessageHtml({
       guestName: "Guest",
-      hostName: host.hostName,
+      hostName,
       eventTitle: host.event.title,
       body: text(input?.body, MAX_MESSAGE_BODY_LENGTH),
       rsvpUrl: guestRsvpUrl(host.event.slug, "preview"),

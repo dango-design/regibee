@@ -26,6 +26,8 @@ import { saveDayBeforeReminder } from "@/lib/actions/event-sends";
 /** The email as one guest gets it. Its calendar links are made when it's sent, so here they go nowhere. */
 export function dayBeforePreview(opts: {
   details: EventEmailDetails;
+  /** On a meal train, what a guest who signed up gets: the address too. */
+  detailsAfterSignup?: EventEmailDetails;
   hostName: string;
   note: string | null | undefined;
   /** What that guest signed up for. */
@@ -34,7 +36,7 @@ export function dayBeforePreview(opts: {
   return dayBeforeReminderHtml({
     guestName: "Guest",
     hostName: opts.hostName,
-    event: opts.details,
+    event: (opts.signups?.length && opts.detailsAfterSignup) || opts.details,
     rsvpUrl: "#",
     note: opts.note,
     signups: opts.signups,
@@ -52,6 +54,7 @@ export function DayBeforeDialog({
   signupsByGuest = {},
   hostName,
   details,
+  detailsAfterSignup,
   save = saveDayBeforeReminder,
 }: {
   open: boolean;
@@ -63,8 +66,10 @@ export function DayBeforeDialog({
   guests: EventGuest[];
   /** What each guest signed up for, by their id. */
   signupsByGuest?: Record<string, string[]>;
+  /** The name it goes out in, whoever is looking (SendSetup.automaticHostName). */
   hostName: string;
   details: EventEmailDetails;
+  detailsAfterSignup?: EventEmailDetails;
   save?: (eventId: string, input: { on?: boolean; note?: string; skip?: string[] }) => Promise<{ error: string | null }>;
 }) {
   const router = useRouter();
@@ -145,6 +150,7 @@ export function DayBeforeDialog({
             subject: dayBeforeSubject(details.title),
             html: dayBeforePreview({
               details,
+              detailsAfterSignup,
               hostName,
               note,
               signups: first?.covers.flatMap((id) => signupsByGuest[id] ?? []),

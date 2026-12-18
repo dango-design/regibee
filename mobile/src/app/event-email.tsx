@@ -79,11 +79,12 @@ function SendEmail({ data, send }: { data: EventPageData; send: EventSendSummary
   const gone = send.status === "sent" && recipients.length > 0 ? send.sentCount - reached : 0;
   // A message a host wrote also shows on the invitation.
   const message = data.messages.find((m) => m.send_id === send.id);
+  const sender = send.senderName ?? data.sendSetup?.hostName;
   return (
     <Details
       subject={send.content.subject || defaultSendSubject(send.kind, data.event.title)}
       line={`${sendKindLabel(send.kind)} · ${sendWhen(send, true)}`}
-      from={data.sendSetup ? `${sendFromName(send.content, data.sendSetup.hostName)} via Regibee` : null}
+      from={sender ? `${sendFromName(send.content, sender)} via Regibee` : null}
       to={send.to ? groupLabel(send.to, data) : recipients.length === 0 ? recipientsLine([], send.sentCount) : null}
       recipients={recipients}
       notes={[
@@ -93,7 +94,7 @@ function SendEmail({ data, send }: { data: EventPageData; send: EventSendSummary
         send.error ?? "",
       ].filter(Boolean)}
     >
-      <EmailPreview eventId={data.event.id} kind={send.kind} content={send.content} guestId={recipients[0]?.id ?? null} />
+      <EmailPreview eventId={data.event.id} kind={send.kind} content={send.content} guestId={recipients[0]?.id ?? null} sendId={send.id} />
     </Details>
   );
 }
@@ -105,11 +106,12 @@ function MessageEmail({ data, message }: { data: EventPageData; message: EventMe
     .filter((g) => ids.includes(g.id))
     .map((g) => ({ id: g.id, name: g.name, result: null, bad: false }));
   const audience = audienceLabel(message);
+  const sender = message.sender_name ?? data.sendSetup?.hostName;
   return (
     <Details
       subject={message.subject}
       line={`${MESSAGE_KIND_LABELS[message.kind]} · Sent ${formatDay(message.created_at)}`}
-      from={data.sendSetup ? `${data.sendSetup.hostName} via Regibee` : null}
+      from={sender ? `${sender} via Regibee` : null}
       to={
         recipients.length === 0
           ? messageTo(message, data.guests).replace(/^nobody/, "Nobody")
@@ -127,7 +129,7 @@ function MessageEmail({ data, message }: { data: EventPageData; message: EventMe
       {message.kind === "message" && canManageGuests(pageRole(data)) ? (
         <ActionEmailPreview
           action="emailPreviews.previewEventMessage"
-          args={[event.id, { subject: message.subject, body: message.body ?? "" }]}
+          args={[event.id, { subject: message.subject, body: message.body ?? "", messageId: message.id }]}
         />
       ) : message.body?.trim() ? (
         <Card>
