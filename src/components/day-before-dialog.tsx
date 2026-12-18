@@ -1,29 +1,56 @@
 "use client";
 
 // The reminder Regibee sends everyone going the day before, opened from the
-// Messages tab's timeline. Its words are set, so each guest gets the event as
-// it is that day and what they signed up for. The host can add a note.
+// Messages tab's timeline. It shows the email as the first guest would get it
+// now, and who that is. Its words are set, so each guest gets the event as it
+// is that day and what they signed up for. The host can add a note, leave
+// guests out, or turn it off.
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { TextArea } from "@/components/base/textarea/textarea";
-import { WithEmailPreview } from "@/components/email-pane";
+import { AutomaticGuestList, AutomaticGuestRow, ReminderSwitch, sameSkip } from "@/components/automatic-reminder";
+import { EmailEditor, SaveEmailDialog, type EditorView } from "@/components/email-editor";
+import { EmailPane } from "@/components/email-pane";
+import { CONFIRM_CLOSE_MS } from "@/components/send-confirm-dialog";
 import { SITE_UPDATED_COPY, answerFrom } from "@/lib/action-answer";
 import { dayBeforeReminderHtml } from "@/lib/email-templates";
 import { MAX_DAY_BEFORE_NOTE_LENGTH, dayBeforeSubject } from "@/lib/event-updates";
+import { formatShortEventDate, type EventGuest } from "@/lib/events";
 import type { EventEmailDetails } from "@/lib/event-sends";
+import { automaticGuests, skippedIds } from "@/lib/message-timeline";
 import { saveDayBeforeReminder } from "@/lib/actions/event-sends";
+
+/** The email as one guest gets it. Its calendar links are made when it's sent, so here they go nowhere. */
+export function dayBeforePreview(opts: {
+  details: EventEmailDetails;
+  hostName: string;
+  note: string | null | undefined;
+  /** What that guest signed up for. */
+  signups?: string[];
+  guestName?: string;
+}) {
+  return dayBeforeReminderHtml({
+    guestName: opts.guestName ?? "Guest",
+    hostName: opts.hostName,
+    event: opts.details,
+    rsvpUrl: "#",
+    note: opts.note,
+    signups: opts.signups,
+    ...(opts.details.date && { calendarUrl: "#", icsUrl: "#" }),
+  });
+}
 
 export function DayBeforeDialog({
   open,
   onOpenChange,
   eventId,
-  note: saved,
-  day,
+  event,
+  date,
+  guests,
+  signupsByGuest = {},
   hostName,
   details,
   save = saveDayBeforeReminder,
@@ -31,76 +58,135 @@ export function DayBeforeDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   eventId: string;
-  note: string | null;
-  /** When it goes: "Fri, Mar 13". */
-  day: string;
+  event: { remind_day_before?: boolean | null; day_before_note?: string | null; day_before_skip?: string[] | null };
+  /** The day it goes, as YYYY-MM-DD. */
+  date: string;
+  guests: EventGuest[];
+  /** What each guest signed up for, by their id. */
+  signupsByGuest?: Record<string, string[]>;
   hostName: string;
   details: EventEmailDetails;
-  save?: (eventId: string, input: { note: string }) => Promise<{ error: string | null }>;
+  save?: (eventId: string, input: { on?: boolean; note?: string; skip?: string[] }) => Promise<{ error: string | null }>;
 }) {
   const router = useRouter();
-  const [note, setNote] = useState(saved ?? "");
+  // As it was when it opened.
+  const [saved] = useState(() => ({
+    on: event.remind_day_before !== false,
+    note: event.day_before_note ?? "",
+    skip: new Set(skippedIds("day_before", event)) as ReadonlySet<string>,
+  }));
+  const [on, setOn] = useState(saved.on);
+  const [note, setNote] = useState(saved.note);
+  const [skip, setSkip] = useState(saved.skip);
+  const [view, setView] = useState<EditorView>("edit");
+  const [choosing, setChoosing] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const list = automaticGuests("day_before", guests, skip, date);
+  const first = list.emailed.find((g) => !g.off);
+  const changes = {
+    ...(on !== saved.on && { on }),
+    ...(note.trim() !== saved.note.trim() && { note }),
+    ...(!sameSkip(skip, saved.skip) && { skip: [...skip] }),
+  };
+  const changed = Object.keys(changes).length > 0;
+
+  const submit = async () => {
     setSaving(true);
     setError("");
-    const result = await answerFrom(save(eventId, { note }), undefined, SITE_UPDATED_COPY);
+    const result = changed ? await answerFrom(save(eventId, changes), undefined, SITE_UPDATED_COPY) : { error: null };
     setSaving(false);
     if (result.error) {
       setError(result.error);
       return;
     }
-    toast.success("Reminder saved");
+    if (changed) toast.success(on ? "Reminder saved" : "Reminder turned off");
     onOpenChange(false);
     router.refresh();
   };
 
+  const close = () => (changed ? setAsking(true) : onOpenChange(false));
+
   return (
-    <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
-      <DialogContent size="wide">
-        <DialogHeader>
-          <DialogTitle>Day-before reminder</DialogTitle>
-          <DialogDescription>{`Everyone going gets it on ${day}.`}</DialogDescription>
-        </DialogHeader>
-        <form onSubmit={submit} className="flex flex-col gap-4">
-          <WithEmailPreview
-            email={{
-              subject: dayBeforeSubject(details.title),
-              html: dayBeforeReminderHtml({ guestName: "Guest", hostName, event: details, rsvpUrl: "#", note }),
-              from: `${hostName} via Regibee`,
-              to: "everyone going",
-            }}
-          >
-            <TextArea
-              label="Your note"
-              value={note}
-              onChange={setNote}
-              rows={5}
-              maxLength={MAX_DAY_BEFORE_NOTE_LENGTH}
-              placeholder="Parking is behind the building."
-            />
-          </WithEmailPreview>
+    <EmailEditor
+      open={open}
+      title="Day-before reminder"
+      badge="Automatic"
+      onClose={close}
+      onEscape={() => (choosing ? setChoosing(false) : close())}
+      busy={saving}
+      view={view}
+      onViewChange={setView}
+      list={choosing && <AutomaticGuestList guests={list} skip={skip} onChange={setSkip} onDone={() => setChoosing(false)} />}
+      form={
+        <>
+          <ReminderSwitch on={on} onChange={setOn} />
+          <div className="text-sm">
+            <p className="font-medium text-secondary">When</p>
+            <p className="mt-1 text-primary">{`${formatShortEventDate(date)}, the day before`}</p>
+          </div>
+          <AutomaticGuestRow group="Everyone going" guests={list} onOpen={() => setChoosing(true)} />
+          <TextArea
+            label="Your note"
+            value={note}
+            onChange={setNote}
+            rows={5}
+            textAreaClassName="field-sizing-content min-h-30"
+            maxLength={MAX_DAY_BEFORE_NOTE_LENGTH}
+            placeholder="Parking is behind the building."
+          />
+        </>
+      }
+      preview={
+        <EmailPane
+          fill
+          email={{
+            subject: dayBeforeSubject(details.title),
+            html: dayBeforePreview({
+              details,
+              hostName,
+              note,
+              signups: first?.covers.flatMap((id) => signupsByGuest[id] ?? []),
+            }),
+            from: `${hostName} via Regibee`,
+            to: first?.name ?? "everyone going",
+          }}
+        />
+      }
+      footer={
+        <>
           {error && (
-            <p role="alert" className="text-sm text-error-primary">
+            <p role="alert" className="text-sm text-error-primary sm:text-right">
               {error}
             </p>
           )}
-          <div className="flex gap-2">
-            <Button type="submit" disabled={saving}>
-              <span className="inline-flex items-center gap-1.5">
-                {saving && <Loader2 className="size-4 animate-spin" />}
-                {saving ? "Saving…" : "Save"}
-              </span>
-            </Button>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
+          <div className="flex justify-end gap-2 max-sm:*:flex-1">
+            <Button variant="outline" onClick={close} disabled={saving}>
               Cancel
             </Button>
+            <Button onClick={submit} disabled={saving}>
+              {saving ? "Saving…" : "Save"}
+            </Button>
           </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <SaveEmailDialog
+        open={asking}
+        draft={false}
+        onKeepEditing={() => setAsking(false)}
+        onDiscard={() => {
+          setAsking(false);
+          setTimeout(() => onOpenChange(false), CONFIRM_CLOSE_MS);
+        }}
+        onSave={() => {
+          setAsking(false);
+          setSaving(true);
+          setTimeout(() => void submit(), CONFIRM_CLOSE_MS);
+        }}
+      />
+    </EmailEditor>
   );
 }

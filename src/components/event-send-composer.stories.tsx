@@ -233,22 +233,63 @@ export const HostedByLine: Story = {
   },
 };
 
-/** Closing keeps what the host changed, as a draft with no guests, for whoever they pick next. */
-export const ClosingKeepsChanges: Story = {
-  parameters: { storyScreenshot: { skip: true } },
-  play: async ({ args }) => {
+/** Closing with changes asks first. The draft keeps its guests. */
+export const ClosingAsks: Story = {
+  play: async () => {
     const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
     await waitForAnimations();
     await userEvent.type(dialog.getByRole("textbox", { name: "From" }), "Remi&Max");
-    await userEvent.click(dialog.getByRole("radio", { name: "Leave out" }));
     await userEvent.click(dialog.getByRole("button", { name: "Close" }));
+    const asks = within(await screen.findByRole("dialog", { name: "Save this as a draft?" }));
+    await expect(asks.getByRole("button", { name: "Save draft" })).toBeInTheDocument();
+    await waitForAnimations();
+  },
+};
+
+export const ClosingSavesADraft: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  play: async (context) => {
+    await ClosingAsks.play!(context);
+    const { args } = context;
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Save this as a draft?" })).getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(args.onOpenChange).toHaveBeenCalledWith(false));
-    await expect(args.actions!.saveDraft).toHaveBeenCalledWith(sampleEvent.id, {
-      draftId: null,
-      kind: "invitation",
-      content: expect.objectContaining({ from: "Remi&Max", gifts: false }),
-      guestIds: [],
-    });
+    await expect(args.actions!.saveDraft).toHaveBeenCalledWith(
+      sampleEvent.id,
+      expect.objectContaining({
+        draftId: null,
+        kind: "invitation",
+        content: expect.objectContaining({ from: "Remi&Max" }),
+        guestIds: ["g4", "g6", "g7"],
+      }),
+    );
+  },
+};
+
+/** "Don't save" closes it and keeps nothing. With no changes, it closes without asking. */
+export const ClosingWithoutSaving: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  play: async (context) => {
+    await ClosingAsks.play!(context);
+    const { args } = context;
+    await userEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Save this as a draft?" })).toBeNull());
+    await expect(args.onOpenChange).not.toHaveBeenCalled();
+    const from = screen.getByRole("textbox", { name: "From" });
+    await userEvent.clear(from);
+    await userEvent.type(from, "Remi");
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Don't save" }));
+    await waitFor(() => expect(args.onOpenChange).toHaveBeenCalledWith(false));
+    await expect(args.actions!.saveDraft).not.toHaveBeenCalled();
+  },
+};
+
+/** It opens over the page. A button makes it fill the screen. */
+export const FullScreen: Story = {
+  play: async () => {
+    await userEvent.click(await screen.findByRole("button", { name: "Full screen" }));
+    await expect(screen.getByRole("button", { name: "Exit full screen" })).toBeInTheDocument();
+    await waitForAnimations();
   },
 };
 
@@ -296,7 +337,7 @@ export const AutomaticReminder: Story = {
       kind: "reminder",
       guestIds: [],
       to: { group: "pending", tagId: null },
-      automatic: { rsvpBy: "2026-03-07", today: "2026-02-20", days: 3, content: null },
+      automatic: { rsvpBy: "2026-03-07", today: "2026-02-20", days: 3, content: null, on: true, skip: [] },
     },
   },
   play: async () => {
@@ -307,6 +348,39 @@ export const AutomaticReminder: Story = {
     // As it closes, the list puts the focus back on its button. Until then, a click elsewhere loses it.
     await waitFor(() => expect(dialog.getByRole("button", { name: /When$/ })).toHaveFocus());
     await waitForAnimations();
+  },
+};
+
+/** The host can leave guests out, and turn it off. Both save with the rest. */
+export const ChoosingWhoTheReminderGoesTo: Story = {
+  args: AutomaticReminder.args,
+  play: async () => {
+    const dialog = within(await screen.findByRole("dialog", { name: "Reminder to reply" }));
+    await waitForAnimations();
+    await userEvent.click(dialog.getByRole("button", { name: "Change guests" }));
+    await userEvent.click(within(dialog.getByRole("list", { name: "Gets this email" })).getAllByRole("checkbox")[1]);
+    await waitForAnimations();
+  },
+};
+
+export const TurningTheReminderOff: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: AutomaticReminder.args,
+  play: async (context) => {
+    await ChoosingWhoTheReminderGoesTo.play!(context);
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    await expect(screen.getByText("You left out 1 guest.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("switch", { name: "Send this reminder" }));
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(context.args.actions!.saveReminder).toHaveBeenCalledWith(sampleEvent.id, {
+        days: 3,
+        content: null,
+        on: false,
+        skip: [expect.any(String)],
+      }),
+    );
   },
 };
 

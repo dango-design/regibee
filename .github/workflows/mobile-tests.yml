@@ -34,7 +34,8 @@ jobs:
     steps:
       # The app is mobile/ and the files in src/lib it imports through
       # `@shared/*`. Any file in src/lib counts, so there's no second copy of
-      # the list in mobile-update.yml to keep up to date.
+      # the list in mobile-update.yml to keep up to date. The files in
+      # public/.well-known say which links open the app (app-links.test.ts).
       - name: Decide whether the app needs testing
         id: decide
         env:
@@ -57,7 +58,7 @@ jobs:
           while IFS= read -r file; do
             case "$file" in
               *.md) ;;
-              mobile/* | src/lib/* | .github/workflows/mobile-tests.yml) test_app "$file changed" ;;
+              mobile/* | src/lib/* | public/.well-known/* | .github/workflows/mobile-tests.yml) test_app "$file changed" ;;
             esac
           done <<<"$files"
           echo "This pull request changes nothing the app is made of, so there is nothing to test."

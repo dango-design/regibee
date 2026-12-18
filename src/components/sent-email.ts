@@ -2,9 +2,10 @@
 // what was saved, with who got it. The Messages tab shows it for everyone it
 // reached, and a guest's details for that guest alone, greeting them.
 
+import { dayBeforePreview } from "@/components/day-before-dialog";
 import { formatSendTime } from "@/components/event-send-composer";
 import type { SentEmail } from "@/components/sent-email-dialog";
-import { dayBeforeReminderHtml, eventInvitationHtml, guestMessageHtml } from "@/lib/email-templates";
+import { eventInvitationHtml, guestMessageHtml } from "@/lib/email-templates";
 import {
   defaultSendSubject,
   greetingName,
@@ -100,6 +101,32 @@ function greetingFor(send: EventSendSummary, guest: EventGuest, everyone: readon
   );
 }
 
+/** A composer email, greeting one guest. `beforeRsvp` draws it as a guest who hasn't replied gets it. */
+export function sendHtml(
+  from: SendSetup,
+  send: Pick<EventSendSummary, "kind" | "content">,
+  greeting: string,
+  beforeRsvp = false,
+): string {
+  return eventInvitationHtml({
+    guestName: "Guest",
+    hostName: from.hostName,
+    event: (beforeRsvp && from.detailsBeforeRsvp) || from.details,
+    rsvpUrl: "#",
+    giftsUrl: "#",
+    send: {
+      kind: send.kind,
+      content: send.content,
+      greeting,
+      designUrl: from.designUrl,
+      gifts: from.gifts,
+      colors: from.colors,
+      // "Null" is whoever sent it, whom the line names as the host.
+      replyNames: replyNames(send.content, "", from.replyHosts ?? []),
+    },
+  });
+}
+
 /**
  * A send, sent or waiting. With `only`, just that guest's copy. Null when
  * there's nothing to draw it from.
@@ -143,24 +170,8 @@ export function emailFromSend(
       ...(message ? messageNotes(message, context) : []),
       (!only && send.error) || "",
     ].filter(Boolean),
-    html: eventInvitationHtml({
-      guestName: "Guest",
-      hostName: setup.hostName,
-      event: setup.details,
-      rsvpUrl: "#",
-      giftsUrl: "#",
-      send: {
-        kind: send.kind,
-        content: send.content,
-        // Each guest's email has their own name. For everyone's, this shows the first one's.
-        greeting: only ? greetingFor(send, only, guests) : greetingName(recipients[0]?.name ?? "Alex"),
-        designUrl: setup.designUrl,
-        gifts: setup.gifts,
-        colors: setup.colors,
-        // "Null" is whoever sent it, whom the line names as the host.
-        replyNames: replyNames(send.content, "", setup.replyHosts ?? []),
-      },
-    }),
+    // Each guest's email has their own name. For everyone's, this shows the first one's.
+    html: sendHtml(setup, send, only ? greetingFor(send, only, guests) : greetingName(recipients[0]?.name ?? "Alex")),
   };
 }
 
@@ -192,7 +203,7 @@ export function emailFromMessage(context: SentEmailContext, message: EventMessag
       message.kind === "message"
         ? guestMessageHtml({ guestName, hostName, eventTitle: event.title, body: message.body ?? "", rsvpUrl: "#" })
         : message.kind === "reminder" && details
-          ? dayBeforeReminderHtml({ guestName, hostName, event: details, rsvpUrl: "#", note: event.day_before_note })
+          ? dayBeforePreview({ guestName, details, hostName, note: event.day_before_note })
           : null,
     body: message.body,
   };

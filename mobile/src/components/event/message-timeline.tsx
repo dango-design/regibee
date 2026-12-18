@@ -7,7 +7,8 @@
 // (src/components/message-timeline.tsx) has the same rows in the same words.
 // Change both together.
 //
-// A tap on a sent or scheduled email opens it, with who got it. A message the
+// Every email is a card, and a tap opens it: a sent or scheduled one with who
+// got it, and a reminder Regibee sends by itself in its editor. A message the
 // host sent also shows on the invitation, and its "…" menu edits or deletes it
 // there. Each row's buttons follow the host's role (@shared/event-host-roles): a
 // co-host who can only view sees every row, with nothing to change.
@@ -37,13 +38,15 @@ import type { EventPageData } from "@shared/events-page-types";
 import { canEmail } from "@shared/guest-emails";
 import {
   automaticWords,
+  invitationSending,
+  invitedLine,
   messageTimeline,
   sendTitle,
   suggestionWords,
   type InvitationsItem,
   type TimelineItem,
 } from "@shared/message-timeline";
-import { recipientsLine, sendOutcome, sendRecipients } from "@shared/recipients";
+import { recipientsLine, sendOutcome } from "@shared/recipients";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { ConfirmDelete } from "@/components/confirm-delete";
@@ -67,7 +70,7 @@ import {
   timelineSignup,
 } from "@/lib/event-sends-data";
 import { useRunEventAction } from "@/lib/events-data";
-import { spacing, useTheme } from "@/lib/theme";
+import { radius, spacing, useTheme } from "@/lib/theme";
 
 /** More sent rows than this fold, so what's next is still in view. */
 const FOLD_FROM = 9;
@@ -302,6 +305,8 @@ export function MessageTimeline({ data }: { data: EventPageData }) {
       title: words.title,
       badge: item.on ? { label: "Automatic", on: true } : { label: "Off" },
       lines: [words.who, words.why, !reply && event.day_before_note ? `Your note: ${event.day_before_note}` : null],
+      onOpen: canEdit && composes ? edit : undefined,
+      opens: "Opens the reminder",
       button: !canEdit
         ? undefined
         : !item.on
@@ -530,8 +535,8 @@ interface RowProps {
 }
 
 /**
- * One row: what it is, with a line joining it to the next. A tap on the words
- * opens the email. The buttons sit beside and under that part, not inside it:
+ * One row: what it is, with a line joining it to the next. One that opens
+ * something is a card, and a tap on the words opens it. The buttons sit beside and under that part, not inside it:
  * the system draws the "…" menu, so a tappable row around it would take its
  * taps too.
  */
@@ -585,48 +590,62 @@ function Row({
         <Icon name={icon} size={18} color={tone === "done" ? theme.success : tone === "on" ? theme.tint : theme.textTertiary} />
         {last ? null : <View style={[styles.line, { backgroundColor: theme.border }]} />}
       </View>
-      <View style={[styles.words, last && { paddingBottom: 0 }]}>
-        {onOpen ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityHint={opens}
-            onPress={() => {
-              haptic();
-              onOpen();
-            }}
-            style={({ pressed }) => ({ gap: 2, opacity: pressed ? 0.6 : 1 })}
-          >
-            {text}
-          </Pressable>
-        ) : (
-          // One stop for screen readers, like a row that opens.
-          <View accessible style={{ gap: 2 }}>
-            {text}
+      <View
+        style={[
+          styles.card,
+          { borderColor: onOpen || children ? theme.border : "transparent", marginBottom: last ? 0 : spacing.md },
+        ]}
+      >
+        <View style={styles.top}>
+          <View style={styles.words}>
+            {onOpen ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityHint={opens}
+                onPress={() => {
+                  haptic();
+                  onOpen();
+                }}
+                style={({ pressed }) => ({ gap: 2, opacity: pressed ? 0.6 : 1 })}
+              >
+                {text}
+              </Pressable>
+            ) : (
+              // One stop for screen readers, like a row that opens.
+              <View accessible style={{ gap: 2 }}>
+                {text}
+              </View>
+            )}
+            {button ? (
+              <Button
+                title={button.title}
+                accessibilityLabel={button.label}
+                size="small"
+                variant="secondary"
+                disabled={working}
+                onPress={button.onPress}
+                style={styles.button}
+              />
+            ) : null}
           </View>
-        )}
+          {menu.length > 0 && !working ? (
+            <HeaderMenu size="small" accessibilityLabel={`More actions for "${title}"`} title={title} choices={menu} />
+          ) : null}
+        </View>
         {children}
-        {button ? (
-          <Button
-            title={button.title}
-            accessibilityLabel={button.label}
-            size="small"
-            variant="secondary"
-            disabled={working}
-            onPress={button.onPress}
-            style={styles.button}
-          />
-        ) : null}
       </View>
-      {menu.length > 0 && !working ? (
-        <HeaderMenu size="small" accessibilityLabel={`More actions for "${title}"`} title={title} choices={menu} />
-      ) : null}
     </View>
   );
 }
 
+/** Names on a row before "and 12 others", as on the website. */
+const NAMES_SHOWN = 5;
+
 /**
- * Every invitation on one row, since a host often sends them a few at a time.
- * With several sends, each has a line of its own that opens it.
+ * Every invitation in one card, since a host often sends them a few at a time.
+ * Each sending is a row of its own, with who got it, that opens its email.
+ * Guests invited another way are the last row, and a tap lists them all. With
+ * one sending and nobody else, the whole card opens it.
  */
 function InvitationsRow({
   item,
@@ -647,67 +666,98 @@ function InvitationsRow({
   /** Guests not invited yet an email can reach, whoever added them. */
   emailable: number;
 }) {
+  const theme = useTheme();
+  const [listing, setListing] = useState(false);
   const { sends, notInvited } = item;
-  const only = sends.length === 1 ? sends[0] : null;
-  const names = only
-    ? sendRecipients(only, data.guests)
-        .filter((r) => r.result !== "Skipped")
-        .map((r) => r.name)
-    : [];
+  const only = sends.length === 1 && item.otherWays === 0 ? sends[0] : null;
+  const onlySent = only && invitationSending(only, data.guests);
   const unreachable = Math.max(notInvited.length - emailable, 0);
   const errors = [...new Set(sends.map((s) => s.error).filter(Boolean))].join(" ");
+  const others = data.guests.filter((g) => item.otherGuests.includes(g.id)).map((g) => g.name);
+  const inner = [styles.inner, { borderTopColor: theme.border }];
   return (
     <Row
       date={formatDay(item.at)}
       icon="checkCircle"
       tone="done"
       title="Invitation"
-      lines={[
-        only?.content.subject ? subjectOf(only) : null,
-        sends.length > 0
-          ? `${only ? recipientsLine(names, only.sentCount) : `${plural(item.reached, "guest", "guests")} by email`}${item.otherWays > 0 ? `, and ${item.otherWays} more` : ""}`
-          : // By text, in person or by mail, or emailed before sends were kept.
-            `${plural(item.otherWays, "guest", "guests")} invited`,
-        [item.opened > 0 && `${item.opened} may have opened`, `${item.replied} replied`, item.bounced > 0 && `${item.bounced} bounced`]
-          .filter(Boolean)
-          .join(" · "),
-      ]}
+      lines={
+        only && onlySent
+          ? [only.content.subject ? subjectOf(only) : null, recipientsLine(onlySent.names, only.sentCount, NAMES_SHOWN), onlySent.outcome]
+          : [invitedLine(item)]
+      }
       error={errors || null}
       onOpen={only ? () => onOpen(only) : undefined}
       button={onInvite ? { title: `Invite ${inviting}`, label: `Invite ${plural(inviting, "guest", "guests")}`, onPress: onInvite } : undefined}
     >
-      {sends.length > 1
-        ? sends.map((send) => (
-            <Pressable
-              key={send.id}
-              accessibilityRole="button"
-              accessibilityHint="Opens the email"
-              onPress={() => {
-                haptic();
-                onOpen(send);
-              }}
-              style={({ pressed }) => [styles.sendLine, { opacity: pressed ? 0.6 : 1 }]}
-            >
-              <Text variant="footnote" tone="secondary">
-                <Text variant="footnote" tone="tint" style={{ fontWeight: "600" }}>
-                  {formatDay(send.sentAt ?? send.createdAt)} to {plural(send.sentCount, "guest", "guests")}
-                </Text>
-                {send.content.subject ? ` · ${send.content.subject}` : ""}
-              </Text>
-            </Pressable>
-          ))
-        : null}
-      {notInvited.length > 0 ? (
-        <Text variant="footnote" style={{ fontWeight: "600" }}>
-          {notInvited.length === 1 ? "1 guest isn't invited yet" : `${notInvited.length} guests aren't invited yet`}
-          {/* The button only counts guests an email can reach, and that the viewer can invite. */}
-          {unreachable > 0 ? (
-            <Text variant="footnote" tone="tertiary" style={{ fontWeight: "400" }}>
-              {" "}
-              · {unreachable} can&apos;t be emailed
+      {only
+        ? null
+        : sends.map((send) => {
+            const { names, outcome } = invitationSending(send, data.guests);
+            return (
+              <Pressable
+                key={send.id}
+                accessibilityRole="button"
+                accessibilityHint="Opens the email"
+                onPress={() => {
+                  haptic();
+                  onOpen(send);
+                }}
+                style={({ pressed }) => [...inner, { opacity: pressed ? 0.6 : 1 }]}
+              >
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text variant="subhead" style={{ fontWeight: "600" }}>
+                    Emailed {plural(send.sentCount, "guest", "guests")} on {formatDay(send.sentAt ?? send.createdAt)}
+                  </Text>
+                  {[send.content.subject, names.length > 0 && recipientsLine(names, send.sentCount, NAMES_SHOWN), outcome].map((line) =>
+                    line ? (
+                      <Text key={line} variant="footnote" tone="secondary">
+                        {line}
+                      </Text>
+                    ) : null,
+                  )}
+                </View>
+                <Icon name="chevronRight" size={14} color={theme.textTertiary} />
+              </Pressable>
+            );
+          })}
+      {item.otherWays > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: listing }}
+          onPress={() => {
+            haptic();
+            setListing(!listing);
+          }}
+          style={({ pressed }) => [...inner, { opacity: pressed ? 0.6 : 1 }]}
+        >
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text variant="subhead" style={{ fontWeight: "600" }}>
+              {`${plural(item.otherWays, "guest", "guests")} invited${sends.length > 0 ? " another way" : ""}`}
             </Text>
-          ) : null}
-        </Text>
+            <Text variant="footnote" tone="secondary">
+              By text, in person or by mail, or by an older email
+            </Text>
+            <Text variant="footnote" tone="secondary">
+              {listing ? others.join(", ") : recipientsLine(others, item.otherWays, NAMES_SHOWN)}
+            </Text>
+          </View>
+          <Icon name={listing ? "chevronUp" : "chevronDown"} size={14} color={theme.textTertiary} />
+        </Pressable>
+      ) : null}
+      {notInvited.length > 0 ? (
+        <View style={inner}>
+          <Text variant="footnote" style={{ flex: 1, fontWeight: "600" }}>
+            {notInvited.length === 1 ? "1 guest isn't invited yet" : `${notInvited.length} guests aren't invited yet`}
+            {/* The button only counts guests an email can reach, and that the viewer can invite. */}
+            {unreachable > 0 ? (
+              <Text variant="footnote" tone="tertiary" style={{ fontWeight: "400" }}>
+                {" "}
+                · {unreachable} can&apos;t be emailed
+              </Text>
+            ) : null}
+          </Text>
+        </View>
       ) : null}
     </Row>
   );
@@ -718,10 +768,12 @@ const styles = StyleSheet.create({
   today: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginBottom: spacing.lg },
   todayLine: { flex: 1, height: StyleSheet.hairlineWidth, opacity: 0.5 },
   row: { flexDirection: "row", gap: spacing.md },
-  rail: { width: 20, alignItems: "center", gap: spacing.xs, paddingBottom: spacing.xs },
+  rail: { width: 20, alignItems: "center", gap: spacing.xs, paddingTop: spacing.md, paddingBottom: spacing.xs },
   line: { flex: 1, width: 1 },
-  words: { flex: 1, gap: spacing.xs, paddingBottom: spacing.lg },
+  card: { flex: 1, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.lg },
+  top: { flexDirection: "row", gap: spacing.sm, padding: spacing.md },
+  words: { flex: 1, gap: spacing.xs },
   title: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: spacing.sm, rowGap: 2 },
   button: { alignSelf: "flex-start", marginTop: spacing.xs },
-  sendLine: { minHeight: 32, justifyContent: "center" },
+  inner: { flexDirection: "row", alignItems: "center", gap: spacing.sm, padding: spacing.md, borderTopWidth: StyleSheet.hairlineWidth },
 });

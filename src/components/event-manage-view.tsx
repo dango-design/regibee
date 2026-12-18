@@ -221,6 +221,7 @@ export function EventManageView({
           setup={data.sendSetup}
           tags={data.tags ?? []}
           signup={timelineSignup}
+          signupsByGuest={data.signupsByGuest}
           mailedExchange={Boolean(exchange?.mailed)}
           guestsOnly={guestsOnly}
           replyToEmail={data.replyToEmail}

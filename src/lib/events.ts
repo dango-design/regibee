@@ -112,6 +112,9 @@ export interface EventDetails {
   rsvp_reminder_days?: number | null;
   /** The host's own words for that reminder (SendContent), or null for the latest invitation's look. */
   rsvp_reminder_content?: unknown;
+  /** Ids of the guests the host left out of that reminder, and of the day-before one (automaticGuests in src/lib/message-timeline.ts). */
+  rsvp_reminder_skip?: string[] | null;
+  day_before_skip?: string[] | null;
   /** The timeline's suggestions the host turned down (src/lib/message-timeline.ts). */
   dismissed_suggestions?: string[] | null;
   /** The reply-by date that reminder last went out for. */

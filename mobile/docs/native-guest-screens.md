@@ -32,7 +32,7 @@ The app shows other people's lists, events, profiles, group gifts and invite lin
 
 ## Signed out
 
-A signed-out app opens these pages from Android App Links and from links shared to it. Built: the invitation and the list are native signed out too.
+A signed-out app opens these pages from links on `www.regibee.com` (Android App Links and iPhone Universal Links) and from links shared to it. Built: the invitation and the list are native signed out too.
 
 - The website lets the app call a short allowlist of guest loaders and actions without a signed-in account: `src/lib/app-guest-calls.ts`, which the app shares through `@shared/*`. They are the ones the website's guest pages let anyone use: the `invitationPage`, `publicList`, `profilePage` and `groupGiftPage` loaders, the five for invite links, and `events.submitRsvp`, `registry.reserveItem`, `confirmGift`, `releaseGift`, `contributeToCashFund`, `coverParentPurchasedItem` and `suggestItem`. Everything else still needs a signed-in account, starting a group gift included, as on the website, and `src/lib/app-guest-calls.test.ts` checks every loader and action the routes know against the list.
 - Who's calling: a signed-in account's token may call everything. An anonymous guest session's token may call the guest loaders and actions. No token may call the guest loaders only. `identifyAppCaller` in `src/lib/app-request.ts` tells them apart, and with no token `createClient()` returns a client with no session that still ignores cookies.
