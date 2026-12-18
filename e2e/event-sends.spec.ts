@@ -633,6 +633,8 @@ test("a potluck suggests a nudge to the guests coming who haven't signed up", as
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
   await expect(page.getByText("1 guest is coming and hasn't signed up")).toBeVisible();
   const composer = await openComposer(page, "Write sign-up reminder");
+  // It suggests a week before the event. The host sends it now instead.
+  await expect(composer.getByLabel("Day")).toHaveValue("2027-03-07");
   await composer.getByRole("radio", { name: "Now" }).click();
   await sendFromComposer(page);
   const email = await waitForEmail(nessa.email, `What can you bring to ${event.title}?`);

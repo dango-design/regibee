@@ -133,7 +133,6 @@ export const WritingASuggestion: Story = {
     const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
     await expect(dialog.getByRole("button", { name: /^Coming, not signed up yet.*Send to$/ })).toBeInTheDocument();
     await expect(dialog.getByRole("radio", { name: "Later" })).toBeChecked();
-    await expect(dialog.getByLabelText("Day")).toHaveValue("2026-03-07");
     await expect(dialog.getByRole("textbox", { name: "Message" })).toHaveValue("We still need a few things. Pick one when you get a minute.");
   },
 };

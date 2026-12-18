@@ -120,9 +120,11 @@ export const MessagesTab: Story = {
   parameters: onTab("messages"),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/^Reminder to RSVP · Sends automatically /)).toBeVisible();
-    await expect(canvas.getByText("Reminder the day before · Sends automatically Fri, Mar 13")).toBeVisible();
-    await expect(canvas.getByRole("link", { name: "Change: Reminder the day before" })).toBeVisible();
+    // The two reminders Regibee will send by itself, before they go.
+    const next = within(canvas.getByRole("list", { name: "Coming up" }));
+    await expect(next.getByText("3 days before the RSVP deadline")).toBeVisible();
+    await expect(next.getByRole("button", { name: "Edit reminder to reply" })).toBeVisible();
+    await expect(next.getByRole("button", { name: "Edit day-before reminder" })).toBeVisible();
   },
 };
 
