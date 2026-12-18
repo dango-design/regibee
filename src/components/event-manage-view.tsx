@@ -8,8 +8,8 @@
 // Comments and Settings, plus Sign-ups and Gift exchange once the host adds
 // one. The event's details change in place on the Overview, its note about
 // gifts on Gifts, and how guests RSVP on Settings (EventSettingsProvider,
-// src/components/setting-rows.tsx). The design, the linked lists and the gift
-// exchange open their section of the edit page.
+// src/components/setting-rows.tsx). The design and the linked lists open their
+// section of the edit page.
 //
 // With `readOnly`, everything is shown and the support team can look through
 // all of it, but nothing that changes the event can be clicked
@@ -27,7 +27,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { cancellationRecipients, skippedForBounces } from "@/lib/event-updates";
+import { cancellationRecipients, dayBeforeReminderDate, skippedForBounces } from "@/lib/event-updates";
 import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyLinkButton } from "@/components/copy-link-button";
@@ -47,9 +47,9 @@ import { EventGiftsPanel } from "@/components/event-gifts-panel";
 import { EventSettingsPanel } from "@/components/event-settings-panel";
 import { EventSettingsProvider } from "@/components/setting-rows";
 import { joinMode, spotsLeft } from "@/lib/event-rsvp-rules";
-import { exchangeKind } from "@/lib/events";
+import { exchangeKind, formatShortEventDate } from "@/lib/events";
 import { offersHidingGifts } from "@/lib/gifts";
-import { editSectionHref } from "@/lib/edit-event-sections";
+import { designerHref, editSectionHref } from "@/lib/edit-event-sections";
 import { giftsTabLabel } from "@/lib/event-gifts";
 import { eventTabs, type EventTab } from "@/lib/event-tabs";
 import { usuallyHasGifts } from "@/lib/occasions";
@@ -121,6 +121,8 @@ export function EventManageView({
     exchange: Boolean(exchange && status),
     comments: Boolean(comments),
   });
+
+  const reminderDay = dayBeforeReminderDate(event, exchange, today);
 
   const content: Record<EventTab, ReactNode> = {
     overview: (
@@ -206,6 +208,7 @@ export function EventManageView({
           guestsOnly={joinMode(event) === "ask" || Boolean(event.hide_address)}
           details={data.sendSetup?.details}
           remindDayBefore={event.remind_day_before ?? true}
+          reminderOn={reminderDay && formatShortEventDate(reminderDay)}
           canChangeReminder={!viewOnly && !readOnly}
         />
       </div>
@@ -248,7 +251,6 @@ export function EventManageView({
           status={status}
           guests={guests}
           exclusions={exclusions}
-          editHref={editSectionHref(editPath, "exchange", "exchange")}
           emailAbout={emailAbout}
         />
       </ReadOnly>
@@ -269,7 +271,8 @@ export function EventManageView({
         event={event}
         answerCounts={answerCounts(guests.map((g) => g.answers))}
         mealTrain={mealTrain}
-        exchangeHref={exchange || mealTrain ? null : editSectionHref(editPath, "exchange", "settings")}
+        exchange={exchange}
+        designHref={viewOnly || readOnly ? null : designerHref(editPath, "settings")}
         hosts={
           <ReadOnly on={readOnly}>
             <EventCoHosts eventId={event.id} hosts={hosts} invites={invites} viewerId={data.viewerId} emailAbout={emailAbout} />

@@ -47,7 +47,6 @@ import {
   exchangeKind,
   formatEventDate,
   isEmail,
-  isExchangeKind,
   MAX_GUESTS_PER_EVENT,
   MAX_MORE_LISTS,
   MAX_PARTY_SIZE_LIMIT,
@@ -55,12 +54,11 @@ import {
   summarizeRsvps,
   type EventDetails,
   type EventGuest,
-  type ExchangeKind,
   type GiftExchange,
   type ParsedGuest,
   type RsvpStatus,
 } from "@/lib/events";
-import { isAddressAudience, type AddressAudience } from "@/lib/exchange-addresses";
+import { readExchangeForm, readExchangeSettings, type ExchangeForm } from "@/lib/exchange-settings";
 import { drawNames, orderedPair, type Pair } from "@/lib/gift-exchange";
 import {
   admitFamily,
@@ -170,7 +168,7 @@ import { photoAskFor } from "@/lib/photo-ask-server";
 import { DEFAULT_LIST_VISIBILITY } from "@/lib/list-access";
 import { insertRegistry } from "@/lib/registry-create";
 import { keepOnlyHosts, readShownHosts, shownHostsColumns, type ShownHost } from "@/lib/shown-hosts";
-import { DATE_PATTERN, dateField, olderBuildGroups, readEventForm, readEventSettings, text } from "@/lib/event-form-data";
+import { DATE_PATTERN, olderBuildGroups, readEventForm, readEventSettings, text } from "@/lib/event-form-data";
 import { VIEW_ONLY_ERROR, canHandOffTo, isCoHostRole, readCoHostRole, type CoHostRole } from "@/lib/event-host-roles";
 import { canAskForEmailChange, emailChangeProblem, readRequestedEmail } from "@/lib/guest-email-change";
 
@@ -251,46 +249,6 @@ function newHouseholdId(): string {
 }
 
 // ── Reading the event form (src/lib/event-form-data.ts has the rest) ──
-
-type ExchangeForm =
-  | { enabled: false }
-  | {
-      enabled: true;
-      kind: ExchangeKind;
-      budget: string | null;
-      draw_by: string | null;
-      mailed: boolean;
-      /** Everyone gives everyone, with mailed gifts: who sees each address. */
-      address_audience?: AddressAudience;
-      /** A name draw: whether people in one family can draw each other. Missing keeps it. */
-      family_can_draw?: boolean;
-    };
-
-// The gift exchange settings. Missing fields mean the form didn't include
-// them, which leaves the exchange as it is.
-function readExchangeForm(formData: FormData): ExchangeForm | null | { error: string } {
-  const enabled = formData.get("exchangeEnabled");
-  if (enabled === null) return null;
-  if (enabled !== "true") return { enabled: false };
-  const rawKind = formData.get("exchangeKind");
-  const kind: ExchangeKind = isExchangeKind(rawKind) ? rawKind : "draw";
-  const drawBy = dateField(formData, "exchangeDrawBy");
-  if (drawBy === "invalid") return { error: "The draw date doesn't look right." };
-  // Everyone gives everyone has no draw. Either kind can mail its gifts.
-  const mailed = formData.get("exchangeMailed") === "true";
-  const rawAudience = formData.get("exchangeAddresses");
-  const familyCanDraw = formData.get("exchangeFamilyCanDraw");
-  return {
-    enabled: true,
-    kind,
-    budget: text(formData, "exchangeBudget", 40),
-    draw_by: kind === "draw" ? drawBy : null,
-    mailed,
-    ...(kind === "everyone" && mailed && isAddressAudience(rawAudience) ? { address_audience: rawAudience } : {}),
-    // Older app builds don't send it, which keeps what's saved.
-    ...(familyCanDraw !== null ? { family_can_draw: familyCanDraw === "true" } : {}),
-  };
-}
 
 // ── Linked registries ────────────────────────────────────────
 
@@ -663,6 +621,27 @@ export async function updateEventSettings(
   if (saved.error !== null) return { error: saved.error };
   await afterEventChanges(access, saved.nextEvent);
   return { error: null, change: saved.change };
+}
+
+/**
+ * Saves the gift exchange settings someone changed on the event's Settings
+ * tab, or turns the exchange on or off (src/lib/exchange-settings.ts). The
+ * rest stay as they are, as with updateEventSettings.
+ */
+export async function updateExchangeSettings(eventId: string, formData: FormData): Promise<Result> {
+  const access = await requireEventManager(eventId);
+  if (access.error !== null) return { error: access.error };
+  const form = readExchangeSettings(formData, await getGiftExchange(eventId));
+  if (!form) return { error: null };
+  if ("error" in form) return { error: form.error };
+  // A meal train has no get-together to give gifts at, so its page offers none.
+  if (form.enabled && hidesAddressUntilSignup(access.event.event_type)) {
+    return { error: "A meal train can't have a gift exchange." };
+  }
+  const saved = await saveExchange(eventId, form);
+  if (saved.error) return { error: saved.error };
+  await afterEventChanges(access, access.event);
+  return { error: null };
 }
 
 type EventAccess = Extract<Awaited<ReturnType<typeof requireEventManager>>, { error: null }>;

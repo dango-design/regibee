@@ -23,11 +23,21 @@ import { openComposer, sendTo, sendWhen } from "@/lib/event-sends-data";
 import { useRunEventAction } from "@/lib/events-data";
 import { spacing, useTheme } from "@/lib/theme";
 
-export function SendsPanel({ data, viewOnly }: { data: EventPageData; viewOnly: boolean }) {
+export function SendsPanel({
+  data,
+  viewOnly,
+  onChangeReminder,
+}: {
+  data: EventPageData;
+  viewOnly: boolean;
+  /** Opens Settings, where the automatic reminder is. */
+  onChangeReminder: () => void;
+}) {
   const theme = useTheme();
   const { run } = useRunEventAction();
   const sends = data.sends ?? [];
   const eventId = data.event.id;
+  const autoReminderOn = data.sendSetup?.autoReminderOn;
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -130,9 +140,19 @@ export function SendsPanel({ data, viewOnly }: { data: EventPageData; viewOnly: 
           {error}
         </Text>
       ) : null}
-      {ordered.length > 0 ? (
+      {autoReminderOn || ordered.length > 0 ? (
         <View style={{ gap: spacing.sm }}>
           <Divider />
+          {autoReminderOn ? (
+            <EmailCard
+              title={defaultSendSubject("reminder", data.event.title)}
+              icon="clock"
+              to="guests who haven't replied"
+              detail={`Reminder to RSVP · Sends automatically ${autoReminderOn}`}
+              opens="Opens Settings, where you can change it"
+              onOpen={viewOnly ? undefined : onChangeReminder}
+            />
+          ) : null}
           {ordered.map((send) => {
             const subject = send.content.subject || defaultSendSubject(send.kind, data.event.title);
             const menu = menuFor(send);

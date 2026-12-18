@@ -25,7 +25,6 @@ const meta: Meta<typeof ExchangeManager> = {
   parameters: { layout: "padded" },
   args: {
     eventId: sampleExchangeEvent.id,
-    editHref: "#",
     emailAbout: {
       hostName: "Sally Owens",
       eventTitle: sampleExchangeEvent.title,

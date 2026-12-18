@@ -22,7 +22,7 @@ import { getGiftExchange, getSignupSheet } from "@/lib/events-server";
 import { sendDayBeforeReminders } from "@/lib/email";
 import { sendAutomaticReminder } from "@/lib/event-sends-server";
 import { sendExchangeAssignments } from "@/lib/event-email";
-import { emailedGuestIds, familyEmails } from "@/lib/event-updates";
+import { dayBeforeSubject, emailedGuestIds, familyEmails } from "@/lib/event-updates";
 import { RSVP_REMINDER_DAYS, addDays, isDaysBefore, isTomorrowFor } from "@/lib/event-updates";
 import { daysUntil, retryStillUseful, type ReminderKind } from "@/lib/event-reminder-retries";
 import { claimsByGuest, describeClaim } from "@/lib/signups";
@@ -127,7 +127,7 @@ async function remindDayBefore(event: EventDetails, only?: Set<string>): Promise
     sent_by: null,
     kind: "reminder",
     audience: "going",
-    subject: `Tomorrow: ${event.title}`.slice(0, 150),
+    subject: dayBeforeSubject(event.title).slice(0, 150),
     recipients: sent,
     guest_ids: emailedGuestIds(going, sent),
   });

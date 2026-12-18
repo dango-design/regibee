@@ -17,6 +17,7 @@ import { PlaceFields, type PlaceValue } from "@/components/place-fields";
 import { RsvpQuestionsEditor } from "@/components/rsvp-questions-editor";
 import { SettingForm } from "@/components/setting-rows";
 import { GUEST_LIST_GROUPS, guestListGroups, type GuestListGroup } from "@/lib/event-guest-list";
+import { addressFieldHint } from "@/lib/event-rsvp-rules";
 import { EVENT_TYPE_OPTIONS, timeZoneOptions, type EventDetails } from "@/lib/events";
 import type { EventFormHost } from "@/lib/events-page-types";
 import type { RsvpQuestion } from "@/lib/rsvp-questions";
@@ -110,7 +111,7 @@ export function PlaceEditor({
           value={place}
           onChange={setPlace}
           namePlaceholder={`e.g., "Grandma's house" or "The Garden Room"`}
-          addressHint={event.hide_address ? "Only guests see it." : "Only people with the event link see it."}
+          addressHint={addressFieldHint(Boolean(event.hide_address))}
         />
       )}
     </SettingForm>
@@ -187,7 +188,7 @@ export function GuestLimitEditor({ capacity, onDone }: Done & { capacity: number
   return (
     <SettingForm
       settings={{ capacity: limit }}
-      note="Past it, people who say yes join a waitlist. Raising it lets them in and emails them."
+      note="Raising it lets people in from the waitlist and emails them."
       onDone={onDone}
     >
       <Input
@@ -197,17 +198,16 @@ export function GuestLimitEditor({ capacity, onDone }: Done & { capacity: number
         value={limit}
         onChange={setLimit}
         placeholder="No limit"
-        className="sm:max-w-60"
       />
     </SettingForm>
   );
 }
 
-export function ReplyByEditor({ rsvpBy, onDone }: Done & { rsvpBy: string | null }) {
+export function DeadlineEditor({ rsvpBy, onDone }: Done & { rsvpBy: string | null }) {
   const [date, setDate] = useState(rsvpBy ?? "");
   return (
     <SettingForm settings={{ rsvpBy: date }} onDone={onDone}>
-      <Input aria-label="Reply by" type="date" value={date} onChange={setDate} className="sm:max-w-60" />
+      <Input aria-label="RSVP deadline" type="date" value={date} onChange={setDate} />
     </SettingForm>
   );
 }
@@ -232,7 +232,7 @@ export function GuestListGroupsEditor({
   const [groups, setGroups] = useState<GuestListGroup[]>(() => guestListGroups(event));
   return (
     <SettingForm settings={{ guestListGroups: groups.join(",") }} onDone={onDone}>
-      <div role="group" aria-label="Who it lists" className="flex flex-wrap gap-x-5 gap-y-2">
+      <div role="group" aria-label="Who it lists" className="grid grid-cols-2 gap-x-5 gap-y-2">
         {GUEST_LIST_GROUPS.map((group) => {
           const on = groups.includes(group.value);
           return (
@@ -251,6 +251,24 @@ export function GuestListGroupsEditor({
           );
         })}
       </div>
+    </SettingForm>
+  );
+}
+
+export function ExchangeBudgetEditor({ budget, onDone }: Done & { budget: string | null }) {
+  const [amount, setAmount] = useState(budget ?? "");
+  return (
+    <SettingForm settings={{ exchangeBudget: amount }} onDone={onDone}>
+      <Input aria-label="Budget" value={amount} onChange={setAmount} maxLength={40} placeholder="$25" />
+    </SettingForm>
+  );
+}
+
+export function DrawDateEditor({ drawBy, onDone }: Done & { drawBy: string | null }) {
+  const [date, setDate] = useState(drawBy ?? "");
+  return (
+    <SettingForm settings={{ exchangeDrawBy: date }} onDone={onDone}>
+      <Input aria-label="Draw names by" type="date" value={date} onChange={setDate} />
     </SettingForm>
   );
 }

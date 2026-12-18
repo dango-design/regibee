@@ -12,13 +12,14 @@ import { CalendarClock, FilePen, Inbox, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { EmailRow, SentEmailDialog, type SentEmail } from "@/components/sent-email-dialog";
+import { AutomaticEmailRow, EmailRow, SentEmailDialog, type SentEmail } from "@/components/sent-email-dialog";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { EventSendComposer, formatSendTime, type ComposerStart, type SendActions } from "@/components/event-send-composer";
 import { answerFrom } from "@/lib/action-answer";
 import { eventInvitationHtml } from "@/lib/email-templates";
 import { defaultSendSubject, greetingName, replyNames, sendFromName, sendKindLabel, type EventSendSummary } from "@/lib/event-sends";
+import { SETTINGS_PART } from "@/lib/event-tabs";
 import { recipientsLine, sendOutcome, sendRecipients } from "@/lib/recipients";
 import type { EventGuest } from "@/lib/events";
 import type { GuestTag } from "@/lib/guest-tags";
@@ -164,8 +165,17 @@ export function EventOutbox({
         </div>
 
       </CardContent>
-      {ordered.length > 0 && (
+      {(setup.autoReminderOn || ordered.length > 0) && (
         <ul className="divide-y divide-secondary border-t border-secondary">
+          {setup.autoReminderOn && (
+            <AutomaticEmailRow
+              title={defaultSendSubject("reminder", setup.details.title)}
+              to="guests who haven't replied"
+              what="Reminder to RSVP"
+              on={setup.autoReminderOn}
+              part={readOnly ? null : SETTINGS_PART.rsvps}
+            />
+          )}
           {ordered.map((send) => {
             const subject = subjectOf(send);
             const Icon = send.status === "draft" ? FilePen : send.status === "scheduled" ? CalendarClock : null;

@@ -1,8 +1,8 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Crown, Eye, Link2, Loader2, LogOut, Pencil, Send, UserMinus, X } from "lucide-react";
+import { Check, Crown, Eye, Link2, Loader2, LogOut, Pencil, Send, UserMinus, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -76,7 +76,9 @@ function roleOf(host: { isOwner: boolean; role?: EventHostRole }): EventHostRole
  * host's event page. Changing a co-host's role, handing them the event,
  * removing them, leaving and taking back an invitation are in each row's
  * "…" menu, so they can't be clicked by accident. Handing off, removing and
- * leaving ask first. A co-host who can only view sees the hosts and can leave.
+ * leaving ask first. The fields for inviting someone stay behind a button,
+ * since it's done once or twice per event. A co-host who can only view sees
+ * the hosts and can leave.
  */
 export function EventCoHosts({ eventId, hosts, invites, viewerId, emailAbout, actions: overrides }: EventCoHostsProps) {
   const router = useRouter();
@@ -87,6 +89,21 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, emailAbout, ac
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
   const inviteHeading = useId();
+  const [inviting, setInviting] = useState(false);
+  const inviteForm = useRef<HTMLFormElement>(null);
+  const inviteButton = useRef<HTMLButtonElement>(null);
+  // The keyboard goes to the fields when they open, and back to the button when they close.
+  const wasInviting = useRef(false);
+  useEffect(() => {
+    if (inviting) inviteForm.current?.querySelector<HTMLInputElement>('input[type="email"]')?.focus();
+    else if (wasInviting.current) inviteButton.current?.focus();
+    wasInviting.current = inviting;
+  }, [inviting]);
+  const closeInvite = () => {
+    setInviting(false);
+    setEmail("");
+    setError("");
+  };
   const viewerHost = hosts.find((h) => h.userId === viewerId);
   const viewerRole: EventHostRole | null = viewerHost ? roleOf(viewerHost) : null;
   const canInvite = canEditEvent(viewerRole);
@@ -155,7 +172,7 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, emailAbout, ac
       () => answerFrom(actions.invite(eventId, address, role), MAY_HAVE_SAVED),
       `Invited ${address} to co-host`,
     );
-    if (invited) setEmail("");
+    if (invited) closeInvite();
   };
 
   const copyLink = async () => {
@@ -246,9 +263,24 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, emailAbout, ac
             </li>
           ))}
         </ul>
-        {canInvite && (
+        {canInvite && !inviting && (
+          <Button
+            ref={inviteButton}
+            type="button"
+            variant="outline"
+            size="sm"
+            className="self-start"
+            onClick={() => setInviting(true)}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <UserPlus aria-hidden="true" className="size-4" />
+              Invite a co-host
+            </span>
+          </Button>
+        )}
+        {canInvite && inviting && (
           // What they can do, then who, then send: the same order as the app.
-          <form onSubmit={invite} aria-labelledby={inviteHeading} className="flex flex-col gap-3 border-t border-secondary pt-3">
+          <form ref={inviteForm} onSubmit={invite} aria-labelledby={inviteHeading} className="flex flex-col gap-3 border-t border-secondary pt-3">
             <h3 id={inviteHeading} className="text-sm font-medium text-primary">
               Invite a co-host
             </h3>
@@ -276,6 +308,9 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, emailAbout, ac
                   {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
                   Send invite
                 </span>
+              </Button>
+              <Button type="button" variant="outline" disabled={busy} onClick={closeInvite}>
+                Cancel
               </Button>
               <button
                 type="button"
