@@ -31,10 +31,20 @@ import { ADDRESS_AUDIENCES, addressAudience, type AddressAudience } from "@/lib/
 import { giftNoteUse } from "@/lib/event-gifts";
 import { offersHidingGifts } from "@/lib/gifts";
 import { startingExchange } from "@/lib/occasions";
-import { isJoinMode, JOIN_MODES, joinMode, type JoinMode } from "@/lib/event-rsvp-rules";
+import {
+  ADDRESS_HIDDEN_HINT,
+  addressFieldHint,
+  addressViewerChoices,
+  isJoinMode,
+  JOIN_MODES,
+  joinMode,
+  joinModeHint,
+  type JoinMode,
+} from "@/lib/event-rsvp-rules";
 import {
   DEFAULT_GUEST_LIST_GROUPS,
   GUEST_LIST_GROUPS,
+  GUEST_LIST_HINT,
   GUEST_LIST_WHEN,
   guestListGroups,
   type GuestListGroup,
@@ -77,7 +87,7 @@ import {
 } from "@/lib/event-steps";
 import { isFinishedDate } from "@/lib/step-nav";
 import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
-import { savedEditHref, type EditEventSection } from "@/lib/edit-event-sections";
+import { type EditEventSection } from "@/lib/edit-event-sections";
 import {
   SECTION_NAV_GRID,
   SECTION_SCROLL_MARGIN,
@@ -591,7 +601,6 @@ export function EventForm({
     return data;
   };
 
-  const afterSave = savedEditHref(backTo, only, exchangeOn);
 
   // ── Unsaved changes ──────────────────────────────────────────
 
@@ -672,7 +681,7 @@ export function EventForm({
         setPendingChange(result.change);
         return;
       }
-      leave(afterSave);
+      leave(backTo);
       return;
     }
 
@@ -1082,14 +1091,16 @@ export function EventForm({
   );
 
   /**
-   * Under the address: whether only guests see it. Next to what it hides, not
+   * Under the address: who sees it. Next to what it hides, not
    * among the RSVP settings.
    */
   const hideAddressField = (
-    <Checkbox
-      isSelected={hideAddress}
-      onChange={setHideAddress}
-      label={<span className="font-normal">Show the address and video link only to guests</span>}
+    <SelectField
+      label="Who sees the address and video link"
+      value={hideAddress ? "guests" : "anyone"}
+      onChange={(value) => setHideAddress(value === "guests")}
+      options={addressViewerChoices(join)}
+      hint={hideAddress ? ADDRESS_HIDDEN_HINT : undefined}
       className="sm:col-span-2"
     />
   );
@@ -1098,11 +1109,17 @@ export function EventForm({
   const rsvpFields = (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Input label="Reply by (optional)" type="date" value={rsvpBy} onChange={setRsvpBy} />
+        <Input
+          label="RSVP deadline (optional)"
+          type="date"
+          value={rsvpBy}
+          onChange={setRsvpBy}
+          hint="The invitation asks guests to reply by this date."
+        />
         {/* A dropdown, not a number field: it also offers No limit. */}
         <SelectField
           label="People per RSVP"
-          hint="Including the guest."
+          hint="Including the guest. You can give one guest a different number later."
           value={maxPartySize}
           onChange={setMaxPartySize}
           options={partySizeOptions}
@@ -1122,7 +1139,7 @@ export function EventForm({
           value={join}
           onChange={(value) => setJoin(isJoinMode(value) ? value : "open")}
           options={JOIN_MODES.map((mode) => ({ value: mode.value, label: mode.label }))}
-          hint={join === "ask" ? "You approve each person. Guests you invite with their own link don't ask." : undefined}
+          hint={joinModeHint(join)}
         />
       </div>
       <Checkbox
@@ -1134,7 +1151,8 @@ export function EventForm({
         <Checkbox
           isSelected={closeAtRsvpBy}
           onChange={setCloseAtRsvpBy}
-          label={<span className="font-normal">Close RSVPs after the reply-by date</span>}
+          label={<span className="font-normal">Stop taking RSVPs after the deadline</span>}
+          hint="If it's off, guests can still reply or change their answer until the event."
         />
       )}
       <fieldset>
@@ -1144,7 +1162,7 @@ export function EventForm({
             isSelected={showGuestList}
             onChange={setShowGuestList}
             label={<span className="font-normal">Guests see the guest list</span>}
-            hint="Their names, to other guests on the list."
+            hint={GUEST_LIST_HINT}
           />
           {showGuestList && (
             <div className="flex flex-col gap-4 pl-7">
@@ -1167,7 +1185,7 @@ export function EventForm({
               </fieldset>
               <div className="sm:w-1/2 sm:pr-2">
                 <SelectField
-                  label="When"
+                  label="When guests see it"
                   value={afterRsvp ? "after" : "before"}
                   onChange={(value) => setAfterRsvp(value === "after")}
                   options={GUEST_LIST_WHEN}
@@ -1215,7 +1233,7 @@ export function EventForm({
             <Checkbox
               isSelected={autoRsvpReminder}
               onChange={setAutoRsvpReminder}
-              label={<span className="font-normal">Remind guests who haven&apos;t replied, 3 days before the reply-by date</span>}
+              label={<span className="font-normal">Email guests who haven&apos;t replied, 3 days before the deadline</span>}
             />
           )}
           <Checkbox
@@ -1426,7 +1444,7 @@ export function EventForm({
                 value={place}
                 onChange={setPlace}
                 namePlaceholder={`e.g., "Grandma's house"`}
-                addressHint={hideAddress ? "Only guests see it." : "Only people with the event link see it."}
+                addressHint={addressFieldHint(hideAddress)}
                 fieldClassName="sm:col-span-2"
               />
               {videoField}
@@ -1617,7 +1635,7 @@ export function EventForm({
               value={place}
               onChange={setPlace}
               namePlaceholder={`e.g., "Grandma's house" or "The Garden Room"`}
-              addressHint={hideAddress ? "Only guests see it." : "Only people with the event link see it."}
+              addressHint={addressFieldHint(hideAddress)}
             />
             {videoField}
             {hideAddressField}
@@ -1703,7 +1721,7 @@ export function EventForm({
           eventId={eventId}
           change={pendingChange}
           actions={changeActions}
-          onDone={() => leave(afterSave)}
+          onDone={() => leave(backTo)}
         />
       )}
     </div>

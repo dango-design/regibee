@@ -15,10 +15,11 @@ import { RowActionsMenu } from "@/components/row-actions-menu";
 import { EventTabLink } from "@/components/event-tabs";
 import { ReadOnly } from "@/components/read-only";
 import { WithEmailPreview } from "@/components/email-pane";
-import { EmailRow, SentEmailDialog, type SentEmail } from "@/components/sent-email-dialog";
+import { AutomaticEmailRow, EmailRow, SentEmailDialog, type SentEmail } from "@/components/sent-email-dialog";
 import { SITE_UPDATED_COPY, answerFrom } from "@/lib/action-answer";
 import { dayBeforeReminderHtml, guestMessageHtml } from "@/lib/email-templates";
 import type { EventEmailDetails } from "@/lib/event-sends";
+import { SETTINGS_PART } from "@/lib/event-tabs";
 import type { EventGuest } from "@/lib/events";
 import { namesOf, recipientsLine } from "@/lib/recipients";
 import { deleteEventUpdate, editEventUpdate } from "@/lib/actions/event-messages";
@@ -29,6 +30,7 @@ import {
   MAX_MESSAGE_BODY_LENGTH,
   MAX_MESSAGE_SUBJECT_LENGTH,
   MESSAGE_AUDIENCES,
+  dayBeforeSubject,
   deleteUpdateText,
   editUpdateText,
   isMessageAudience,
@@ -371,6 +373,8 @@ export interface GuestMessagesProps {
   messages: EventMessage[];
   /** Whether the day-before reminder is on. */
   remindDayBefore: boolean;
+  /** The day that reminder goes, as "Sat, Mar 13", while it's still to come. */
+  reminderOn?: string | null;
   /** Links to Settings, to turn the reminder on or off. */
   canChangeReminder: boolean;
   /** Everyone on the guest list, to name who got each message and who still sees it. */
@@ -406,6 +410,7 @@ export function GuestMessages({
   stopped,
   messages,
   remindDayBefore,
+  reminderOn = null,
   canChangeReminder,
   guests = [],
   guestsOnly = false,
@@ -524,11 +529,18 @@ export function GuestMessages({
           <div className="flex min-w-0 flex-1 flex-col gap-1 max-sm:basis-[calc(100%-3rem)]">
             <p className="font-medium text-primary">Messages to guests</p>
             <p className="text-sm text-tertiary">
-              {remindDayBefore
-                ? "Everyone going gets a reminder the day before. "
-                : "The day-before reminder is off. "}
-              {canChangeReminder && (
-                <EventTabLink tab="settings" className="font-medium text-brand-tertiary hover:underline">
+              {/* A reminder with a day to go shows as a row below instead. */}
+              {!remindDayBefore
+                ? "The day-before reminder is off. "
+                : reminderOn
+                  ? "Email everyone, or only some of them."
+                  : "Everyone going gets a reminder the day before. "}
+              {canChangeReminder && !reminderOn && (
+                <EventTabLink
+                  tab="settings"
+                  part={SETTINGS_PART.emails}
+                  className="font-medium text-brand-tertiary hover:underline"
+                >
                   Change
                 </EventTabLink>
               )}
@@ -544,8 +556,17 @@ export function GuestMessages({
           </ReadOnly>
         </div>
       </CardContent>
-      {messages.length > 0 && (
+      {(reminderOn || messages.length > 0) && (
         <ul className="divide-y divide-secondary border-t border-secondary">
+          {reminderOn && (
+            <AutomaticEmailRow
+              title={dayBeforeSubject(eventTitle)}
+              to="everyone going"
+              what="Reminder the day before"
+              on={reminderOn}
+              part={canChangeReminder ? SETTINGS_PART.emails : null}
+            />
+          )}
           {messages.map((message) => {
             const reach = reachOf(message);
             return (

@@ -38,6 +38,7 @@ export function DemoProfile({ segment }: { segment: string }) {
         sharedEvents={isOwnProfile ? [] : demoSharedEvents(today, person)}
         today={today}
         isOwnProfile={isOwnProfile}
+        sharePath={demoProfilePath(person)}
         canSeeMore={!isOwnProfile && state !== "approved"}
         publicNote={about.publicNote}
         giftProfile={about.giftProfile}

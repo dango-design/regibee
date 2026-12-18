@@ -57,7 +57,7 @@ export const OwnerViewing: Story = {
   },
 };
 
-/** On a phone: the hosts, then inviting one, with the role first. */
+/** On a phone. Inviting someone stays behind a button. */
 export const Phone: Story = {
   args: OwnerViewing.args,
   parameters: { chromatic: { modes: PHONE_MODES } },
@@ -69,6 +69,8 @@ export const ChoosingARole: Story = {
   args: { ...OwnerViewing.args, actions: { invite: fn(async () => ({ error: null })) } },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Invite a co-host" }));
+    await expect(canvas.getByRole("textbox", { name: "Email" })).toHaveFocus();
     const role = canvas.getByRole("button", { name: /What co-hosts you invite can do/ });
     await expect(role).toHaveTextContent("Can edit");
     await userEvent.click(role);
@@ -78,6 +80,18 @@ export const ChoosingARole: Story = {
     await typeInto(canvas.getByRole("textbox", { name: "Email" }), "dorothy@example.com");
     await userEvent.click(canvas.getByRole("button", { name: "Send invite" }));
     await expect(args.actions?.invite).toHaveBeenCalledWith(expect.any(String), "dorothy@example.com", "add_guests");
+    // Sent, so the fields go away again.
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Invite a co-host" })).toHaveFocus());
+  },
+};
+
+/** The fields for inviting someone, open. */
+export const Inviting: Story = {
+  args: OwnerViewing.args,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Invite a co-host" }));
+    await expect(canvas.getByRole("button", { name: "Copy co-host link" })).toBeVisible();
   },
 };
 

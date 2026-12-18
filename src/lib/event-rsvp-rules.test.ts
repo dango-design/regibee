@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  addressViewerChoices,
   admitFamily,
   admitRsvp,
   approvedStatus,
@@ -199,4 +200,15 @@ test("a waiting family gets in together", () => {
   ];
   assert.deepEqual(waitlistToAdmit(2, guests).map((g) => g.id), ["c"]);
   assert.deepEqual(waitlistToAdmit(3, guests).map((g) => g.id), ["a", "b"]);
+});
+
+test("the choice to hide the address says who still sees it, for each way to RSVP", () => {
+  const hidden = (mode: "open" | "ask" | "invited") => addressViewerChoices(mode).find((c) => c.value === "guests")?.label;
+  assert.equal(hidden("open"), "Invited guests, and others after they RSVP");
+  assert.equal(hidden("ask"), "Invited guests, and others once you approve them");
+  // Nobody else can RSVP.
+  assert.equal(hidden("invited"), "Invited guests only");
+  // What the labels promise: an invited guest who hasn't answered sees it.
+  assert.equal(isIn({ isHost: false, guestStatus: "pending" }), true);
+  assert.equal(isIn({ isHost: false, guestStatus: null }), false);
 });

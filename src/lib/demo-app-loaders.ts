@@ -7,7 +7,7 @@
 
 import { DEMO_ME_ID, demoEvents, findDemoEvent, isDemoHost, type DemoEvent } from "@/lib/demo-events";
 import { DEMO_FRIEND_ADDITIONS, demoFriendEvents, demoFriendsPosts } from "@/lib/demo-friends";
-import { DEMO_FOLLOWS, DEMO_ME, demoUpcomingBirthdays, findDemoPerson } from "@/lib/demo-people";
+import { DEMO_FOLLOWS, DEMO_ME, demoProfilePath, demoUpcomingBirthdays, findDemoPerson } from "@/lib/demo-people";
 import { demoFeedRegistries, demoOwnRegistries, findDemoRegistry } from "@/lib/demo-registries";
 import type { DashboardData, DashboardFollowingUpdate, DashboardUpdate } from "@/lib/dashboard-page-types";
 import { eventCardLook } from "@/lib/event-design";
@@ -181,6 +181,7 @@ export function demoFollowingTab(today = utcToday()): FollowingTabData {
     birthdays: demoUpcomingBirthdays(today),
     posts: demoFriendsPosts(today),
     eventsTogether: demoFriendEvents(today),
+    profilePath: demoProfilePath(DEMO_ME),
     today,
   };
 }

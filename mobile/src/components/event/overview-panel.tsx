@@ -317,7 +317,7 @@ export function OverviewPanel({
             </Text>
             {event.hide_address ? (
               <Text variant="footnote" tone="tertiary">
-                Only guests see the address and video link.
+                Only invited guests, and people who RSVP, see the address and video link.
               </Text>
             ) : null}
             {event.show_guest_list ? (

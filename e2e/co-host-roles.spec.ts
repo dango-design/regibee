@@ -66,10 +66,10 @@ test("a co-host who can only view sees the guest list but is refused every edit"
   await expect(page.getByRole("button", { name: "More actions", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "See Gail Guest" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Add guests" })).toHaveCount(0);
-  await expect(page.getByLabel("Invite a co-host")).toHaveCount(0);
   // Settings shows the values, with nothing to switch or open.
   await page.goto(`/dashboard/events/${event.id}?tab=settings`);
   await expect(page.getByText("Who can RSVP")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Invite a co-host" })).toHaveCount(0);
   await expect(page.getByRole("switch")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Edit / })).toHaveCount(0);
   // The edit form isn't theirs to open. The page has a loading screen, so
@@ -87,6 +87,7 @@ test("a co-host who can only view sees the guest list but is refused every edit"
     ["events.createCoHostLink", [event.id, "view"]],
     ["events.planEventAgain", [event.id]],
     ["events.updateEventSettings", [event.id, { $form: { title: "Not theirs to name" } }]],
+    ["events.updateExchangeSettings", [event.id, { $form: { exchangeEnabled: "true" } }]],
     ["eventMessages.sendEventMessage", [event.id, { audience: "going", subject: "Hi", body: "Hello" }]],
     ["signups.startSignupSheet", [event.id, "potluck"]],
   ];
@@ -267,6 +268,7 @@ test("the owner picks a level, and an invitation only ever raises one", async ({
   await expect(page.getByText(`${coHost.name} · Can add guests`)).toBeVisible();
 
   const invited = `pat-${uniqueId()}@example.com`;
+  await page.getByRole("button", { name: "Invite a co-host" }).click();
   await chooseOption(page, /What co-hosts you invite can do/, "Can manage guests");
   await page.getByRole("textbox", { name: "Email" }).fill(invited);
   await page.getByRole("button", { name: "Send invite" }).click();

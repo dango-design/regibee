@@ -31,7 +31,7 @@ export function readEditSection(value: string | undefined): EditEventSection | u
 
 /**
  * A link to the edit event page with one section on it, for what doesn't
- * change in place on the event's page: the linked lists and the gift exchange.
+ * change in place on the event's page: the design and the linked lists.
  * `editPath` is the page itself: /dashboard/events/<id>/edit, or the demo's.
  * Saving or cancelling there goes back to the tab the link was on.
  */
@@ -40,21 +40,12 @@ export function editSectionHref(editPath: string, section: EditEventSection, fro
 }
 
 /** The tabs an edit link can be on. Without one, the edit page goes back to Settings. */
-export type EditFrom = "overview" | "gifts" | "exchange" | "settings";
+export type EditFrom = "overview" | "gifts" | "settings";
 
 /** Where the edit page goes back to, from its ?from= param. */
 export function backFromEdit(eventPath: string, from: string | undefined): string {
   if (from === "overview") return eventPath;
-  return `${eventPath}?tab=${from === "gifts" || from === "exchange" ? from : "settings"}`;
-}
-
-/**
- * Where a saved edit goes: back to the tab it started on (`back`, from
- * backFromEdit). Setting up a gift exchange goes to its new tab, since the
- * row or card it started from is gone.
- */
-export function savedEditHref(back: string, section: EditEventSection | undefined, hasExchange: boolean): string {
-  return section === "exchange" && hasExchange ? `${back.split("?")[0]}?tab=exchange` : back;
+  return `${eventPath}?tab=${from === "gifts" ? "gifts" : "settings"}`;
 }
 
 /**

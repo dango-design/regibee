@@ -63,6 +63,7 @@ export default async function ProfilePage({
           friendsInCommon={page.friendsInCommon}
           today={page.today}
           isOwnProfile={page.isOwnProfile}
+          sharePath={canonicalPath}
           canSeeMore={!page.isOwnProfile && relation.state !== "approved"}
           header={listHeader(page.header)}
           publicNote={page.publicNote}

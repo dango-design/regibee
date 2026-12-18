@@ -2,13 +2,16 @@
 
 // Settings as rows: a label on the left and its value on the right, with the
 // choices that depend on it set in under it. A switch or a dropdown saves as
-// soon as it changes. Anything typed shows as text, and opens in place to
-// edit, with its own Save. The Settings tab of an event's host page is made
-// of these (EventSettingsPanel), and the Overview and Gifts tabs use the same
-// provider and form for the event's details and its note about gifts.
+// soon as it changes. Anything typed shows as text, and its fields open where
+// the value was, with their own Save. A click anywhere on a row opens it. The
+// Settings tab of an event's host page is made of these (EventSettingsPanel),
+// and the Overview and Gifts tabs use the same provider and form for the
+// event's details and its note about gifts.
 //
 // Each save sends only the fields that changed (updateEventSettings,
-// src/lib/event-setting-fields.ts).
+// src/lib/event-setting-fields.ts). The gift exchange's rows save the same way
+// with a provider of their own (ExchangeSettingsProvider), since it's its own
+// table (updateExchangeSettings, src/lib/exchange-settings.ts).
 
 import {
   createContext,
@@ -28,15 +31,18 @@ import { Button as AriaButton, ListBox, Select, SelectValue, Switch } from "reac
 import { Popover } from "@/components/base/select/popover";
 import { SelectItem } from "@/components/base/select/select-item";
 import { ChangeNoticeDialog } from "@/components/change-notice-dialog";
+import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
+import { ON_HOVER } from "@/components/detail-row";
 import { pageLinkFor } from "@/components/navigation-progress";
 import { Button } from "@/components/ui/button";
 import { UnsavedChangesDialog } from "@/components/unsaved-changes-warning";
 import { answerFrom } from "@/lib/action-answer";
-import { updateEventSettings } from "@/lib/actions/events";
+import { updateEventSettings, updateExchangeSettings } from "@/lib/actions/events";
 import { readEventSettings } from "@/lib/event-form-data";
 import type { EventSettings } from "@/lib/event-setting-fields";
 import type { PendingChange } from "@/lib/event-updates";
 import type { EventDetails } from "@/lib/events";
+import { readExchangeSettings, type ExchangeSettings, type SavedExchange } from "@/lib/exchange-settings";
 import { addSavedEdits, pendingEdits, withSavedEdits, type SavedEdits } from "@/lib/saved-edits";
 import { cx } from "@/lib/utils/cx";
 
@@ -45,11 +51,16 @@ export type SaveSettingsAction = (
   formData: FormData,
 ) => Promise<{ error: string | null; change?: PendingChange | null }>;
 
+export type SaveExchangeAction = (eventId: string, formData: FormData) => Promise<{ error: string | null }>;
+
+/** What a row saves: the event's own settings, or its gift exchange's. */
+type RowSettings = EventSettings & ExchangeSettings;
+
 interface Settings {
   /** Without it, every row shows its value with nothing to change. */
   canEdit: boolean;
   /** Saves the fields given. Returns the error to show, or null. */
-  save: (settings: EventSettings) => Promise<string | null>;
+  save: (settings: RowSettings) => Promise<string | null>;
   /** The event with what was just saved, until the refreshed page brings it. */
   shown: <T extends object>(event: T) => T;
   /** An open editor says whether it has changes, so the page can ask before they're lost. */
@@ -125,6 +136,46 @@ export function EventSettingsProvider({
       {canEdit && <ChangeNoticeDialog eventId={event.id} change={change} onDone={() => setChange(null)} />}
     </SettingsContext.Provider>
   );
+}
+
+/** Saves the gift exchange's settings for the rows inside it. The rest comes from EventSettingsProvider, around it. */
+export function ExchangeSettingsProvider({
+  eventId,
+  exchange,
+  saveAction = updateExchangeSettings,
+  children,
+}: {
+  eventId: string;
+  exchange: SavedExchange | null;
+  /** The demo and the stories pass their own. */
+  saveAction?: SaveExchangeAction;
+  children: ReactNode;
+}) {
+  const outer = useEventSettings();
+  const page = useMemo(() => ({ exchange }), [exchange]);
+  const [edits, setEdits] = useState<SavedEdits>({});
+  useEffect(() => setEdits((current) => pendingEdits(page, current)), [page]);
+  const save = useCallback(
+    async (settings: RowSettings) => {
+      const data = new FormData();
+      for (const [name, value] of Object.entries(settings)) data.set(name, value);
+      const read = readExchangeSettings(data, withSavedEdits(page, edits).exchange);
+      if (read && "error" in read) return read.error;
+      const result = await answerFrom(saveAction(eventId, data));
+      if (result.error) return result.error;
+      if (!read) return null;
+      // The rest of a new one is filled in by the refreshed page.
+      const next = read.enabled ? { drawn_at: null, ...exchange, ...read } : null;
+      setEdits((current) => addSavedEdits(current, page, { exchange: next }));
+      return null;
+    },
+    [eventId, exchange, page, edits, saveAction],
+  );
+  const settings = useMemo(
+    () => ({ ...outer, save, shown: <T extends object>(row: T) => withSavedEdits(row, edits) }),
+    [outer, save, edits],
+  );
+  return <SettingsContext.Provider value={settings}>{children}</SettingsContext.Provider>;
 }
 
 /**
@@ -206,10 +257,19 @@ function useSavedValue(value: string, save: (next: string) => Promise<string | n
 }
 
 /** Rows that belong together, under a heading. */
-export function SettingGroup({ title, children }: { title: string; children: ReactNode }) {
+export function SettingGroup({
+  title,
+  part,
+  children,
+}: {
+  title: string;
+  /** The id a link on another tab scrolls to (EventTabLink's `part`). */
+  part?: string;
+  children: ReactNode;
+}) {
   const id = useId();
   return (
-    <section aria-labelledby={id}>
+    <section id={part} aria-labelledby={id} className="scroll-mt-6">
       <h2 id={id} className="pb-2 text-md font-semibold text-primary">
         {title}
       </h2>
@@ -264,6 +324,14 @@ function Row({
 
 const ROW = "flex min-h-13 items-center gap-4 py-2";
 
+// A row that opens something. Its button covers the whole row (card-link in
+// src/app/globals.css), so a click on the label works too.
+const OPENING_ROW = cx(
+  ROW,
+  "group/row relative -mx-2 rounded-lg px-2 hover:bg-primary_hover",
+  "has-[.card-link:focus-visible]:outline-2 has-[.card-link:focus-visible]:-outline-offset-2 has-[.card-link:focus-visible]:outline-focus-ring",
+);
+
 function RowLabel({ id, label, hint, hintId }: Omit<RowProps, "sub"> & { id?: string; hintId?: string }) {
   return (
     <span className="min-w-0 flex-1">
@@ -281,7 +349,7 @@ function RowLabel({ id, label, hint, hintId }: Omit<RowProps, "sub"> & { id?: st
 
 /** A value on the right of a row nobody can change here. */
 function PlainValue({ children }: { children: ReactNode }) {
-  return <span className="min-w-0 max-w-[60%] truncate text-right text-tertiary">{children}</span>;
+  return <span className="line-clamp-2 min-w-0 max-w-[55%] text-right text-tertiary">{children}</span>;
 }
 
 /** On or off. It saves when it's switched. */
@@ -290,11 +358,21 @@ export function SwitchRow({
   hint,
   sub,
   value,
+  locked = false,
+  askBeforeOff,
   onChange,
-}: RowProps & { value: boolean; onChange: (on: boolean) => EventSettings }) {
+}: RowProps & {
+  value: boolean;
+  /** It can't be switched now. The hint says why. */
+  locked?: boolean;
+  /** Switching it off loses something, so it asks first. */
+  askBeforeOff?: { title: string; description: string; confirmLabel: string };
+  onChange: (on: boolean) => RowSettings;
+}) {
   const { canEdit, save } = useEventSettings();
   const hintId = useId();
   const { shown, change, error, note } = useSavedValue(String(value), (next) => save(onChange(next === "true")));
+  const [asking, setAsking] = useState(false);
   const on = shown === "true";
   return (
     <Row sub={sub} error={error}>
@@ -303,8 +381,9 @@ export function SwitchRow({
           aria-label={label}
           aria-describedby={hint ? hintId : undefined}
           isSelected={on}
-          onChange={(next) => void change(String(next))}
-          className={cx(ROW, "group/switch cursor-pointer")}
+          isDisabled={locked}
+          onChange={(next) => (!next && askBeforeOff ? setAsking(true) : void change(String(next)))}
+          className={cx(ROW, "group/switch", !locked && "cursor-pointer")}
         >
           <RowLabel label={label} hint={hint} hintId={hintId} />
           {note}
@@ -313,6 +392,7 @@ export function SwitchRow({
             className={cx(
               "flex h-6 w-10 shrink-0 items-center rounded-full p-0.5 outline-focus-ring transition-colors duration-150 group-data-focus-visible/switch:outline-2 group-data-focus-visible/switch:outline-offset-2",
               on ? "bg-mint-700 dark:bg-mint-500" : "bg-gray-400 dark:bg-gray-600",
+              locked && "opacity-50",
             )}
           >
             <span
@@ -329,13 +409,24 @@ export function SwitchRow({
           <PlainValue>{on ? "On" : "Off"}</PlainValue>
         </div>
       )}
+      {askBeforeOff && (
+        <ConfirmActionDialog
+          open={asking}
+          onOpenChange={setAsking}
+          {...askBeforeOff}
+          onConfirm={() => {
+            setAsking(false);
+            void change("false");
+          }}
+        />
+      )}
     </Row>
   );
 }
 
-// A value that opens something: plain text until the pointer or the keyboard is on it.
+// A value that opens something: plain text until the pointer or the keyboard is on its row.
 const VALUE_BUTTON =
-  "-mr-2 flex min-h-9 min-w-0 max-w-[60%] shrink-0 cursor-pointer items-center gap-2 rounded-lg px-2 text-right text-tertiary outline-focus-ring hover:bg-primary_hover hover:text-primary focus-visible:outline-2 max-sm:min-h-11";
+  "card-link flex min-w-0 max-w-[55%] shrink-0 cursor-pointer items-center gap-2 text-right text-tertiary group-hover/row:text-primary";
 
 /** One of a few choices. It saves when one is picked. */
 export function ChoiceRow({
@@ -344,21 +435,25 @@ export function ChoiceRow({
   sub,
   value,
   options,
+  locked = false,
   onChange,
 }: RowProps & {
   value: string;
   options: { value: string; label: string }[];
-  onChange: (value: string) => EventSettings;
+  /** It can't be changed now. A hint near it says why. */
+  locked?: boolean;
+  onChange: (value: string) => RowSettings;
 }) {
   const { canEdit, save } = useEventSettings();
   const { shown, change, error, note } = useSavedValue(value, (next) => save(onChange(next)));
   const chosen = options.find((option) => option.value === shown)?.label ?? "";
+  const opens = canEdit && !locked;
   return (
     <Row sub={sub} error={error}>
-      <div className={ROW}>
+      <div className={opens ? OPENING_ROW : ROW}>
         <RowLabel label={label} hint={hint} />
         {note}
-        {canEdit ? (
+        {opens ? (
           <Select
             aria-label={label}
             value={shown}
@@ -366,7 +461,7 @@ export function ChoiceRow({
             className="contents"
           >
             <AriaButton className={VALUE_BUTTON}>
-              <SelectValue className="min-w-0 truncate">{() => chosen}</SelectValue>
+              <SelectValue className="line-clamp-2 min-w-0">{() => chosen}</SelectValue>
               <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-fg-quaternary" />
             </AriaButton>
             <Popover size="md" placement="bottom end" className="w-auto min-w-48 transition-none">
@@ -385,19 +480,35 @@ export function ChoiceRow({
   );
 }
 
-/** A value someone types. It opens its editor, usually a SettingForm, under the row. */
+/**
+ * A value someone types. Its editor, usually a SettingForm, opens where the
+ * value was, so the fields are under the pointer that opened them. A `wide`
+ * editor, with more than a field or two, takes the whole width under the row.
+ * On a phone every editor does.
+ */
 export function EditRow({
   label,
   hint,
   sub,
   value,
+  wide = false,
   editor,
-}: RowProps & { value: string; editor: (onDone: (saved: boolean) => void) => ReactNode }) {
+}: RowProps & { value: string; wide?: boolean; editor: (onDone: (saved: boolean) => void) => ReactNode }) {
   const { canEdit } = useEventSettings();
   const { open, setOpen, button, onDone, note } = useEditor();
+  if (open && !wide) {
+    return (
+      <Row sub={sub}>
+        <div className="flex flex-col gap-3 py-3 sm:flex-row sm:gap-6">
+          <RowLabel label={label} hint={hint} />
+          <div className="w-full sm:w-80 sm:shrink-0">{editor(onDone)}</div>
+        </div>
+      </Row>
+    );
+  }
   return (
-    <Row sub={sub} below={open && <div className="pb-5">{editor(onDone)}</div>}>
-      <div className={ROW}>
+    <Row sub={sub} below={open && <div className="pt-1 pb-5">{editor(onDone)}</div>}>
+      <div className={canEdit && !open ? OPENING_ROW : ROW}>
         <RowLabel label={label} hint={hint} />
         {note}
         {!canEdit ? (
@@ -411,8 +522,8 @@ export function EditRow({
               onClick={() => setOpen(true)}
               className={VALUE_BUTTON}
             >
-              <span className="min-w-0 truncate">{value}</span>
-              <Pencil aria-hidden="true" className="size-4 shrink-0 text-fg-quaternary" />
+              <span className="line-clamp-2 min-w-0">{value}</span>
+              <Pencil aria-hidden="true" className={cx("size-4 shrink-0 text-fg-quaternary", ON_HOVER)} />
             </button>
           )
         )}
@@ -421,21 +532,16 @@ export function EditRow({
   );
 }
 
-/** A value too big to change here: it links to the page that does. */
-export function LinkRow({ label, hint, sub, value, href }: RowProps & { value: string; href: string }) {
-  const { canEdit } = useEventSettings();
+/** Something too big to change here: the row links to the page that does. */
+export function LinkRow({ label, hint, action, href }: Omit<RowProps, "sub"> & { /** "Edit design" */ action: string; href: string }) {
   return (
-    <Row sub={sub}>
-      <div className={ROW}>
+    <Row>
+      <div className={OPENING_ROW}>
         <RowLabel label={label} hint={hint} />
-        {canEdit ? (
-          <Link href={href} aria-label={`Edit ${label}: ${value}`} className={VALUE_BUTTON}>
-            <span className="min-w-0 truncate">{value}</span>
-            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-fg-quaternary" />
-          </Link>
-        ) : (
-          <PlainValue>{value}</PlainValue>
-        )}
+        <Link href={href} className={VALUE_BUTTON}>
+          {action}
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-fg-quaternary" />
+        </Link>
       </div>
     </Row>
   );
@@ -473,7 +579,7 @@ export function SettingForm({
   onDone,
   children,
 }: {
-  settings: EventSettings;
+  settings: RowSettings;
   /** Something to know before saving. */
   note?: string;
   onDone: (saved: boolean) => void;

@@ -229,7 +229,7 @@ function EventHostScreen({
       <View style={{ gap: spacing.lg }}>
         {/* Invitations and reminders sent to picked guests. Older websites don't send them.
             It isn't read-only for a co-host who can only view: they can still see the sent emails. */}
-        {data.sendSetup ? <SendsPanel data={data} viewOnly={!canAddGuests(role)} /> : null}
+        {data.sendSetup ? <SendsPanel data={data} viewOnly={!canAddGuests(role)} onChangeReminder={viewOnly ? undefined : () => openTab("settings")} /> : null}
         <MessagesPanel data={data} viewOnly={!canManageGuests(role)} onChangeReminder={viewOnly ? undefined : () => openTab("settings")} />
       </View>
     ),

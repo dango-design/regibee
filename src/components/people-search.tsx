@@ -188,13 +188,16 @@ export function PeopleSearch({
     setInvite(result?.error ? { status: "idle", error: result.error } : { status: "sent" });
   };
 
-  let hint = "Type a name, or a whole email address.";
-  if (isEmailQuery) {
-    hint = looksLikeEmail(query) ? "Press Enter to look it up." : "Type the whole email address.";
-  }
+  // Nothing shows under the box until someone types.
+  const hint = !isEmailQuery
+    ? null
+    : looksLikeEmail(query)
+      ? "Press Enter to look it up."
+      : "Type the whole email address.";
 
   const results = response?.results ?? [];
-  const showEmpty = !searching && response !== null && !response.error && results.length === 0;
+  const answered = !searching && response !== null && !response.error;
+  const showEmpty = answered && results.length === 0;
 
   return (
     <div className="space-y-3">
@@ -211,7 +214,7 @@ export function PeopleSearch({
               spellCheck="false"
               value={query}
               onChange={handleChange}
-              aria-describedby="people-search-hint"
+              aria-describedby={hint ? "people-search-hint" : undefined}
             />
           </div>
           {isEmailQuery && (
@@ -220,19 +223,15 @@ export function PeopleSearch({
             </Button>
           )}
         </div>
-        <p id="people-search-hint" className="text-sm text-tertiary">
-          {hint}
-        </p>
+        {hint && (
+          <p id="people-search-hint" className="text-sm text-tertiary">
+            {hint}
+          </p>
+        )}
       </form>
 
       {response?.error && <p className="text-sm text-error-primary">{response.error}</p>}
       {searching && <p className="text-sm text-tertiary">Searching...</p>}
-
-      {showEmpty && response.kind !== "email" && (
-        <p className="text-sm text-tertiary">
-          No one found. Try their email address.
-        </p>
-      )}
 
       {showEmpty && response.kind === "email" && (
         <div className={`space-y-3 ${CARD}`}>
@@ -285,9 +284,12 @@ export function PeopleSearch({
         </ul>
       )}
 
-      <p className="text-xs text-tertiary">
-        Only findable accounts show up, without their email addresses.
-      </p>
+      {/* An email address that finds nobody has its own answer, the invite above. */}
+      {answered && response.kind !== "email" && (
+        <p className="text-sm text-tertiary">
+          {showEmpty ? "No one found." : "Can't find someone?"} They may be hidden from search. Enter their email to invite them, or ask for their profile link.
+        </p>
+      )}
     </div>
   );
 }

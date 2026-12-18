@@ -224,6 +224,13 @@ export function joinModeColumns(mode: JoinMode): { open_rsvp: boolean; ask_to_jo
   return { open_rsvp: mode !== "invited", ask_to_join: mode === "ask" };
 }
 
+/** What a choice means, under it on the host's settings. */
+export function joinModeHint(mode: JoinMode): string {
+  if (mode === "open") return "Even people you didn't invite.";
+  if (mode === "ask") return "You approve each person. Guests you invite with their own link don't ask.";
+  return "Each guest replies from their own invitation.";
+}
+
 /** One line for the host's event page. */
 export function joinModeText(mode: JoinMode): string {
   if (mode === "open") return "Anyone with the link can RSVP.";
@@ -289,6 +296,34 @@ export function withPrivateDetailsFor<
     ...("video_url" in event && { video_url: null }),
   };
 }
+
+/**
+ * The host's choices for who sees the address and the video link. "guests" is
+ * events.hide_address. A guest with their own invitation is in before they
+ * answer (isIn), so the words say "invited", not only "guests".
+ */
+export function addressViewerChoices(mode: JoinMode): { value: "anyone" | "guests"; label: string }[] {
+  return [
+    { value: "anyone", label: "Anyone with the link" },
+    {
+      value: "guests",
+      label:
+        mode === "open"
+          ? "Invited guests, and others after they RSVP"
+          : mode === "ask"
+            ? "Invited guests, and others once you approve them"
+            : "Invited guests only",
+    },
+  ];
+}
+
+/** Under the address field: who sees it. */
+export function addressFieldHint(hidden: boolean): string {
+  return hidden ? "Only invited guests, and people who RSVP, see it." : "Only people with the event link see it.";
+}
+
+/** Under that choice, while the address is hidden. */
+export const ADDRESS_HIDDEN_HINT = "Invited guests see it before they RSVP too.";
 
 /** Whether withPrivateDetailsFor took something away. */
 export function privateDetailsHidden(

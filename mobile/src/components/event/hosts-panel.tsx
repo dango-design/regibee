@@ -3,7 +3,8 @@
 // (src/components/event-co-hosts.tsx), with the same actions and rules
 // (src/lib/event-host-roles.ts). Changing a role, handing the event off,
 // removing, leaving and taking back an invitation are in each row's "…"
-// menu, so they can't be tapped by accident.
+// menu, so they can't be tapped by accident. The fields for inviting someone
+// stay behind a button.
 
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState } from "react";
@@ -44,6 +45,7 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
   const { event, hosts, invites, viewerId } = data;
   const viewerRole = pageRole(data);
   const canInvite = canEditEvent(viewerRole);
+  const [inviting, setInviting] = useState(false);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<CoHostRole>("edit");
   const [choosingRole, setChoosingRole] = useState(false);
@@ -81,6 +83,7 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
     }
     if (await attempt(() => run("events.inviteCoHost", event.id, address, role), `Invited ${address} to co-host`, "invite")) {
       setEmail("");
+      setInviting(false);
     }
   }
 
@@ -208,7 +211,19 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
           </View>
         ))}
       </View>
-      {canInvite ? (
+      {canInvite && !inviting ? (
+        <Button
+          title="Invite a co-host"
+          icon="personAdd"
+          size="medium"
+          variant="secondary"
+          onPress={() => {
+            setNotice(null);
+            setInviting(true);
+          }}
+        />
+      ) : null}
+      {canInvite && inviting ? (
         // What they can do, then who, then send: the same order as the website.
         <View style={{ gap: spacing.md }}>
           <Divider />
@@ -237,6 +252,7 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
             autoCapitalize="none"
             autoCorrect={false}
             textContentType="emailAddress"
+            autoFocus
             returnKeyType="send"
             onSubmitEditing={invite}
           />
@@ -250,6 +266,17 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
               loading={busy === "link"}
               disabled={busy !== null}
               onPress={copyLink}
+            />
+            <Button
+              title="Cancel"
+              size="medium"
+              variant="ghost"
+              disabled={busy !== null}
+              onPress={() => {
+                setEmail("");
+                setNotice(null);
+                setInviting(false);
+              }}
             />
           </View>
           <PreviewEmailToggle action="emailPreviews.previewCoHostInvite" args={[event.id, role]} />

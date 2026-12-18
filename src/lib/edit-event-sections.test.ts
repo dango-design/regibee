@@ -2,14 +2,18 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { backFromEdit, savedEditHref } from "./edit-event-sections.ts";
+import { backFromEdit, designerHref } from "./edit-event-sections.ts";
 
-test("a saved edit goes back to its tab, and a new gift exchange opens its own", () => {
-  const back = backFromEdit("/dashboard/events/1", "settings");
-  assert.equal(back, "/dashboard/events/1?tab=settings");
-  assert.equal(savedEditHref(back, "gifts", true), back);
-  assert.equal(savedEditHref(back, "exchange", true), "/dashboard/events/1?tab=exchange");
-  // Saved with the exchange off, there's no such tab.
-  assert.equal(savedEditHref(back, "exchange", false), back);
-  assert.equal(savedEditHref(back, undefined, true), back);
+test("the edit page goes back to the tab its link was on", () => {
+  assert.equal(backFromEdit("/dashboard/events/1", "overview"), "/dashboard/events/1");
+  assert.equal(backFromEdit("/dashboard/events/1", "gifts"), "/dashboard/events/1?tab=gifts");
+  assert.equal(backFromEdit("/dashboard/events/1", "settings"), "/dashboard/events/1?tab=settings");
+  assert.equal(backFromEdit("/dashboard/events/1", undefined), "/dashboard/events/1?tab=settings");
+});
+
+test("the designer opens from Settings and goes back there", () => {
+  assert.equal(
+    designerHref("/dashboard/events/1/edit", "settings"),
+    "/dashboard/events/1/edit?section=invitation&from=settings&design=1",
+  );
 });
