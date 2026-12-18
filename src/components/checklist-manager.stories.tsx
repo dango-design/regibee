@@ -14,7 +14,7 @@ function pageWith(
 ): ChecklistPageData {
   const status = checklistStatus(things, dismissed);
   return {
-    registry: { id: "reg-1", title: "Baby Rivera" },
+    registry: { id: "reg-1", title: "Baby Rivera", slug: "baby-rivera-k7m2p9qx4tab" },
     categories,
     paymentMethods: null,
     things: things.map((thing) => ({

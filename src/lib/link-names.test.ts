@@ -2,7 +2,16 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EVENT_LINK, LIST_LINK, linkCode, linkSlug, queryString, renamedSlug, sameLinkCode } from "./link-names.ts";
+import {
+  EVENT_LINK,
+  LIST_LINK,
+  linkCode,
+  linkSlug,
+  listIdInEditPath,
+  queryString,
+  renamedSlug,
+  sameLinkCode,
+} from "./link-names.ts";
 
 test("a new title changes the readable part and keeps the code", () => {
   assert.equal(renamedSlug("maya-s-christmas-wishlist-k7m2p9qx4tab", "Maya's Wishlist", LIST_LINK), "maya-s-wishlist-k7m2p9qx4tab");
@@ -37,4 +46,15 @@ test("an old link matches after a rename, not after the link was replaced", () =
 test("a redirect keeps the rest of the address", () => {
   assert.equal(queryString({ g: "a+b/c", x: ["1", "2"], none: undefined }), "?g=a%2Bb%2Fc&x=1&x=2");
   assert.equal(queryString({}), "");
+});
+
+test("the list in the address of its edit, settings and checklist pages", () => {
+  const id = "3f0c8a52-6b1d-4e7f-9a24-5d8e1c7b0f63";
+  assert.equal(listIdInEditPath(`/dashboard/registry/${id}`), id);
+  assert.equal(listIdInEditPath(`/dashboard/registry/${id}/settings`), id);
+  assert.equal(listIdInEditPath(`/dashboard/registry/${id}/checklist`), id);
+  assert.equal(listIdInEditPath("/dashboard/registry/new"), null);
+  assert.equal(listIdInEditPath(`/dashboard/registry/${id}x`), null);
+  assert.equal(listIdInEditPath(`/dashboard/events/${id}`), null);
+  assert.equal(listIdInEditPath(`/demo/dashboard/registry/${id}`), null);
 });

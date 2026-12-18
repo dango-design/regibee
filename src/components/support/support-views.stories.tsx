@@ -380,7 +380,7 @@ const checklistThings = [
 ];
 const checklistStatusNow = checklistStatus(checklistThings, []);
 const checklist: ChecklistPageData = {
-  registry: { id: LIST_ID, title: "Remi & Max's Baby Registry" },
+  registry: { id: LIST_ID, title: "Remi & Max's Baby Registry", slug: "remi-max-s-baby-registry-k7m2p9qx4tab" },
   categories: [{ id: "c1", name: "Nursery" }],
   paymentMethods: null,
   things: checklistThings.map((thing) => ({
