@@ -73,7 +73,7 @@ import { InvitationPreview, type PreviewPlay } from "@/components/invitation-pre
 import { InvitationSectionsField } from "@/components/invitation-sections-field";
 import { GiftNoteField } from "@/components/gift-note-field";
 import { HostedByField } from "@/components/hosted-by-field";
-import { hostedByPeople, hostedByText, readShownHosts, startingShownHosts, type ShownHost } from "@/lib/shown-hosts";
+import { hostedByPeople, hostedByText, linkPaths, readShownHosts, startingShownHosts, type LinkablePerson, type ShownHost } from "@/lib/shown-hosts";
 import type { EventFormHost } from "@/lib/events-page-types";
 import type { InvitationSignup } from "@/lib/invitation-page-types";
 import { PREVIEW_GUESTS, previewGuestChoice, type PreviewGuest } from "@/lib/invitation-samples";
@@ -188,6 +188,8 @@ export interface EventFormProps {
    * the demo, "Hosted by" is a text box.
    */
   hosts?: EventFormHost[];
+  /** Who else a name on "Hosted by" can link to. */
+  linkable?: LinkablePerson[];
   /** How many guests answered each RSVP question, for the warning before one is removed. */
   answerCounts?: Record<string, number>;
   createAction?: (formData: FormData) => Promise<ActionResult & { id?: string }>;
@@ -255,6 +257,7 @@ export function EventForm({
   exchange = null,
   signup = null,
   hosts,
+  linkable = [],
   answerCounts,
   createAction = createEvent,
   lookupAction = lookupRegistryLink,
@@ -276,7 +279,7 @@ export function EventForm({
   // making it.
   const [typedHostedBy, setHostedBy] = useState(initial.hosted_by ?? "");
   const [shownHosts, setShownHosts] = useState<ShownHost[]>(() => {
-    const start = startingShownHosts(initial, new Set((hosts ?? []).map((h) => h.userId)));
+    const start = startingShownHosts(initial, hosts ?? [], linkable);
     if (start.length > 0 || editing) return start;
     const you = hosts?.find((h) => h.isYou);
     return you ? [{ user_id: you.userId, name: you.name, link: true }] : [];
@@ -871,7 +874,7 @@ export function EventForm({
   // invitation looks. The preview beside them shows each change as it's made.
   const hostedByField = (hint?: string) =>
     hosts ? (
-      <HostedByField value={shownHosts} onChange={setShownHosts} hosts={hosts} hint={hint} />
+      <HostedByField value={shownHosts} onChange={setShownHosts} hosts={hosts} linkable={linkable} hint={hint} />
     ) : (
       <Input
         label="Hosted by (optional)"
@@ -944,7 +947,7 @@ export function EventForm({
     event_type: eventType,
     title,
     hosted_by: hostedBy.trim() || null,
-    hosted_by_people: hosts ? hostedByPeople(cleanHosts, new Map(hosts.map((h) => [h.userId, h.path]))) : null,
+    hosted_by_people: hosts ? hostedByPeople(cleanHosts, linkPaths(hosts, linkable)) : null,
     event_date: eventDate || null,
     start_time: startTime || null,
     end_time: endTime || null,
@@ -1256,7 +1259,7 @@ export function EventForm({
             <Checkbox
               isSelected={autoRsvpReminder}
               onChange={setAutoRsvpReminder}
-              label={<span className="font-normal">Email guests who haven&apos;t replied, 3 days before the deadline</span>}
+              label={<span className="font-normal">Email guests who haven&apos;t replied, before the deadline</span>}
             />
           )}
           <Checkbox

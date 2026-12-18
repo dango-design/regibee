@@ -31,6 +31,7 @@ import {
 import { GUEST_LIST_HINT, GUEST_LIST_WHEN, guestListGroups, guestListGroupsLabel } from "@/lib/event-guest-list";
 import { ADDRESS_HIDDEN_HINT, addressViewerChoices, JOIN_MODES, joinMode, joinModeHint } from "@/lib/event-rsvp-rules";
 import { SETTINGS_PART } from "@/lib/event-tabs";
+import { rsvpReminderDays } from "@/lib/event-updates";
 import { EXCHANGE_KINDS, exchangeKind, type EventDetails } from "@/lib/events";
 import { ADDRESS_AUDIENCES, addressAudience } from "@/lib/exchange-addresses";
 import type { SavedExchange } from "@/lib/exchange-settings";
@@ -46,6 +47,7 @@ type SettingsEvent = Pick<
   | "rsvp_by"
   | "close_at_rsvp_by"
   | "auto_rsvp_reminder"
+  | "rsvp_reminder_days"
   | "ask_kids"
   | "rsvp_questions"
   | "hide_address"
@@ -146,7 +148,7 @@ export function EventSettingsPanel({
               />
               <SwitchRow
                 sub
-                label="Email guests who haven't replied, 3 days before the deadline"
+                label={`Email guests who haven't replied, ${rsvpReminderDays(event) === 1 ? "the day" : `${rsvpReminderDays(event)} days`} before the deadline`}
                 value={event.auto_rsvp_reminder ?? true}
                 onChange={(on) => ({ autoRsvpReminder: String(on) })}
               />

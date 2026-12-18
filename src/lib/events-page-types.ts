@@ -10,6 +10,7 @@ import type { InvitationSignup } from "./invitation-page-types";
 import type { GuestTag } from "./guest-tags";
 import type { GuestGiftsInfo } from "./guest-gifts";
 import type { GroupEvent, GroupSummary } from "./groups";
+import type { LinkablePerson } from "./shown-hosts";
 import type { PickableList } from "./list-look";
 import type { RsvpQuestion } from "./rsvp-questions";
 import type { HostSignupRow, SignupSheet } from "./signups";
@@ -91,6 +92,8 @@ export interface EventPageHost {
   isOwner: boolean;
   /** "owner", or the co-host's role. Missing from older servers, where every co-host could edit. */
   role?: EventHostRole;
+  /** The id in their profile's link. Missing from older servers. */
+  publicId?: string;
 }
 
 /** A co-host invitation that hasn't expired. */
@@ -129,7 +132,8 @@ export interface EventPageData {
   /**
    * The viewer's part: "owner", or their role as a co-host
    * (src/lib/event-host-roles.ts). With "view", the page shows everything
-   * read-only. Missing from older servers, where every co-host could edit.
+   * read-only. With "add_guests", each guest's `can_change` says whether it's
+   * one they added. Missing from older servers, where every co-host could edit.
    */
   role?: EventHostRole;
   viewerId: string;
@@ -202,13 +206,22 @@ export interface EventPageData {
   typeLabel: string;
   /** People the viewer follows, to add to the guest list. Builds before it had it get nothing. */
   followedPeople?: InvitablePerson[];
+  /** Who a name on "Hosted by" can link to besides the hosts. Empty for a co-host who can only view, and missing from older servers. */
+  linkable?: LinkablePerson[];
   /** The invitation's comment wall, for the host to read, post on and tidy. Null with comments off. */
   comments?: InvitationComments | null;
   /**
-   * The emails hosts sent to picked guests, newest first: drafts, scheduled
-   * and sent (src/lib/event-sends.ts). Missing from older servers.
+   * The invitations, save the dates and reminders hosts sent, newest first:
+   * drafts, scheduled and sent (src/lib/event-sends.ts). Missing from older servers.
    */
   sends?: EventSendSummary[];
+  /**
+   * The messages hosts wrote in the composer, the same way. They're apart
+   * from `sends`, since app builds from before them only know its three
+   * kinds. Those builds see a message once it's sent, in `messages`. Missing
+   * from older servers.
+   */
+  messageSends?: EventSendSummary[];
   /** What the composer needs to draw the email and offer its choices. Missing from older servers. */
   sendSetup?: SendSetup;
 }
@@ -245,6 +258,8 @@ export interface EventFormHost {
   isYou: boolean;
   /** Their profile's path (/u/…), for the invitation's preview. */
   path: string;
+  /** The id in that path. Missing from older servers. */
+  publicId?: string;
 }
 
 export interface EventFormData {
@@ -253,6 +268,11 @@ export interface EventFormData {
    * older servers, where "Hosted by" is only text.
    */
   hosts?: EventFormHost[];
+  /**
+   * Who else a name on "Hosted by" can link to: people the viewer follows,
+   * and anyone already linked. Missing from older servers.
+   */
+  linkable?: LinkablePerson[];
   /** Lists the viewer owns or manages, to link. */
   registries: PickableList[];
   /** The event being edited, or null for a new one. */

@@ -5,7 +5,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 
-import { HOST_SIGN_IN_NOTE, hostInviteWords, VIEW_ONLY_HOST_NOTE } from "@shared/invite-words";
+import { HOST_SIGN_IN_NOTE, hostInviteRoleNote, hostInviteWords } from "@shared/invite-words";
 
 import { DeadInvite, EventCover, InviteCard, InviteError, InviteWaiting, SignInButtons } from "@/components/invites/invite-card";
 import { Button, haptic, Text } from "@/components/ui";
@@ -23,6 +23,7 @@ export default function HostInviteScreen() {
 
   const words = hostInviteWords(data);
   if (data.status === "expired") return <DeadInvite words={words} />;
+  const roleNote = hostInviteRoleNote(data);
 
   const accept = async () => {
     setError("");
@@ -36,9 +37,9 @@ export default function HostInviteScreen() {
   };
   return (
     <InviteCard cover={<EventCover event={data.event} />} inviter={data.inviter} words={words}>
-      {data.viewOnly ? (
+      {roleNote ? (
         <Text variant="footnote" tone="tertiary" style={{ textAlign: "center" }}>
-          {VIEW_ONLY_HOST_NOTE}
+          {roleNote}
         </Text>
       ) : null}
       {data.signedIn ? (

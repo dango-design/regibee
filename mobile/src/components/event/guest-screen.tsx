@@ -9,7 +9,7 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { Platform } from "react-native";
 
-import { canEditEvent, pageRole } from "@shared/event-host-roles";
+import { canChangeGuest, pageRole, type EventHostRole } from "@shared/event-host-roles";
 import type { EventGuest } from "@shared/events";
 import type { EventPageData } from "@shared/events-page-types";
 
@@ -31,10 +31,13 @@ export function shortDay(iso: string): string {
 
 export function GuestScreen({
   removing = false,
+  can = canChangeGuest,
   children,
 }: {
   /** The guest is being removed here, so their going isn't news. */
   removing?: boolean;
+  /** Whether a host with this role may use the screen for this guest. Changing the guest, unless it says otherwise. */
+  can?: (role: EventHostRole, guest: EventGuest) => boolean;
   children: (data: EventPageData, guest: EventGuest) => ReactNode;
 }) {
   const { eventId, guestId } = useLocalSearchParams<{ eventId: string; guestId: string }>();
@@ -48,8 +51,8 @@ export function GuestScreen({
     body = page.isError ? <ErrorState message={errorMessage(page.error)} onRetry={() => page.refetch()} /> : <LoadingState />;
   } else if (!guest) {
     body = removing ? <LoadingState /> : <EmptyState icon="error" title="This guest is gone" message="They may have been removed on another device." />;
-  } else if (!canEditEvent(pageRole(data))) {
-    body = <EmptyState icon="lock" title="You can't change guests" message="Ask the event's owner if you need to edit." />;
+  } else if (!can(pageRole(data), guest)) {
+    body = <EmptyState icon="lock" title="You can't change this guest" message="Ask the event's owner if you need to edit." />;
   } else {
     body = children(data, guest);
   }

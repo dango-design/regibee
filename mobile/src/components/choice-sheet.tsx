@@ -158,6 +158,8 @@ export function ChoiceSheet({
                 ) : null}
                 <Pressable
                   accessibilityRole="button"
+                  // Without it, screen readers also read the names of the icons.
+                  accessibilityLabel={choice.detail ? `${choice.label}, ${choice.detail}` : choice.label}
                   accessibilityState={choice.selected === undefined ? undefined : { selected: choice.selected }}
                   onPress={() => {
                     haptic();

@@ -106,6 +106,7 @@ on:
       - src/lib/list-page-types.ts
       - src/lib/list-preview.ts
       - src/lib/manual-order.ts
+      - src/lib/message-timeline.ts
       - src/lib/money.ts
       - src/lib/my-gifts-cookie.ts
       - src/lib/occasion-theme.ts

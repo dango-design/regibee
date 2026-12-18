@@ -1,16 +1,22 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, userEvent } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 import { HostedByField } from "./hosted-by-field";
-import type { ShownHost } from "@/lib/shown-hosts";
-import { sampleFormHosts, sampleShownHosts } from "@/stories/sample-hosts";
+import type { LinkablePerson, ShownHost } from "@/lib/shown-hosts";
+import { sampleFormHosts, sampleLinkable, sampleShownHosts } from "@/stories/sample-hosts";
 import { PHONE_MODES } from "@/stories/viewports";
 
 /** The field with its own state, so a story can add, move and take people off. */
-function Field({ start }: { start: ShownHost[] }) {
+function Field({ start, linkable = sampleLinkable }: { start: ShownHost[]; linkable?: LinkablePerson[] }) {
   const [value, setValue] = useState(start);
   return (
-    <HostedByField value={value} onChange={setValue} hosts={sampleFormHosts} hint="Emails to guests come from these names." />
+    <HostedByField
+      value={value}
+      onChange={setValue}
+      hosts={sampleFormHosts}
+      linkable={linkable}
+      hint="Emails to guests come from these names."
+    />
   );
 }
 
@@ -38,7 +44,39 @@ export const CoHostSomeoneElseAndYou: Story = {
   args: { start: sampleShownHosts },
 };
 
-/** On a phone, each person's buttons go under their name. */
+/** A name the host made up, linked to someone they follow. The name stays as typed. */
+export const LinkingAName: Story = {
+  args: { start: [{ name: "The Hostess with the Mostest" }] },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /Profile for The Hostess/ }));
+    const body = within(document.body);
+    await userEvent.click(await body.findByRole("option", { name: "Linda Chen" }));
+    await expect(canvas.getByRole("button", { name: /Profile for The Hostess/ })).toHaveTextContent("Linda Chen");
+    await expect(canvas.getByRole("textbox", { name: "Name" })).toHaveValue("The Hostess with the Mostest");
+  },
+};
+
+/** The list of people to link to: the event's hosts, then people the host follows. A long one has a search box. */
+export const ChoosingAProfile: Story = {
+  args: {
+    start: [{ name: "The Hostess with the Mostest" }],
+    linkable: ["Amy", "Bo", "Cleo", "Dev", "Eli", "Fay", "Gus"].map((name, i) => ({
+      publicId: `${"abcdefg"[i]}222222222`,
+      name,
+      path: "/u/x",
+      photoUrl: null,
+    })),
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /Profile for The Hostess/ }));
+    const body = within(document.body);
+    await userEvent.type(await body.findByRole("searchbox", { name: "Search people" }), "cl");
+    await expect(body.getByRole("option", { name: "Cleo" })).toBeInTheDocument();
+    await expect(body.queryByRole("option", { name: "Gus" })).toBeNull();
+  },
+};
+
+/** On a phone, the buttons are bigger. */
 export const OnPhone: Story = {
   parameters: { chromatic: { modes: PHONE_MODES } },
   globals: { viewport: { value: "mobile1" } },

@@ -1,0 +1,1115 @@
+"use client";
+
+// The Messages tab: every email to guests on one timeline, from the
+// invitation to the event (src/lib/message-timeline.ts). What went out is
+// above "Today". Below it are drafts, scheduled emails, the reminders Regibee
+// sends by itself, and suggestions. "New message" asks what it's for, then
+// opens the composer with the guests already chosen.
+//
+// A sent or scheduled email opens to show it, with who got it. A message the
+// host sent also shows on the invitation, and its "…" menu edits or deletes
+// it there. The demo has no composer, so it passes `onWrite` instead of
+// `setup`.
+
+import { useMemo, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Bell,
+  BellOff,
+  CalendarClock,
+  CalendarDays,
+  CircleCheck,
+  CircleDashed,
+  ClipboardList,
+  FilePen,
+  Loader2,
+  Mail,
+  MessageSquare,
+  Pencil,
+  Plus,
+  Trash2,
+  Undo2,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dropdown } from "@/components/base/dropdown/dropdown";
+import { Input } from "@/components/base/input/input";
+import { TextArea } from "@/components/base/textarea/textarea";
+import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { DayBeforeDialog } from "@/components/day-before-dialog";
+import { EventSendComposer, formatSendTime, type ComposerStart, type SendActions } from "@/components/event-send-composer";
+import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
+import { SentEmailDialog, type SentEmail } from "@/components/sent-email-dialog";
+import { answerFrom } from "@/lib/action-answer";
+import { canAddGuests, canChangeGuest, canEditEvent, canManageGuests, type EventHostRole } from "@/lib/event-host-roles";
+import { canEmail } from "@/lib/guest-emails";
+import { dayBeforeReminderHtml, eventInvitationHtml, guestMessageHtml } from "@/lib/email-templates";
+import {
+  defaultGroup,
+  defaultSendSubject,
+  greetingName,
+  guestsInGroup,
+  mayWriteSend,
+  newMessageContent,
+  replyNames,
+  sendAudience,
+  sendFromName,
+  sendKindLabel,
+  sendPurposes,
+  signupNudge,
+  type EventEmailDetails,
+  type EventSendSummary,
+  type SendPurpose,
+} from "@/lib/event-sends";
+import {
+  MAX_MESSAGE_BODY_LENGTH,
+  MAX_MESSAGE_SUBJECT_LENGTH,
+  MESSAGE_AUDIENCES,
+  deleteUpdateText,
+  editUpdateText,
+  isMessageAudience,
+  reachesNobody,
+  remindableGuests,
+  rsvpReminderDays,
+  updateNoun,
+  updateReach,
+  updateReachText,
+  type EventMessage,
+} from "@/lib/event-updates";
+import { formatShortEventDate, type EventGuest } from "@/lib/events";
+import type { SendSetup } from "@/lib/events-page-types";
+import type { GuestTag } from "@/lib/guest-tags";
+import {
+  automaticWords,
+  messageTimeline,
+  sendTitle,
+  sendToLabel,
+  suggestionWords,
+  type InvitationsItem,
+  type Suggestion,
+  type TimelineEvent,
+  type TimelineItem,
+} from "@/lib/message-timeline";
+import { namesOf, recipientsLine, sendOutcome, sendRecipients } from "@/lib/recipients";
+import { deleteEventUpdate, editEventUpdate } from "@/lib/actions/event-messages";
+import {
+  cancelEventSend,
+  deleteSendDraft,
+  dismissSuggestion,
+  saveDayBeforeReminder,
+  saveReplyReminder,
+} from "@/lib/actions/event-sends";
+import { cx } from "@/lib/utils/cx";
+
+type ActionResult = { error: string | null };
+
+export interface TimelineActions {
+  cancel: (eventId: string, sendId: string) => Promise<ActionResult>;
+  deleteDraft: (eventId: string, sendId: string) => Promise<ActionResult>;
+  editUpdate: (eventId: string, messageId: string, input: { subject?: string; body: string }) => Promise<ActionResult>;
+  deleteUpdate: (eventId: string, messageId: string) => Promise<ActionResult>;
+  dismiss: (eventId: string, suggestion: Suggestion, dismissed?: boolean) => Promise<ActionResult>;
+  replyReminder: (eventId: string, input: { on: boolean }) => Promise<ActionResult>;
+  dayBefore: (eventId: string, input: { on?: boolean; note?: string }) => Promise<ActionResult>;
+}
+
+const DEFAULT_ACTIONS: TimelineActions = {
+  cancel: cancelEventSend,
+  deleteDraft: deleteSendDraft,
+  editUpdate: editEventUpdate,
+  deleteUpdate: deleteEventUpdate,
+  dismiss: dismissSuggestion,
+  replyReminder: saveReplyReminder,
+  dayBefore: saveDayBeforeReminder,
+};
+
+export type TimelinePageEvent = TimelineEvent & {
+  title: string;
+  rsvp_reminder_content?: unknown;
+  day_before_note?: string | null;
+};
+
+/** More sent rows than this fold, so what's next is still in view. */
+const FOLD_FROM = 9;
+const KEEP_SHOWN = 6;
+
+function formatDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+
+// "Automatic update" is the line Regibee writes when the date, time or place
+// changes, so it isn't taken for a message the host wrote.
+const MESSAGE_LABELS: Record<EventMessage["kind"], string> = {
+  message: "Message",
+  change: "Automatic update",
+  reminder: "Day-before reminder",
+};
+
+/** Who a message that isn't a send went to, as its row says it. */
+function messageTo(message: EventMessage, guests: readonly EventGuest[]): string {
+  if (message.audience === "guest" && message.guest_name) return message.guest_name;
+  if (message.recipients === 0 && message.kind !== "reminder") return "nobody by email";
+  const names = namesOf([...guests], message.guest_ids ?? []);
+  if (names.length > 0) return recipientsLine(names, message.recipients);
+  // From before names were kept: the group, and how many.
+  return [messageAudience(message), recipientsLine([], message.recipients)].filter(Boolean).join(" · ");
+}
+
+/** "Everyone going", or "Family, everyone going" for a message to a tag. */
+function messageAudience(message: EventMessage): string | null {
+  const label = isMessageAudience(message.audience) ? MESSAGE_AUDIENCES[message.audience].label : null;
+  if (!message.tag_name) return label;
+  return label ? `${message.tag_name}, ${label.toLowerCase()}` : message.tag_name;
+}
+
+const PURPOSE_ICONS = {
+  invitation: Mail,
+  reminder: Bell,
+  signup: ClipboardList,
+  message: MessageSquare,
+  save_the_date: CalendarDays,
+} satisfies Record<SendPurpose, unknown>;
+
+export function MessageTimeline({
+  eventId,
+  event,
+  guests,
+  sends,
+  messages,
+  setup,
+  details = setup?.details,
+  hostName: givenName,
+  tags = [],
+  signup = null,
+  mailedExchange = false,
+  guestsOnly = false,
+  replyToEmail = null,
+  readOnly = false,
+  role = "owner",
+  actions: overrides,
+  sendActions,
+  onWrite,
+  now,
+}: {
+  eventId: string;
+  event: TimelinePageEvent;
+  guests: EventGuest[];
+  /** Every send, messages included. */
+  sends: EventSendSummary[];
+  messages: EventMessage[];
+  /** What the composer needs. The demo has none, and passes `onWrite`. */
+  setup?: SendSetup;
+  details?: EventEmailDetails;
+  hostName?: string | null;
+  tags?: GuestTag[];
+  /** The sign-up sheet, when the event has one that isn't a meal train's. */
+  signup?: { signedUp: string[]; open: boolean } | null;
+  mailedExchange?: boolean;
+  /** The event's plain link shows no updates: it asks people to join, or hides its address. */
+  guestsOnly?: boolean;
+  replyToEmail?: string | null;
+  /** For a co-host who can only view, and the support page: everything shows, and nothing changes. */
+  readOnly?: boolean;
+  /**
+   * The viewer's role (src/lib/event-host-roles.ts). One who can only add
+   * guests emails the guests they added and changes only their own drafts and
+   * scheduled emails. Messages take a host who manages every guest, and the
+   * reminders Regibee sends by itself one who can edit the event.
+   */
+  role?: EventHostRole;
+  actions?: Partial<TimelineActions>;
+  sendActions?: Partial<SendActions>;
+  /** Writes a message without the composer. */
+  onWrite?: () => void;
+  /** Stories pass a fixed time. */
+  now?: Date;
+}) {
+  const router = useRouter();
+  const actions = { ...DEFAULT_ACTIONS, ...overrides };
+  const hostName = setup?.hostName ?? (givenName?.trim() || "Your host");
+  const [composing, setComposing] = useState<ComposerStart | null>(null);
+  const [viewing, setViewing] = useState<SentEmail | null>(null);
+  const [editingNote, setEditingNote] = useState(false);
+  const [deletingDraft, setDeletingDraft] = useState<EventSendSummary | null>(null);
+  const [working, setWorking] = useState(false);
+  const [allShown, setAllShown] = useState(false);
+  // The message on the invitation being edited or deleted, kept while its dialog closes.
+  const [editing, setEditing] = useState<EventMessage | null>(null);
+  const [deleting, setDeleting] = useState<EventMessage | null>(null);
+
+  const managesAll = !readOnly && canManageGuests(role);
+  // The guests the viewer can email.
+  const yours = useMemo(() => guests.filter((g) => canChangeGuest(role, g)), [guests, role]);
+  const signedUp = useMemo(() => new Set(signup?.signedUp ?? []), [signup]);
+  const timeline = useMemo(
+    () =>
+      messageTimeline({
+        event,
+        guests,
+        sends,
+        messages,
+        signup: signup && { signedUp, open: signup.open },
+        mailedExchange,
+        // They count the whole guest list.
+        noSuggestions: !setup || !managesAll,
+        now,
+      }),
+    [event, guests, sends, messages, signup, signedUp, mailedExchange, setup, managesAll, now],
+  );
+  const cancelled = Boolean(event.cancelled_at);
+  const canWrite = !readOnly && canAddGuests(role) && !cancelled;
+  const canEdit = canWrite && canEditEvent(role);
+  const canChange = (send: EventSendSummary) => !readOnly && canAddGuests(role) && send.can_change !== false;
+
+  const run = async (action: () => Promise<ActionResult>, done: string, undo?: () => void) => {
+    setWorking(true);
+    const result = await answerFrom(action());
+    setWorking(false);
+    if (result.error) toast.error(result.error);
+    else if (undo) toast(done, { action: { label: "Undo", onClick: undo } });
+    else toast.success(done);
+    router.refresh();
+    return !result.error;
+  };
+
+  // ── Opening the composer ───────────────────────────────────
+
+  /** Guests an invitation can email who haven't had one, sent or scheduled. */
+  const scheduled = new Set(
+    sends.filter((s) => s.kind === "invitation" && (s.status === "scheduled" || s.status === "sending")).flatMap((s) => s.guestIds),
+  );
+  const invitable = sendAudience(
+    "invitation",
+    guests.filter((g) => g.rsvp_status === "pending" && !g.invited_at && !scheduled.has(g.id)),
+    undefined,
+    guests,
+  ).send;
+  const toInvite = invitable.filter((g) => canChangeGuest(role, g));
+
+  const write = (purpose: SendPurpose, sendOn: string | null = null) => {
+    if (!setup) return;
+    if (purpose === "signup") {
+      const content = signupNudge(newMessageContent(sends, setup.context), event.title);
+      setComposing({ kind: "message", guestIds: [], to: { group: "no_signup", tagId: null }, content, sendOn });
+      return;
+    }
+    setComposing({
+      kind: purpose,
+      guestIds:
+        purpose === "invitation"
+          ? toInvite.map((g) => g.id)
+          : purpose === "save_the_date"
+            ? toInvite.filter((g) => !g.save_the_date_at).map((g) => g.id)
+            : // A group holds every host's guests, so someone who can't email them all gets their own by name.
+              purpose === "reminder" && !managesAll
+              ? remindableGuests(yours, undefined, canEmail).map((g) => g.id)
+              : [],
+      to: managesAll ? defaultGroup(purpose, guests) : null,
+      sendOn,
+    });
+  };
+
+  const openDraft = (send: EventSendSummary) =>
+    setComposing({
+      kind: send.kind,
+      guestIds: send.guestIds,
+      to: send.to ?? null,
+      content: send.content,
+      draftId: send.id,
+      ...(send.status === "scheduled" && { sendAt: send.sendAt }),
+    });
+
+  const editReplyReminder = () => {
+    if (!event.rsvp_by) return;
+    setComposing({
+      kind: "reminder",
+      guestIds: [],
+      to: { group: "pending", tagId: null },
+      automatic: {
+        rsvpBy: event.rsvp_by,
+        today: timeline.today,
+        days: rsvpReminderDays(event),
+        content: event.rsvp_reminder_content ?? null,
+      },
+    });
+  };
+
+  // ── Showing an email ───────────────────────────────────────
+
+  const subjectOf = (send: EventSendSummary) => send.content.subject || defaultSendSubject(send.kind, details?.title ?? event.title);
+  const tagName = (id: string | null) => tags.find((t) => t.id === id)?.name ?? null;
+  const reachOf = (message: EventMessage) => updateReach(message, guests, { guestsOnly });
+
+  const messageNotes = (message: EventMessage): string[] => {
+    const reach = reachOf(message);
+    return [
+      reach ? `${updateReachText(reach)}.` : "",
+      message.edited_at && message.recipients > 0
+        ? `Edited on the invitation ${formatDay(message.edited_at)}. The email guests got has the earlier words.`
+        : "",
+    ].filter(Boolean);
+  };
+
+  const showSend = (send: EventSendSummary, message: EventMessage | null = null) => {
+    if (!setup) return;
+    const group = send.to && send.status !== "sent" ? guestsInGroup(send.to, guests, signedUp) : null;
+    const recipients = group
+      ? group.map((g) => ({ id: g.id, name: g.name, result: null, bad: false }))
+      : sendRecipients(send, guests);
+    const reached = recipients.filter((r) => r.result !== "Skipped").length;
+    const gone = send.status === "sent" && recipients.length > 0 ? send.sentCount - reached : 0;
+    setViewing({
+      subject: subjectOf(send),
+      kind: sendKindLabel(send.kind),
+      from: `${sendFromName(send.content, setup.hostName)} via Regibee`,
+      when:
+        send.status === "scheduled" && send.sendAt
+          ? `Goes ${formatSendTime(send.sendAt)}`
+          : send.status === "sending"
+            ? "Sending…"
+            : `${send.automatic ? "Sent by Regibee" : "Sent"} ${formatSendTime(send.sentAt ?? send.createdAt)}`,
+      recipients,
+      recipientsNote: send.to
+        ? sendToLabel(send.to, tagName(send.to.tagId))
+        : recipients.length === 0
+          ? recipientsLine([], send.sentCount)
+          : null,
+      notes: [
+        group ? "Anyone who joins or leaves this group before then is counted too." : "",
+        gone > 0 ? (gone === 1 ? "1 more isn't on the guest list anymore." : `${gone} more aren't on the guest list anymore.`) : "",
+        ...(message ? messageNotes(message) : []),
+        send.error ?? "",
+      ].filter(Boolean),
+      html: eventInvitationHtml({
+        guestName: "Guest",
+        hostName: setup.hostName,
+        event: setup.details,
+        rsvpUrl: "#",
+        giftsUrl: "#",
+        send: {
+          kind: send.kind,
+          content: send.content,
+          // Each guest's email has their own name. This shows the first one's.
+          greeting: greetingName(recipients[0]?.name ?? "Alex"),
+          designUrl: setup.designUrl,
+          gifts: setup.gifts,
+          colors: setup.colors,
+          // "Null" is whoever sent it, whom the line names as the host.
+          replyNames: replyNames(send.content, "", setup.replyHosts ?? []),
+        },
+      }),
+    });
+  };
+
+  const showMessage = (message: EventMessage) => {
+    const ids = message.guest_ids ?? (message.guest_id ? [message.guest_id] : []);
+    const recipients = guests.filter((g) => ids.includes(g.id)).map((g) => ({ id: g.id, name: g.name }));
+    const audience = messageAudience(message);
+    setViewing({
+      subject: message.subject,
+      kind: MESSAGE_LABELS[message.kind],
+      from: `${hostName} via Regibee`,
+      when: `Sent ${formatDay(message.created_at)}`,
+      recipients,
+      recipientsNote:
+        recipients.length === 0
+          ? capital(messageTo(message, guests))
+          : audience && `${audience} · ${recipientsLine([], message.recipients)}`,
+      notes: [
+        ...messageNotes(message),
+        ...(message.kind === "change"
+          ? ["Regibee wrote this when the details changed. Only guests who replied before the change see it on their invitation."]
+          : []),
+      ],
+      html:
+        message.kind === "message"
+          ? guestMessageHtml({ guestName: "Guest", hostName, eventTitle: event.title, body: message.body ?? "", rsvpUrl: "#" })
+          : message.kind === "reminder" && details
+            ? dayBeforeReminderHtml({ guestName: "Guest", hostName, event: details, rsvpUrl: "#", note: event.day_before_note })
+            : null,
+      body: message.body,
+    });
+  };
+
+  // ── Rows ───────────────────────────────────────────────────
+
+  const updateMenu = (message: EventMessage | null, title: string, fromSend: boolean) => {
+    const reach = message && reachOf(message);
+    if (!message || !reach || !managesAll) return null;
+    const gone = reachesNobody(reach);
+    const menu: RowAction[] = [
+      // New words for an automatic update nobody sees would change nothing.
+      ...(message.kind === "change" && gone ? [] : [{ id: "edit", label: "Edit", icon: Pencil }]),
+      // A send keeps its row, so deleting a message nobody sees would do nothing.
+      ...(fromSend && gone ? [] : [{ id: "delete", label: "Delete", icon: Trash2, destructive: true }]),
+    ];
+    return (
+      <RowActionsMenu
+        label={`More actions for "${title}"`}
+        className="max-sm:size-11"
+        disabled={working}
+        actions={menu}
+        onAction={(id) => (id === "edit" ? setEditing(message) : setDeleting(message))}
+      />
+    );
+  };
+
+  const sendRow = (send: EventSendSummary, message: EventMessage | null) => {
+    const subject = subjectOf(send);
+    const title = sendTitle(send, subject);
+    const draft = send.status === "draft";
+    const sent = send.status === "sent";
+    const waiting = !draft && !sent;
+    const names = sendRecipients(send, guests)
+      .filter((r) => r.result !== "Skipped")
+      .map((r) => r.name);
+    const label = send.to && sendToLabel(send.to, tagName(send.to.tagId));
+    const who = sent
+      ? send.sentCount === 0
+        ? "Nobody by email"
+        : recipientsLine(names, send.sentCount)
+      : send.to
+        ? `${label}, ${guestsInGroup(send.to, guests, signedUp).length} now`
+        : send.guestIds.length === 0
+          ? "No guests yet"
+          : recipientsLine(names, send.guestIds.length);
+    const reach = message && reachOf(message);
+    const menu: RowAction[] = draft
+      ? [{ id: "delete", label: "Delete draft", icon: Trash2, destructive: true }]
+      : send.status === "scheduled"
+        ? [
+            ...(setup ? [{ id: "edit", label: "Edit", icon: Pencil }] : []),
+            { id: "unschedule", label: "Don't send, keep as a draft", icon: Undo2 },
+          ]
+        : [];
+    return (
+      <Row
+        key={send.id}
+        date={draft ? "Draft" : sent ? formatDay(send.sentAt ?? send.createdAt) : send.sendAt ? formatShortDay(send.sendAt) : "Now"}
+        icon={draft ? FilePen : waiting ? CalendarClock : CircleCheck}
+        tone={sent ? "done" : waiting ? "on" : "quiet"}
+        title={title}
+        badge={draft ? { label: "Draft" } : waiting ? { label: send.status === "sending" ? "Sending…" : "Scheduled", on: true } : undefined}
+        lines={[
+          // The host's own subject tells two reminders apart. A message's is its title.
+          send.kind !== "message" && send.content.subject ? subject : null,
+          sent && label ? `${label}: ${who}` : who,
+          waiting && send.sendAt ? `Goes ${formatSendTime(send.sendAt)}` : null,
+          send.automatic ? "Sent by Regibee before the RSVP deadline" : null,
+          [sent && send.sentCount > 0 ? sendOutcome(send) : "", reach ? updateReachText(reach) : ""].filter(Boolean).join(" · "),
+        ]}
+        error={sent ? send.error : null}
+        onOpen={draft ? (canWrite && canChange(send) && setup ? () => openDraft(send) : undefined) : setup ? () => showSend(send, message) : undefined}
+        action={
+          sent
+            ? updateMenu(message, title, true)
+            : canChange(send) && (
+                <RowActionsMenu
+                  label={`More actions for "${title}"`}
+                  className="max-sm:size-11"
+                  disabled={working}
+                  actions={menu}
+                  onAction={(id) => {
+                    if (id === "delete") setDeletingDraft(send);
+                    else if (id === "edit") openDraft(send);
+                    else void run(() => actions.cancel(eventId, send.id), "It won't go. It's a draft now.");
+                  }}
+                />
+              )
+        }
+      />
+    );
+  };
+
+  const row = (item: TimelineItem): ReactNode => {
+    switch (item.type) {
+      case "invitations":
+        return (
+          <InvitationsRow
+            key={item.id}
+            item={item}
+            names={(item.sends[0] ? sendRecipients(item.sends[0], guests) : [])
+              .filter((r) => r.result !== "Skipped")
+              .map((r) => r.name)}
+            subjectOf={subjectOf}
+            onOpen={setup ? (send) => showSend(send) : undefined}
+            onInvite={canWrite && setup && toInvite.length > 0 ? () => write("invitation") : undefined}
+            inviting={toInvite.length}
+            emailable={invitable.length}
+          />
+        );
+      case "send":
+        return sendRow(item.send, item.message);
+      case "message": {
+        const { message } = item;
+        const reach = reachOf(message);
+        return (
+          <Row
+            key={item.id}
+            date={formatDay(message.created_at)}
+            icon={CircleCheck}
+            tone="done"
+            title={message.kind === "reminder" ? MESSAGE_LABELS.reminder : message.subject}
+            lines={[
+              message.kind === "change" ? "Sent by Regibee when the details changed" : null,
+              capital(messageTo(message, guests)),
+              reach && updateReachText(reach),
+            ]}
+            onOpen={() => showMessage(message)}
+            action={updateMenu(message, message.subject, false)}
+          />
+        );
+      }
+      case "automatic": {
+        const words = automaticWords(item, event);
+        const reply = item.id === "reply_reminder";
+        const set = (on: boolean) =>
+          run(
+            () => (reply ? actions.replyReminder(eventId, { on }) : actions.dayBefore(eventId, { on })),
+            on ? "Reminder turned on" : "Reminder turned off",
+          );
+        return (
+          <Row
+            key={item.id}
+            date={formatShortEventDate(item.date)}
+            icon={item.on ? Bell : BellOff}
+            tone={item.on ? "on" : "quiet"}
+            title={words.title}
+            badge={item.on ? { label: "Automatic", on: true } : { label: "Off" }}
+            lines={[
+              words.who,
+              words.why,
+              !reply && event.day_before_note ? `Your note: ${event.day_before_note}` : null,
+            ]}
+            action={
+              canEdit &&
+              (item.on ? (
+                <>
+                  {(reply ? setup : details) && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={`Edit ${words.title.toLowerCase()}`}
+                      onClick={() => (reply ? editReplyReminder() : setEditingNote(true))}
+                    >
+                      Edit
+                    </Button>
+                  )}
+                  <RowActionsMenu
+                    label={`More actions for "${words.title}"`}
+                    className="max-sm:size-11"
+                    disabled={working}
+                    actions={[{ id: "off", label: "Turn off", icon: BellOff }]}
+                    onAction={() => void set(false)}
+                  />
+                </>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label={`Turn on ${words.title.toLowerCase()}`}
+                  disabled={working}
+                  onClick={() => void set(true)}
+                >
+                  Turn on
+                </Button>
+              ))
+            }
+          />
+        );
+      }
+      case "suggestion": {
+        const words = suggestionWords(item);
+        const purpose: SendPurpose = item.id === "reply_reminder" ? "reminder" : item.id;
+        return (
+          <Row
+            key={`suggestion-${item.id}`}
+            date={item.date ? `Around ${formatShortEventDate(item.date).replace(/^\w+, /, "")}` : "Now"}
+            icon={CircleDashed}
+            tone="quiet"
+            title={words.title}
+            badge={{ label: "Suggested" }}
+            lines={[words.who, words.why]}
+            action={
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label={`Write ${words.title.toLowerCase()}`}
+                  onClick={() => write(purpose, item.date)}
+                >
+                  Write
+                </Button>
+                {item.id !== "invitation" && canEdit && (
+                  <RowActionsMenu
+                    label={`More actions for "${words.title}"`}
+                    className="max-sm:size-11"
+                    disabled={working}
+                    actions={[{ id: "dismiss", label: "Remove suggestion", icon: X }]}
+                    onAction={() =>
+                      void run(
+                        () => actions.dismiss(eventId, item.id),
+                        "Suggestion removed",
+                        () => void run(() => actions.dismiss(eventId, item.id, false), "Suggestion back"),
+                      )
+                    }
+                  />
+                )}
+              </>
+            }
+          />
+        );
+      }
+      case "event":
+        return <Row key={item.id} date={formatShortEventDate(item.date)} icon={CalendarDays} tone="on" title={event.title} last />;
+    }
+  };
+
+  const folded = !allShown && timeline.past.length >= FOLD_FROM ? timeline.past.length - KEEP_SHOWN : 0;
+
+  return (
+    <Card className="py-0">
+      <CardContent className="p-5 sm:p-6">
+        <div className="mb-6 flex items-center justify-between gap-3">
+          <h2 className="text-xl font-semibold text-primary">Messages</h2>
+          {canWrite &&
+            (setup ? (
+              <Dropdown.Root>
+                <Button disabled={working}>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Plus aria-hidden="true" className="size-4" />
+                    New message
+                  </span>
+                </Button>
+                <Dropdown.Popover placement="bottom end" className="w-auto min-w-72 max-w-80">
+                  <Dropdown.Menu aria-label="New message" selectionMode="none" onAction={(key) => write(key as SendPurpose)}>
+                    {sendPurposes(setup.details, role).map((purpose) => (
+                      <Dropdown.Item
+                        key={purpose.id}
+                        id={purpose.id}
+                        icon={PURPOSE_ICONS[purpose.id]}
+                        label={purpose.label}
+                        description={purpose.hint}
+                      />
+                    ))}
+                  </Dropdown.Menu>
+                </Dropdown.Popover>
+              </Dropdown.Root>
+            ) : (
+              onWrite &&
+              mayWriteSend(role, { kind: "message" }) && (
+                <Button onClick={onWrite}>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Plus aria-hidden="true" className="size-4" />
+                    New message
+                  </span>
+                </Button>
+              )
+            ))}
+        </div>
+
+        {folded > 0 && (
+          <Button variant="ghost" size="sm" className="mb-4 -ml-2" onClick={() => setAllShown(true)}>
+            {`Show ${plural(folded, "earlier message", "earlier messages")}`}
+          </Button>
+        )}
+        <ol aria-label="Sent" className="flex flex-col">
+          {timeline.past.slice(folded).map(row)}
+        </ol>
+        <p className="mb-5 flex items-center gap-3 text-sm font-semibold text-brand-secondary">
+          {`Today, ${formatShortEventDate(timeline.today).replace(/^\w+, /, "")}`}
+          <span aria-hidden="true" className="h-px flex-1 bg-brand-solid/30" />
+        </p>
+        {timeline.upcoming.length > 0 ? (
+          <ol aria-label="Coming up" className="flex flex-col">
+            {timeline.upcoming.map(row)}
+          </ol>
+        ) : (
+          <p className="text-sm text-tertiary">Nothing is scheduled.</p>
+        )}
+      </CardContent>
+
+      {composing && setup && (
+        <EventSendComposer
+          open
+          onOpenChange={(open) => !open && setComposing(null)}
+          eventId={eventId}
+          guests={yours}
+          role={role}
+          setup={setup}
+          start={composing}
+          sends={sends}
+          messages={messages}
+          tags={tags}
+          signedUp={signup?.signedUp}
+          replyToEmail={replyToEmail}
+          actions={sendActions}
+        />
+      )}
+
+      {editingNote && details && event.event_date && (
+        <DayBeforeDialog
+          open
+          onOpenChange={setEditingNote}
+          eventId={eventId}
+          note={event.day_before_note ?? null}
+          day={dayBeforeText(timeline.upcoming)}
+          hostName={hostName}
+          details={details}
+          save={actions.dayBefore}
+        />
+      )}
+
+      <SentEmailDialog email={viewing} onClose={() => setViewing(null)} />
+
+      <ConfirmDeleteDialog
+        open={deletingDraft !== null}
+        onOpenChange={(open) => !open && setDeletingDraft(null)}
+        title="Delete this draft?"
+        description="It won't be sent."
+        phrase={null}
+        confirmLabel="Delete draft"
+        working={working}
+        onConfirm={async () => {
+          if (!deletingDraft) return;
+          await run(() => actions.deleteDraft(eventId, deletingDraft.id), "Draft deleted");
+          setDeletingDraft(null);
+        }}
+      />
+
+      <UpdateDialogs
+        eventId={eventId}
+        editing={editing}
+        deleting={deleting}
+        onClose={() => {
+          setEditing(null);
+          setDeleting(null);
+        }}
+        reachOf={reachOf}
+        edit={actions.editUpdate}
+        remove={actions.deleteUpdate}
+      />
+    </Card>
+  );
+}
+
+function formatShortDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+
+/** The day the day-before reminder goes, from its own row. */
+function dayBeforeText(upcoming: TimelineItem[]): string {
+  const item = upcoming.find((i) => i.type === "automatic" && i.id === "day_before");
+  return item?.type === "automatic" ? formatShortEventDate(item.date) : "the day before";
+}
+
+/**
+ * One row: its day on the left, a line joining it to the next, and what it is.
+ * A click anywhere on one that opens something opens it. Its own buttons need
+ * `card-action` to stay on top of that. On a phone the day sits above the title.
+ */
+function Row({
+  date,
+  icon: Icon,
+  tone,
+  title,
+  badge,
+  lines = [],
+  error,
+  onOpen,
+  action,
+  children,
+  last = false,
+}: {
+  date: string;
+  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" }>;
+  /** "done" went out, "on" will go by itself, "quiet" won't go until the host does something. */
+  tone: "done" | "on" | "quiet";
+  title: string;
+  badge?: { label: string; on?: boolean };
+  lines?: (string | null | false | undefined)[];
+  error?: string | null;
+  onOpen?: () => void;
+  action?: ReactNode;
+  children?: ReactNode;
+  last?: boolean;
+}) {
+  return (
+    <li className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 sm:grid-cols-[6.5rem_1.25rem_minmax(0,1fr)]">
+      {/* The server can be in another time zone than the host. */}
+      <span suppressHydrationWarning className="pt-0.5 text-right text-sm text-tertiary max-sm:hidden">
+        {date}
+      </span>
+      <span className="flex flex-col items-center">
+        <Icon
+          aria-hidden="true"
+          className={cx(
+            "mt-0.5 size-5 shrink-0",
+            tone === "done" ? "text-success-primary" : tone === "on" ? "text-brand-tertiary" : "text-quaternary",
+          )}
+        />
+        {!last && <span aria-hidden="true" className="my-1 w-px flex-1 bg-border-secondary" />}
+      </span>
+      <div
+        className={cx(
+          "relative mb-5 flex min-w-0 items-start gap-3 max-sm:flex-wrap",
+          onOpen &&
+            "-mx-2 -my-1 mb-4 cursor-pointer rounded-lg px-2 py-1 hover:bg-primary_hover has-[.card-link:focus-visible]:outline-2 has-[.card-link:focus-visible]:outline-focus-ring",
+        )}
+      >
+        <div className="min-w-0 flex-1 text-sm text-tertiary">
+          <p suppressHydrationWarning className="sm:hidden">
+            {date}
+          </p>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-md font-medium text-primary">
+            {onOpen ? (
+              <button type="button" onClick={onOpen} className="card-link min-w-0 cursor-pointer text-left break-words">
+                {title}
+              </button>
+            ) : (
+              <span className="min-w-0 break-words">{title}</span>
+            )}
+            {badge && (
+              <span
+                className={cx(
+                  "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
+                  badge.on ? "bg-brand-primary text-brand-secondary" : "bg-secondary text-secondary",
+                )}
+              >
+                {badge.label}
+              </span>
+            )}
+          </p>
+          {lines.filter(Boolean).map((line) => (
+            <p key={line as string} suppressHydrationWarning className="mt-0.5 break-words">
+              {line}
+            </p>
+          ))}
+          {children}
+          {error && <p className="mt-0.5 text-error-primary">{error}</p>}
+        </div>
+        {action && <div className="card-action flex shrink-0 items-center gap-1">{action}</div>}
+      </div>
+    </li>
+  );
+}
+
+/**
+ * Every invitation on one row, since a host often sends them a few at a time.
+ * With several sends, each has a line of its own that opens it.
+ */
+function InvitationsRow({
+  item,
+  names,
+  subjectOf,
+  onOpen,
+  onInvite,
+  inviting,
+  emailable,
+}: {
+  item: InvitationsItem;
+  /** Who the first send reached, shown when it's the only one. */
+  names: string[];
+  subjectOf: (send: EventSendSummary) => string;
+  onOpen?: (send: EventSendSummary) => void;
+  /** Writes to the guests not invited yet. Missing when nobody is left or the viewer can't. */
+  onInvite?: () => void;
+  inviting: number;
+  /** Guests not invited yet an email can reach, whoever added them. */
+  emailable: number;
+}) {
+  const { sends } = item;
+  const only = sends.length === 1 ? sends[0] : null;
+  const unreachable = Math.max(item.notInvited.length - emailable, 0);
+  const errors = [...new Set(sends.map((s) => s.error).filter(Boolean))].join(" ");
+  const outcome = [
+    item.opened > 0 && `${item.opened} may have opened`,
+    `${item.replied} replied`,
+    item.bounced > 0 && `${item.bounced} bounced`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <Row
+      date={formatDay(item.at)}
+      icon={CircleCheck}
+      tone="done"
+      title="Invitation"
+      lines={[
+        only?.content.subject ? subjectOf(only) : null,
+        sends.length > 0
+          ? `${only ? recipientsLine(names, only.sentCount) : `${plural(item.reached, "guest", "guests")} by email`}${item.otherWays > 0 ? `, and ${item.otherWays} more` : ""}`
+          : // By text, in person or by mail, or emailed before sends were kept.
+            `${plural(item.otherWays, "guest", "guests")} invited`,
+        outcome,
+      ]}
+      error={errors || null}
+      onOpen={only && onOpen ? () => onOpen(only) : undefined}
+      action={
+        onInvite && (
+          <Button variant="outline" size="sm" aria-label={`Invite ${plural(inviting, "guest", "guests")}`} onClick={onInvite}>
+            {`Invite ${inviting}`}
+          </Button>
+        )
+      }
+    >
+      {sends.length > 1 && (
+        <ul aria-label="Invitations sent" className="mt-1.5 flex flex-col gap-1">
+          {sends.map((send) => {
+            const words = `${formatDay(send.sentAt ?? send.createdAt)} to ${plural(send.sentCount, "guest", "guests")}`;
+            return (
+              <li key={send.id} suppressHydrationWarning>
+                {onOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpen(send)}
+                    className="cursor-pointer rounded text-left font-medium text-brand-secondary underline-offset-2 outline-focus-ring hover:underline focus-visible:outline-2 max-sm:min-h-9"
+                  >
+                    {words}
+                  </button>
+                ) : (
+                  words
+                )}
+                {send.content.subject && <span>{` · ${send.content.subject}`}</span>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {item.notInvited.length > 0 && (
+        <p className="mt-0.5 font-medium text-warning-primary">
+          {item.notInvited.length === 1 ? "1 guest isn't invited yet" : `${item.notInvited.length} guests aren't invited yet`}
+          {/* The button only counts guests an email can reach, and that the viewer can invite. */}
+          {unreachable > 0 && <span className="font-normal text-tertiary">{` · ${unreachable} can't be emailed`}</span>}
+        </p>
+      )}
+    </Row>
+  );
+}
+
+/** Editing or deleting a message on the invitation. The emails stay as they were sent. */
+function UpdateDialogs({
+  eventId,
+  editing: nextEditing,
+  deleting: nextDeleting,
+  onClose,
+  reachOf,
+  edit,
+  remove,
+}: {
+  eventId: string;
+  editing: EventMessage | null;
+  deleting: EventMessage | null;
+  onClose: () => void;
+  reachOf: (message: EventMessage) => ReturnType<typeof updateReach>;
+  edit: TimelineActions["editUpdate"];
+  remove: TimelineActions["deleteUpdate"];
+}) {
+  const router = useRouter();
+  // Kept while a dialog closes, so its words don't vanish first.
+  const [editing, setEditing] = useState<EventMessage | null>(null);
+  const [deleting, setDeleting] = useState<EventMessage | null>(null);
+  const [subject, setSubject] = useState("");
+  const [body, setBody] = useState("");
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState("");
+  if (nextEditing && nextEditing !== editing) {
+    setEditing(nextEditing);
+    setSubject(nextEditing.subject);
+    setBody(nextEditing.body ?? "");
+    setError("");
+  }
+  if (nextDeleting && nextDeleting !== deleting) {
+    setDeleting(nextDeleting);
+    setError("");
+  }
+  const close = () => {
+    onClose();
+    setEditing(null);
+  };
+
+  const finish = async (action: Promise<ActionResult>, message: EventMessage, done: string) => {
+    setWorking(true);
+    setError("");
+    const result = await answerFrom(action);
+    setWorking(false);
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    toast.success(`${updateNoun(message.kind) === "message" ? "Message" : "Update"} ${done}`);
+    onClose();
+    router.refresh();
+  };
+
+  const editingReach = editing && reachOf(editing);
+  const deletingReach = deleting && reachOf(deleting);
+  return (
+    <>
+      <Dialog open={nextEditing !== null} onOpenChange={(open) => !open && !working && close()}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit {editing ? updateNoun(editing.kind) : "message"}</DialogTitle>
+            <DialogDescription>{editing && editingReach && editUpdateText(editing, editingReach)}</DialogDescription>
+          </DialogHeader>
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!editing) return;
+              void finish(edit(eventId, editing.id, editing.kind === "message" ? { subject, body } : { body }), editing, "saved");
+            }}
+          >
+            {editing?.kind === "message" && (
+              <Input label="Subject" value={subject} onChange={setSubject} maxLength={MAX_MESSAGE_SUBJECT_LENGTH} isRequired />
+            )}
+            <TextArea
+              label={editing?.kind === "message" ? "Message" : "What changed"}
+              value={body}
+              onChange={setBody}
+              rows={editing?.kind === "message" ? 5 : 3}
+              maxLength={MAX_MESSAGE_BODY_LENGTH}
+              isRequired
+            />
+            {error && (
+              <p role="alert" className="text-sm text-error-primary">
+                {error}
+              </p>
+            )}
+            <div className="flex gap-2">
+              <Button type="submit" disabled={working}>
+                <span className="inline-flex items-center gap-1.5">
+                  {working && <Loader2 className="size-4 animate-spin" />}
+                  {working ? "Saving…" : "Save"}
+                </span>
+              </Button>
+              <Button type="button" variant="outline" onClick={close} disabled={working}>
+                Cancel
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDeleteDialog
+        open={nextDeleting !== null}
+        onOpenChange={(open) => !open && !working && onClose()}
+        title={`Delete this ${deleting ? updateNoun(deleting.kind) : "message"}?`}
+        description={deleting && deletingReach ? deleteUpdateText(deleting, deletingReach) : ""}
+        phrase={null}
+        confirmLabel={`Delete ${deleting ? updateNoun(deleting.kind) : "message"}`}
+        working={working}
+        error={error || undefined}
+        onConfirm={async () => {
+          if (deleting) await finish(remove(eventId, deleting.id), deleting, "deleted");
+        }}
+      />
+    </>
+  );
+}

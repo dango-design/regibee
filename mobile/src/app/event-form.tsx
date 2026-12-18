@@ -64,6 +64,7 @@ import {
 import {
   dateIn,
   type PendingChange,
+  rsvpReminderDays,
 } from "@shared/event-updates";
 import { PREVIEW_GUESTS, previewGuestChoice, type PreviewGuest } from "@shared/invitation-samples";
 import {
@@ -82,7 +83,7 @@ import {
   type ExchangeKind,
 } from "@shared/events";
 import type { EventFormData } from "@shared/events-page-types";
-import { hostedByPeople, hostedByText, readShownHosts, startingShownHosts, type ShownHost } from "@shared/shown-hosts";
+import { hostedByPeople, hostedByText, linkPaths, readShownHosts, startingShownHosts, type ShownHost } from "@shared/shown-hosts";
 import { ADDRESS_AUDIENCES, addressAudience, type AddressAudience } from "@shared/exchange-addresses";
 import {
   ANSWER_TYPES,
@@ -322,7 +323,7 @@ function EventForm({
   const keyboardFooter = useKeyboardFooter();
   const { run } = useRunEventAction();
   const editing = Boolean(eventId);
-  const { registries, exchange, hosts } = data;
+  const { registries, exchange, hosts, linkable = [] } = data;
 
   const [eventType, setEventType] = useState<EventType>(data.event?.event_type ?? "baby_shower");
   const [title, setTitle] = useState(data.event?.title ?? "");
@@ -331,7 +332,7 @@ function EventForm({
   // with whoever is making it, as on the website.
   const [typedHostedBy, setHostedBy] = useState(data.event?.hosted_by ?? "");
   const [shownHosts, setShownHosts] = useState<ShownHost[]>(() => {
-    const start = startingShownHosts(data.event, new Set((hosts ?? []).map((h) => h.userId)));
+    const start = startingShownHosts(data.event, hosts ?? [], linkable);
     if (start.length > 0 || editing) return start;
     const you = hosts?.find((h) => h.isYou);
     return you ? [{ user_id: you.userId, name: you.name, link: true }] : [];
@@ -377,6 +378,8 @@ function EventForm({
   );
   const [remindDayBefore, setRemindDayBefore] = useState(data.event?.remind_day_before ?? true);
   const [autoRsvpReminder, setAutoRsvpReminder] = useState(data.event?.auto_rsvp_reminder ?? true);
+  // The host changes the day on the Messages tab.
+  const reminderDays = rsvpReminderDays(data.event ?? {});
   const [retryBounced, setRetryBounced] = useState(data.event?.retry_bounced_emails ?? false);
   // A new date, time or place the host just saved, while the form asks whether to tell guests.
   const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
@@ -722,7 +725,11 @@ function EventForm({
       try {
         // A part sends only its own fields.
         const all: Record<string, string> = formFields();
-        const fields = part ? EVENT_FORM_PARTS[part].fields : undefined;
+        const partFields = part ? EVENT_FORM_PARTS[part].fields : undefined;
+        // The place's part offers a video link while there's none. Sent only
+        // when typed, so it can't clear one another host just added.
+        const fields =
+          partFields && part === "where" && videoUrl.trim() ? [...partFields, "videoUrl" as const] : partFields;
         saved = fields
           ? await run<{ change?: PendingChange | null }>(
               "events.updateEventSettings",
@@ -935,7 +942,7 @@ function EventForm({
   // invitation looks. The preview shows each change as it's made.
   const hostedByField = (hint?: string) =>
     hosts ? (
-      <HostedByField value={shownHosts} onChange={setShownHosts} hosts={hosts} hint={hint} />
+      <HostedByField value={shownHosts} onChange={setShownHosts} hosts={hosts} linkable={linkable} hint={hint} />
     ) : (
       <Field
         label="Hosted by (optional)"
@@ -1079,7 +1086,7 @@ function EventForm({
             event_type: eventType,
             title,
             hosted_by: hostedBy.trim() || null,
-            hosted_by_people: hosts ? hostedByPeople(cleanHosts, new Map(hosts.map((h) => [h.userId, h.path]))) : null,
+            hosted_by_people: hosts ? hostedByPeople(cleanHosts, linkPaths(hosts, linkable)) : null,
             event_date: eventDate || null,
             start_time: startTime || null,
             end_time: endTime || null,
@@ -1323,7 +1330,7 @@ function EventForm({
             <>
               <Divider inset={spacing.lg} />
               <SwitchRow
-                label="Email guests who haven't replied, 3 days before the deadline"
+                label={`Email guests who haven't replied, ${reminderDays === 1 ? "the day" : `${reminderDays} days`} before the deadline`}
                 value={autoRsvpReminder}
                 onValueChange={setAutoRsvpReminder}
               />
@@ -1778,7 +1785,13 @@ function EventForm({
       </>
     ),
     when: () => whenFields,
-    where: () => placeFields,
+    where: () => (
+      <>
+        {placeFields}
+        {/* Once there's a link, it has its own row and part. */}
+        {hidesAddress || data.event?.video_url ? null : videoField}
+      </>
+    ),
     video: () => videoField,
     hosts: () => hostsField,
     message: () => (

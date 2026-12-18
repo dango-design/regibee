@@ -154,6 +154,7 @@ export async function loadHostInvite(token: string): Promise<HostInvitePage> {
     event: coverOf(event),
     inviter: person(await getInviter(invite.invited_by), "Someone"),
     viewOnly: readCoHostRole(invite.role) === "view",
+    role: readCoHostRole(invite.role),
   };
 }
 

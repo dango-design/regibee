@@ -29,7 +29,8 @@ import { EventCoHosts, type CoHostActions } from "@/components/event-co-hosts";
 import type { CoHostRole } from "@/lib/event-host-roles";
 import { EventGuestManager, type GuestManagerActions } from "@/components/event-guest-manager";
 import { ExchangeManager, type ExchangeActions } from "@/components/exchange-manager";
-import { GuestMessages } from "@/components/guest-messages";
+import { MessageGuestsDialog } from "@/components/guest-messages";
+import { MessageTimeline } from "@/components/message-timeline";
 import { SignupSheetManager, SignupSheetStarter, type SignupActions } from "@/components/signup-sheet-manager";
 import { addDays } from "@/lib/demo-data";
 import { DEMO_ME_ID, demoEvents, findDemoEvent, isDemoHost, type DemoEvent } from "@/lib/demo-events";
@@ -42,7 +43,6 @@ import {
   MESSAGE_AUDIENCES,
   emailedGuestIds,
   audienceCounts as countAudiences,
-  dayBeforeReminderDate,
   messageRecipients,
   remindableGuests,
   type EventMessage,
@@ -61,7 +61,6 @@ import {
   exchangeStatus,
   formatEventDate,
   formatEventTime,
-  formatShortEventDate,
   guestForHost,
   isEmail,
   MIN_EXCHANGE_PARTICIPANTS,
@@ -525,10 +524,10 @@ function HostPage({ event: saved, today }: { event: DemoEvent; today: string }) 
     }));
     return ok;
   };
-  const reminderDay = dayBeforeReminderDate(event, exchange, today);
   const [exclusions, setExclusions] = useState(event.exclusions);
   const [sheet, setSheet] = useState(event.signup);
   const [messages, setMessages] = useState(event.messages);
+  const [writing, setWriting] = useState(false);
   const [hosts, setHosts] = useState(event.hosts);
   const [invites, setInvites] = useState<{ id: string; email: string | null; expires_at: string; role: CoHostRole }[]>([]);
 
@@ -698,6 +697,7 @@ function HostPage({ event: saved, today }: { event: DemoEvent; today: string }) 
         needsGifts={usuallyHasGifts(event.event_type) && !registry && !event.gift_note && !exchange}
         drawStale={Boolean(status?.stale)}
         viewOnly={false}
+        role="owner"
         signupStarter={!sheet ? <SignupSheetStarter eventId={event.id} actions={signupActions(setSheet)} /> : undefined}
         registries={registry ? [{ title: registry.title, slug: registry.slug, honoree: registry.honoree_names }] : []}
         exchange={exchange}
@@ -730,8 +730,34 @@ function HostPage({ event: saved, today }: { event: DemoEvent; today: string }) 
       />
     ),
     messages: (
-      <div className="max-w-5xl">
-        <GuestMessages
+      <div className="max-w-3xl">
+        <MessageTimeline
+          eventId={event.id}
+          event={event}
+          guests={shownGuests}
+          sends={[]}
+          messages={messages}
+          hostName={event.hosted_by}
+          tags={tags}
+          mailedExchange={Boolean(exchange?.mailed)}
+          guestsOnly={joinMode(event) === "ask" || Boolean(event.hide_address)}
+          onWrite={() => setWriting(true)}
+          actions={{
+            editUpdate,
+            deleteUpdate,
+            replyReminder: async (_eventId, { on }) => {
+              setEdits((current) => ({ ...current, auto_rsvp_reminder: on }));
+              return ok;
+            },
+            dayBefore: async (_eventId, { on }) => {
+              if (on !== undefined) setEdits((current) => ({ ...current, remind_day_before: on }));
+              return ok;
+            },
+          }}
+        />
+        <MessageGuestsDialog
+          open={writing}
+          onOpenChange={setWriting}
           eventId={event.id}
           eventTitle={event.title}
           hostName={event.hosted_by}
@@ -739,15 +765,7 @@ function HostPage({ event: saved, today }: { event: DemoEvent; today: string }) 
           totals={audienceTotals}
           tags={tags}
           tagCounts={tagAudienceCounts}
-          messages={messages}
-          guests={shownGuests}
-          guestsOnly={joinMode(event) === "ask" || Boolean(event.hide_address)}
-          remindDayBefore={event.remind_day_before ?? true}
-          reminderOn={reminderDay && formatShortEventDate(reminderDay)}
-          canChangeReminder
-          messageActions={messageActions}
-          editAction={editUpdate}
-          deleteAction={deleteUpdate}
+          actions={messageActions}
         />
       </div>
     ),
