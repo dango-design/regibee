@@ -26,7 +26,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { deletePhrase } from "@shared/delete-confirmation";
 import { eventBandLook } from "@shared/event-design";
-import { canAddGuests, canEditEvent, canManageGuests, pageRole, roleNotice } from "@shared/event-host-roles";
+import { canEditEvent, pageRole, roleNotice } from "@shared/event-host-roles";
 import { giftsTabLabel } from "@shared/event-gifts";
 import { eventTabs, readEventTab, type EventTab } from "@shared/event-tabs";
 import { usuallyHasGifts } from "@shared/occasions";
@@ -43,8 +43,7 @@ import { useEventBand } from "@/components/event/event-band";
 import { EventHostBand } from "@/components/event/host-band";
 import { EventHostTabs } from "@/components/event/host-tabs";
 import { HostsPanel } from "@/components/event/hosts-panel";
-import { MessagesPanel } from "@/components/event/messages-panel";
-import { SendsPanel } from "@/components/event/sends-panel";
+import { MessageTimeline } from "@/components/event/message-timeline";
 import { OverviewPanel } from "@/components/event/overview-panel";
 import { SettingsPanel } from "@/components/event/settings-panel";
 import { SignupPanel, SignupStarter } from "@/components/event/signup-panel";
@@ -225,14 +224,8 @@ function EventHostScreen({
       />
     ),
     guests: <GuestsPanel data={data} />,
-    messages: (
-      <View style={{ gap: spacing.lg }}>
-        {/* Invitations and reminders sent to picked guests. Older websites don't send them.
-            It isn't read-only for a co-host who can only view: they can still see the sent emails. */}
-        {data.sendSetup ? <SendsPanel data={data} viewOnly={!canAddGuests(role)} onChangeReminder={viewOnly ? undefined : () => openTab("settings")} /> : null}
-        <MessagesPanel data={data} viewOnly={!canManageGuests(role)} onChangeReminder={viewOnly ? undefined : () => openTab("settings")} />
-      </View>
-    ),
+    // It isn't read-only for a co-host who can only view: they can still open the sent emails.
+    messages: <MessageTimeline data={data} />,
     signups: data.signupSheet ? (
       <ReadOnlyView on={viewOnly}>
         <SignupPanel data={data} />

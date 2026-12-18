@@ -171,6 +171,11 @@ test("a co-host who can add guests changes only the ones they added", async ({ p
     ["events.moveGuestInList", [event.id, mine!.id, { end: true }]],
     ["events.inviteCoHost", [event.id, "someone@example.com", "edit"]],
     ["eventMessages.sendEventMessage", [event.id, { audience: "going", subject: "Hi", body: "Hello", guestId: mine!.id }]],
+    // A message, or a send to a group, which holds everyone's guests.
+    ["eventSends.sendEventEmail", [event.id, { kind: "message", content: { message: "Hello" }, guestIds: [mine!.id] }]],
+    ["eventSends.sendEventEmail", [event.id, { kind: "reminder", content: {}, guestIds: [], to: { group: "pending", tagId: null } }]],
+    ["eventSends.saveSendDraft", [event.id, { kind: "message", content: { message: "Hello" }, guestIds: [mine!.id] }]],
+    ["eventSends.saveDayBeforeReminder", [event.id, { on: false }]],
     ["signups.startSignupSheet", [event.id, "potluck"]],
   ];
   for (const [action, args] of notAllowed) {
@@ -192,6 +197,13 @@ test("a co-host who can add guests changes only the ones they added", async ({ p
   await expect(page.getByRole("button", { name: "See Mia Mineral" })).toBeVisible();
   await expect(page.getByText("Gail Guest").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "See Gail Guest" })).toHaveCount(0);
+  // New message offers what they can send, and messages aren't it.
+  await page.goto(`/dashboard/events/${event.id}?tab=messages`);
+  const newMessage = page.getByRole("button", { name: "New message" });
+  await waitForReact(newMessage);
+  await newMessage.click();
+  await expect(page.getByRole("menuitem", { name: /^Invitation/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /^Message/ })).toHaveCount(0);
 
   // The server sends neither Gail's RSVP link nor who added anyone.
   const loaded = await request.post("/api/app/data", {
@@ -222,6 +234,8 @@ test("a co-host who can manage guests changes them all, but not the event", asyn
     ["events.inviteCoHost", [event.id, "someone@example.com", "edit"]],
     ["events.planEventAgain", [event.id]],
     ["events.setEventImage", [event.id, null]],
+    ["eventSends.saveReplyReminder", [event.id, { on: false }]],
+    ["eventSends.dismissSuggestion", [event.id, "signup"]],
     ["signups.startSignupSheet", [event.id, "potluck"]],
   ] as [string, unknown[]][]) {
     expect((await runAction(request, token, action, args)).error, action).toContain("You can manage the guests but not change the event");
@@ -238,6 +252,13 @@ test("a co-host who can manage guests changes them all, but not the event", asyn
   }).toPass();
   const { data: messages } = await db.from("event_messages").select("subject, sent_by").eq("event_id", event.id);
   expect(messages).toEqual([{ subject: "Parking", sent_by: coHost.id }]);
+  // One written in the composer goes to a group.
+  expect(
+    await runAction(request, token, "eventSends.saveSendDraft", [
+      event.id,
+      { kind: "message", content: { message: "Bring a chair." }, guestIds: [], to: { group: "going", tagId: null } },
+    ]),
+  ).toMatchObject({ error: null });
   // An editor's held email about a new date isn't theirs to stop.
   const { data: change, error: changeError } = await db
     .from("held_guest_emails")

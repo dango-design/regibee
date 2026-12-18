@@ -1,8 +1,10 @@
-// Sends: an email a host sends to guests they picked, now or later. A send is
-// an invitation, a save the date or a reminder, with its own wording. The
-// host picks guests on the guest list, checks the email in the composer and
-// sends. Nothing goes out when a guest is added. The Messages tab lists every
-// send: drafts, scheduled and sent (event_sends, 20261205083753_event_sends.sql).
+// Sends: an email a host sends to guests, now or later. A send is an
+// invitation, a save the date, a reminder to reply or a message about
+// anything else, with its own wording. It goes to the guests the host picked,
+// or to a group worked out when it goes (SendTo). Nothing goes out when a
+// guest is added. The Messages tab shows every send on one timeline
+// (src/lib/message-timeline.ts): drafts, scheduled and sent (event_sends,
+// 20261205083753_event_sends.sql).
 //
 // This file has the rules both the website and the phone app follow: what
 // the host can change in the email and its defaults, who a send reaches, and
@@ -11,21 +13,160 @@
 // src/lib/event-sends-server.ts, and the actions in src/lib/actions/event-sends.ts.
 
 import { canAddGuests, canManageGuests, type EventHostRole } from "./event-host-roles.ts";
-import { DEFAULT_REMINDER_NOTE, REMINDER_GAP_MS } from "./event-updates.ts";
+import {
+  DEFAULT_REMINDER_NOTE,
+  MESSAGE_AUDIENCES,
+  REMINDER_GAP_MS,
+  inAudience,
+  isMessageAudience,
+  postsForEveryone,
+  type MessageAudience,
+} from "./event-updates.ts";
 import { namesList } from "./households.ts";
 import { invitationGiftPath } from "./invitation-page-types.ts";
 
-export type SendKind = "invitation" | "save_the_date" | "reminder";
+export type SendKind = "invitation" | "save_the_date" | "reminder" | "message";
 
-/** In the order an event sends them. Most events only send the invitation, so the composer starts there and makes it stand out. */
+/**
+ * The kinds about the invitation itself, in the order an event sends them.
+ * The guest list counts each guest's. A message isn't one: an event can send
+ * any number, about anything. App builds from before messages were sends
+ * offer these three in their composer.
+ */
 export const SEND_KINDS: { id: SendKind; label: string }[] = [
   { id: "save_the_date", label: "Save the date" },
   { id: "invitation", label: "Invitation" },
   { id: "reminder", label: "Reminder" },
 ];
 
+/**
+ * What "New message" offers, most used first. A save the date is last, since
+ * few events send one. "signup" is a message to the guests who haven't signed
+ * up for anything yet, with words to start from (signupNudge).
+ */
+export type SendPurpose = SendKind | "signup";
+
+export const SEND_PURPOSES: { id: SendPurpose; label: string; hint: string }[] = [
+  { id: "invitation", label: "Invitation", hint: "The details and the RSVP" },
+  { id: "reminder", label: "Reminder to reply", hint: "For guests who haven't replied" },
+  { id: "signup", label: "Sign-up reminder", hint: "For guests who haven't picked something" },
+  { id: "message", label: "Message", hint: "Parking, a thank you, anything else" },
+  { id: "save_the_date", label: "Save the date", hint: "Before the details are ready" },
+];
+
+/** What the composer can send, most used first, for its "What to send". */
+export const SEND_KIND_OPTIONS: { value: SendKind; label: string }[] = [
+  { value: "invitation", label: "Invitation" },
+  { value: "reminder", label: "Reminder to reply" },
+  { value: "message", label: "Message" },
+  { value: "save_the_date", label: "Save the date" },
+];
+
+/** The purposes this event offers. Only one with a sign-up sheet can remind people to sign up, and a meal train's RSVP is its sign-up. */
+export function sendPurposes(event: Pick<EventEmailDetails, "signup">, role: EventHostRole = "owner"): typeof SEND_PURPOSES {
+  return SEND_PURPOSES.filter(
+    (p) =>
+      mayWriteSend(role, { kind: p.id === "signup" ? "message" : p.id }) &&
+      (p.id !== "signup" || (event.signup && !event.signup.mealTrain)),
+  );
+}
+
+/**
+ * Whether a host may write this send, by their role
+ * (src/lib/event-host-roles.ts). A co-host who can only add guests emails the
+ * guests they added, picked by name: a group would hold everyone's guests, and
+ * all the hosts share a few messages a day.
+ */
+export function mayWriteSend(role: EventHostRole, send: { kind: SendKind; to?: SendTo | null }): boolean {
+  return canManageGuests(role) || (canAddGuests(role) && send.kind !== "message" && !send.to);
+}
+
 export function isSendKind(value: unknown): value is SendKind {
-  return value === "invitation" || value === "save_the_date" || value === "reminder";
+  return value === "invitation" || value === "save_the_date" || value === "reminder" || value === "message";
+}
+
+// ── Groups of guests ─────────────────────────────────────────
+
+/** A group a send can go to: an audience by answer, or the guests coming who haven't signed up for anything. */
+export type SendGroup = MessageAudience | "no_signup";
+
+/**
+ * A send to a group instead of guests picked by name. Who's in it is worked
+ * out when the send goes, so a message scheduled for next week follows the
+ * replies that come in until then. A tag narrows it to the guests who have it.
+ */
+export interface SendTo {
+  group: SendGroup;
+  tagId: string | null;
+}
+
+/** "Everyone going", or "Going, not signed up yet". */
+export function sendGroupLabel(group: SendGroup): string {
+  return group === "no_signup" ? "Coming, not signed up yet" : MESSAGE_AUDIENCES[group].label;
+}
+
+/** The group from what a page or the database holds, or null for guests picked by name. */
+export function readSendTo(value: unknown): SendTo | null {
+  if (!value || typeof value !== "object") return null;
+  const { group, tagId } = value as Record<string, unknown>;
+  if (group !== "no_signup" && !isMessageAudience(group)) return null;
+  return { group, tagId: typeof tagId === "string" && tagId ? tagId : null };
+}
+
+/** The fields of a guest that decide whether they're in a group. */
+export interface GroupGuest {
+  id: string;
+  rsvp_status: string;
+  household_id?: string | null;
+  invited_at?: string | null;
+  first_opened_at?: string | null;
+  tag_ids?: string[] | null;
+}
+
+/**
+ * The guests in a group now. `signedUp` has the ids of the guests who signed
+ * up for something. One person signs up for their whole family, so nobody in
+ * that family is asked again.
+ */
+export function guestsInGroup<G extends GroupGuest>(to: SendTo, guests: readonly G[], signedUp: ReadonlySet<string>): G[] {
+  const families = new Set(guests.filter((g) => signedUp.has(g.id) && g.household_id).map((g) => g.household_id));
+  return guests.filter((g) => {
+    if (to.tagId && !g.tag_ids?.includes(to.tagId)) return false;
+    if (to.group !== "no_signup") return inAudience(g, to.group);
+    return (g.rsvp_status === "yes" || g.rsvp_status === "maybe") && !signedUp.has(g.id) && !(g.household_id && families.has(g.household_id));
+  });
+}
+
+/**
+ * Where a message shows besides the email: on the invitation for anyone with
+ * its link, only on the own links of the guests it went to, or nowhere. A
+ * nudge to sign up is only emailed, since it's stale once they have, and so is
+ * a message to a tag, which guests never see.
+ */
+export function messagePosting(to: SendTo | null): "everyone" | "guests" | "nowhere" {
+  if (!to) return "guests";
+  if (to.tagId || to.group === "no_signup") return "nowhere";
+  return postsForEveryone(to.group) ? "everyone" : "guests";
+}
+
+/** The composer's line for where else a message shows, by messagePosting. "nowhere" has none. */
+export const POSTING_WORDS = {
+  everyone: "It also shows on the invitation, for anyone with its link.",
+  guests: "It also shows on these guests' own invitations.",
+};
+
+/** The groups a kind can go to. A reminder only makes sense for guests who haven't replied. `now` is the one picked. */
+export function sendGroupOptions(kind: SendKind, hasSignup: boolean, now: SendGroup | undefined): SendGroup[] {
+  if (kind === "reminder") return ["pending"];
+  const groups: SendGroup[] = Object.keys(MESSAGE_AUDIENCES) as MessageAudience[];
+  return hasSignup || now === "no_signup" ? [...groups, "no_signup"] : groups;
+}
+
+/** The group a message or a reminder starts with: people going, or while nobody is, everyone who still might. */
+export function defaultGroup(kind: SendKind, guests: readonly { rsvp_status: string }[]): SendTo | null {
+  if (kind === "reminder") return { group: "pending", tagId: null };
+  if (kind !== "message") return null;
+  return { group: guests.some((g) => g.rsvp_status === "yes") ? "going" : "not_declined", tagId: null };
 }
 
 /** What leads the email: the invitation's design as a picture, the host's uploaded picture, or nothing. */
@@ -34,8 +175,17 @@ export type SendHero = "design" | "picture" | "none";
 /** A save the date's button, unless the host words it. */
 export const SAVE_THE_DATE_BUTTON = "See the details";
 
+/** A message's button. Guests may have answered already, so it doesn't say RSVP. */
+export const MESSAGE_BUTTON = "See the invitation";
+
 export const MAX_SEND_SUBJECT_LENGTH = 120;
 export const MAX_SEND_MESSAGE_LENGTH = 2000;
+/** A message is all words, so it can be longer. */
+export const MAX_OWN_MESSAGE_LENGTH = 5000;
+
+export function maxSendMessage(kind: SendKind): number {
+  return kind === "message" ? MAX_OWN_MESSAGE_LENGTH : MAX_SEND_MESSAGE_LENGTH;
+}
 export const MAX_SEND_FROM_LENGTH = 60;
 export const MAX_SEND_BUTTON_LENGTH = 40;
 
@@ -266,7 +416,46 @@ export function defaultSendContent(kind: SendKind, context: SendContext): SendCo
     return { ...base, message: SAVE_THE_DATE_MESSAGE, replyBy: false, gifts: false, extras: false };
   }
   if (kind === "reminder") return { ...base, message: DEFAULT_REMINDER_NOTE };
+  if (kind === "message") {
+    // Just the host's words and a link. They can add any of the rest.
+    return {
+      ...base,
+      message: "",
+      hero: "none",
+      details: false,
+      replyBy: false,
+      gifts: false,
+      extras: false,
+      leftOut: ["hosted"],
+    };
+  }
   return base;
+}
+
+/**
+ * What a new message starts from: blank, with the From name and who gets
+ * replies from the host's latest email (sendForViewer says which are theirs to
+ * start from). A message is about something new each time, so it never starts
+ * from the last one's words.
+ */
+export function newMessageContent(sends: readonly EventSendSummary[], context: SendContext): SendContent {
+  const content = defaultSendContent("message", context);
+  const when = (s: EventSendSummary) => Date.parse(s.sentAt ?? s.updatedAt ?? s.createdAt) || 0;
+  const last = sends
+    .filter((s) => !s.automatic && !s.not_a_start)
+    .reduce<EventSendSummary | null>((best, s) => (!best || when(s) > when(best) ? s : best), null);
+  return last ? { ...content, from: last.content.from, replyTo: last.content.replyTo } : content;
+}
+
+/** A message with the words for a nudge to sign up, which the host can change. */
+export function signupNudge(content: SendContent, eventTitle: string): SendContent {
+  return {
+    ...setSendLine(content, "signup", true),
+    subject: cutTo(`What can you bring to ${eventTitle}?`, MAX_SEND_SUBJECT_LENGTH),
+    message: "We still need a few things. Pick one when you get a minute.",
+    button: "Pick something",
+    words: { ...content.words, signup: "Pick what you'll bring on the invitation." },
+  };
 }
 
 // Characters that could break the From line or hide what it says: control
@@ -337,7 +526,11 @@ const text = (value: unknown, max: number): string => (typeof value === "string"
  * has no RSVP yet, so its button never says that.
  */
 function isDefaultButton(button: string, kind: SendKind): boolean {
-  return button === "RSVP" || (kind === "save_the_date" && button === SAVE_THE_DATE_BUTTON);
+  return (
+    (button === "RSVP" && kind !== "message") ||
+    (kind === "save_the_date" && button === SAVE_THE_DATE_BUTTON) ||
+    (kind === "message" && button === MESSAGE_BUTTON)
+  );
 }
 
 /**
@@ -352,7 +545,7 @@ export function cleanSendContent(value: unknown, kind: SendKind, context: SendCo
   if (!value || typeof value !== "object") return content;
   const input = value as Record<string, unknown>;
   if (typeof input.subject === "string") content.subject = text(input.subject, MAX_SEND_SUBJECT_LENGTH);
-  if (typeof input.message === "string") content.message = text(input.message, MAX_SEND_MESSAGE_LENGTH);
+  if (typeof input.message === "string") content.message = text(input.message, maxSendMessage(kind));
   if (input.hero === "design" || input.hero === "picture" || input.hero === "none") content.hero = input.hero;
   if (content.hero === "picture" && !context.hasPicture) content.hero = "design";
   for (const key of ["greeting", "details", "replyBy", "gifts", "extras"] as const) {
@@ -458,6 +651,8 @@ export interface SendStart {
  * latest invitation, like the one Regibee sends before the reply-by date.
  */
 export function sendStart(kind: SendKind, sends: readonly EventSendSummary[], context: SendContext): SendStart {
+  // A message is about something new each time (newMessageContent).
+  if (kind === "message") return { content: newMessageContent(sends, context), draftId: null, own: false };
   const when = (s: EventSendSummary) =>
     Date.parse((s.status === "sent" ? s.sentAt : s.updatedAt) ?? s.createdAt) || 0;
   const newest = (list: EventSendSummary[]) =>
@@ -478,9 +673,24 @@ export function sendStart(kind: SendKind, sends: readonly EventSendSummary[], co
   };
 }
 
-/** A draft with no guests: the email as the host left it, for whoever they pick next. */
-export function isUnsentCopy(send: Pick<EventSendSummary, "status" | "guestIds">): boolean {
-  return send.status === "draft" && send.guestIds.length === 0;
+/**
+ * A draft with no guests: the email as the host left it, for whoever they
+ * pick next. One for a group has someone to go to, and a message is always a
+ * draft of its own.
+ */
+export function isUnsentCopy(send: Pick<EventSendSummary, "status" | "guestIds" | "to"> & { kind?: SendKind }): boolean {
+  return send.status === "draft" && send.guestIds.length === 0 && !send.to && send.kind !== "message";
+}
+
+/**
+ * The reminder Regibee sends when the host hasn't changed it: the latest
+ * invitation's look, with the usual note.
+ */
+export function usualReminder(sends: readonly EventSendSummary[], context: SendContext): SendContent {
+  const invitation = sends
+    .filter((s) => s.kind === "invitation" && s.status === "sent" && !s.automatic && !s.not_a_start)
+    .reduce<EventSendSummary | null>((best, s) => (!best || (s.sentAt ?? "") > (best.sentAt ?? "") ? s : best), null);
+  return openSendContent(invitation && reminderFromInvitation(invitation.content), "reminder", context);
 }
 
 /** Whether two emails say and show the same. */
@@ -492,6 +702,7 @@ export function sameSendContent(a: SendContent, b: SendContent): boolean {
 export function defaultSendSubject(kind: SendKind, title: string): string {
   if (kind === "save_the_date") return `Save the date: ${title}`;
   if (kind === "reminder") return `Reminder: will you be at ${title}?`;
+  if (kind === "message") return `About ${title}`;
   return `You're invited: ${title}`;
 }
 
@@ -610,6 +821,7 @@ export function hostsOnCard(content: SendContent): boolean {
 /** The button's words when the host leaves them empty. */
 export function defaultSendButton(kind: SendKind, event: Pick<EventEmailDetails, "signup">): string {
   if (kind === "save_the_date") return SAVE_THE_DATE_BUTTON;
+  if (kind === "message") return MESSAGE_BUTTON;
   return event.signup?.mealTrain ? "Pick a day" : "RSVP";
 }
 
@@ -631,7 +843,7 @@ export function defaultSendWords(
   },
 ): SendWords {
   const { fromName, event, gifts, hostName = fromName } = opts;
-  const sentIt = `${kind === "save_the_date" ? "sent this" : "invited you"} on Regibee.`;
+  const sentIt = `${kind === "save_the_date" || kind === "message" ? "sent this" : "invited you"} on Regibee.`;
   const mealTrain = Boolean(event.signup?.mealTrain);
   return {
     eyebrow:
@@ -639,7 +851,9 @@ export function defaultSendWords(
         ? `Reminder from ${fromName}`
         : kind === "save_the_date"
           ? `${fromName} asked you to save the date`
-          : mealTrain
+          : kind === "message"
+            ? `A message from ${fromName}`
+            : mealTrain
             ? `${fromName} is asking for help`
             : `${fromName} invited you`,
     heading: event.title,
@@ -754,7 +968,7 @@ export function sendWordFields(
       maxLength: MAX_SEND_BUTTON_LENGTH,
       shown: true,
     },
-    ...(invites && defaults.replyBy ? [field("replyBy", "Reply-by line", "[date] is your reply-by date.")] : []),
+    ...(invites && defaults.replyBy ? [field("replyBy", "Reply-by line", "[date] is the RSVP deadline.")] : []),
     ...(invites && opts.context.hasGifts && defaults.gifts ? [giftField] : []),
     ...(invites && defaults.signup ? [field("signup", "Sign-up line")] : []),
     ...(invites && defaults.exchange ? [field("exchange", "Gift exchange line")] : []),
@@ -810,7 +1024,8 @@ export interface SendAudience<G> {
  * (familyEmails in src/lib/event-updates.ts). `all` is every guest on the
  * event, for finding the family; without it, only the guests picked count.
  * An invitation can go again to a guest who already has one: the host picked
- * them.
+ * them. A message goes to guests invited in person or by mail too, since it
+ * isn't another invitation.
  */
 export function sendAudience<G extends SendGuest>(
   kind: SendKind,
@@ -835,7 +1050,7 @@ export function sendSkip<G extends SendGuest>(kind: SendKind, guest: G, now: num
   const throughFamily = () =>
     Boolean(guest.household_id) &&
     all.some((o) => o.id !== guest.id && o.household_id === guest.household_id && emailable(o));
-  if (readInviteMethod(guest.invite_method)) return "in_person";
+  if (kind !== "message" && readInviteMethod(guest.invite_method)) return "in_person";
   if (!emailable(guest) && !throughFamily()) return guest.email || guest.email_hidden ? "stopped" : "no_email";
   if (kind !== "reminder") return null;
   if (guest.rsvp_status !== "pending") return "replied";
@@ -886,6 +1101,8 @@ export interface EventSendSummary {
   status: SendStatus;
   content: SendContent;
   guestIds: string[];
+  /** The group it goes to, worked out when it goes. Null or missing for the guests in guestIds. Older servers leave it out. */
+  to?: SendTo | null;
   /** When a scheduled send goes. */
   sendAt: string | null;
   sentAt: string | null;
@@ -920,17 +1137,19 @@ export interface EventSendSummary {
  * What a viewer can do with a send, by their role (src/lib/event-host-roles.ts).
  * A co-host who can only add guests changes only their own drafts and
  * scheduled sends, and starts from what went to everyone or what they sent
- * themself, never another host's draft. And what they send goes to the guests
- * they added, so nobody else's next email starts from it.
+ * themself, never another host's draft. One they wrote while they could do
+ * more, like a message, isn't theirs to change anymore either (mayWriteSend).
+ * And what they send goes to the guests they added, so nobody else's next
+ * email starts from it.
  */
 export function sendForViewer(
   viewer: { id: string; role: EventHostRole },
-  send: { createdBy: string | null; ownGuestsOnly: boolean; status: SendStatus },
+  send: { createdBy: string | null; ownGuestsOnly: boolean; status: SendStatus; kind: SendKind; to?: SendTo | null },
 ): Pick<EventSendSummary, "can_change" | "not_a_start"> {
   const own = send.createdBy === viewer.id;
   const manages = canManageGuests(viewer.role);
   return {
-    can_change: manages || (canAddGuests(viewer.role) && own),
+    can_change: manages || (own && mayWriteSend(viewer.role, send)),
     not_a_start: !own && (send.ownGuestsOnly || (!manages && send.status !== "sent")),
   };
 }
@@ -944,8 +1163,9 @@ export function sendTimeProblem(sendAt: string, now: number = Date.now()): strin
   return null;
 }
 
-/** "Invitation", "Save the date" or "Reminder". */
+/** "Invitation", "Save the date", "Reminder" or "Message". */
 export function sendKindLabel(kind: SendKind): string {
+  if (kind === "message") return "Message";
   return SEND_KINDS.find((k) => k.id === kind)?.label ?? "Email";
 }
 

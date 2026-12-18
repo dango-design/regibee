@@ -14,30 +14,36 @@ import { getEventGuests, getEventHosts, getEventRegistries, getGiftExchange, get
 import { sendEventInvitations } from "@/lib/email";
 import { withStopped } from "@/lib/email-bounces";
 import { eventEmailColors } from "@/lib/event-email-colors";
-import { familyEmails } from "@/lib/event-updates";
+import { MAX_MESSAGES_PER_DAY, familyEmails } from "@/lib/event-updates";
+import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { noEmailsMessage, reserveEmails, settleEmails } from "@/lib/email-budget";
-import { DAILY_TEST_EMAILS, partlySentMessage } from "@/lib/account-levels";
+import { DAILY_TEST_EMAILS, notEnoughLeftMessage, partlySentMessage } from "@/lib/account-levels";
 import { track } from "@/lib/analytics-server";
 import { usuallyHasGifts } from "@/lib/occasions";
 import { sendResult } from "@/lib/guest-table";
 import {
   cleanSendContent,
+  guestsInGroup,
   isSendKind,
+  messagePosting,
   openSendContent,
+  readSendTo,
   reminderFromInvitation,
   replyHostIds,
   replyNames,
   sendAudience,
   sendForViewer,
+  sendSubject,
   type EventSendSummary,
   type SendContent,
   type SendContext,
   type SendGifts,
   type SendKind,
   type SendStatus,
+  type SendTo,
 } from "@/lib/event-sends";
 import type { EventHostRole } from "@/lib/event-host-roles";
-import { exchangeKind, type EventDetails, type GiftExchange } from "@/lib/events";
+import { exchangeKind, type EventDetails, type EventGuest, type GiftExchange } from "@/lib/events";
 
 /** A row of event_sends. */
 export interface SendRow {
@@ -47,6 +53,8 @@ export interface SendRow {
   status: SendStatus;
   content: unknown;
   guest_ids: string[];
+  /** The group it goes to (SendTo), or null for the guests in guest_ids. */
+  send_to: unknown;
   send_at: string | null;
   sent_at: string | null;
   sent_count: number;
@@ -61,7 +69,7 @@ export interface SendRow {
 }
 
 const SEND_COLUMNS =
-  "id, event_id, kind, status, content, guest_ids, send_at, sent_at, sent_count, email_count, error, automatic, own_guests_only, created_by, created_at, updated_at";
+  "id, event_id, kind, status, content, guest_ids, send_to, send_at, sent_at, sent_count, email_count, error, automatic, own_guests_only, created_by, created_at, updated_at";
 
 /** What the event has, for the composer's choices and defaults. */
 export function sendContextFor(
@@ -181,6 +189,55 @@ export async function latestSendContent(eventId: string, kind: SendKind, userId?
   return data?.content ?? null;
 }
 
+/**
+ * The guests a send is for now: the ones the host picked, or everyone in the
+ * group it goes to (guestsInGroup).
+ */
+export async function sendTargets(
+  eventId: string,
+  send: { guestIds: readonly string[]; to: SendTo | null },
+  all: EventGuest[],
+): Promise<EventGuest[]> {
+  if (!send.to) {
+    const picked = new Set(send.guestIds);
+    return all.filter((g) => picked.has(g.id));
+  }
+  const [tags, sheet] = await Promise.all([
+    send.to.tagId ? getEventTags(eventId) : null,
+    send.to.group === "no_signup" ? getSignupSheet(eventId) : null,
+  ]);
+  return guestsInGroup(send.to, tags ? withTagIds(all, tags.byGuest) : all, new Set((sheet?.claims ?? []).map((c) => c.guest_id)));
+}
+
+/**
+ * Whether another message at `at` would be one too many: a host can write to
+ * an event's guests MAX_MESSAGES_PER_DAY times a day, so messages can't turn
+ * into a flood. Ones waiting to go count on the day they go. `exceptId` is a
+ * send being saved again.
+ */
+export async function atMessageLimit(eventId: string, at: Date = new Date(), exceptId?: string | null): Promise<boolean> {
+  const day = 24 * 60 * 60 * 1000;
+  const from = new Date(at.getTime() - day).toISOString();
+  const to = new Date(at.getTime() + day).toISOString();
+  const [{ count: sent }, { data: waiting }] = await Promise.all([
+    supabaseAdmin
+      .from("event_messages")
+      .select("id", { count: "exact", head: true })
+      .eq("event_id", eventId)
+      .eq("kind", "message")
+      .gte("created_at", from),
+    supabaseAdmin
+      .from("event_sends")
+      .select("id")
+      .eq("event_id", eventId)
+      .eq("kind", "message")
+      .eq("status", "scheduled")
+      .gt("send_at", from)
+      .lt("send_at", to),
+  ]);
+  return (sent ?? 0) + (waiting ?? []).filter((row) => row.id !== exceptId).length >= MAX_MESSAGES_PER_DAY;
+}
+
 export interface SendResult {
   /** Guests the send reached. */
   sent: number;
@@ -188,39 +245,64 @@ export interface SendResult {
   error: string | null;
   /** The guests whose email certainly didn't go because Resend refused it or a batch before it failed. */
   unsent?: string[];
+  /** The guests the send was for, when it went to a group, to keep with it. */
+  targets?: string[];
 }
 
 /**
  * Emails one send to the guests it names, as it's saved, and records what
  * happened: on the guests (invited_at, save_the_date_at or reminded_at), in
- * event_send_guests, and on the send. `reserve` counts the emails against the
+ * event_send_guests, and on the send. A message is also posted for the
+ * invitation (postMessage), and goes to everyone it's for or nobody, within
+ * today's email limit. `reserve` counts the emails against the
  * sender's daily allowance; the automatic reminder doesn't (see "Account
  * levels" in CLAUDE.md).
  */
 async function runSend(
   event: EventDetails,
-  send: Pick<SendRow, "id" | "kind" | "content" | "guest_ids" | "created_by">,
+  send: Pick<SendRow, "id" | "kind" | "content" | "guest_ids" | "send_to" | "created_by">,
   { reserve = true, replyTo }: { reserve?: boolean; replyTo?: string | null } = {},
 ): Promise<SendResult> {
   const now = new Date();
-  const picked = new Set(send.guest_ids);
+  const to = readSendTo(send.send_to);
   const all = withStopped(await getEventGuests(event.id), event);
-  const audience = sendAudience(
-    send.kind,
-    all.filter((g) => picked.has(g.id)),
-    now.getTime(),
-    all,
-  ).send;
+  const picked = await sendTargets(event.id, { guestIds: send.guest_ids, to }, all);
+  const targets = to ? picked.map((g) => g.id) : undefined;
+  const audience = sendAudience(send.kind, picked, now.getTime(), all).send;
   // One email per address. A guest with none, like a kid, is reached
   // through their family's addresses (src/lib/households.ts).
   const recipients = familyEmails(audience, all);
-  if (recipients.length === 0) return { sent: 0, emails: 0, error: "There was no one to email." };
+  const ownMessage = send.kind === "message";
+  if (recipients.length === 0) {
+    // Guests the host texted the link to have no address, but see it on the invitation.
+    const posting = messagePosting(to);
+    if (ownMessage && to && (posting === "everyone" || (posting === "guests" && picked.length > 0))) {
+      const posted = await postMessage(event, send, to, [], 0);
+      return { sent: 0, emails: 0, error: posted ? null : "Your message wasn't posted. Try again.", targets };
+    }
+    return { sent: 0, emails: 0, error: "There was no one to email.", targets };
+  }
 
   const userId = send.created_by ?? event.owner_id;
   const reservation = reserve
-    ? await reserveEmails(userId, send.kind === "reminder" ? "reminder" : "invitation", recipients.length)
+    ? await reserveEmails(
+        userId,
+        ownMessage ? "message" : send.kind === "reminder" ? "reminder" : "invitation",
+        recipients.length,
+        ownMessage ? { allOrNothing: true } : undefined,
+      )
     : null;
-  if (reservation && reservation.granted === 0) return { sent: 0, emails: 0, error: noEmailsMessage(reservation) };
+  if (reservation && reservation.granted === 0) {
+    return {
+      sent: 0,
+      emails: 0,
+      error:
+        ownMessage && !reservation.failed
+          ? notEnoughLeftMessage(recipients.length, reservation.left, "message")
+          : noEmailsMessage(reservation),
+      targets,
+    };
+  }
 
   const [exchange, signups, gifts, hostName] = await Promise.all([
     getGiftExchange(event.id),
@@ -258,28 +340,83 @@ async function runSend(
   const reached = [...new Set(recipients.filter((r) => sentTokenSet.has(r.token)).flatMap((r) => r.covers))];
   if (reached.length > 0) {
     const at = now.toISOString();
-    const column =
-      send.kind === "invitation" ? "invited_at" : send.kind === "save_the_date" ? "save_the_date_at" : "reminded_at";
     // A new email clears an old bounce. Resend's webhook says how this one went.
-    await supabaseAdmin
-      .from("event_guests")
-      .update({ [column]: at, email_bounced_at: null })
-      .eq("event_id", event.id)
-      .in("id", reached.map((g) => g.id));
+    const mark = (guests: EventGuest[], columns: Record<string, string | null>) =>
+      guests.length > 0 &&
+      supabaseAdmin
+        .from("event_guests")
+        .update({ ...columns, email_bounced_at: null })
+        .eq("event_id", event.id)
+        .in("id", guests.map((g) => g.id));
+    if (ownMessage) {
+      // A message to guests who haven't replied, or to guests picked by name,
+      // nudges the ones who haven't like a reminder, so the automatic
+      // reminder doesn't follow it a day later.
+      const nudges = !to || to.group === "pending";
+      const nudged = nudges ? reached.filter((g) => g.rsvp_status === "pending") : [];
+      const rest = reached.filter((g) => !nudged.includes(g));
+      await Promise.all([mark(nudged, { reminded_at: at }), mark(rest, {})]);
+    } else {
+      const column =
+        send.kind === "invitation" ? "invited_at" : send.kind === "save_the_date" ? "save_the_date_at" : "reminded_at";
+      await mark(reached, { [column]: at });
+    }
     const { error: historyError } = await supabaseAdmin
       .from("event_send_guests")
       .upsert(reached.map((g) => ({ send_id: send.id, guest_id: g.id, event_id: event.id, sent_at: at })));
     if (historyError) console.error("[sends] Failed to save who a send reached:", historyError.message);
-    if (send.kind !== "reminder" && send.created_by) {
+    if ((send.kind === "invitation" || send.kind === "save_the_date") && send.created_by) {
       track("event_invites_sent", { userId: send.created_by }, { count: reached.length });
     }
+  }
+  // Nothing is posted when nothing went, so the host can send it again.
+  let notPosted: string | null = null;
+  if (ownMessage && reached.length > 0) {
+    const posted = await postMessage(event, send, to, reached.map((g) => g.id), emails);
+    if (!posted && messagePosting(to) !== "nowhere") notPosted = `Emailed to ${emails}, but it couldn't be posted on the invitation.`;
   }
   return {
     sent: reached.length,
     emails,
-    error: error ?? partlySentMessage(reached.length, audience.length),
+    error: error ?? notPosted ?? partlySentMessage(reached.length, audience.length),
     unsent,
+    targets,
   };
+}
+
+/**
+ * Saves a message that went out in event_messages, which the invitation's
+ * "Updates from the host" reads (updateShowsTo) and the limit on messages a
+ * day counts. `send_id` ties it to its send, so the host's timeline shows it
+ * once. Says whether it was saved.
+ */
+async function postMessage(
+  event: EventDetails,
+  send: Pick<SendRow, "id" | "kind" | "content" | "guest_ids" | "created_by">,
+  to: SendTo | null,
+  reachedIds: string[],
+  emails: number,
+): Promise<boolean> {
+  const { context } = await loadSendContext(event);
+  const content = cleanSendContent(send.content, send.kind, context);
+  const one = !to && send.guest_ids.length === 1 ? send.guest_ids[0] : null;
+  const tag = to?.tagId ? (await getEventTags(event.id)).tags.find((t) => t.id === to.tagId) : null;
+  const { error } = await supabaseAdmin.from("event_messages").insert({
+    event_id: event.id,
+    send_id: send.id,
+    sent_by: send.created_by,
+    kind: "message",
+    audience: to ? to.group : one ? "guest" : "picked",
+    ...(one && { guest_id: one }),
+    subject: sendSubject(send.kind, content, event.title).slice(0, 150),
+    body: content.message,
+    recipients: emails,
+    guest_ids: reachedIds,
+    // A tag deleted since still keeps the message off the invitation.
+    tag_name: to?.tagId ? (tag?.name ?? "A tag") : null,
+  });
+  if (error) console.error("[sends] Failed to post a message:", error.message);
+  return !error;
 }
 
 /**
@@ -320,6 +457,8 @@ export async function deliverSend(sendId: string, now: Date = new Date()): Promi
       email_count: result.emails,
       error: result.error,
       updated_at: new Date().toISOString(),
+      // Who was in the group when it went, so the timeline can name who was skipped.
+      ...(result.targets && { guest_ids: result.targets }),
     })
     .eq("id", send.id);
   return result;
@@ -386,7 +525,8 @@ export async function sendRightAway(
 
 /**
  * The automatic reminder before the reply-by date, as a send: saved in the
- * Messages tab as sent by Regibee, with the latest invitation's look. Its
+ * Messages tab as sent by Regibee, with the host's words for it
+ * (events.rsvp_reminder_content), or the latest invitation's look. Its
  * emails count against no allowance. The caller sends the `unsent` ones again
  * later, so the tab doesn't ask the host to.
  */
@@ -397,7 +537,11 @@ export async function sendAutomaticReminder(
 ): Promise<SendResult> {
   // With what the event has gained since, such as the reply-by date this reminder is for.
   const { context } = await loadSendContext(event);
-  const content = openSendContent(reminderFromInvitation(await latestSendContent(event.id, "invitation")), "reminder", context);
+  const content = openSendContent(
+    event.rsvp_reminder_content ?? reminderFromInvitation(await latestSendContent(event.id, "invitation")),
+    "reminder",
+    context,
+  );
   const now = new Date().toISOString();
   const { data: row, error } = await supabaseAdmin
     .from("event_sends")
@@ -491,15 +635,15 @@ async function sendHistory(sendIds: string[]): Promise<HistoryRow[]> {
 }
 
 /**
- * The event's sends for the Messages tab, newest first, with how each one
- * went, and what this viewer can do with each (sendForViewer in
+ * The event's sends for the Messages tab, messages included, newest first,
+ * with how each one went, and what this viewer can do with each (sendForViewer in
  * src/lib/event-sends.ts).
  */
 export async function getEventSends(
   eventId: string,
   context: SendContext,
   viewer: { id: string; role: EventHostRole },
-  limit = 30,
+  limit = 60,
 ): Promise<EventSendSummary[]> {
   const { data } = await supabaseAdmin
     .from("event_sends")
@@ -529,6 +673,7 @@ export async function getEventSends(
     status: r.status,
     content: cleanSendContent(r.content, r.kind, context) as SendContent,
     guestIds: r.guest_ids ?? [],
+    to: readSendTo(r.send_to),
     sendAt: r.send_at,
     sentAt: r.sent_at,
     createdAt: r.created_at,
@@ -537,7 +682,13 @@ export async function getEventSends(
     emailCount: r.email_count,
     error: r.error,
     automatic: r.automatic,
-    ...sendForViewer(viewer, { createdBy: r.created_by, ownGuestsOnly: r.own_guests_only, status: r.status }),
+    ...sendForViewer(viewer, {
+      createdBy: r.created_by,
+      ownGuestsOnly: r.own_guests_only,
+      status: r.status,
+      kind: r.kind,
+      to: readSendTo(r.send_to),
+    }),
     ...(counts.get(r.id) ?? { delivered: 0, opened: 0, bounced: 0 }),
     results: results.get(r.id) ?? {},
   }));

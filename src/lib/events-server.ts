@@ -891,7 +891,7 @@ export async function getSignupSheet(eventId: string): Promise<SignupSheetWithRo
 export async function getEventMessages(eventId: string, limit = 20): Promise<EventMessage[]> {
   const { data } = await supabaseAdmin
     .from("event_messages")
-    .select("id, event_id, sent_by, kind, audience, guest_id, subject, body, recipients, guest_ids, edited_at, tag_name, created_at")
+    .select("id, event_id, sent_by, kind, audience, guest_id, subject, body, recipients, guest_ids, edited_at, tag_name, send_id, created_at")
     .eq("event_id", eventId)
     .is("removed_at", null)
     .order("created_at", { ascending: false })
@@ -908,10 +908,10 @@ export async function getEventMessages(eventId: string, limit = 20): Promise<Eve
 export async function getInvitationUpdates(
   eventId: string,
   limit = 20,
-): Promise<(InvitationUpdate & { audience: string | null; guest_id: string | null })[]> {
+): Promise<(InvitationUpdate & { audience: string | null; guest_id: string | null; guest_ids: string[] | null })[]> {
   const { data, error } = await supabaseAdmin
     .from("event_messages")
-    .select("id, kind, subject, body, created_at, audience, guest_id")
+    .select("id, kind, subject, body, created_at, audience, guest_id, guest_ids")
     .eq("event_id", eventId)
     .in("kind", ["message", "change"])
     .is("removed_at", null)
@@ -926,12 +926,14 @@ export async function getInvitationUpdates(
   const rows = (data || []) as (Pick<EventMessage, "id" | "kind" | "subject" | "body" | "created_at"> & {
     audience: string | null;
     guest_id: string | null;
+    guest_ids: string[] | null;
   })[];
   const byId = new Map(rows.map((row) => [row.id, row]));
   return invitationUpdates(rows).map((update) => ({
     ...update,
     audience: byId.get(update.id)?.audience ?? null,
     guest_id: byId.get(update.id)?.guest_id ?? null,
+    guest_ids: byId.get(update.id)?.guest_ids ?? null,
   }));
 }
 

@@ -501,3 +501,32 @@ export const sampleSends: EventSendSummary[] = [
     results: { g2: "opened", g3: "opened" },
   },
 ];
+
+/** Messages written in the composer: one scheduled for everyone going, and one that went out. */
+export const sampleMessageSends: EventSendSummary[] = [
+  {
+    ...sampleSends[0],
+    id: "s6",
+    kind: "message",
+    content: sendContent("message", { subject: "Where to park", message: "Parking on Sunnyside fills up fast. Try Rose Street." }),
+    guestIds: [],
+    to: { group: "going", tagId: null },
+    sendAt: "2026-03-11T17:00:00Z",
+  },
+  {
+    ...sampleSends[2],
+    id: "s5",
+    kind: "message",
+    content: sendContent("message", { subject: "Bring a sweater", message: "The garden gets chilly after four." }),
+    guestIds: ["g1", "g5"],
+    to: { group: "going", tagId: null },
+    sendAt: "2026-02-20T18:00:00Z",
+    sentAt: "2026-02-20T18:00:10Z",
+    createdAt: "2026-02-20T18:00:00Z",
+    sentCount: 2,
+    emailCount: 2,
+    delivered: 2,
+    opened: 1,
+    results: { g1: "opened", g5: "delivered" },
+  },
+];

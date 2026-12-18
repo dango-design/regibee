@@ -912,6 +912,7 @@ export function eventInvitationHtml(opts: {
   const colors = send.colors ?? EMAIL_COLORS;
   const reminder = kind === "reminder";
   const saveTheDate = kind === "save_the_date";
+  const ownMessage = kind === "message";
   const mealTrain = Boolean(event.signup?.mealTrain);
   const fromName = sendFromName(content, opts.hostName);
   const defaults = defaultSendWords(kind, { fromName, event, gifts, hostName: opts.hostName, replyNames: send.replyNames });
@@ -960,14 +961,19 @@ export function eventInvitationHtml(opts: {
   // greeting it reads better under it, so the order is greeting, message.
   const body = reminder && !opts.send
     ? `${message}${hosted}${facts}`
-    : `${greeting}${hosted}${facts}${message}`;
+    : ownMessage
+      ? // What the host wrote is why it came, so it's first.
+        `${greeting}${message}${hosted}${facts}`
+      : `${greeting}${hosted}${facts}${message}`;
 
   return emailLayout({
     banner: picture ? { src: picture, alt: `${event.title} invitation`, href: opts.rsvpUrl } : null,
     colors,
     preheader: saveTheDate
       ? `Save the date${whenLine(event) ? `: ${whenLine(event)}` : ""}. The invitation will follow.`
-      : whenLine(event) || `From ${fromName}.`,
+      : ownMessage && content.message
+        ? content.message.slice(0, 120)
+        : whenLine(event) || `From ${fromName}.`,
     eyebrow: showsSendLine(content, "eyebrow") ? words.eyebrow || defaults.eyebrow : null,
     heading: showsSendLine(content, "heading") ? words.heading || defaults.heading : "",
     body: `
@@ -1365,9 +1371,12 @@ export function dayBeforeReminderHtml(opts: {
   icsUrl?: string | null;
   /** What the guest signed up to bring, as "Side (Mac and cheese)". */
   signups?: string[];
+  /** The host's own note, such as where to park. */
+  note?: string | null;
 }): string {
   const { event } = opts;
   const signups = opts.signups ?? [];
+  const note = opts.note?.trim();
   const calendar = calendarLinks(opts.calendarUrl, opts.icsUrl);
   const bringing =
     signups.length > 0 ? `<p style="margin-bottom:0;"><strong>You're bringing:</strong></p>${signupList(signups)}` : "";
@@ -1377,6 +1386,7 @@ export function dayBeforeReminderHtml(opts: {
     heading: `${event.title} is tomorrow`,
     body: `
       ${eventFactsBlock(event)}
+      ${note ? emailQuote(note, opts.hostName) : ""}
       ${bringing}
       ${calendar}
       <p>Can't make it after all? ${emailLink(opts.rsvpUrl, "Change your RSVP")} so ${escapeHtml(opts.hostName)} knows.</p>`,

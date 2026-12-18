@@ -6,6 +6,7 @@ import {
   NO_SEND_WORDS,
   cleanFromName,
   cleanSendContent,
+  defaultGroup,
   defaultSendButton,
   defaultSendContent,
   defaultSendSubject,
@@ -14,7 +15,13 @@ import {
   greetingLine,
   greetingName,
   hostsOnCard,
+  guestsInGroup,
+  isUnsentCopy,
+  mayWriteSend,
+  messagePosting,
   openSendContent,
+  readSendTo,
+  sendPurposes,
   guestSendState,
   reminderFromInvitation,
   replyHostIds,
@@ -25,6 +32,7 @@ import {
   sendFromName,
   sendStart,
   sendGiftsPath,
+  sendGroupOptions,
   sendSubject,
   sendTimeProblem,
   sendWordFields,
@@ -34,11 +42,14 @@ import {
   showsSendLine,
   skippedLines,
   switchSendKind,
+  usualReminder,
   waitingForInvitation,
   type SendContent,
   type EventEmailDetails,
   type EventSendSummary,
   type SendContext,
+  type SendGroup,
+  type SendKind,
 } from "./event-sends.ts";
 import { DEFAULT_REMINDER_NOTE } from "./event-updates.ts";
 
@@ -581,19 +592,173 @@ test("only a guest with just a save the date waits for the invitation", () => {
   assert.equal(waitingForInvitation({ invited_at: null, rsvp_status: "pending" }), false);
 });
 
+// ── Messages and groups ──────────────────────────────────────
+
+const messageContext = shower;
+
+const summaryOf = (kind: SendKind, content: SendContent): EventSendSummary => ({
+  id: "s",
+  kind,
+  status: "sent",
+  content,
+  guestIds: ["a"],
+  sendAt: null,
+  sentAt: "2026-02-10T18:00:00Z",
+  createdAt: "2026-02-10T18:00:00Z",
+  sentCount: 1,
+  emailCount: 1,
+  error: null,
+  automatic: false,
+  delivered: 0,
+  opened: 0,
+  bounced: 0,
+});
+
+test("a message starts as the host's words alone, from the same sender as the last email", () => {
+  const last = { ...defaultSendContent("invitation", messageContext), from: "Linda", message: "Come!", replyTo: ["x"] };
+  const started = sendStart("message", [summaryOf("invitation", last)], messageContext);
+  assert.equal(started.draftId, null);
+  assert.equal(started.content.from, "Linda");
+  assert.deepEqual(started.content.replyTo, ["x"]);
+  assert.equal(started.content.message, "");
+  assert.equal(started.content.hero, "none");
+  assert.equal(started.content.details, false);
+  assert.equal(defaultSendSubject("message", "Tea"), "About Tea");
+  assert.equal(defaultSendButton("message", {}), "See the invitation");
+  // It never starts from another message's words.
+  const another = { ...defaultSendContent("message", messageContext), message: "Park out back." };
+  assert.equal(sendStart("message", [summaryOf("message", another)], messageContext).content.message, "");
+});
+
+test("a message can be longer than an invitation's", () => {
+  const long = "a".repeat(6000);
+  assert.equal(cleanSendContent({ message: long }, "message", messageContext).message.length, 5000);
+  assert.equal(cleanSendContent({ message: long }, "invitation", messageContext).message.length, 2000);
+});
+
+test("a group is worked out from the guests as they are now", () => {
+  const guests = [
+    { id: "a", rsvp_status: "yes", tag_ids: ["family"] },
+    { id: "b", rsvp_status: "maybe" },
+    { id: "c", rsvp_status: "pending", invited_at: "2026-02-01T00:00:00Z" },
+    { id: "d", rsvp_status: "pending", invited_at: null },
+    { id: "e", rsvp_status: "requested" },
+  ];
+  const ids = (group: SendGroup, tagId: string | null = null, signedUp: string[] = []) =>
+    guestsInGroup({ group, tagId }, guests, new Set(signedUp)).map((g) => g.id);
+  assert.deepEqual(ids("going"), ["a"]);
+  assert.deepEqual(ids("pending"), ["c"]);
+  assert.deepEqual(ids("going_maybe", "family"), ["a"]);
+  assert.deepEqual(ids("no_signup", null, ["a"]), ["b"]);
+});
+
+test("one person signing up counts for their whole family", () => {
+  const guests = [
+    { id: "mom", rsvp_status: "yes", household_id: "h" },
+    { id: "kid", rsvp_status: "yes", household_id: "h" },
+    { id: "solo", rsvp_status: "yes" },
+  ];
+  assert.deepEqual(guestsInGroup({ group: "no_signup", tagId: null }, guests, new Set(["mom"])).map((g) => g.id), ["solo"]);
+});
+
+test("a message shows on the invitation for who it was for", () => {
+  assert.equal(messagePosting({ group: "going", tagId: null }), "everyone");
+  assert.equal(messagePosting({ group: "pending", tagId: null }), "guests");
+  assert.equal(messagePosting({ group: "going", tagId: "t" }), "nowhere");
+  assert.equal(messagePosting({ group: "no_signup", tagId: null }), "nowhere");
+  assert.equal(messagePosting(null), "guests");
+});
+
+test("a group from the database or an older page is checked", () => {
+  assert.deepEqual(readSendTo({ group: "going" }), { group: "going", tagId: null });
+  assert.equal(readSendTo({ group: "everyone on earth" }), null);
+  assert.equal(readSendTo(null), null);
+});
+
+test("a message reaches guests invited in person, and an invitation doesn't", () => {
+  const guest = { id: "a", email: "a@example.com", rsvp_status: "yes", invite_method: "in_person" };
+  assert.equal(sendAudience("message", [guest]).send.length, 1);
+  assert.equal(sendAudience("invitation", [guest]).send.length, 0);
+});
+
+test("a message or a send to a group is a draft of its own, not the copy the next email opens with", () => {
+  assert.equal(isUnsentCopy({ status: "draft", guestIds: [], kind: "invitation" }), true);
+  assert.equal(isUnsentCopy({ status: "draft", guestIds: [], kind: "message" }), false);
+  assert.equal(isUnsentCopy({ status: "draft", guestIds: [], kind: "reminder", to: { group: "pending", tagId: null } }), false);
+});
+
+test("only an event with a sign-up sheet offers a reminder to sign up", () => {
+  assert.equal(sendPurposes({ signup: null }).some((p) => p.id === "signup"), false);
+  assert.equal(sendPurposes({ signup: { title: "Food", mealTrain: false } }).some((p) => p.id === "signup"), true);
+  assert.equal(sendPurposes({ signup: { title: "Meals", mealTrain: true } }).some((p) => p.id === "signup"), false);
+});
+
+test("a message starts with the people going, and a reminder with the people who haven't replied", () => {
+  const going = [{ rsvp_status: "yes" }, { rsvp_status: "pending" }];
+  assert.deepEqual(defaultGroup("message", going), { group: "going", tagId: null });
+  assert.deepEqual(defaultGroup("message", [{ rsvp_status: "pending" }]), { group: "not_declined", tagId: null });
+  assert.deepEqual(defaultGroup("reminder", going), { group: "pending", tagId: null });
+  // The host picks an invitation's guests by name.
+  assert.equal(defaultGroup("invitation", going), null);
+});
+
+test("only an event with a sign-up sheet offers the guests who haven't signed up", () => {
+  assert.deepEqual(sendGroupOptions("reminder", true, undefined), ["pending"]);
+  assert.equal(sendGroupOptions("message", false, undefined).includes("no_signup"), false);
+  assert.equal(sendGroupOptions("message", true, undefined).includes("no_signup"), true);
+  // A draft for them still shows its group once the sheet is gone.
+  assert.equal(sendGroupOptions("message", false, "no_signup").includes("no_signup"), true);
+});
+
+test("the reminder Regibee sends looks like the latest invitation, with the usual note", () => {
+  assert.equal(usualReminder([], shower).message, DEFAULT_REMINDER_NOTE);
+  const sent = (id: string, sentAt: string, hero: "none" | "design") =>
+    ({
+      id,
+      kind: "invitation",
+      status: "sent",
+      sentAt,
+      createdAt: sentAt,
+      guestIds: ["g1"],
+      content: { ...defaultSendContent("invitation", shower), hero },
+    }) as unknown as EventSendSummary;
+  const reminder = usualReminder([sent("new", "2026-02-02T10:00:00Z", "none"), sent("old", "2026-01-02T10:00:00Z", "design")], shower);
+  assert.equal(reminder.hero, "none");
+  assert.equal(reminder.message, DEFAULT_REMINDER_NOTE);
+});
+
 test("a co-host who can only add guests changes only the emails they wrote", () => {
   const viewer = { id: "me", role: "add_guests" as const };
-  const theirs = { createdBy: "owner", ownGuestsOnly: false };
-  const mine = { createdBy: "me", ownGuestsOnly: true };
+  const theirs = { createdBy: "owner", ownGuestsOnly: false, kind: "invitation" as const };
+  const mine = { createdBy: "me", ownGuestsOnly: true, kind: "invitation" as const };
   assert.deepEqual(sendForViewer(viewer, { ...mine, status: "draft" }), { can_change: true, not_a_start: false });
   // They start from the invitation the host sent, but never take over the host's draft.
   assert.deepEqual(sendForViewer(viewer, { ...theirs, status: "sent" }), { can_change: false, not_a_start: false });
   assert.deepEqual(sendForViewer(viewer, { ...theirs, status: "draft" }), { can_change: false, not_a_start: true });
   assert.equal(sendForViewer({ id: "venue", role: "view" }, { ...theirs, status: "draft" }).can_change, false);
+  // A message or a group send they wrote while they managed every guest isn't theirs anymore.
+  assert.equal(sendForViewer(viewer, { ...mine, kind: "message", status: "draft" }).can_change, false);
+  assert.equal(sendForViewer(viewer, { ...mine, kind: "reminder", to: { group: "pending", tagId: null }, status: "draft" }).can_change, false);
+});
+
+test("a co-host who can only add guests writes no messages and emails no groups", () => {
+  const pending = { group: "pending" as const, tagId: null };
+  for (const kind of ["invitation", "save_the_date", "reminder"] as const) {
+    assert.equal(mayWriteSend("add_guests", { kind }), true);
+    assert.equal(mayWriteSend("add_guests", { kind, to: pending }), false);
+    assert.equal(mayWriteSend("view", { kind }), false);
+  }
+  assert.equal(mayWriteSend("add_guests", { kind: "message" }), false);
+  for (const role of ["manage_guests", "edit", "owner"] as const) {
+    assert.equal(mayWriteSend(role, { kind: "message", to: pending }), true);
+  }
+  const signup = { title: "Food", mealTrain: false };
+  assert.deepEqual(sendPurposes({ signup }, "add_guests").map((p) => p.id), ["invitation", "reminder", "save_the_date"]);
+  assert.equal(sendPurposes({ signup }, "manage_guests").length, 5);
 });
 
 test("nobody else's next email starts from one a co-host sent to their own guests", () => {
-  const limited = { createdBy: "co-host", ownGuestsOnly: true, status: "sent" as const };
+  const limited = { createdBy: "co-host", ownGuestsOnly: true, kind: "invitation" as const, status: "sent" as const };
   assert.deepEqual(sendForViewer({ id: "owner", role: "owner" }, limited), { can_change: true, not_a_start: true });
   assert.equal(sendForViewer({ id: "other", role: "add_guests" }, limited).not_a_start, true);
 
@@ -612,4 +777,9 @@ test("nobody else's next email starts from one a co-host sent to their own guest
   const owners = send("owners", "2026-02-01T00:00:00Z");
   const coHosts = send("co-hosts", "2026-02-02T00:00:00Z", { not_a_start: true });
   assert.equal(sendStart("invitation", [coHosts, owners], shower).content.subject, "owners");
+  // Nor do a message's sender and the reminder Regibee sends.
+  const from = (s: EventSendSummary, name: string) => ({ ...s, content: { ...s.content, from: name } });
+  const both = [from(coHosts, "Co-host"), from(owners, "Owner")];
+  assert.equal(sendStart("message", both, shower).content.from, "Owner");
+  assert.equal(usualReminder(both, shower).from, "Owner");
 });

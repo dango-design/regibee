@@ -309,13 +309,13 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 invitation email was delivered or bounced, whether they opened it, and whether they&apos;ve opened
                 their own RSVP link, and when. We record the first and the latest time a guest opens their link, on
                 the website or in the app. We don&apos;t count your own visits, link previews made by messaging
-                apps, or a guest opening the plain event link. Invitation and reminder emails hold a tiny image, and
-                we record the first time a guest&apos;s email app loads it. Some email apps load it on their own, so
+                apps, or a guest opening the plain event link. Invitation and reminder emails, and messages you send
+                to a group of guests, hold a tiny image, and we record the first time a guest&apos;s email app loads it. Some email apps load it on their own, so
                 it can show as opened before the guest reads it. Our email provider tells us whether each one was
                 delivered or bounced. For every email we send your guests, we count bounces, and after an
                 address bounces twice in a row we stop emailing it, unless you choose to keep trying. We do the same
-                for each address you add for a person in a family. We keep each invitation, save the date and
-                reminder you send, with its words, who it went to and whether each email was delivered or opened,
+                for each address you add for a person in a family. We keep each invitation, save the date, reminder
+                and message you send, with its words, who it went to and whether each email was delivered or opened,
                 so you and your co-hosts can see them on the event&apos;s page.
               </li>
               <li>
@@ -435,7 +435,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 shows who&apos;s coming, guests on their own RSVP link see your name, whether you said yes or maybe,
                 and how many come with you. Your personal RSVP link has a secret code in it, so keep it to yourself.
                 When you open it, we record when, and the host and their co-hosts can see whether and when you first
-                and last opened it. A host&apos;s invitation and reminder emails hold a tiny image: when your email
+                and last opened it. A host&apos;s invitations, reminders and messages hold a tiny image: when your email
                 app loads it, we record the first time, and the host and co-hosts see that you may have opened the email. Our
                 email provider tells us whether the email was delivered or bounced, and they see that too. If the
                 host&apos;s emails to your address bounce twice in a row, we stop sending them there, unless the host
@@ -716,7 +716,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               Our email service, Resend, records when one of our emails is opened and which of its links are
               clicked. It does this with a tiny image in the email, and by sending links through its own address on
               the way to where they go. Your email app may block the image. We look at this to check that our
-              emails arrive and work, never for advertising. For an event&apos;s invitations and reminders, we also
+              emails arrive and work, never for advertising. For an event&apos;s invitations, reminders and messages, we also
               show the host and their co-hosts whether each guest&apos;s email was delivered, bounced or opened.
             </P>
           </Section>

@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "./test";
-import { confirmSend, CRON_SECRET, createAccount, db, openComposer, saveEventEdits, sendFromComposer, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { confirmSend, CRON_SECRET, createAccount, db, newMessage, openComposer, saveEventEdits, sendFromComposer, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
 import { localSupabase } from "./local-supabase";
 import { waitForEmail } from "./mailbox";
 import { addPhone, pushesTo, waitForPush } from "./pushes";
@@ -102,15 +102,10 @@ test("a guest gets a push for a message, a new time and a deleted event", async 
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
-  // Named: the dialog that asks first is a dialog too while it closes.
-  const messageDialog = page.getByRole("dialog", { name: "Message guests" });
-  await expect(async () => {
-    await page.getByRole("button", { name: "Message guests" }).click();
-    await expect(messageDialog).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  const messageDialog = await newMessage(page, "Message");
   await messageDialog.getByLabel("Subject").fill("Where to park");
   await messageDialog.getByRole("textbox", { name: "Message" }).fill("Parking is behind the building.");
-  await messageDialog.getByRole("button", { name: /^Send/ }).click();
+  await messageDialog.getByRole("button", { name: /^Send message to/ }).click();
   await confirmSend(page);
   const message = await waitForPush(phone, "Hal Host: Where to park");
   expect(message.body).toBe("Parking is behind the building.");

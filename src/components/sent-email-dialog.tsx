@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CalendarClock } from "lucide-react";
-import { EventTabLink } from "@/components/event-tabs";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cx } from "@/lib/utils/cx";
 
@@ -144,106 +142,5 @@ export function SentEmailDialog({
         )}
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** An email Regibee sends by itself on a day to come, before the ones already sent. */
-export function AutomaticEmailRow({
-  title,
-  to,
-  what,
-  on,
-  part,
-}: {
-  title: string;
-  to: string;
-  /** "Reminder the day before" */
-  what: string;
-  /** The day it goes: "Sat, Mar 13". */
-  on: string;
-  /** The part of Settings that turns it off. Null for someone who can't. */
-  part: string | null;
-}) {
-  return (
-    <EmailRow
-      title={title}
-      icon={<CalendarClock aria-hidden="true" className="size-4 shrink-0 text-tertiary" />}
-      to={to}
-      detail={`${what} · Sends automatically ${on}`}
-      outcome={
-        part && (
-          <EventTabLink
-            tab="settings"
-            part={part}
-            aria-label={`Change: ${what}`}
-            className="inline-flex items-center font-medium text-brand-tertiary hover:underline max-sm:min-h-11"
-          >
-            Change
-          </EventTabLink>
-        )
-      }
-    />
-  );
-}
-
-/**
- * A row in the Messages tab's lists. A click anywhere on it opens the email.
- * Its "…" menu needs `card-action` to stay on top of that.
- */
-export function EmailRow({
-  title,
-  icon,
-  to,
-  detail,
-  outcome,
-  error,
-  menu,
-  onOpen,
-}: {
-  title: string;
-  icon?: ReactNode;
-  /** "Maria, Luis and 3 others" */
-  to: string;
-  /** "Invitation · Sent Dec 6" */
-  detail: string;
-  /** How it went: "3 of 4 opened". */
-  outcome?: ReactNode;
-  error?: string | null;
-  menu?: ReactNode;
-  /** Opens the email. Left out, the row is only text. */
-  onOpen?: () => void;
-}) {
-  return (
-    <li
-      className={cx(
-        "relative flex items-center gap-3 px-5 py-3.5",
-        onOpen &&
-          "cursor-pointer hover:bg-primary_hover has-[.card-link:focus-visible]:outline-2 has-[.card-link:focus-visible]:-outline-offset-2 has-[.card-link:focus-visible]:outline-focus-ring",
-      )}
-    >
-      <div className="grid min-w-0 flex-1 gap-x-6 gap-y-1 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_11rem] md:items-center">
-        <div className="min-w-0">
-          <p className="flex items-center gap-1.5 font-medium text-primary">
-            {icon}
-            {onOpen ? (
-              <button type="button" onClick={onOpen} className="card-link min-w-0 cursor-pointer text-left break-words">
-                {title}
-              </button>
-            ) : (
-              <span className="min-w-0 break-words">{title}</span>
-            )}
-          </p>
-          <p className="mt-0.5 text-sm text-tertiary">{detail}</p>
-        </div>
-        <p className="min-w-0 text-sm break-words text-secondary">
-          <span className="text-tertiary">To </span>
-          {to}
-        </p>
-        <div className="text-sm text-tertiary md:text-right">{outcome}</div>
-        {error && <p className="text-sm text-error-primary md:col-span-3">{error}</p>}
-      </div>
-      {/* Keeps its width with no menu, so the columns line up. */}
-      <div className="card-action flex w-8 shrink-0 justify-end max-sm:w-11">{menu}</div>
-    </li>
   );
 }

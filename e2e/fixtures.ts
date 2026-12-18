@@ -168,6 +168,17 @@ export async function openComposer(page: Page, button: string | RegExp) {
   return dialog;
 }
 
+/** Opens the composer from the Messages tab: "New message", then what it's for. */
+export async function newMessage(page: Page, purpose: "Invitation" | "Reminder to reply" | "Sign-up reminder" | "Message" | "Save the date") {
+  const dialog = page.getByRole("dialog", { name: "Email guests" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "New message" }).click();
+    await page.getByRole("menuitem", { name: purpose, exact: true }).click({ timeout: 1000 });
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  return dialog;
+}
+
 /**
  * Says yes to the last look before an email to guests goes
  * (SendConfirmDialog): Send now, Schedule or Post now.
@@ -186,7 +197,7 @@ export async function confirmSend(page: Page) {
 export async function sendFromComposer(page: Page, opts: { message?: string } = {}) {
   const dialog = page.getByRole("dialog", { name: "Email guests" });
   if (opts.message !== undefined) await dialog.getByRole("textbox", { name: "Message" }).fill(opts.message);
-  await dialog.getByRole("button", { name: /^Send (invitation|save the date|reminder) to/ }).click();
+  await dialog.getByRole("button", { name: /^Send (invitation|save the date|reminder|message) to/ }).click();
   await confirmSend(page);
   await expect(dialog).toBeHidden();
 }

@@ -13,6 +13,7 @@ import { View } from "react-native";
 
 import { GUEST_LIST_HINT, GUEST_LIST_WHEN, guestListGroups, guestListGroupsLabel } from "@shared/event-guest-list";
 import { ADDRESS_HIDDEN_HINT, addressViewerChoices, JOIN_MODES, joinMode, joinModeHint } from "@shared/event-rsvp-rules";
+import { rsvpReminderDays } from "@shared/event-updates";
 import { EXCHANGE_KINDS, exchangeKind } from "@shared/events";
 import type { EventPageData } from "@shared/events-page-types";
 import { partyLimitChoices, partyLimitText } from "@shared/party-limits";
@@ -112,7 +113,7 @@ export function SettingsPanel({
           <SettingSwitch
             {...row}
             sub
-            label="Email guests who haven't replied, 3 days before the deadline"
+            label={`Email guests who haven't replied, ${rsvpReminderDays(event) === 1 ? "the day" : `${rsvpReminderDays(event)} days`} before the deadline`}
             value={event.auto_rsvp_reminder ?? true}
             settings={(on) => ({ autoRsvpReminder: String(on) })}
           />

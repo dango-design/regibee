@@ -29,7 +29,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { cancellationRecipients, dayBeforeReminderDate, skippedForBounces } from "@/lib/event-updates";
+import { cancellationRecipients, skippedForBounces } from "@/lib/event-updates";
 import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyLinkButton } from "@/components/copy-link-button";
@@ -38,8 +38,7 @@ import { EventCoHosts } from "@/components/event-co-hosts";
 import { ExchangeManager } from "@/components/exchange-manager";
 import { EventActionsMenu } from "@/components/event-actions-menu";
 import { SignupSheetManager, SignupSheetStarter } from "@/components/signup-sheet-manager";
-import { GuestMessages } from "@/components/guest-messages";
-import { EventOutbox } from "@/components/event-outbox";
+import { MessageTimeline } from "@/components/message-timeline";
 import { EventComments } from "@/components/event-comments";
 import { EventCancelledBanner } from "@/components/event-cancelled-banner";
 import { EventHostBand } from "@/components/event-host-band";
@@ -49,7 +48,7 @@ import { EventGiftsPanel } from "@/components/event-gifts-panel";
 import { EventSettingsPanel } from "@/components/event-settings-panel";
 import { EventSettingsProvider } from "@/components/setting-rows";
 import { joinMode, spotsLeft } from "@/lib/event-rsvp-rules";
-import { exchangeKind, formatShortEventDate } from "@/lib/events";
+import { exchangeKind } from "@/lib/events";
 import { offersHidingGifts } from "@/lib/gifts";
 import { designerHref, editSectionHref } from "@/lib/edit-event-sections";
 import { giftsTabLabel } from "@/lib/event-gifts";
@@ -94,8 +93,6 @@ export function EventManageView({
     signupsByGuest,
     mealTrain,
     questions,
-    audienceCounts,
-    audienceTotals,
     messages,
     time,
     comments,
@@ -126,7 +123,15 @@ export function EventManageView({
     comments: Boolean(comments),
   });
 
-  const reminderDay = dayBeforeReminderDate(event, exchange, today);
+  // Who signed up and whether anything is left, for a nudge to sign up. A meal
+  // train's RSVP is its sign-up, so it has the reminder to reply instead.
+  const timelineSignup =
+    signupSheet && !mealTrain
+      ? {
+          signedUp: [...new Set(signupSheet.rows.flatMap((row) => row.claims.map((claim) => claim.guestId)))],
+          open: signupSheet.rows.some((row) => row.claims.length < row.needed),
+        }
+      : null;
 
   const content: Record<EventTab, ReactNode> = {
     overview: (
@@ -182,43 +187,27 @@ export function EventManageView({
         timeZone={event.time_zone}
         sendSetup={readOnly ? undefined : data.sendSetup}
         sends={data.sends}
+        signedUp={timelineSignup?.signedUp}
         messages={messages}
       />
     ),
     messages: (
-      <div className="flex max-w-5xl flex-col gap-6">
-        {data.sendSetup && (
-          <EventOutbox
-            eventId={event.id}
-            sends={data.sends ?? []}
-            guests={guests}
-            setup={data.sendSetup}
-            // Who they can email: everyone, or the guests they added.
-            sendableGuests={guests.filter((g) => canChangeGuest(role, g))}
-            replyToEmail={data.replyToEmail}
-            readOnly={readOnly || !canAddGuests(role)}
-            canChangeReminder={!viewOnly && !readOnly}
-            messages={messages}
-            tags={data.tags ?? []}
-          />
-        )}
-        <GuestMessages
-          readOnly={readOnly || !canManageGuests(role)}
+      <div className="max-w-3xl">
+        <MessageTimeline
           eventId={event.id}
-          eventTitle={event.title}
-          hostName={data.sendSetup?.hostName}
-          counts={audienceCounts}
-          totals={audienceTotals}
-          stopped={data.audienceStopped}
-          tags={data.tags ?? []}
-          tagCounts={data.tagAudienceCounts ?? {}}
-          messages={messages}
+          event={event}
           guests={guests}
+          sends={[...(data.sends ?? []), ...(data.messageSends ?? [])]}
+          messages={messages}
+          setup={data.sendSetup}
+          tags={data.tags ?? []}
+          signup={timelineSignup}
+          mailedExchange={Boolean(exchange?.mailed)}
           guestsOnly={joinMode(event) === "ask" || Boolean(event.hide_address)}
-          details={data.sendSetup?.details}
-          remindDayBefore={event.remind_day_before ?? true}
-          reminderOn={reminderDay && formatShortEventDate(reminderDay)}
-          canChangeReminder={!viewOnly && !readOnly}
+          replyToEmail={data.replyToEmail}
+          readOnly={readOnly || !canAddGuests(role)}
+          role={role}
+          now={today ? new Date(`${today}T18:00:00Z`) : undefined}
         />
       </div>
     ),
