@@ -34,14 +34,14 @@ export const EVENT_FORM_PARTS: Record<EventFormPart, { title: string; fields?: E
   video: { title: "Video link", fields: ["videoUrl"] },
   hosts: { title: "Hosted by", fields: ["hostedBy", "hostsShown"] },
   message: { title: "Message on the invitation", fields: ["message"] },
-  replyBy: { title: "Reply by", fields: ["rsvpBy"] },
+  replyBy: { title: "RSVP deadline", fields: ["rsvpBy"] },
   guestLimit: { title: "Guest limit", fields: ["capacity"] },
   questions: { title: "Questions", fields: ["rsvpQuestions"] },
   guestList: { title: "Who the guest list shows", fields: ["guestListGroups"] },
   giftNote: { title: "Note about gifts", fields: ["giftNote"] },
   invitation: { title: "Invitation" },
   gifts: { title: "Gifts" },
-  exchange: { title: "Gifts among the guests" },
+  exchange: { title: "Gift exchange" },
 };
 
 /** The form's `part` param, or null for the whole form. */

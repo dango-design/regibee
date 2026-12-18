@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CalendarClock } from "lucide-react";
+import { EventTabLink } from "@/components/event-tabs";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cx } from "@/lib/utils/cx";
 
@@ -142,6 +144,45 @@ export function SentEmailDialog({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** An email Regibee sends by itself on a day to come, before the ones already sent. */
+export function AutomaticEmailRow({
+  title,
+  to,
+  what,
+  on,
+  part,
+}: {
+  title: string;
+  to: string;
+  /** "Reminder the day before" */
+  what: string;
+  /** The day it goes: "Sat, Mar 13". */
+  on: string;
+  /** The part of Settings that turns it off. Null for someone who can't. */
+  part: string | null;
+}) {
+  return (
+    <EmailRow
+      title={title}
+      icon={<CalendarClock aria-hidden="true" className="size-4 shrink-0 text-tertiary" />}
+      to={to}
+      detail={`${what} · Sends automatically ${on}`}
+      outcome={
+        part && (
+          <EventTabLink
+            tab="settings"
+            part={part}
+            aria-label={`Change: ${what}`}
+            className="inline-flex items-center font-medium text-brand-tertiary hover:underline max-sm:min-h-11"
+          >
+            Change
+          </EventTabLink>
+        )
+      }
+    />
   );
 }
 

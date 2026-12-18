@@ -10,12 +10,14 @@
 
 import Link from "next/link";
 import { ExternalLink, Gift, Shuffle } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { EventListRequest } from "@/components/event-list-request";
 import { GiftNoteAndLists, HideGiftsRow } from "@/components/event-gift-settings";
+import { EventTabLink } from "@/components/event-tabs";
 import { editSectionHref } from "@/lib/edit-event-sections";
 import { giftNoteExample, giftNoteUse, giftsTabLabel, offersExchangeOnGiftsTab } from "@/lib/event-gifts";
+import { SETTINGS_PART } from "@/lib/event-tabs";
 import { exchangeKind, type GiftExchange } from "@/lib/events";
 import type { PendingListRequest } from "@/lib/events-page-types";
 import { cx } from "@/lib/utils/cx";
@@ -128,9 +130,13 @@ export function EventGiftsPanel({
               </span>
               <p className="font-medium text-primary">Gift exchange</p>
               <p className="text-sm text-tertiary">A name draw, or everyone gives everyone.</p>
-              <Button variant="outline" size="sm" asChild className="mt-1">
-                <Link href={editSectionHref(editPath, "exchange", "gifts")}>Set up</Link>
-              </Button>
+              <EventTabLink
+                tab="settings"
+                part={SETTINGS_PART.exchange}
+                className={buttonVariants({ variant: "outline", size: "sm", className: "mt-1" })}
+              >
+                Set up
+              </EventTabLink>
             </CardContent>
           </Card>
         </aside>

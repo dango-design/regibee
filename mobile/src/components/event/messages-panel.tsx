@@ -14,6 +14,8 @@ import {
   MAX_MESSAGE_BODY_LENGTH,
   MAX_MESSAGE_SUBJECT_LENGTH,
   MESSAGE_AUDIENCES,
+  dayBeforeReminderDate,
+  dayBeforeSubject,
   deleteUpdateText,
   editUpdateText,
   noEmailNotice,
@@ -27,6 +29,7 @@ import {
 } from "@shared/event-updates";
 import { stoppedNotice } from "@shared/email-bounces";
 import { joinMode } from "@shared/event-rsvp-rules";
+import { formatShortEventDate } from "@shared/events";
 import { sortTags } from "@shared/guest-tags";
 import { messageConfirm } from "@shared/send-confirm";
 
@@ -72,6 +75,8 @@ export function MessagesPanel({
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const remindDayBefore = event.remind_day_before ?? true;
+  // The day it goes, while that's still to come.
+  const reminderDay = dayBeforeReminderDate(event, data.exchange);
   const theme = useTheme();
   const [editing, setEditing] = useState<EventMessage | null>(null);
   const [editSubject, setEditSubject] = useState("");
@@ -192,8 +197,13 @@ export function MessagesPanel({
     <Card>
       <Text variant="headline">Messages to guests</Text>
       <Text variant="footnote" tone="secondary">
-        {remindDayBefore ? "Everyone going gets a reminder the day before. " : "The day-before reminder is off. "}
-        {viewOnly ? null : (
+        {/* A reminder with a day to go shows as a card below instead. */}
+        {!remindDayBefore
+          ? "The day-before reminder is off. "
+          : reminderDay
+            ? "Email everyone, or only some of them."
+            : "Everyone going gets a reminder the day before. "}
+        {viewOnly || reminderDay ? null : (
           <Text variant="footnote" tone="tint" accessibilityRole="link" onPress={onChangeReminder}>
             Change
           </Text>
@@ -266,6 +276,16 @@ export function MessagesPanel({
         <Text variant="footnote" tone={notice.error ? "danger" : "success"} accessibilityLiveRegion="polite">
           {notice.text}
         </Text>
+      ) : null}
+      {reminderDay ? (
+        <EmailCard
+          title={dayBeforeSubject(event.title)}
+          icon="clock"
+          to="everyone going"
+          detail={`Reminder the day before · Sends automatically ${formatShortEventDate(reminderDay)}`}
+          opens="Opens Settings, where you can change it"
+          onOpen={viewOnly ? undefined : onChangeReminder}
+        />
       ) : null}
       {messages.length > 0 ? (
         <View style={{ gap: spacing.sm }}>

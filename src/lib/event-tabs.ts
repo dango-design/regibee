@@ -25,6 +25,9 @@ export const EVENT_TAB_LABELS: Record<EventTab, string> = {
   settings: "Settings",
 };
 
+/** The ids of groups on Settings that links on other tabs scroll to. */
+export const SETTINGS_PART = { rsvps: "rsvp-settings", emails: "email-settings", exchange: "exchange-settings" } as const;
+
 export interface EventTabContext {
   /** The event has gifts, or its occasion usually does (usuallyHasGifts). */
   gifts: boolean;

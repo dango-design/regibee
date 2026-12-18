@@ -1,18 +1,19 @@
 // The Settings tab of an event's screen for its hosts: how guests RSVP, what
-// they see and which emails go out, with the hosts' card under them. A co-host
-// who can only view sees the values, with nothing to tap.
+// they see, which emails go out and the gift exchange, with the hosts' card
+// under them. A co-host who can only view sees the values, with nothing to tap.
 //
 // The event's own details and message are on the Overview, and its gift
-// settings are on the Gifts tab. A gift exchange has its own tab once there is
-// one. Until then, the row here starts it. The website's EventSettingsPanel
+// settings are on the Gifts tab. The website's EventSettingsPanel
 // (src/components/event-settings-panel.tsx) has the same rows in the same
-// words. Change both together.
+// words. Change both together. The gift exchange is one row here, which opens
+// its part of the event form, as everything typed does in the app.
 
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
-import { GUEST_LIST_WHEN, guestListGroups, guestListGroupsLabel } from "@shared/event-guest-list";
-import { JOIN_MODES, joinMode } from "@shared/event-rsvp-rules";
+import { GUEST_LIST_HINT, GUEST_LIST_WHEN, guestListGroups, guestListGroupsLabel } from "@shared/event-guest-list";
+import { ADDRESS_HIDDEN_HINT, addressViewerChoices, JOIN_MODES, joinMode, joinModeHint } from "@shared/event-rsvp-rules";
+import { EXCHANGE_KINDS, exchangeKind } from "@shared/events";
 import type { EventPageData } from "@shared/events-page-types";
 import { partyLimitChoices, partyLimitText } from "@shared/party-limits";
 
@@ -52,12 +53,24 @@ export function SettingsPanel({
 
   const rows = (
     <View style={{ gap: spacing.xl }}>
+      {viewOnly ? null : (
+        <SettingGroup title="Invitation">
+          <SettingLink
+            viewOnly={viewOnly}
+            label="Design"
+            hint="The scene, colors, photo and fonts."
+            value="Edit design"
+            onPress={() => onEdit("invitation")}
+          />
+        </SettingGroup>
+      )}
+
       <SettingGroup title="RSVPs">
         <SettingChoice
           {...row}
           label="Who can RSVP"
           title="Who can RSVP from the event link"
-          hint={join === "ask" ? "You approve each person. Guests you invite with their own link don't ask." : undefined}
+          hint={joinModeHint(join)}
           value={join}
           options={JOIN_MODES}
           settings={(value) => ({ joinMode: value })}
@@ -66,7 +79,7 @@ export function SettingsPanel({
           {...row}
           label="People per RSVP"
           title="People per RSVP, including the guest"
-          hint="Including the guest."
+          hint="Including the guest. You can give one guest a different number on the Guests tab."
           value={String(event.max_party_size)}
           options={partyLimitChoices(event.max_party_size).map((limit) => ({ value: String(limit), label: partyLimitText(limit) }))}
           settings={(value) => ({ maxPartySize: value })}
@@ -74,12 +87,14 @@ export function SettingsPanel({
         <SettingLink
           viewOnly={viewOnly}
           label="Guest limit"
+          hint="Past it, people who say yes join a waitlist."
           value={event.capacity ? String(event.capacity) : "No limit"}
           onPress={() => onEdit("guestLimit")}
         />
         <SettingLink
           viewOnly={viewOnly}
-          label="Reply by"
+          label="RSVP deadline"
+          hint="The invitation says “Please reply by” this date. You choose whether each email does."
           value={event.rsvp_by ? longDate(event.rsvp_by) : "Not set"}
           onPress={() => onEdit("replyBy")}
         />
@@ -87,7 +102,8 @@ export function SettingsPanel({
           <SettingSwitch
             {...row}
             sub
-            label="Close RSVPs after this date"
+            label="Stop taking RSVPs after the deadline"
+            hint="If it's off, guests can still reply or change their answer until the event."
             value={Boolean(event.close_at_rsvp_by)}
             settings={(on) => ({ closeAtRsvpBy: String(on) })}
           />
@@ -96,7 +112,7 @@ export function SettingsPanel({
           <SettingSwitch
             {...row}
             sub
-            label="Remind guests who haven't replied, 3 days before"
+            label="Email guests who haven't replied, 3 days before the deadline"
             value={event.auto_rsvp_reminder ?? true}
             settings={(on) => ({ autoRsvpReminder: String(on) })}
           />
@@ -110,6 +126,7 @@ export function SettingsPanel({
         <SettingLink
           viewOnly={viewOnly}
           label="Questions"
+          hint="Asked with the RSVP, like meal choices or allergies."
           value={questionCount === 0 ? "None" : questionCount === 1 ? "1 question" : `${questionCount} questions`}
           onPress={() => onEdit("questions")}
         />
@@ -119,7 +136,7 @@ export function SettingsPanel({
         <SettingSwitch
           {...row}
           label="Guests see the guest list"
-          hint="Their names, to other guests on the list."
+          hint={GUEST_LIST_HINT}
           value={Boolean(event.show_guest_list)}
           settings={(on) => ({ showGuestList: String(on) })}
         />
@@ -136,7 +153,7 @@ export function SettingsPanel({
           <SettingChoice
             {...row}
             sub
-            label="When"
+            label="When guests see it"
             title="When guests see the guest list"
             value={event.guest_list_after_rsvp ? "after" : "before"}
             options={GUEST_LIST_WHEN}
@@ -169,11 +186,13 @@ export function SettingsPanel({
         ) : null}
         {/* A meal train always hides its address until someone signs up. */}
         {mealTrain ? null : (
-          <SettingSwitch
+          <SettingChoice
             {...row}
-            label="Show the address and video link only to guests"
-            value={Boolean(event.hide_address)}
-            settings={(on) => ({ hideAddress: String(on) })}
+            label="Who sees the address and video link"
+            hint={event.hide_address ? ADDRESS_HIDDEN_HINT : undefined}
+            value={event.hide_address ? "guests" : "anyone"}
+            options={addressViewerChoices(join)}
+            settings={(who) => ({ hideAddress: String(who === "guests") })}
           />
         )}
       </SettingGroup>
@@ -200,13 +219,13 @@ export function SettingsPanel({
         />
       </SettingGroup>
 
-      {data.exchange || mealTrain ? null : (
+      {mealTrain ? null : (
         <SettingGroup title="Gifts">
           <SettingLink
             viewOnly={viewOnly}
             label="Gift exchange"
             hint="Guests give gifts to each other."
-            value="Off"
+            value={data.exchange ? (EXCHANGE_KINDS.find((kind) => kind.value === exchangeKind(data.exchange))?.label ?? "On") : "Off"}
             onPress={() => onEdit("exchange")}
           />
         </SettingGroup>

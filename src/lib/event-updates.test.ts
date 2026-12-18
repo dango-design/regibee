@@ -10,6 +10,7 @@ import {
   changeSendLabel,
   cleanReminderNote,
   cleanUpdateEdit,
+  dayBeforeReminderDate,
   DEFAULT_REMINDER_NOTE,
   invitationUpdates,
   isMessageAudience,
@@ -401,4 +402,19 @@ test("a host's message shows to everyone, to its audience, or to one guest", () 
 test("a reminder and a message to a tag are never on the invitation", () => {
   assert.equal(updateReach({ ...dateChange, kind: "reminder", body: null }, reachGuests), null);
   assert.equal(updateReach({ ...dateChange, kind: "message", tag_name: "Family" }, reachGuests), null);
+});
+
+test("the day-before reminder has a date only while it's still to come", () => {
+  const event = { event_date: "2027-03-14", time_zone: "America/Los_Angeles" };
+  assert.equal(dayBeforeReminderDate(event, null, "2027-03-01"), "2027-03-13");
+  assert.equal(dayBeforeReminderDate(event, null, "2027-03-13"), "2027-03-13");
+  assert.equal(dayBeforeReminderDate(event, null, "2027-03-14"), null);
+  // It went already, earlier that day.
+  assert.equal(dayBeforeReminderDate({ ...event, reminded_for: "2027-03-14" }, null, "2027-03-13"), null);
+  assert.equal(dayBeforeReminderDate({ ...event, remind_day_before: false }, null, "2027-03-01"), null);
+  assert.equal(dayBeforeReminderDate({ ...event, cancelled_at: "2027-03-01T10:00:00Z" }, null, "2027-03-01"), null);
+  assert.equal(dayBeforeReminderDate({ ...event, event_date: null }, null, "2027-03-01"), null);
+  // Mailed gifts have no get-together, so nobody is reminded.
+  assert.equal(dayBeforeReminderDate(event, { mailed: true }, "2027-03-01"), null);
+  assert.equal(dayBeforeReminderDate(event, { mailed: false }, "2027-03-01"), "2027-03-13");
 });

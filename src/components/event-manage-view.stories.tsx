@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import type { EventPageData } from "@/lib/events-page-types";
-import { guestForHost } from "@/lib/events";
-import { sampleEvent, sampleGuests, sampleJoinRequests, sampleSendSetup, sampleSends } from "@/lib/event-sample-data";
+import { exchangeStatus, guestForHost } from "@/lib/events";
+import { sampleEvent, sampleExchange, sampleGuests, sampleJoinRequests, sampleSendSetup, sampleSends } from "@/lib/event-sample-data";
 import { PHONE_MODES } from "@/stories/viewports";
 import { EventManageView } from "./event-manage-view";
 import { leadsTo } from "@/stories/flows/flow-edges";
@@ -93,7 +93,7 @@ export const GuestsTab: Story = {
   parameters: { chromatic: { disableSnapshot: false }, ...onTab("guests") },
 };
 
-/** Who each email went to. A click on one opens it. */
+/** Who each email went to, and the ones Regibee will send by itself. A click on one that went opens it. */
 export const MessagesTab: Story = {
   args: {
     data: {
@@ -117,6 +117,12 @@ export const MessagesTab: Story = {
     } as unknown as EventPageData,
   },
   parameters: onTab("messages"),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/^Reminder to RSVP · Sends automatically /)).toBeVisible();
+    await expect(canvas.getByText("Reminder the day before · Sends automatically Fri, Mar 13")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Change: Reminder the day before" })).toBeVisible();
+  },
 };
 
 /** How guests RSVP, what they see and which emails go out. Each row changes in place. */
@@ -125,7 +131,7 @@ export const SettingsTab: Story = {
   parameters: { chromatic: { disableSnapshot: false }, ...onTab("settings") },
 };
 
-/** A row that's typed opens its editor under it. Only one thing to save at a time. */
+/** A row that's typed opens its fields where its value was. The questions, with more to them, open under their row. */
 export const SettingsEditing: Story = {
   args: { data: ownerPage },
   parameters: onTab("settings"),
@@ -135,6 +141,27 @@ export const SettingsEditing: Story = {
     await expect(canvas.getByRole("spinbutton", { name: "Guest limit" })).toHaveFocus();
     await userEvent.click(canvas.getByRole("button", { name: /^Edit Who it lists/ }));
     await expect(canvas.getByRole("checkbox", { name: "Going" })).toBeInTheDocument();
+  },
+};
+
+/** A name draw's settings. Who's in it and the draw are on the Gift exchange tab. */
+export const SettingsGiftExchange: Story = {
+  args: {
+    data: {
+      ...ownerPage,
+      exchange: { ...sampleExchange, drawn_at: null },
+      exchangeStatus: exchangeStatus([], { ...sampleExchange, drawn_at: null }),
+    } as unknown as EventPageData,
+  },
+  parameters: onTab("settings"),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: /^Edit Budget/ })).toBeInTheDocument();
+    // Turning it off deletes its settings, so it asks first.
+    await userEvent.click(canvas.getByRole("switch", { name: "Gift exchange" }));
+    const dialog = await screen.findByRole("dialog", { name: "Turn off the gift exchange?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await expect(canvas.getByRole("switch", { name: "Gift exchange" })).toBeChecked();
   },
 };
 
@@ -180,7 +207,7 @@ export const SettingsCanEditCoHost: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("button", { name: /^Edit Guest limit/ })).toBeVisible();
-    await expect(canvas.getByRole("heading", { name: "Invite a co-host" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Invite a co-host" })).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "More actions for Remi Chen" })).toBeNull();
     await expect(canvas.queryByRole("button", { name: "More actions for Rose Garden Events" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "More actions for you" }));
@@ -206,7 +233,7 @@ export const SettingsViewOnlyCoHost: Story = {
     await expect(canvas.getByText("Guest limit")).toBeVisible();
     await expect(canvas.queryByRole("button", { name: /^Edit / })).toBeNull();
     await expect(canvas.queryByRole("switch")).toBeNull();
-    await expect(canvas.queryByRole("heading", { name: "Invite a co-host" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Invite a co-host" })).toBeNull();
     await expect(canvas.queryByRole("button", { name: "More actions for Remi Chen" })).toBeNull();
     await expect(canvas.queryByRole("button", { name: "More actions for Grandma Jo" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "More actions for you" }));
