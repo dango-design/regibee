@@ -2,7 +2,6 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { toast } from "sonner";
 import { Eye, Gift, Loader2, Palette, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
@@ -181,7 +180,7 @@ export interface EventFormProps {
   lookupAction?: LookupAction;
   updateAction?: (eventId: string, formData: FormData) => Promise<ActionResult & { change?: PendingChange | null }>;
   /** Sends the email about a new date, time or place, from the prompt after saving. */
-  sendChangeAction?: React.ComponentProps<typeof ChangeNoticeDialog>["sendAction"];
+  changeActions?: React.ComponentProps<typeof ChangeNoticeDialog>["actions"];
   setImageAction?: (eventId: string, url: string | null) => Promise<ActionResult>;
   uploadImage?: (eventId: string, file: File) => Promise<PhotoUploadResult>;
   /**
@@ -242,7 +241,7 @@ export function EventForm({
   createAction = createEvent,
   lookupAction = lookupRegistryLink,
   updateAction = updateEvent,
-  sendChangeAction,
+  changeActions,
   setImageAction = setEventImage,
   uploadImage = uploadEventImage,
   readOnly,
@@ -1692,11 +1691,8 @@ export function EventForm({
         <ChangeNoticeDialog
           eventId={eventId}
           change={pendingChange}
-          sendAction={sendChangeAction}
-          onDone={(sent) => {
-            if (sent) toast.success(sent === 1 ? "Emailed 1 guest" : `Emailed ${sent} guests`);
-            leave(backTo);
-          }}
+          actions={changeActions}
+          onDone={() => leave(backTo)}
         />
       )}
     </div>

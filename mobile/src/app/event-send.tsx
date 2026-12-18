@@ -5,9 +5,10 @@
 //
 // The guest list opens it with the guests chosen there, and the Messages tab
 // opens it for a draft. Params: `eventId`, `kind`, `guests` (guest ids, comma
-// separated) and, for a draft, `draftId`. Send now closes the screen and
-// shows a toast with Undo while the send waits (startUndoableSend). Later
-// saves it for the website's hourly job.
+// separated) and, for a draft, `draftId`. Send and Schedule ask first, with
+// who gets it (askToSend). Send now then closes the screen and shows a toast
+// with Undo while the send waits (startUndoableSend). Later saves it for the
+// website's hourly job.
 
 import { router, Stack, useLocalSearchParams, usePreventRemove } from "expo-router";
 import { useState } from "react";
@@ -17,6 +18,7 @@ import { canEditEvent, pageRole } from "@shared/event-host-roles";
 import type { EventPageData, SendSetup } from "@shared/events-page-types";
 import { familyEmails } from "@shared/event-updates";
 import { namesList } from "@shared/households";
+import { composerConfirm } from "@shared/send-confirm";
 import {
   cleanSendContent,
   defaultSendContent,
@@ -62,7 +64,7 @@ import { showToast } from "@/components/toast";
 import { Button, EmptyState, ErrorState, Field, FieldLabel, haptic, IconButton, LoadingState, SwitchRow, Text } from "@/components/ui";
 import { ValueRow } from "@/components/value-row";
 import { errorMessage } from "@/lib/data";
-import { formatSendTime, startUndoableSend } from "@/lib/event-sends-data";
+import { askToSend, formatSendTime, startUndoableSend } from "@/lib/event-sends-data";
 import { useEventPage, useRunEventAction } from "@/lib/events-data";
 import { toYmd } from "@/lib/format";
 import { pageContent } from "@/lib/layout";
@@ -314,6 +316,16 @@ function Composer({
       setError(timeProblem);
       return;
     }
+    // The last look: who gets it, the subject and when.
+    const yes = await askToSend(
+      composerConfirm({
+        kind: sendKindLabel(kind),
+        names: audience.send.map((g) => g.name),
+        subject,
+        when: sendAt ? formatSendTime(sendAt) : null,
+      }),
+    );
+    if (!yes) return;
     setBusy("send");
     setError(null);
     try {

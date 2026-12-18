@@ -169,14 +169,25 @@ export async function openComposer(page: Page, button: string | RegExp) {
 }
 
 /**
- * Sends what the composer holds, now. The page waits for Undo first
- * (NEXT_PUBLIC_SEND_UNDO_SECONDS, 1 second in these tests), then sends.
- * With `message`, it replaces the email's message first.
+ * Says yes to the last look before an email to guests goes
+ * (SendConfirmDialog): Send now, Schedule or Post now.
+ */
+export async function confirmSend(page: Page) {
+  const confirm = page.getByRole("dialog", { name: /^(Send|Schedule|Post) this / });
+  await confirm.getByRole("button", { name: /^(Send now|Schedule|Post now)$/ }).click();
+  await expect(confirm).toBeHidden();
+}
+
+/**
+ * Sends what the composer holds, now. It asks first (confirmSend), and then
+ * the page waits for Undo (NEXT_PUBLIC_SEND_UNDO_SECONDS, 1 second in these
+ * tests) and sends. With `message`, it replaces the email's message first.
  */
 export async function sendFromComposer(page: Page, opts: { message?: string } = {}) {
   const dialog = page.getByRole("dialog", { name: "Email guests" });
   if (opts.message !== undefined) await dialog.getByRole("textbox", { name: "Message" }).fill(opts.message);
   await dialog.getByRole("button", { name: /^Send (invitation|save the date|reminder) to/ }).click();
+  await confirmSend(page);
   await expect(dialog).toBeHidden();
 }
 
