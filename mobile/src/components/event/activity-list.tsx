@@ -8,7 +8,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { RSVP_LABELS, type RsvpStatus } from "@shared/events";
 import type { EventPageData } from "@shared/events-page-types";
-import { ACTIVITY_LABELS, activityTime, guestActivity, type GuestActivity, type GuestActivityKind } from "@shared/guest-activity";
+import { activityLabel, activityTime, guestActivity, type GuestActivity, type GuestActivityKind } from "@shared/guest-activity";
 
 import { Icon, type IconName } from "@/components/icon";
 import { haptic, Pill, Text } from "@/components/ui";
@@ -16,6 +16,8 @@ import { spacing, useTheme } from "@/lib/theme";
 
 const ICONS: Record<GuestActivityKind, IconName> = {
   replied: "undo",
+  // A host did this one, not the guest.
+  changed: "edit",
   viewed: "eye",
   opened_email: "mail",
   commented: "chat",
@@ -77,7 +79,7 @@ export function ActivityList({
                   <Text variant="subhead" style={{ fontWeight: "600" }}>
                     {item.name}
                   </Text>{" "}
-                  {ACTIVITY_LABELS[item.kind]}
+                  {activityLabel(item)}
                 </Text>
                 {status ? (
                   <Pill

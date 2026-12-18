@@ -190,6 +190,7 @@ function guestActions(
       return { ...ok, sent: due.length };
     },
     setRsvp: async (_eventId, guestId, status) => {
+      const at = now();
       setGuests((current) =>
         current.map((g) =>
           g.id === guestId
@@ -197,7 +198,11 @@ function guestActions(
                 ...g,
                 rsvp_status: status,
                 party_size: status === "no" ? 0 : 1,
-                responded_at: status === "pending" ? null : now(),
+                responded_at: status === "pending" ? null : at,
+                rsvp_changes: [
+                  ...(g.rsvp_changes ?? []),
+                  { at, from: g.rsvp_status, fromAt: g.responded_at, to: status, you: true, by: null },
+                ],
               }
             : g,
         ),

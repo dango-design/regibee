@@ -38,6 +38,7 @@ import { Button } from "@/components/ui/button";
 import { UnsavedChangesDialog } from "@/components/unsaved-changes-warning";
 import { answerFrom } from "@/lib/action-answer";
 import { updateEventSettings, updateExchangeSettings } from "@/lib/actions/events";
+import { guardBack } from "@/lib/back-guard";
 import { readEventSettings } from "@/lib/event-form-data";
 import type { EventSettings } from "@/lib/event-setting-fields";
 import type { PendingChange } from "@/lib/event-updates";
@@ -178,32 +179,77 @@ export function ExchangeSettingsProvider({
   return <SettingsContext.Provider value={settings}>{children}</SettingsContext.Provider>;
 }
 
+/** The part of the browser's Navigation API used below. TypeScript 5 has no types for it. */
+interface BrowserHistory extends EventTarget {
+  currentEntry: { index: number } | null;
+}
+
+/** Where the browser is in the tab's history, or null in a browser too old to say. */
+function historyPosition(): number | null {
+  const { navigation } = window as Window & { navigation?: BrowserHistory };
+  return navigation?.currentEntry?.index ?? null;
+}
+
 /**
- * Asks before a link, a reload or closing the tab throws away an open editor.
- * Switching between the event's own tabs doesn't ask, since they keep what was
- * typed. That's why this isn't useUnsavedChangesWarning, which asks on any
- * link and adds a history entry that the tabs' own entries would mix with. The
- * browser's Back button isn't caught.
+ * Asks before a link, the browser's Back or Forward button, a reload or
+ * closing the tab throws away an open editor. Switching between the event's own
+ * tabs doesn't ask, by a click or by Back, since they keep what was typed.
+ *
+ * That's why this isn't useUnsavedChangesWarning. It asks on any link, and it
+ * catches Back with an extra history entry, which the tabs' own entries would
+ * mix with. This adds no entry. A page can't cancel Back, but it can hear about
+ * it before Next.js does (src/lib/back-guard.ts). If Back went to another page,
+ * this doesn't pass it on, so the event stays on screen. Then it returns to the
+ * entry the host was on, and asks.
+ *
+ * Returning takes the Navigation API, to know how many steps Back or Forward
+ * went. Older browsers don't have it, and there Back isn't caught.
  */
 function AskBeforeLeaving({ when }: { when: boolean }) {
   const router = useRouter();
-  const [to, setTo] = useState<string | null>(null);
+  // The link to follow, or the history position to go to, if they leave.
+  const [to, setTo] = useState<string | number | null>(null);
+  // They chose to leave by Back or Forward, so let that one through.
+  const leaving = useRef(false);
 
   useEffect(() => {
     if (!when) return;
+    const page = window.location.pathname;
+    let position = historyPosition();
+    leaving.current = false;
     const beforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
     const onClick = (event: MouseEvent) => {
       const link = pageLinkFor(event);
-      if (!link || link.pathname === window.location.pathname) return;
+      if (!link || link.pathname === page) return;
       // Before the link's own handler, which leaves a cancelled click alone.
       event.preventDefault();
       setTo(link.pathname + link.search + link.hash);
     };
+    // A new tab of the event is a new entry, and so is the one Back returns to.
+    const onEntryChange = () => {
+      if (window.location.pathname === page) position = historyPosition();
+    };
+    const onPopState = (event: PopStateEvent) => {
+      if (window.location.pathname === page) {
+        leaving.current = false;
+        return;
+      }
+      const target = historyPosition();
+      if (leaving.current || position === null || target === null) return;
+      event.stopImmediatePropagation();
+      window.history.go(position - target);
+      setTo(target);
+    };
+    const { navigation } = window as Window & { navigation?: BrowserHistory };
+    navigation?.addEventListener("currententrychange", onEntryChange);
     window.addEventListener("beforeunload", beforeUnload);
     window.addEventListener("click", onClick, true);
+    const stopGuarding = guardBack(onPopState);
     return () => {
+      navigation?.removeEventListener("currententrychange", onEntryChange);
       window.removeEventListener("beforeunload", beforeUnload);
       window.removeEventListener("click", onClick, true);
+      stopGuarding();
     };
   }, [when]);
 
@@ -212,9 +258,12 @@ function AskBeforeLeaving({ when }: { when: boolean }) {
       open={to !== null}
       onKeepEditing={() => setTo(null)}
       onLeave={() => {
-        const href = to;
         setTo(null);
-        if (href) router.push(href);
+        if (typeof to === "string") router.push(to);
+        const position = historyPosition();
+        if (typeof to !== "number" || position === null) return;
+        leaving.current = true;
+        window.history.go(to - position);
       }}
     />
   );

@@ -47,11 +47,20 @@ import { DayBeforeDialog, dayBeforePreview } from "@/components/day-before-dialo
 import { EventSendComposer, formatSendTime, type ComposerStart, type SendActions } from "@/components/event-send-composer";
 import { RecipientsHover, type RecipientsPreview } from "@/components/recipients-hover";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
+import {
+  MESSAGE_LABELS,
+  capital,
+  emailFromMessage,
+  emailFromSend,
+  formatDay,
+  messageTo,
+  sendHtml,
+  type SentEmailContext,
+} from "@/components/sent-email";
 import { SentEmailDialog, type SentEmail } from "@/components/sent-email-dialog";
 import { answerFrom } from "@/lib/action-answer";
 import { canAddGuests, canChangeGuest, canEditEvent, canManageGuests, type EventHostRole } from "@/lib/event-host-roles";
 import { canEmail } from "@/lib/guest-emails";
-import { eventInvitationHtml, guestMessageHtml } from "@/lib/email-templates";
 import {
   defaultGroup,
   defaultSendSubject,
@@ -60,10 +69,8 @@ import {
   mayWriteSend,
   newMessageContent,
   openSendContent,
-  replyNames,
   sendAudience,
   sendFromName,
-  sendKindLabel,
   sendPurposes,
   signupNudge,
   usualReminder,
@@ -74,11 +81,9 @@ import {
 import {
   MAX_MESSAGE_BODY_LENGTH,
   MAX_MESSAGE_SUBJECT_LENGTH,
-  MESSAGE_AUDIENCES,
   dayBeforeSubject,
   deleteUpdateText,
   editUpdateText,
-  isMessageAudience,
   reachesNobody,
   remindableGuests,
   rsvpReminderDays,
@@ -106,7 +111,7 @@ import {
   type TimelineEvent,
   type TimelineItem,
 } from "@/lib/message-timeline";
-import { namesOf, recipientsLine, sendOutcome, sendRecipients } from "@/lib/recipients";
+import { recipientsLine, sendOutcome, sendRecipients } from "@/lib/recipients";
 import { deleteEventUpdate, editEventUpdate } from "@/lib/actions/event-messages";
 import {
   cancelEventSend,
@@ -149,37 +154,7 @@ export type TimelinePageEvent = TimelineEvent & {
 const FOLD_FROM = 9;
 const KEEP_SHOWN = 6;
 
-function formatDay(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
-const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
-
-// "Automatic update" is the line Regibee writes when the date, time or place
-// changes, so it isn't taken for a message the host wrote.
-const MESSAGE_LABELS: Record<EventMessage["kind"], string> = {
-  message: "Message",
-  change: "Automatic update",
-  reminder: "Day-before reminder",
-};
-
-/** Who a message that isn't a send went to, as its row says it. */
-function messageTo(message: EventMessage, guests: readonly EventGuest[]): string {
-  if (message.audience === "guest" && message.guest_name) return message.guest_name;
-  if (message.recipients === 0 && message.kind !== "reminder") return "nobody by email";
-  const names = namesOf([...guests], message.guest_ids ?? []);
-  if (names.length > 0) return recipientsLine(names, message.recipients);
-  // From before names were kept: the group, and how many.
-  return [messageAudience(message), recipientsLine([], message.recipients)].filter(Boolean).join(" · ");
-}
-
-/** "Everyone going", or "Family, everyone going" for a message to a tag. */
-function messageAudience(message: EventMessage): string | null {
-  const label = isMessageAudience(message.audience) ? MESSAGE_AUDIENCES[message.audience].label : null;
-  if (!message.tag_name) return label;
-  return label ? `${message.tag_name}, ${label.toLowerCase()}` : message.tag_name;
-}
 
 const PURPOSE_ICONS = {
   invitation: Mail,
@@ -368,72 +343,9 @@ export function MessageTimeline({
   const tagName = (id: string | null) => tags.find((t) => t.id === id)?.name ?? null;
   const reachOf = (message: EventMessage) => updateReach(message, guests, { guestsOnly });
 
-  const messageNotes = (message: EventMessage): string[] => {
-    const reach = reachOf(message);
-    return [
-      reach ? `${updateReachText(reach)}.` : "",
-      message.edited_at && message.recipients > 0
-        ? `Edited on the invitation ${formatDay(message.edited_at)}. The email guests got has the earlier words.`
-        : "",
-    ].filter(Boolean);
-  };
-
-  /** A composer email as a guest by this name gets it. */
-  const sendHtml = (from: SendSetup, send: Pick<EventSendSummary, "kind" | "content">, guest: string | undefined, beforeRsvp = false) =>
-    eventInvitationHtml({
-      guestName: "Guest",
-      hostName: from.hostName,
-      event: (beforeRsvp && from.detailsBeforeRsvp) || from.details,
-      rsvpUrl: "#",
-      giftsUrl: "#",
-      send: {
-        kind: send.kind,
-        content: send.content,
-        // Each guest's email has their own name. This shows the first one's.
-        greeting: greetingName(guest ?? "Alex"),
-        designUrl: from.designUrl,
-        gifts: from.gifts,
-        colors: from.colors,
-        // "Null" is whoever sent it, whom the line names as the host.
-        replyNames: replyNames(send.content, "", from.replyHosts ?? []),
-      },
-    });
-
-  const showSend = (send: EventSendSummary, message: EventMessage | null = null) => {
-    if (!setup) return;
-    // In the name of the host who sent it, not whoever is looking.
-    const from = { ...setup, hostName: send.senderName ?? (send.automatic ? automaticHostName : hostName) };
-    const group = send.to && send.status !== "sent" ? guestsInGroup(send.to, guests, signedUp) : null;
-    const recipients = group
-      ? group.map((g) => ({ id: g.id, name: g.name, result: null, bad: false }))
-      : sendRecipients(send, guests);
-    const reached = recipients.filter((r) => r.result !== "Skipped").length;
-    const gone = send.status === "sent" && recipients.length > 0 ? send.sentCount - reached : 0;
-    setViewing({
-      subject: subjectOf(send),
-      kind: sendKindLabel(send.kind),
-      from: `${sendFromName(send.content, from.hostName)} via Regibee`,
-      when:
-        send.status === "scheduled" && send.sendAt
-          ? `Goes ${formatSendTime(send.sendAt)}`
-          : send.status === "sending"
-            ? "Sending…"
-            : `${send.automatic ? "Sent by Regibee" : "Sent"} ${formatSendTime(send.sentAt ?? send.createdAt)}`,
-      recipients,
-      recipientsNote: send.to
-        ? sendToLabel(send.to, tagName(send.to.tagId))
-        : recipients.length === 0
-          ? recipientsLine([], send.sentCount)
-          : null,
-      notes: [
-        group ? "Anyone who joins or leaves this group before then is counted too." : "",
-        gone > 0 ? (gone === 1 ? "1 more isn't on the guest list anymore." : `${gone} more aren't on the guest list anymore.`) : "",
-        ...(message ? messageNotes(message) : []),
-        send.error ?? "",
-      ].filter(Boolean),
-      html: sendHtml(from, send, recipients[0]?.name),
-    });
-  };
+  const emails: SentEmailContext = { event, guests, setup, details, hostName, tags, signedUp, guestsOnly };
+  const showSend = (send: EventSendSummary, message: EventMessage | null = null) => setViewing(emailFromSend(emails, send, message));
+  const showMessage = (message: EventMessage) => setViewing(emailFromMessage(emails, message));
 
   /** A reminder Regibee will send, for a host who can't change it. */
   const showAutomatic = (id: AutomaticId, date: string, on: boolean) => {
@@ -468,40 +380,9 @@ export function MessageTimeline({
         subject: content.subject || defaultSendSubject("reminder", automaticSetup.details.title),
         from: `${sendFromName(content, automaticSetup.hostName)} via Regibee`,
         recipientsNote: "Guests who haven't replied, as of now",
-        html: sendHtml(automaticSetup, { kind: "reminder", content }, getting[0]?.name, true),
+        html: sendHtml(automaticSetup, { kind: "reminder", content }, greetingName(getting[0]?.name ?? "Alex"), true),
       });
     }
-  };
-
-  const showMessage = (message: EventMessage) => {
-    const ids = message.guest_ids ?? (message.guest_id ? [message.guest_id] : []);
-    const recipients = guests.filter((g) => ids.includes(g.id)).map((g) => ({ id: g.id, name: g.name }));
-    const audience = messageAudience(message);
-    const sender = message.sender_name ?? (message.sent_by ? hostName : automaticHostName);
-    setViewing({
-      subject: message.subject,
-      kind: MESSAGE_LABELS[message.kind],
-      from: `${sender} via Regibee`,
-      when: `Sent ${formatDay(message.created_at)}`,
-      recipients,
-      recipientsNote:
-        recipients.length === 0
-          ? capital(messageTo(message, guests))
-          : audience && `${audience} · ${recipientsLine([], message.recipients)}`,
-      notes: [
-        ...messageNotes(message),
-        ...(message.kind === "change"
-          ? ["Regibee wrote this when the details changed. Only guests who replied before the change see it on their invitation."]
-          : []),
-      ],
-      html:
-        message.kind === "message"
-          ? guestMessageHtml({ guestName: "Guest", hostName: sender, eventTitle: event.title, body: message.body ?? "", rsvpUrl: "#" })
-          : message.kind === "reminder" && details
-            ? dayBeforePreview({ details, hostName: sender, note: event.day_before_note })
-            : null,
-      body: message.body,
-    });
   };
 
   // ── Who it went to, on hover ───────────────────────────────

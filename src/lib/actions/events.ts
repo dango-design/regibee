@@ -1475,14 +1475,25 @@ export async function setGuestRsvp(
     if (fits === "waitlist") return { error: "The event is full. Ask the host to add them." };
   }
 
+  const { data: before } = await supabaseAdmin
+    .from("event_guests")
+    .select("rsvp_status, responded_at")
+    .eq("id", guestId)
+    .eq("event_id", eventId)
+    .maybeSingle();
+  // The answer they have already. Saving it again would make a guest's own
+  // reply look like the host's.
+  if (before?.rsvp_status === status) return { error: null };
+
   // A request to join is approved or declined, never set by hand: approving
   // tells the person they're in.
+  const now = new Date().toISOString();
   const { data: saved, error } = await supabaseAdmin
     .from("event_guests")
     .update({
       rsvp_status: status,
       party_size: status === "no" ? 0 : 1,
-      responded_at: status === "pending" ? null : new Date().toISOString(),
+      responded_at: status === "pending" ? null : now,
     })
     .eq("id", guestId)
     .eq("event_id", eventId)
@@ -1490,6 +1501,17 @@ export async function setGuestRsvp(
     .select("id, is_kid");
   if (error) return { error: "The RSVP wasn't saved. Try again." };
   if (!saved || saved.length === 0) return { error: "Approve or decline this request instead." };
+  // Who did it, so hosts can tell this from the guest's own reply
+  // (src/lib/rsvp-changes.ts). The time matches the guest's responded_at.
+  const { error: changeError } = await supabaseAdmin.from("event_rsvp_changes").insert({
+    guest_id: guestId,
+    host_id: access.user.id,
+    from_status: before?.rsvp_status ?? "pending",
+    from_at: before?.responded_at ?? null,
+    to_status: status,
+    created_at: now,
+  });
+  if (changeError) console.error("[events] Failed to save who changed an RSVP:", changeError.message);
   await supabaseAdmin
     .from("event_guests")
     .update({ kids_count: saved[0].is_kid && status !== "no" ? 1 : 0 })

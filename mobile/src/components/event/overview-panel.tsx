@@ -13,6 +13,7 @@ import { dateIn } from "@shared/event-updates";
 import { appleMapsUrl, formatEventDate, mapsUrl, RSVP_LABELS, summarizeRsvps } from "@shared/events";
 import type { EventPageData } from "@shared/events-page-types";
 import { hostTodosFor, latestReplies } from "@shared/host-todos";
+import { setByHost, setByText, type ChangedGuest } from "@shared/rsvp-changes";
 import { pageRole } from "@shared/event-host-roles";
 import { guestPageNoun } from "@shared/occasions";
 
@@ -26,6 +27,12 @@ import { spacing, useTheme } from "@/lib/theme";
 
 function shortDate(date: string): string {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+/** "Changed by you · " before the day, for an answer a host set (@shared/rsvp-changes). */
+function setBy(guest: ChangedGuest): string {
+  const change = setByHost(guest);
+  return change ? `${setByText(change)} · ` : "";
 }
 
 /** The day a guest replied, in the event's own time zone, as the website shows it. */
@@ -198,6 +205,8 @@ export function OverviewPanel({
                 ) : null}
               </View>
               <Text variant="footnote" tone="tertiary">
+                {/* Not the guest's own reply. */}
+                {setBy(guest)}
                 {replyDay(guest.responded_at as string, event.time_zone)}
               </Text>
             </View>
