@@ -23,6 +23,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { addressViewers, addressViewersText, joinMode, joinModeText, videoHost } from "@/lib/event-rsvp-rules";
 import { eventTypeLabel, formatEventDate, formatEventTime, type EventDetails } from "@/lib/events";
 import type { EventFormHost } from "@/lib/events-page-types";
+import type { LinkablePerson } from "@/lib/shown-hosts";
 
 export type DetailsEvent = Pick<
   EventDetails,
@@ -50,11 +51,14 @@ export type DetailsEvent = Pick<
 export function EventDetailsCard({
   event: saved,
   hosts,
+  linkable,
   mealTrain,
 }: {
   event: DetailsEvent;
   /** The event's hosts, for "Hosted by". Without them, as in the demo, it's a text box. */
   hosts?: Omit<EventFormHost, "path">[];
+  /** Who else a name on "Hosted by" can link to. */
+  linkable?: LinkablePerson[];
   mealTrain: boolean;
 }) {
   const { canEdit, shown } = useEventSettings();
@@ -89,7 +93,7 @@ export function EventDetailsCard({
             <Detail
               icon={MapPin}
               copy={where ? { text: where, label: "Copy place" } : null}
-              editLabel={where ? "Edit place" : "Add a place"}
+              editLabel={where ? "Edit place" : mealTrain || event.video_url ? "Add a place" : "Add a place or video link"}
               editor={(onDone) => <PlaceEditor event={event} mealTrain={mealTrain} onDone={onDone} />}
             >
               {where ? (
@@ -105,25 +109,22 @@ export function EventDetailsCard({
               )}
             </Detail>
           )}
-          {!mealTrain && (event.video_url || canEdit) && (
+          {/* Most events never have one, so there's no row until it's added, in the place's editor. */}
+          {!mealTrain && event.video_url && (
             <Detail
               icon={Video}
-              copy={event.video_url ? { text: event.video_url, label: "Copy video link" } : null}
-              editLabel={event.video_url ? "Edit video link" : "Add a video link"}
+              copy={{ text: event.video_url, label: "Copy video link" }}
+              editLabel="Edit video link"
               editor={(onDone) => <VideoLinkEditor event={event} onDone={onDone} />}
             >
-              {event.video_url ? (
-                `Join on ${videoHost(event.video_url)}`
-              ) : (
-                <span className="text-tertiary">No video link</span>
-              )}
+              Join on {videoHost(event.video_url)}
             </Detail>
           )}
           {(event.hosted_by || canEdit) && (
             <Detail
               icon={Users}
               editLabel="Edit hosted by"
-              editor={(onDone) => <HostedByEditor event={event} hosts={hosts} onDone={onDone} />}
+              editor={(onDone) => <HostedByEditor event={event} hosts={hosts} linkable={linkable} onDone={onDone} />}
             >
               {event.hosted_by ? (
                 `Hosted by ${event.hosted_by}`
@@ -168,7 +169,7 @@ function Detail({
   const { canEdit } = useEventSettings();
   const { open, setOpen, button, onDone, note } = useEditor();
   return (
-    <li className={open ? "my-1 border-y border-secondary py-4 first:mt-0 first:border-t-0 first:pt-1" : undefined}>
+    <li className={open ? "my-1 border-y border-secondary py-4 first:mt-0 first:border-t-0 first:pt-1 last:mb-0 last:border-b-0" : undefined}>
       {open ? (
         editor(onDone)
       ) : (

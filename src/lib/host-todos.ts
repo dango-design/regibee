@@ -6,6 +6,7 @@
 // Only relative imports of files with no imports, so the phone app can share it.
 
 import type { EventTab } from "./event-tabs";
+import { canAddGuests, canChangeGuest, canEditEvent, canManageGuests, type EventHostRole } from "./event-host-roles.ts";
 import { canEmail } from "./guest-emails.ts";
 import { guestsToNudge, remindableGuests, type NudgeEvent } from "./event-updates.ts";
 import { emailChangeRequests, emailChangeTodo } from "./guest-email-change.ts";
@@ -28,6 +29,8 @@ interface TodoGuest {
   /** A new email the guest asked for, waiting for a host (src/lib/guest-email-change.ts). */
   requested_email?: string | null;
   email_requested_at?: string | null;
+  /** The viewer can change this guest (src/lib/event-host-roles.ts). Missing from older servers. */
+  can_change?: boolean;
 }
 
 function guests(count: number): string {
@@ -100,6 +103,24 @@ export function hostTodos(input: {
   }
 
   return todos;
+}
+
+/**
+ * The to-dos this host can do something about, by their role
+ * (src/lib/event-host-roles.ts): a co-host who can only add guests hears
+ * about the ones they added, and one who can't edit the event isn't asked to
+ * add gifts or draw names.
+ */
+export function hostTodosFor(role: EventHostRole, input: Parameters<typeof hostTodos>[0]): HostTodo[] {
+  if (!canAddGuests(role)) return [];
+  const editor = canEditEvent(role);
+  return hostTodos({
+    ...input,
+    guests: input.guests.filter((g) => canChangeGuest(role, g)),
+    requests: canManageGuests(role) ? input.requests : [],
+    needsGifts: editor && input.needsGifts,
+    drawStale: editor && input.drawStale,
+  });
 }
 
 /** The guests who replied most recently, newest first. */

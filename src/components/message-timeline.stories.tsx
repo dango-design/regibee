@@ -212,3 +212,30 @@ export const ViewOnly: Story = {
     await expect(canvas.getByRole("button", { name: "Bring a sweater" })).toBeInTheDocument();
   },
 };
+
+/**
+ * A co-host who can only add guests emails the ones they added, and changes
+ * only their own drafts and scheduled emails. They write no messages and leave
+ * Regibee's reminders alone.
+ */
+export const CanAddGuests: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: {
+    role: "add_guests",
+    guests: sampleGuests.map((g, i) => ({ ...g, can_change: i === 0, ...(i < 2 && { invited_at: null, rsvp_status: "pending" as const }) })),
+    sends: [...sampleSends, ...sampleMessageSends].map((s) => ({ ...s, can_change: s.status === "scheduled" })),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("button", { name: /^(Edit|Turn on|Write) / })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: 'More actions for "Bring a sweater"' })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "New message" }));
+    await expect(await screen.findByRole("menuitem", { name: /^Invitation/ })).toBeInTheDocument();
+    await expect(screen.queryByRole("menuitem", { name: /^(Message|Sign-up reminder)/ })).toBeNull();
+    await userEvent.click(screen.getByRole("menuitem", { name: /^Reminder to reply/ }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
+    // Guests by name, with no group to pick.
+    await expect(dialog.queryByRole("button", { name: /Send to$/ })).toBeNull();
+    await expect(dialog.getByRole("textbox", { name: "Message" })).toBeInTheDocument();
+  },
+};

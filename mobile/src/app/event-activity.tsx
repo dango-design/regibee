@@ -6,7 +6,7 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Platform, View } from "react-native";
 
-import { canEditEvent, pageRole } from "@shared/event-host-roles";
+import { canManageGuests, pageRole } from "@shared/event-host-roles";
 
 import { ActivityList, eventActivity } from "@/components/event/activity-list";
 import { KeyboardScrollView } from "@/components/keyboard";
@@ -49,7 +49,7 @@ export default function EventActivityScreen() {
               activity={repliesOnly ? replies : activity}
               timeZone={data.event.time_zone}
               onOpenGuest={
-                canEditEvent(pageRole(data))
+                canManageGuests(pageRole(data))
                   ? (guestId) => router.push({ pathname: "/event-guest", params: { eventId, guestId } })
                   : undefined
               }

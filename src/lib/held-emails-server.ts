@@ -9,6 +9,7 @@
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getEventForManager } from "@/lib/events-server";
+import { canEditEvent, canManageGuests } from "@/lib/event-host-roles";
 import { SEND_UNDO_SECONDS } from "@/lib/send-undo";
 import { sendGuestMessageNow, type MessageInput } from "@/lib/event-message-server";
 import { sendChangeNotice } from "@/lib/event-change-server";
@@ -61,9 +62,11 @@ async function runHeld(row: HeldRow): Promise<HeldResult> {
   const event = data as EventDetails | null;
   if (!event) return { error: "The event was deleted." };
   if (event.cancelled_at) return { error: "The event was cancelled, so nothing was sent." };
-  // Whoever wrote it must still be able to send to the event's guests.
+  // Whoever wrote it must still be able to send it: a message takes a host who
+  // can manage guests, and a change notice one who can edit the event.
   const access = await getEventForManager(event.id, row.created_by);
-  if (!access?.canEdit) return { error: "You can't send to this event's guests anymore." };
+  const allowed = row.kind === "message" ? canManageGuests : canEditEvent;
+  if (!access || !allowed(access.role)) return { error: "You can't send to this event's guests anymore." };
   const sender = { id: row.created_by, email: await accountEmail(row.created_by) };
 
   if (row.kind === "message") return sendGuestMessageNow(event, sender, row.input as MessageInput);
@@ -115,6 +118,17 @@ export async function heldState(eventId: string, heldId: string): Promise<"waiti
     .eq("event_id", eventId)
     .maybeSingle();
   return (data?.status as "waiting" | "sending" | undefined) ?? "gone";
+}
+
+/** What kind of email is held, or null once it's gone. */
+export async function heldKind(eventId: string, heldId: string): Promise<HeldKind | null> {
+  const { data } = await supabaseAdmin
+    .from("held_guest_emails")
+    .select("kind")
+    .eq("id", heldId)
+    .eq("event_id", eventId)
+    .maybeSingle();
+  return (data?.kind as HeldKind | undefined) ?? null;
 }
 
 /** Deletes a held email that hasn't started going. Says whether it did. */

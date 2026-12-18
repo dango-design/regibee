@@ -162,6 +162,14 @@ test("the Overview changes the event's details and message in place", async ({ p
   await expect(guest.getByRole("heading", { level: 1, name: "Max turns 31" })).toBeVisible();
   await expect(guest.getByText("Park behind the building.")).toBeVisible();
 
+  // With no video link there's no row for one. It's added with the place, and then has its own row.
+  await expect(page.getByRole("button", { name: "Edit video link" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit place" }).click();
+  await page.getByRole("textbox", { name: "Link to join online (optional)" }).fill("zoom.us/j/123456789");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Edit video link" })).toBeVisible();
+  expect(await saved(event.id)).toMatchObject({ location_name: "The park", video_url: "https://zoom.us/j/123456789" });
+
   // A new time asks whether to tell guests, as the edit page does.
   await page.getByRole("button", { name: "Edit date" }).click();
   await page.getByLabel("Starts").fill("15:30");
