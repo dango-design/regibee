@@ -247,7 +247,7 @@ export function PeopleSearch({
             <>
               <p className="text-sm text-secondary">
                 No one found with <strong className="break-words">{response.query}</strong>. Invite
-                them to follow each other?
+                them to follow each other? They&apos;ll see your email address.
               </p>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <Button
@@ -286,7 +286,7 @@ export function PeopleSearch({
       )}
 
       <p className="text-xs text-tertiary">
-        Only findable accounts show up. Email addresses are never shown.
+        Only findable accounts show up, without their email addresses.
       </p>
     </div>
   );
