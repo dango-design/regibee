@@ -95,9 +95,10 @@ export interface ListPageItem {
    */
   priceChecks?: "on" | "off";
   /**
-   * Its gifts are hidden from this viewer: the owner hides what's been
-   * reserved here or on another list it's on. The page doesn't offer "Mark
-   * as gifted" then. Missing means they aren't, and from older servers' answers.
+   * Its gifts are hidden from this viewer until they're revealed: the owner
+   * hides what's been reserved here or on another list it's on. The page
+   * doesn't offer "Mark as gifted" then, and an edit to a revealed gift can't
+   * change how many or the day. Missing means they aren't, and from older servers' answers.
    */
   giftsHidden?: boolean;
 }

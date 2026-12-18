@@ -1283,17 +1283,6 @@ export function reservationsHiddenText(opts: {
 }
 
 /**
- * An item as its owner sees it with reservations hidden: nothing reserved.
- * An item the owner marked as bought themselves stays bought, since that was
- * their own doing.
- */
-export function itemAsUnreserved<T extends { quantity_fulfilled: number; is_parent_purchased?: boolean | null }>(
-  item: T,
-): T {
-  return item.is_parent_purchased ? item : { ...item, quantity_fulfilled: 0 };
-}
-
-/**
  * Deleting an item deletes its gifts and emails each giver. When the owner
  * can't see the gifts, they can't tell whether anyone reserved it, so the
  * delete confirm says so, on the website and in the app. Every item on such
@@ -1360,7 +1349,8 @@ interface RevealablePurchase {
 /**
  * An item as its owner sees it with reservations hidden and some gifts
  * revealed: only the revealed gifts count. `revealed` holds the item's
- * revealed purchases.
+ * revealed purchases. An item the owner marked as bought themselves stays
+ * bought, since that was their own doing.
  */
 export function itemAsRevealed<T extends { quantity_fulfilled: number; quantity_needed: number; is_parent_purchased?: boolean | null }>(
   item: T,
@@ -1405,6 +1395,24 @@ export interface CardReveals {
   eventReveals: Map<string, string>;
 }
 
+/** Whether one gift on an item has been revealed, by what `reveals` says about the item (isGiftRevealed). */
+export function isItemGiftRevealed(
+  itemId: string,
+  gift: Pick<CardGift, "created_at" | "event_guest_id" | "recorded_by">,
+  reveals: CardReveals,
+  now: Date = new Date(),
+): boolean {
+  return isGiftRevealed(
+    gift.created_at,
+    reveals.throughByItem.get(itemId),
+    {
+      recorded: Boolean(gift.recorded_by) && gift.recorded_by === reveals.ownerId,
+      eventRevealAt: gift.event_guest_id ? reveals.eventReveals.get(gift.event_guest_id) : null,
+    },
+    now,
+  );
+}
+
 /** An item's gifts that have been revealed to an owner who hides what's taken. */
 export function revealedItemGifts<T extends CardGift>(
   itemId: string,
@@ -1412,19 +1420,7 @@ export function revealedItemGifts<T extends CardGift>(
   reveals: CardReveals,
   now: Date = new Date(),
 ): T[] {
-  return gifts.filter(
-    (gift) =>
-      gift.status !== "cancelled" &&
-      isGiftRevealed(
-        gift.created_at,
-        reveals.throughByItem.get(itemId),
-        {
-          recorded: Boolean(gift.recorded_by) && gift.recorded_by === reveals.ownerId,
-          eventRevealAt: gift.event_guest_id ? reveals.eventReveals.get(gift.event_guest_id) : null,
-        },
-        now,
-      ),
-  );
+  return gifts.filter((gift) => gift.status !== "cancelled" && isItemGiftRevealed(itemId, gift, reveals, now));
 }
 
 /**
@@ -1432,11 +1428,12 @@ export function revealedItemGifts<T extends CardGift>(
  *
  * - `reveals` is set for an owner who hides what's taken. Only gifts already
  *   revealed count, by the same rule as the list's page (isGiftRevealed).
- * - `hiddenItemIds` are items another list hides from this owner. They count
- *   as not reserved, unless `reveals` decides.
+ * - `hiddenItemIds` are items another list hides from this owner, unless
+ *   `reveals` decides. Only the gifts `hiddenItemReveals` says are revealed
+ *   count on them, and none without it.
  *
- * `revealedGifts` is how many hidden gifts the owner can see now. It's 0
- * when nothing is hidden.
+ * `revealedGifts` is how many of the gifts this list hides the owner can see
+ * now. It's 0 when the list itself hides nothing.
  */
 export function cardGiftCounts<
   T extends ProgressItem & { id: string; purchases?: CardGift[] | null },
@@ -1445,8 +1442,14 @@ export function cardGiftCounts<
   {
     reveals = null,
     hiddenItemIds = new Set<string>(),
+    hiddenItemReveals = null,
     now = new Date(),
-  }: { reveals?: CardReveals | null; hiddenItemIds?: Set<string>; now?: Date } = {},
+  }: {
+    reveals?: CardReveals | null;
+    hiddenItemIds?: Set<string>;
+    hiddenItemReveals?: CardReveals | null;
+    now?: Date;
+  } = {},
 ): { progress: ListProgress; revealedGifts: number } {
   let revealedGifts = 0;
   const covered = new Map<string, number>();
@@ -1458,7 +1461,11 @@ export function cardGiftCounts<
       covered.set(item.id, coveredQuantity(revealed));
       return itemAsRevealed(item, revealed);
     }
-    if (hiddenItemIds.has(item.id)) return itemAsUnreserved(item);
+    if (hiddenItemIds.has(item.id)) {
+      const revealed = hiddenItemReveals ? revealedItemGifts(item.id, gifts, hiddenItemReveals, now) : [];
+      covered.set(item.id, coveredQuantity(revealed));
+      return itemAsRevealed(item, revealed);
+    }
     covered.set(item.id, coveredQuantity(gifts));
     return item;
   });

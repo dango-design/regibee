@@ -216,7 +216,7 @@ export function ListManageView({
         askForZip={askForZip}
         highlightId={highlight}
         purchases={purchasesByItemId.get(item.id)}
-        giftsHiddenFromOwner={hideReservations}
+        giftsHiddenFromOwner={hideReservations || item.giftsHidden}
         selfPurchaseButtonLabel={copy.selfPurchaseButton}
         registryType={registry.registry_type}
         eventType={registry.event_type}

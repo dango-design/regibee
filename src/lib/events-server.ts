@@ -11,6 +11,7 @@ import {
   reservationsHiddenFrom,
   revealedItemGifts,
   type CardGift,
+  type CardReveals,
   type HoldableList,
 } from "@/lib/gifts";
 import { isRegistry } from "@/lib/occasions";
@@ -1485,33 +1486,28 @@ const REVEALED_GIFT_COLUMNS =
   "id, registry_item_id, cash_fund_id, status, created_at, quantity, amount, reserved_until, event_guest_id, recorded_by";
 
 /**
- * The gifts already revealed to the owner on these items, by item id. Pass
- * items whose gifts are hidden from them (itemsHiddenFromOwner). For pages that
- * show an item once, whichever list hides it: the Saved tab, the owner's guest
- * view and the preview on an invitation. The same rule as the list's own page
- * and its card, and as item_gift_hidden_from_owner in the database. When the
- * gifts or the lists' reveals can't be read, none are revealed.
+ * What decides which gifts on these items are revealed to their owner, across
+ * every list each item is on that hides gifts from them
+ * (revealedThroughAcrossLists in src/lib/reveal.ts). For items whose gifts are
+ * hidden from them (itemsHiddenFromOwner), on a page where no single list
+ * decides: one that shows an item once, or a list that doesn't hide gifts
+ * itself. The same rule as item_gift_hidden_from_owner in the database. When
+ * the lists' reveals can't be read, only gifts the owner recorded are revealed.
  */
-export async function revealedGiftsOnItems(itemIds: string[], ownerId: string): Promise<Map<string, RevealedGift[]>> {
-  const result = new Map<string, RevealedGift[]>();
+export async function loadItemReveals(
+  itemIds: string[],
+  gifts: { event_guest_id?: string | null }[],
+  ownerId: string,
+): Promise<CardReveals> {
   const ids = [...new Set(itemIds)];
-  if (ids.length === 0) return result;
+  if (ids.length === 0 || gifts.length === 0) return { ownerId, throughByItem: new Map(), eventReveals: new Map() };
   try {
-    const { data, error } = await supabaseAdmin
-      .from("purchases")
-      .select(REVEALED_GIFT_COLUMNS)
-      .in("registry_item_id", ids)
-      .neq("status", "cancelled");
-    if (error) throw error;
-    const gifts = (data ?? []) as RevealedGift[];
-    if (gifts.length === 0) return result;
-
-    const listsByItem = await listsForItems(gifts.map((gift) => gift.registry_item_id as string));
-    const { data: registries, error: listsError } = await supabaseAdmin
+    const listsByItem = await listsForItems(ids);
+    const { data: registries, error } = await supabaseAdmin
       .from("registries")
       .select("id, owner_id, settings")
       .in("id", [...new Set([...listsByItem.values()].flat())]);
-    if (listsError) throw listsError;
+    if (error) throw error;
     const hiding = (registries ?? []).filter((list) => reservationsHiddenFrom(list, ownerId));
     const [lists, eventReveals] = await Promise.all([
       Promise.all(
@@ -1531,15 +1527,42 @@ export async function revealedGiftsOnItems(itemIds: string[], ownerId: string): 
         revealedThroughAcrossLists(lists.filter((list) => on.includes(list.id))),
       ]),
     );
-    for (const itemId of listsByItem.keys()) {
-      const own = gifts.filter((gift) => gift.registry_item_id === itemId);
-      result.set(itemId, revealedItemGifts(itemId, own, { ownerId, throughByItem, eventReveals }));
-    }
-    return result;
+    return { ownerId, throughByItem, eventReveals };
   } catch (error) {
-    console.error("[reveal] Failed to load revealed gifts:", error);
-    return new Map();
+    console.error("[reveal] Failed to load what's revealed:", error);
+    return { ownerId, throughByItem: new Map(), eventReveals: new Map() };
   }
+}
+
+/**
+ * The gifts already revealed to the owner on these items, by item id. Pass
+ * items whose gifts are hidden from them (itemsHiddenFromOwner). For pages that
+ * show an item once, whichever list hides it: the Saved tab, the owner's guest
+ * view and the preview on an invitation. The same rule as the list's own page
+ * and its card (loadItemReveals). When the gifts can't be read, none are
+ * revealed.
+ */
+export async function revealedGiftsOnItems(itemIds: string[], ownerId: string): Promise<Map<string, RevealedGift[]>> {
+  const result = new Map<string, RevealedGift[]>();
+  const ids = [...new Set(itemIds)];
+  if (ids.length === 0) return result;
+  const { data, error } = await supabaseAdmin
+    .from("purchases")
+    .select(REVEALED_GIFT_COLUMNS)
+    .in("registry_item_id", ids)
+    .neq("status", "cancelled");
+  if (error) {
+    console.error("[reveal] Failed to load revealed gifts:", error);
+    return result;
+  }
+  const gifts = (data ?? []) as RevealedGift[];
+  const given = [...new Set(gifts.map((gift) => gift.registry_item_id as string))];
+  const reveals = await loadItemReveals(given, gifts, ownerId);
+  for (const itemId of given) {
+    const own = gifts.filter((gift) => gift.registry_item_id === itemId);
+    result.set(itemId, revealedItemGifts(itemId, own, reveals));
+  }
+  return result;
 }
 
 /**
