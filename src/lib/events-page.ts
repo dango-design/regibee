@@ -333,7 +333,14 @@ async function buildEventPage(
     }),
     // Kept apart from `guests`, so older app builds never see a request.
     requests: requests.map((r) => (canEdit ? guestForHost(r) : guestForViewer(guestForHost(r)))),
-    registries: registries.map((r) => ({ id: r.id, slug: r.slug, title: r.title, honoree: r.honoree, eventCanHide: r.eventCanHide })),
+    registries: registries.map((r) => ({
+      id: r.id,
+      slug: r.slug,
+      title: r.title,
+      honoree: r.honoree,
+      eventCanHide: r.eventCanHide,
+      isRegistry: r.isRegistry,
+    })),
     exchange,
     exchangeStatus: status,
     exclusions,

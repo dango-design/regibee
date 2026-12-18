@@ -14,6 +14,8 @@ import { fonts, spacing, useTheme } from "@/lib/theme";
 
 export interface HostTab {
   id: EventTab;
+  /** Its name, when it isn't the usual one (EVENT_TAB_LABELS). */
+  label?: string;
   /** A count after the name, like the number of guests. */
   count?: number;
   /** A dot after the name, for something waiting on the host, read out as this. */
@@ -61,7 +63,7 @@ export function EventHostTabs({
       >
         {tabs.map((tab) => {
           const selected = tab.id === open;
-          const label = EVENT_TAB_LABELS[tab.id];
+          const label = tab.label ?? EVENT_TAB_LABELS[tab.id];
           return (
             <Pressable
               key={tab.id}

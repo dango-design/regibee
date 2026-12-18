@@ -149,6 +149,8 @@ export interface EventPageData {
     honoree: string | null;
     /** An event can hide its gifts (eventCanHide in src/lib/gifts.ts). Missing from older servers. */
     eventCanHide?: boolean;
+    /** A registry, not a wishlist (isRegistry in src/lib/occasions.ts). Missing from older servers. */
+    isRegistry?: boolean;
   }[];
   exchange: GiftExchange | null;
   exchangeStatus: ExchangeStatus | null;

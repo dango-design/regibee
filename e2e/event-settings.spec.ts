@@ -1,10 +1,10 @@
 // Changing an event in place on its host page: the rows on Settings, the
-// details and message on the Overview, and the gift note. Each saves by
+// details and message on the Overview, and the note about gifts. Each saves by
 // itself, without the edit page (updateEventSettings).
 
 import { randomUUID } from "node:crypto";
 import { expect, test } from "./test";
-import { chooseOption, confirmSend, createAccount, db, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { chooseOption, confirmSend, createAccount, createRegistryWithItem, db, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
 import { waitForEmail } from "./mailbox";
 
 async function createBirthday(hostId: string) {
@@ -166,15 +166,17 @@ test("the Overview changes the event's details and message in place", async ({ p
   expect(await saved(event.id)).toMatchObject({ location_name: "The park", time_zone: "America/Los_Angeles", hosted_by: "Hal" });
 });
 
-test("the gift note and hiding gifts change on the Gifts tab", async ({ page }) => {
+test("the note about gifts and hiding gifts change on the Gifts tab", async ({ page }) => {
   const host = await createAccount("Hal Host");
   const event = await createBirthday(host.id);
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=gifts`);
+  // It says where guests see the note.
+  await expect(page.getByText("Guests see this on the invitation and in invitation emails.")).toBeVisible();
   const add = page.getByRole("button", { name: "Add a note" });
   await waitForReact(add);
   await add.click();
-  await page.getByRole("textbox", { name: "Gift note" }).fill("Your company is the gift.");
+  await page.getByRole("textbox", { name: "Note about gifts" }).fill("Your company is the gift.");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("paragraph").filter({ hasText: "Your company is the gift." })).toBeVisible();
   await page.getByRole("switch", { name: "Hide gifts from the people they're for" }).click({ force: true });
@@ -187,4 +189,31 @@ test("the gift note and hiding gifts change on the Gifts tab", async ({ page }) 
   await expect(page.getByRole("heading", { name: "When", exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "Cancel" }).click();
   await page.waitForURL("**?tab=gifts");
+});
+
+test("with only a registry linked the tab is Registry, and Settings starts a gift exchange", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const event = await createBirthday(host.id);
+  const { registry } = await createRegistryWithItem();
+  await db.from("event_registries").insert({ event_id: event.id, registry_id: registry.id, linked_by: host.id }).throwOnError();
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=gifts`);
+  const tabs = page.getByRole("navigation", { name: "Event" });
+  await expect(tabs.getByRole("link", { name: "Registry" })).toHaveAttribute("aria-current", "page");
+  await expect(tabs.getByRole("link", { name: "Gifts", exact: true })).toHaveCount(0);
+  await expect(page.getByText("above the registry, and in invitation emails.")).toBeVisible();
+  // A birthday with a registry isn't offered a gift exchange here.
+  await expect(page.getByRole("link", { name: "Set up" })).toHaveCount(0);
+
+  await page.goto(`/dashboard/events/${event.id}?tab=settings`);
+  await page.getByRole("link", { name: "Edit Gift exchange: Off" }).click();
+  const turnOn = page.getByRole("checkbox", { name: "Guests give gifts to each other" });
+  await waitForReact(turnOn);
+  await turnOn.click({ force: true });
+  await page.getByRole("button", { name: "Save changes" }).click();
+  // It opens the exchange's own tab, and the row is gone from Settings.
+  await page.waitForURL("**?tab=exchange");
+  await tabs.getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByText("Email the hosts when someone RSVPs")).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Edit Gift exchange/ })).toHaveCount(0);
 });

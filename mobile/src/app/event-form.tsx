@@ -92,6 +92,7 @@ import {
   storedQuestions,
   type RsvpQuestion,
 } from "@shared/rsvp-questions";
+import { giftNoteUse } from "@shared/event-gifts";
 import { offersHidingGifts } from "@shared/gifts";
 import { startingExchange } from "@shared/occasions";
 import { hidesAddressUntilSignup } from "@shared/signups";
@@ -1385,8 +1386,14 @@ function EventForm({
 
   const giftNoteField = (
     <View style={{ gap: spacing.sm }}>
-      <Label>Gift note (optional)</Label>
-      <View accessibilityLabel="Ready-made gift notes" style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+      <View style={{ gap: 2 }}>
+        {/* Alone on its screen, the screen's title already names it. */}
+        {part === "giftNote" ? null : <Label>Note about gifts (optional)</Label>}
+        <Text variant="footnote" tone="tertiary">
+          {giftNoteUse({ eventType, lists: linked.map(() => ({})), everyoneGives: exchangeOn && kind === "everyone" })}
+        </Text>
+      </View>
+      <View accessibilityLabel="Ready-made notes" style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
         {GIFT_NOTE_PRESETS.map((preset) => (
           <Chip
             key={preset.label}
@@ -1398,7 +1405,7 @@ function EventForm({
         ))}
       </View>
       <Field
-        accessibilityLabel="Gift note"
+        accessibilityLabel="Note about gifts"
         value={giftNote}
         onChangeText={setGiftNote}
         maxLength={MAX_GIFT_NOTE_LENGTH}

@@ -42,6 +42,7 @@ on:
       - src/lib/event-design.ts
       - src/lib/event-scene-parts.ts
       - src/lib/event-scenes.ts
+      - src/lib/event-gifts.ts
       - src/lib/event-guest-list.ts
       - src/lib/invitation-samples.ts
       - src/lib/event-host-roles.ts

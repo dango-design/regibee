@@ -27,6 +27,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { deletePhrase } from "@shared/delete-confirmation";
 import { eventBandLook } from "@shared/event-design";
 import { canEditEvent, pageRole } from "@shared/event-host-roles";
+import { giftsTabLabel } from "@shared/event-gifts";
 import { eventTabs, readEventTab, type EventTab } from "@shared/event-tabs";
 import { usuallyHasGifts } from "@shared/occasions";
 import { hostedByText } from "@shared/shown-hosts";
@@ -306,6 +307,7 @@ function EventHostScreen({
           onOpen={openTab}
           tabs={tabs.map((id) => ({
             id,
+            label: id === "gifts" ? giftsTabLabel(data.registries) : undefined,
             count: id === "guests" ? data.guests.length : id === "comments" ? data.comments?.comments.length : undefined,
             alert: id === "guests" && waiting > 0 ? (waiting === 1 ? "1 asked to join" : `${waiting} asked to join`) : undefined,
           }))}

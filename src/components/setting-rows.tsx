@@ -5,7 +5,7 @@
 // soon as it changes. Anything typed shows as text, and opens in place to
 // edit, with its own Save. The Settings tab of an event's host page is made
 // of these (EventSettingsPanel), and the Overview and Gifts tabs use the same
-// provider and form for the event's details and gift note.
+// provider and form for the event's details and its note about gifts.
 //
 // Each save sends only the fields that changed (updateEventSettings,
 // src/lib/event-setting-fields.ts).
@@ -21,8 +21,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Loader2, Pencil } from "lucide-react";
+import { ChevronDown, ChevronRight, Loader2, Pencil } from "lucide-react";
 import { Button as AriaButton, ListBox, Select, SelectValue, Switch } from "react-aria-components";
 import { Popover } from "@/components/base/select/popover";
 import { SelectItem } from "@/components/base/select/select-item";
@@ -414,6 +415,26 @@ export function EditRow({
               <Pencil aria-hidden="true" className="size-4 shrink-0 text-fg-quaternary" />
             </button>
           )
+        )}
+      </div>
+    </Row>
+  );
+}
+
+/** A value too big to change here: it links to the page that does. */
+export function LinkRow({ label, hint, sub, value, href }: RowProps & { value: string; href: string }) {
+  const { canEdit } = useEventSettings();
+  return (
+    <Row sub={sub}>
+      <div className={ROW}>
+        <RowLabel label={label} hint={hint} />
+        {canEdit ? (
+          <Link href={href} aria-label={`Edit ${label}: ${value}`} className={VALUE_BUTTON}>
+            <span className="min-w-0 truncate">{value}</span>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-fg-quaternary" />
+          </Link>
+        ) : (
+          <PlainValue>{value}</PlainValue>
         )}
       </div>
     </Row>

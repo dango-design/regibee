@@ -28,6 +28,7 @@ import {
   type GiftExchange,
 } from "@/lib/events";
 import { ADDRESS_AUDIENCES, addressAudience, type AddressAudience } from "@/lib/exchange-addresses";
+import { giftNoteUse } from "@/lib/event-gifts";
 import { offersHidingGifts } from "@/lib/gifts";
 import { startingExchange } from "@/lib/occasions";
 import { isJoinMode, JOIN_MODES, joinMode, type JoinMode } from "@/lib/event-rsvp-rules";
@@ -76,7 +77,7 @@ import {
 } from "@/lib/event-steps";
 import { isFinishedDate } from "@/lib/step-nav";
 import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
-import type { EditEventSection } from "@/lib/edit-event-sections";
+import { savedEditHref, type EditEventSection } from "@/lib/edit-event-sections";
 import {
   SECTION_NAV_GRID,
   SECTION_SCROLL_MARGIN,
@@ -588,6 +589,8 @@ export function EventForm({
     return data;
   };
 
+  const afterSave = savedEditHref(backTo, only, exchangeOn);
+
   // ── Unsaved changes ──────────────────────────────────────────
 
   // Everything a save would send, as one string. The edit page compares it
@@ -667,8 +670,7 @@ export function EventForm({
         setPendingChange(result.change);
         return;
       }
-      // Back to the tab where the edit started.
-      leave(backTo);
+      leave(afterSave);
       return;
     }
 
@@ -1239,7 +1241,12 @@ export function EventForm({
 
   const giftNoteField = (
     <div className="flex flex-col gap-2">
-      <p className="text-sm font-medium text-secondary">Gift note (optional)</p>
+      <div>
+        <p className="text-sm font-medium text-secondary">Note about gifts (optional)</p>
+        <p className="text-sm text-tertiary">
+          {giftNoteUse({ eventType, lists: linked.map(() => ({})), everyoneGives: exchangeOn && kind === "everyone" })}
+        </p>
+      </div>
       <GiftNoteField value={giftNote} onChange={setGiftNote} />
     </div>
   );
@@ -1692,7 +1699,7 @@ export function EventForm({
           eventId={eventId}
           change={pendingChange}
           actions={changeActions}
-          onDone={() => leave(backTo)}
+          onDone={() => leave(afterSave)}
         />
       )}
     </div>

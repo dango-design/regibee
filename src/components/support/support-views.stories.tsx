@@ -284,7 +284,7 @@ const eventPage = {
   viewerId: OWNER_ID,
   replyToEmail: "remi@example.com",
   guests: sampleGuests.map(guestForHost),
-  registries: [{ id: LIST_ID, slug: "remi-max-s-baby-registry-k7m2p9qx4tab", title: "Remi & Max's Baby Registry", honoree: null }],
+  registries: [{ id: LIST_ID, slug: "remi-max-s-baby-registry-k7m2p9qx4tab", title: "Remi & Max's Baby Registry", honoree: null, eventCanHide: false, isRegistry: true }],
   exchange: null,
   exchangeStatus: null,
   exclusions: [],
