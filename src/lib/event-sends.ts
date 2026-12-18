@@ -53,6 +53,14 @@ export const SEND_PURPOSES: { id: SendPurpose; label: string; hint: string }[] =
   { id: "save_the_date", label: "Save the date", hint: "Before the details are ready" },
 ];
 
+/** What the composer can send, most used first, for its "What to send". */
+export const SEND_KIND_OPTIONS: { value: SendKind; label: string }[] = [
+  { value: "invitation", label: "Invitation" },
+  { value: "reminder", label: "Reminder to reply" },
+  { value: "message", label: "Message" },
+  { value: "save_the_date", label: "Save the date" },
+];
+
 /** The purposes this event offers. Only one with a sign-up sheet can remind people to sign up, and a meal train's RSVP is its sign-up. */
 export function sendPurposes(event: Pick<EventEmailDetails, "signup">): typeof SEND_PURPOSES {
   return SEND_PURPOSES.filter((p) => p.id !== "signup" || (event.signup && !event.signup.mealTrain));
@@ -124,6 +132,26 @@ export function messagePosting(to: SendTo | null): "everyone" | "guests" | "nowh
   if (!to) return "guests";
   if (to.tagId || to.group === "no_signup") return "nowhere";
   return postsForEveryone(to.group) ? "everyone" : "guests";
+}
+
+/** The composer's line for where else a message shows, by messagePosting. "nowhere" has none. */
+export const POSTING_WORDS = {
+  everyone: "It also shows on the invitation, for anyone with its link.",
+  guests: "It also shows on these guests' own invitations.",
+};
+
+/** The groups a kind can go to. A reminder only makes sense for guests who haven't replied. `now` is the one picked. */
+export function sendGroupOptions(kind: SendKind, hasSignup: boolean, now: SendGroup | undefined): SendGroup[] {
+  if (kind === "reminder") return ["pending"];
+  const groups: SendGroup[] = Object.keys(MESSAGE_AUDIENCES) as MessageAudience[];
+  return hasSignup || now === "no_signup" ? [...groups, "no_signup"] : groups;
+}
+
+/** The group a message or a reminder starts with: people going, or while nobody is, everyone who still might. */
+export function defaultGroup(kind: SendKind, guests: readonly { rsvp_status: string }[]): SendTo | null {
+  if (kind === "reminder") return { group: "pending", tagId: null };
+  if (kind !== "message") return null;
+  return { group: guests.some((g) => g.rsvp_status === "yes") ? "going" : "not_declined", tagId: null };
 }
 
 /** What leads the email: the invitation's design as a picture, the host's uploaded picture, or nothing. */
@@ -635,6 +663,17 @@ export function sendStart(kind: SendKind, sends: readonly EventSendSummary[], co
  */
 export function isUnsentCopy(send: Pick<EventSendSummary, "status" | "guestIds" | "to"> & { kind?: SendKind }): boolean {
   return send.status === "draft" && send.guestIds.length === 0 && !send.to && send.kind !== "message";
+}
+
+/**
+ * The reminder Regibee sends when the host hasn't changed it: the latest
+ * invitation's look, with the usual note.
+ */
+export function usualReminder(sends: readonly EventSendSummary[], context: SendContext): SendContent {
+  const invitation = sends
+    .filter((s) => s.kind === "invitation" && s.status === "sent" && !s.automatic)
+    .reduce<EventSendSummary | null>((best, s) => (!best || (s.sentAt ?? "") > (best.sentAt ?? "") ? s : best), null);
+  return openSendContent(invitation && reminderFromInvitation(invitation.content), "reminder", context);
 }
 
 /** Whether two emails say and show the same. */

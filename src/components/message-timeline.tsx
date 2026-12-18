@@ -40,12 +40,13 @@ import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
 import { DayBeforeDialog } from "@/components/day-before-dialog";
-import { EventSendComposer, defaultGroup, formatSendTime, type ComposerStart, type SendActions } from "@/components/event-send-composer";
+import { EventSendComposer, formatSendTime, type ComposerStart, type SendActions } from "@/components/event-send-composer";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
 import { SentEmailDialog, type SentEmail } from "@/components/sent-email-dialog";
 import { answerFrom } from "@/lib/action-answer";
 import { dayBeforeReminderHtml, eventInvitationHtml, guestMessageHtml } from "@/lib/email-templates";
 import {
+  defaultGroup,
   defaultSendSubject,
   greetingName,
   guestsInGroup,

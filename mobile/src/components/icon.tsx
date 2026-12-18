@@ -65,6 +65,8 @@ const ICONS = {
   hand: { ios: "hand.raised", android: "back_hand" },
   block: { ios: "nosign", android: "block" },
   bell: { ios: "bell", android: "notifications" },
+  bellOff: { ios: "bell.slash", android: "notifications_off" },
+  notYet: { ios: "circle.dashed", android: "radio_button_unchecked" },
   filter: { ios: "line.3.horizontal.decrease.circle", android: "filter_list" },
   home: { ios: "house", android: "home" },
   cart: { ios: "cart", android: "shopping_cart" },

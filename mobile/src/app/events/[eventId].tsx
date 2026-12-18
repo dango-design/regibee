@@ -43,8 +43,7 @@ import { useEventBand } from "@/components/event/event-band";
 import { EventHostBand } from "@/components/event/host-band";
 import { EventHostTabs } from "@/components/event/host-tabs";
 import { HostsPanel } from "@/components/event/hosts-panel";
-import { MessagesPanel } from "@/components/event/messages-panel";
-import { SendsPanel } from "@/components/event/sends-panel";
+import { MessageTimeline } from "@/components/event/message-timeline";
 import { OverviewPanel } from "@/components/event/overview-panel";
 import { SettingsPanel } from "@/components/event/settings-panel";
 import { SignupPanel, SignupStarter } from "@/components/event/signup-panel";
@@ -221,14 +220,8 @@ function EventHostScreen({
       />
     ),
     guests: <GuestsPanel data={data} />,
-    messages: (
-      <View style={{ gap: spacing.lg }}>
-        {/* Invitations and reminders sent to picked guests. Older websites don't send them.
-            It isn't read-only for a co-host who can only view: they can still see the sent emails. */}
-        {data.sendSetup ? <SendsPanel data={data} viewOnly={viewOnly} /> : null}
-        <MessagesPanel data={data} viewOnly={viewOnly} onChangeReminder={() => openTab("settings")} />
-      </View>
-    ),
+    // It isn't read-only for a co-host who can only view: they can still open the sent emails.
+    messages: <MessageTimeline data={data} viewOnly={viewOnly} />,
     signups: data.signupSheet ? (
       <ReadOnlyView on={viewOnly}>
         <SignupPanel data={data} />

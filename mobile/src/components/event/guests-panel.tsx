@@ -74,7 +74,7 @@ import { SegmentedControl } from "@/components/segmented-control";
 import { Button, Card, Chip, Divider, Field, GroupHeading, haptic, Text } from "@/components/ui";
 import { useCompactGuests } from "@/lib/compact-guests";
 import { errorMessage } from "@/lib/data";
-import { openComposer } from "@/lib/event-sends-data";
+import { canComposeMessages, openComposer } from "@/lib/event-sends-data";
 import { useRunEventAction } from "@/lib/events-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
@@ -961,8 +961,9 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
             onEmail={
               sendSetup
                 ? () => {
-                    // Opens as an invitation. The host can pick another kind in the composer.
-                    openComposer(event.id, "invitation", selectedGuests.map((g) => g.id));
+                    // The invitation while anyone picked needs it. Once they all have it, it's about something else.
+                    const invited = selectedGuests.every((g) => g.invited_at || g.invite_method || g.rsvp_status !== "pending");
+                    openComposer(event.id, invited && canComposeMessages(data) ? "message" : "invitation", selectedGuests.map((g) => g.id));
                     setSelecting(false);
                     setSelected(new Set());
                   }

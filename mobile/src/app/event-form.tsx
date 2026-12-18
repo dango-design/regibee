@@ -54,6 +54,7 @@ import {
 import {
   dateIn,
   type PendingChange,
+  rsvpReminderDays,
 } from "@shared/event-updates";
 import { PREVIEW_GUESTS, previewGuestChoice, type PreviewGuest } from "@shared/invitation-samples";
 import {
@@ -367,6 +368,8 @@ function EventForm({
   );
   const [remindDayBefore, setRemindDayBefore] = useState(data.event?.remind_day_before ?? true);
   const [autoRsvpReminder, setAutoRsvpReminder] = useState(data.event?.auto_rsvp_reminder ?? true);
+  // The host changes the day on the Messages tab.
+  const reminderDays = rsvpReminderDays(data.event ?? {});
   const [retryBounced, setRetryBounced] = useState(data.event?.retry_bounced_emails ?? false);
   // A new date, time or place the host just saved, while the form asks whether to tell guests.
   const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
@@ -1301,7 +1304,7 @@ function EventForm({
             <>
               <Divider inset={spacing.lg} />
               <SwitchRow
-                label="Remind guests who haven't replied, 3 days before the reply-by date"
+                label={`Remind guests who haven't replied, ${reminderDays === 1 ? "the day" : `${reminderDays} days`} before the reply-by date`}
                 value={autoRsvpReminder}
                 onValueChange={setAutoRsvpReminder}
               />

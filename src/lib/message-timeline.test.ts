@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { defaultSendContent, type EventSendSummary, type SendContext, type SendKind } from "./event-sends.ts";
 import type { EventMessage } from "./event-updates.ts";
-import { messageTimeline, suggestionWords, type TimelineEvent, type TimelineGuest, type TimelineItem } from "./message-timeline.ts";
+import { messageTimeline, reminderDayChoices, suggestionWords, type TimelineEvent, type TimelineGuest, type TimelineItem } from "./message-timeline.ts";
 
 const context: SendContext = {
   message: null,
@@ -196,4 +196,15 @@ test("a suggestion says who it's for in plain words", () => {
   assert.equal(words("invitation", 1), "1 guest isn't invited yet");
   assert.equal(words("reply_reminder", 3), "3 guests haven't replied");
   assert.equal(words("signup", 1), "1 guest is coming and hasn't signed up");
+});
+
+test("the reminder to reply can move to a day that's still ahead, and keeps the one it has", () => {
+  const choices = reminderDayChoices({ rsvpBy: "2026-03-07", today: "2026-02-27", days: 4 });
+  assert.deepEqual(
+    choices.map((c) => c.days),
+    [1, 2, 3, 4, 5, 7],
+  );
+  assert.deepEqual(choices[3], { days: 4, date: "2026-03-03" });
+  // The day it goes is today, so it's no longer ahead.
+  assert.equal(reminderDayChoices({ rsvpBy: "2026-03-07", today: "2026-03-04", days: 3 }).some((c) => c.days === 3), true);
 });

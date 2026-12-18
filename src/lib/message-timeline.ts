@@ -7,7 +7,8 @@
 // host writes it. They can turn one down (events.dismissed_suggestions).
 //
 // Only relative imports of shared files, so the phone app can use it. The
-// website's is src/components/message-timeline.tsx.
+// website's is src/components/message-timeline.tsx, and the app's is
+// mobile/src/components/event/message-timeline.tsx.
 
 import {
   guestsInGroup,
@@ -291,6 +292,22 @@ export function messageTimeline(opts: {
     ],
     today,
   };
+}
+
+// ── The day of the reminder to reply ─────────────────────────
+
+const REMINDER_DAYS = [1, 2, 3, 5, 7, 10, 14, 21, 30];
+
+/**
+ * The days the host can pick for the reminder to reply, latest first: how many
+ * days before the reply-by date, and the day that is. The one it has now is
+ * always there. Any other must still be ahead.
+ */
+export function reminderDayChoices(now: { rsvpBy: string; today: string; days: number }): { days: number; date: string }[] {
+  return [...new Set([...REMINDER_DAYS, now.days])]
+    .sort((a, b) => a - b)
+    .map((days) => ({ days, date: addDays(now.rsvpBy, -days) }))
+    .filter(({ days, date }) => days === now.days || date > now.today);
 }
 
 // ── The words on each row ────────────────────────────────────

@@ -13,6 +13,7 @@ import { View } from "react-native";
 
 import { GUEST_LIST_WHEN, guestListGroups, guestListGroupsLabel } from "@shared/event-guest-list";
 import { JOIN_MODES, joinMode } from "@shared/event-rsvp-rules";
+import { rsvpReminderDays } from "@shared/event-updates";
 import type { EventPageData } from "@shared/events-page-types";
 import { partyLimitChoices, partyLimitText } from "@shared/party-limits";
 
@@ -96,7 +97,7 @@ export function SettingsPanel({
           <SettingSwitch
             {...row}
             sub
-            label="Remind guests who haven't replied, 3 days before"
+            label={`Remind guests who haven't replied, ${rsvpReminderDays(event) === 1 ? "the day" : `${rsvpReminderDays(event)} days`} before`}
             value={event.auto_rsvp_reminder ?? true}
             settings={(on) => ({ autoRsvpReminder: String(on) })}
           />

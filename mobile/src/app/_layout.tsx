@@ -155,8 +155,11 @@ function RootNavigator({ ready }: { ready: boolean }) {
           <Stack.Screen name="event-guest-message" options={{ presentation: "modal", title: "Message" }} />
           {/* Dragging the guest list into the hosts' own order, from its "…" menu. */}
           <Stack.Screen name="event-guests-reorder" options={{ presentation: "modal", title: "Reorder guests" }} />
-          {/* Emailing picked guests an invitation, a save the date or a reminder, and a sent one's email. */}
+          {/* Emailing guests an invitation, a save the date, a reminder or a message. A sent one opens in event-email. */}
           <Stack.Screen name="event-send" options={{ presentation: "modal", title: "Email guests" }} />
+          {/* From the Messages tab: the note in the day-before reminder, and the words of a message on the invitation. */}
+          <Stack.Screen name="event-day-before" options={{ presentation: "modal", title: "Day-before reminder" }} />
+          <Stack.Screen name="event-message-edit" options={{ presentation: "modal", title: "Edit message" }} />
           {/* What guests did with their invitation, newest first. */}
           <Stack.Screen name="event-activity" options={{ presentation: "modal", title: "Activity" }} />
           {/* Copying an event to a new date, from its "…" menu. */}

@@ -29,13 +29,16 @@ import { CONFIRM_CLOSE_MS, SendConfirmDialog } from "@/components/send-confirm-d
 import { composerConfirm, messageConfirm, type SendConfirm } from "@/lib/send-confirm";
 import { SITE_UPDATED_COPY, answerFrom } from "@/lib/action-answer";
 import { eventInvitationHtml } from "@/lib/email-templates";
-import { MESSAGE_AUDIENCES, addDays, familyEmails, type MessageAudience } from "@/lib/event-updates";
+import { familyEmails } from "@/lib/event-updates";
 import { formatShortEventDate } from "@/lib/events";
 import {
   GIFT_CHOICES,
+  POSTING_WORDS,
+  SEND_KIND_OPTIONS,
   MAX_SEND_FROM_LENGTH,
   MAX_SEND_SUBJECT_LENGTH,
   cleanSendContent,
+  defaultGroup,
   defaultSendContent,
   defaultSendSubject,
   giftChoice,
@@ -44,13 +47,13 @@ import {
   maxSendMessage,
   messagePosting,
   openSendContent,
-  reminderFromInvitation,
   replyHostIds,
   replyNames,
   sendAudience,
   sameSendContent,
   sendFromName,
   sendGroupLabel,
+  sendGroupOptions,
   sendKindLabel,
   sendStart,
   sendTimeProblem,
@@ -61,6 +64,7 @@ import {
   showsSendLine,
   skippedLines,
   switchSendKind,
+  usualReminder,
   type EventSendSummary,
   type SendContent,
   type SendGroup,
@@ -74,7 +78,7 @@ import { SEND_UNDO_SECONDS } from "@/lib/send-undo";
 import type { EventGuest } from "@/lib/events";
 import { namesList } from "@/lib/households";
 import { sortTags, type GuestTag } from "@/lib/guest-tags";
-import { sendToLabel } from "@/lib/message-timeline";
+import { reminderDayChoices, sendToLabel } from "@/lib/message-timeline";
 import type { SendSetup } from "@/lib/events-page-types";
 import {
   cancelEventSend,
@@ -161,9 +165,6 @@ export interface ComposerStart {
     content: unknown;
   } | null;
 }
-
-/** The days before the reply-by date the host can pick for the reminder. */
-const REMINDER_DAYS = [1, 2, 3, 5, 7, 10, 14, 21, 30];
 
 /** What "Send to" holds for guests picked by name. */
 const PICKED = "picked";
@@ -264,41 +265,6 @@ export function formatSendTime(iso: string): string {
     hour: "numeric",
     minute: "2-digit",
   });
-}
-
-/** What to send, most used first. The "New message" menu picks one before the composer opens. */
-const KIND_OPTIONS: { value: SendKind; label: string }[] = [
-  { value: "invitation", label: "Invitation" },
-  { value: "reminder", label: "Reminder to reply" },
-  { value: "message", label: "Message" },
-  { value: "save_the_date", label: "Save the date" },
-];
-
-const POSTING_WORDS = {
-  everyone: "It also shows on the invitation, for anyone with its link.",
-  guests: "It also shows on these guests' own invitations.",
-};
-
-/** The groups a kind can go to. A reminder only makes sense for guests who haven't replied. */
-function groupOptions(kind: SendKind, hasSignup: boolean, now: SendGroup | undefined): SendGroup[] {
-  if (kind === "reminder") return ["pending"];
-  const groups: SendGroup[] = Object.keys(MESSAGE_AUDIENCES) as MessageAudience[];
-  return hasSignup || now === "no_signup" ? [...groups, "no_signup"] : groups;
-}
-
-/** The group a message or a reminder starts with: people going, or while nobody is, everyone who still might. */
-export function defaultGroup(kind: SendKind, guests: readonly { rsvp_status: string }[]): SendTo | null {
-  if (kind === "reminder") return { group: "pending", tagId: null };
-  if (kind !== "message") return null;
-  return { group: guests.some((g) => g.rsvp_status === "yes") ? "going" : "not_declined", tagId: null };
-}
-
-/** The reminder Regibee sends when the host hasn't changed it: the latest invitation's look, with the usual note. */
-function usualReminder(sends: readonly EventSendSummary[], context: SendSetup["context"]): SendContent {
-  const invitation = sends
-    .filter((s) => s.kind === "invitation" && s.status === "sent" && !s.automatic)
-    .reduce<EventSendSummary | null>((best, s) => (!best || (s.sentAt ?? "") > (best.sentAt ?? "") ? s : best), null);
-  return openSendContent(invitation && reminderFromInvitation(invitation.content), "reminder", context);
 }
 
 export function EventSendComposer({
@@ -746,7 +712,7 @@ export function EventSendComposer({
                       label="What to send"
                       value={kind}
                       onChange={(value) => pickKind(value as SendKind)}
-                      options={KIND_OPTIONS}
+                      options={SEND_KIND_OPTIONS}
                     />
                   )}
                   {kind === "reminder" && !automatic && setup.autoReminderOn && (
@@ -765,14 +731,10 @@ export function EventSendComposer({
                         label="When"
                         value={String(days)}
                         onChange={(value) => setDays(Number(value))}
-                        options={[...new Set([...REMINDER_DAYS, automatic.days])]
-                          .sort((x, y) => x - y)
-                          .map((n) => ({ n, day: addDays(automatic.rsvpBy, -n) }))
-                          .filter(({ n, day }) => n === automatic.days || day > automatic.today)
-                          .map(({ n, day }) => ({
-                            value: String(n),
-                            label: `${formatShortEventDate(day)}, ${plural(n, "the day", "# days")} before your reply-by date`,
-                          }))}
+                        options={reminderDayChoices(automatic).map(({ days: n, date: day }) => ({
+                          value: String(n),
+                          label: `${formatShortEventDate(day)}, ${plural(n, "the day", "# days")} before your reply-by date`,
+                        }))}
                       />
                     </>
                   )}
@@ -785,7 +747,7 @@ export function EventSendComposer({
                           value={to?.group ?? PICKED}
                           onChange={(value) => setTo(value === PICKED ? null : { group: value as SendGroup, tagId: to?.tagId ?? null })}
                           options={[
-                            ...groupOptions(kind, signedUp !== undefined, to?.group)
+                            ...sendGroupOptions(kind, signedUp !== undefined, to?.group)
                               .map((group) => ({ group, size: inGroup({ group, tagId: to?.tagId ?? null }).length }))
                               // The waitlist only matters on an event with one.
                               .filter(({ group, size }) => group !== "waitlist" || size > 0 || to?.group === group)

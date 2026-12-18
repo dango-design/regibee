@@ -61,7 +61,6 @@ export const UPDATES: Update[] = [
     icon: "event",
     title: "All your event's messages in one place",
     body: "The Messages tab shows what went out, what's scheduled and what to send next, from the invitation to the day before. You can schedule messages too, and change the reminders Regibee sends.",
-    app: false,
   },
   {
     date: "2026-12-18",

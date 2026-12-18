@@ -52,9 +52,12 @@ paths:
   - "mobile/src/app/event-email*"
   - "mobile/src/app/event-form*"
   - "mobile/src/lib/event-sends-data.ts"
-  - "mobile/src/components/event/sends-panel*"
+  - "mobile/src/app/event-day-before*"
+  - "mobile/src/app/event-message-edit*"
+  - "mobile/src/components/event/message-timeline*"
+  - "mobile/src/components/event/message-guests*"
+  - "mobile/src/components/event/edit-screen*"
   - "mobile/src/components/event/send-guest-picker*"
-  - "mobile/src/components/event/messages-panel*"
   - "mobile/src/components/event/email-preview*"
   - "mobile/src/components/event/guest-todos*"
   - "mobile/src/components/event/guest-row.tsx"
@@ -70,12 +73,14 @@ paths:
 
 ## The Messages tab
 
-- The Messages tab is one timeline of every email to guests, from the invitation to the event (`MessageTimeline`, `src/components/message-timeline.tsx`). What went out is above "Today", oldest first. Below it are drafts, scheduled emails, the reminders Regibee sends by itself and suggestions, ending with the event. The rules and their tests are in `src/lib/message-timeline.ts`, which the phone app can share.
+- The Messages tab is one timeline of every email to guests, from the invitation to the event (`MessageTimeline`, `src/components/message-timeline.tsx`). What went out is above "Today", oldest first. Below it are drafts, scheduled emails, the reminders Regibee sends by itself and suggestions, ending with the event. The rules and their tests are in `src/lib/message-timeline.ts`, which the phone app shares. The app's timeline is `mobile/src/components/event/message-timeline.tsx`, with the same rows in the same words. Change both together.
 - Each row says who it's for and why it goes then. Every invitation shares one row, since hosts often send them a few at a time, and it says how many guests aren't invited yet.
 - The reminder to reply and the day-before reminder show before they go, with Edit and "Turn off". One that's off stays in its place with "Turn on". Settings has the same two switches.
 - A suggestion is only a row. Nothing is saved or sent until the host writes it, and the editor opens with its guests, day and words filled in. There are three (`suggestedItems`): the invitation, about a month before the event; a reminder to reply, 10 days after the invitation, only when there's no reply-by date (with one, Regibee sends its own); and a nudge to sign up, a week before, when the sign-up sheet has room and guests who are coming haven't picked anything. The host can remove the last two (`events.dismissed_suggestions`).
 - "New message" asks what it's for before the editor opens (`SEND_PURPOSES`): an invitation, a reminder to reply, a sign-up reminder (only with a sign-up sheet, and not for a meal train), a message about anything else, or a save the date, which is last because few events send one.
 - The demo has no composer, so its "New message" opens `MessageGuestsDialog`, and it has no suggestions.
+- In the app, "New message" opens a sheet of the same purposes. The host changes the day-before note (`mobile/src/app/event-day-before.tsx`) and a posted message's words (`event-message-edit.tsx`) on small screens of their own. The note's screen has no preview, since the server has no action that draws that email.
+- The app gets updates over the air, so it can meet a server from before the timeline. `canComposeMessages` (`mobile/src/lib/event-sends-data.ts`) is true when the page has both `sendSetup` and `messageSends`. Without it, the app shows the timeline with no suggestions, no Edit on the reminders or a scheduled send, and no groups, and a message opens the older form (`MessageGuestsForm`), as it does in the app's demo. Turning a reminder on or off goes through `updateEventSettings`, which every server has.
 
 ## Updates, messages and invitation emails
 
@@ -120,7 +125,7 @@ paths:
 - A sent invitation sets `invited_at`, a save the date `save_the_date_at`, a reminder `reminded_at`, and each guest it reached gets a row in `event_send_guests` with how their email went. A guest with a save the date and no invitation sees "Save the date" in place of the RSVP form on their own link (`waitingForInvitation`). The guest list says what each guest was sent (`guestSendState`).
 - A host can mark a guest invited in person or by mail (`event_guests.invite_method`, `setGuestInviteMethod`). They count as invited, and sends and the reminders skip them.
 - A sent or scheduled send opens its email from its row on the Messages tab. Each row names who it went to (`recipientsLine`, `sendRecipients` in `src/lib/recipients.ts`, which the phone app shares) and how it went. A click anywhere on a row opens the email (`SentEmailDialog`, `src/components/sent-email-dialog.tsx`), with each guest and how it went for them. Messages from before they were sends open the same way. `event_messages.guest_ids` holds who each was emailed to (`20261214090521_message_recipients.sql`); one sent before that shows its audience and count. Every insert into `event_messages` must set it (`emailedGuestIds`). `edited_at` marks one edited since, whose email had the earlier words. The email about a new date, time or place can't be drawn again, since the old details aren't kept, so it shows only its line. A draft opens in the composer; a scheduled send can go back to being a draft. The automatic reminder before the reply-by date is saved as a send too, marked as sent by Regibee.
-- The phone app has the same composer (`mobile/src/app/event-send.tsx`), opened from its guest list, with a preview from `previewEventSend`, since the email template can't be shared. Its Messages section lists sends (`mobile/src/components/event/sends-panel.tsx`), and a sent one opens in `mobile/src/app/event-email.tsx`. On an older server without `sendSetup`, the app keeps its old buttons.
+- The phone app has the same composer (`mobile/src/app/event-send.tsx`), opened with `openComposer` from its guest list and its timeline, with a preview from `previewEventSend`, since the email template can't be shared. What both composers offer and start from is in `src/lib/event-sends.ts` (`SEND_KIND_OPTIONS`, `sendGroupOptions`, `defaultGroup`, `POSTING_WORDS`, `usualReminder`). A send opens in `mobile/src/app/event-email.tsx`. On an older server without `sendSetup`, the app keeps its old buttons. Closing the app's composer on a scheduled send or Regibee's reminder asks before it drops the changes.
 - Older app builds and a guest's own "Send invitation" call `sendEventInvites`, which sends at once with the look and words of the latest invitation, and saves it as a send. The demo has no composer: without `sendSetup`, the guest list's buttons send at once as before.
 
 - A message starts with no picture, date or other lines: just the greeting, the host's words and a link. The rest waits behind "Change the look and sender". It always starts blank, with the From name and replies of the host's last email (`newMessageContent`), and each one is a draft of its own. A sign-up reminder is a message with words to start from (`signupNudge`).

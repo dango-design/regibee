@@ -6,6 +6,7 @@ import {
   NO_SEND_WORDS,
   cleanFromName,
   cleanSendContent,
+  defaultGroup,
   defaultSendButton,
   defaultSendContent,
   defaultSendSubject,
@@ -29,6 +30,7 @@ import {
   sendFromName,
   sendStart,
   sendGiftsPath,
+  sendGroupOptions,
   sendSubject,
   sendTimeProblem,
   sendWordFields,
@@ -38,6 +40,7 @@ import {
   showsSendLine,
   skippedLines,
   switchSendKind,
+  usualReminder,
   waitingForInvitation,
   type SendContent,
   type EventEmailDetails,
@@ -686,4 +689,38 @@ test("only an event with a sign-up sheet offers a reminder to sign up", () => {
   assert.equal(sendPurposes({ signup: null }).some((p) => p.id === "signup"), false);
   assert.equal(sendPurposes({ signup: { title: "Food", mealTrain: false } }).some((p) => p.id === "signup"), true);
   assert.equal(sendPurposes({ signup: { title: "Meals", mealTrain: true } }).some((p) => p.id === "signup"), false);
+});
+
+test("a message starts with the people going, and a reminder with the people who haven't replied", () => {
+  const going = [{ rsvp_status: "yes" }, { rsvp_status: "pending" }];
+  assert.deepEqual(defaultGroup("message", going), { group: "going", tagId: null });
+  assert.deepEqual(defaultGroup("message", [{ rsvp_status: "pending" }]), { group: "not_declined", tagId: null });
+  assert.deepEqual(defaultGroup("reminder", going), { group: "pending", tagId: null });
+  // The host picks an invitation's guests by name.
+  assert.equal(defaultGroup("invitation", going), null);
+});
+
+test("only an event with a sign-up sheet offers the guests who haven't signed up", () => {
+  assert.deepEqual(sendGroupOptions("reminder", true, undefined), ["pending"]);
+  assert.equal(sendGroupOptions("message", false, undefined).includes("no_signup"), false);
+  assert.equal(sendGroupOptions("message", true, undefined).includes("no_signup"), true);
+  // A draft for them still shows its group once the sheet is gone.
+  assert.equal(sendGroupOptions("message", false, "no_signup").includes("no_signup"), true);
+});
+
+test("the reminder Regibee sends looks like the latest invitation, with the usual note", () => {
+  assert.equal(usualReminder([], shower).message, DEFAULT_REMINDER_NOTE);
+  const sent = (id: string, sentAt: string, hero: "none" | "design") =>
+    ({
+      id,
+      kind: "invitation",
+      status: "sent",
+      sentAt,
+      createdAt: sentAt,
+      guestIds: ["g1"],
+      content: { ...defaultSendContent("invitation", shower), hero },
+    }) as unknown as EventSendSummary;
+  const reminder = usualReminder([sent("new", "2026-02-02T10:00:00Z", "none"), sent("old", "2026-01-02T10:00:00Z", "design")], shower);
+  assert.equal(reminder.hero, "none");
+  assert.equal(reminder.message, DEFAULT_REMINDER_NOTE);
 });
