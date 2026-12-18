@@ -17,6 +17,8 @@ import {
 } from "./event-email-templates";
 import { resolveRegistryLink } from "./events-server";
 import { FROM, fromHost, hostReplyTo } from "./email-senders";
+import { pushToGuests, type GuestPush, type PushGuest } from "./guest-push-server";
+import { exchangeDrawPush, exchangeReminderPush, exchangeWishlistPush } from "./push";
 
 // Emails about co-hosts, linked registries and gift exchanges. The invitation
 // and RSVP emails are in email.ts. Both send through mailer.ts, which uses
@@ -199,9 +201,10 @@ const BATCH_SIZE = 100;
 /**
  * Emails each giver the person they drew. Replies go to the host. A giver
  * with no address of their own, like a kid, comes with a family member's
- * address in `email` and keeps their own link (the draw does this). Returns
- * how many emails went, and the ids of the givers whose email Resend refused
- * for a limit.
+ * address in `email` and keeps their own link (the draw does this). Givers
+ * whose email went to their own address get a push too. Returns how many
+ * emails went, and the ids of the givers whose email Resend refused for a
+ * limit.
  */
 export async function sendExchangeAssignments(opts: {
   event: EventDetails;
@@ -209,7 +212,15 @@ export async function sendExchangeAssignments(opts: {
   hostName: string;
   replyTo: string | null;
   redraw: boolean;
-  pairs: { giver: EventGuest & { email: string }; giftee: EventGuest }[];
+  pairs: {
+    giver: EventGuest & { email: string };
+    giftee: EventGuest;
+    /**
+     * The address is a family member's. They get no push: it would open their
+     * own invitation, which doesn't show the name this giver drew.
+     */
+    toFamily?: boolean;
+  }[];
   /** Sent again after the draw: see exchangeAssignmentHtml. */
   reason?: "reminder" | "wishlist";
   daysLeft?: number;
@@ -236,6 +247,8 @@ export async function sendExchangeAssignments(opts: {
   // An address that bounced too often is skipped (src/lib/email-bounces.ts).
   // The giver still sees their name on their own invitation link.
   const pairs = await withoutStopped(opts.event, opts.pairs, ({ giver }) => giver.email);
+  const drawSubject = exchangeDrawSubject(opts.event.title, opts.redraw);
+  const reminderSubject = `Reminder: your Secret Santa gift for ${opts.event.title}`;
   const emails = pairs.flatMap(({ giver, giftee }) =>
     [giver.email].map((to) => ({
       from: fromHost(opts.hostName),
@@ -244,10 +257,10 @@ export async function sendExchangeAssignments(opts: {
       replyTo: hostReplyTo(opts.replyTo),
       subject:
         opts.reason === "reminder"
-          ? `Reminder: your Secret Santa gift for ${opts.event.title}`
+          ? reminderSubject
           : opts.reason === "wishlist"
             ? `${giftee.name} added a wishlist for ${opts.event.title}`
-            : exchangeDrawSubject(opts.event.title, opts.redraw),
+            : drawSubject,
       html: exchangeAssignmentHtml({
         giverName: giver.name,
         gifteeName: giftee.name,
@@ -270,21 +283,32 @@ export async function sendExchangeAssignments(opts: {
 
   let sent = 0;
   const unsent: string[] = [];
+  const reached: PushGuest[] = [];
   for (let start = 0; start < emails.length; start += BATCH_SIZE) {
     const chunk = emails.slice(start, start + BATCH_SIZE);
     try {
       const { error } = await getMailer().sendBatch(chunk);
       if (!error) {
         sent += chunk.length;
+        // Each pair makes one email, in the same order.
+        for (const { giver, toFamily } of pairs.slice(start, start + BATCH_SIZE)) {
+          if (!toFamily) reached.push({ email: giver.email, profile_id: giver.profile_id });
+        }
         continue;
       }
       console.error("[email] Failed to send Secret Santa names:", error);
-      // Each pair makes one email, in the same order.
       if (refusedForLimit(error)) unsent.push(...pairs.slice(start, start + BATCH_SIZE).map(({ giver }) => giver.id));
     } catch (err) {
       console.error("[email] Failed to send Secret Santa names:", err);
     }
   }
+  const push: GuestPush =
+    opts.reason === "reminder"
+      ? { notice: exchangeReminderPush(opts.event, reminderSubject, opts.daysLeft), kind: "exchange_reminder" }
+      : opts.reason === "wishlist"
+        ? { notice: exchangeWishlistPush(opts.event), kind: "exchange_wishlist" }
+        : { notice: exchangeDrawPush(opts.event, drawSubject, opts.redraw), kind: "exchange_draw" };
+  pushToGuests(opts.event, reached, push);
   return { sent, unsent };
 }
 

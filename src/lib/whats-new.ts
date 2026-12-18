@@ -56,6 +56,12 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-17",
+    size: "small",
+    title: "The phone app now notifies you when Secret Santa names are drawn, without showing whose name you drew",
+    app: { title: "Get a notification when Secret Santa names are drawn. It never shows whose name you drew" },
+  },
+  {
     date: "2026-12-16",
     size: "small",
     title: "The phone app now notifies you about invitations, reminders and messages from an event's hosts",

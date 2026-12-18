@@ -169,3 +169,38 @@ export function eventCancelledPush(
 ): PushNotice {
   return pageStaysUp ? guestPush(event.slug, subject, note) : { title: subject, ...(note ? { body: note } : {}), path: "/" };
 }
+
+/**
+ * The name a guest drew in a gift exchange. It never says whose: the exchange
+ * is a secret, and anyone near the phone can read its lock screen.
+ */
+export function exchangeDrawPush(event: { slug: string }, subject: string, redraw: boolean): PushNotice {
+  return guestPush(event.slug, subject, redraw ? "Names were drawn again. See who you have now." : "See who you drew.");
+}
+
+/** The reminder to get that gift, some days before the event. */
+export function exchangeReminderPush(event: { slug: string }, subject: string, daysLeft: number | undefined): PushNotice {
+  return guestPush(event.slug, subject, daysLeft ? `The event is in ${daysLeft === 1 ? "1 day" : `${daysLeft} days`}.` : null);
+}
+
+/** The person a guest drew added a wishlist or gift ideas. The email names them, and this must not. */
+export function exchangeWishlistPush(event: { slug: string; title: string }): PushNotice {
+  return guestPush(event.slug, `The person you drew added a wishlist for ${event.title}`);
+}
+
+/**
+ * The host took a guest off the sign-up sheet, or removed it. Everyone gets
+ * the same words, so they also fit a guest who signed up for their kid.
+ */
+export function signupRemovedPush(
+  event: { slug: string },
+  subject: string,
+  hostName: string,
+  sheetGone: boolean,
+): PushNotice {
+  return guestPush(
+    event.slug,
+    subject,
+    sheetGone ? `${hostName} removed the sign-up sheet.` : `${hostName} removed something you signed up for.`,
+  );
+}

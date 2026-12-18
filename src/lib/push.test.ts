@@ -8,6 +8,9 @@ import {
   eventCancelledPush,
   eventChangePush,
   eventSendPush,
+  exchangeDrawPush,
+  exchangeReminderPush,
+  exchangeWishlistPush,
   EXPO_PUSH_BATCH,
   expoMessages,
   guestMessagePush,
@@ -15,6 +18,7 @@ import {
   ownInvitationPath,
   pushPath,
   rsvpPushBody,
+  signupRemovedPush,
   unregisteredTokens,
 } from "./push.ts";
 
@@ -113,6 +117,34 @@ test("a cancelled event's push opens its page, unless the event was deleted", ()
     opens: "/e/garden-party-ab12?mine=1",
   });
   assert.deepEqual(eventCancelledPush(event, subject, null, false), { title: subject, path: "/" });
+});
+
+test("gift exchange pushes open the guest's own invitation, where the name is", () => {
+  const event = { slug: "office-swap-ab12", title: "Office swap" };
+  const own = { path: "/", opens: "/e/office-swap-ab12?mine=1" };
+  const drew = "Your Secret Santa name for Office swap";
+  assert.deepEqual(exchangeDrawPush(event, drew, false), { title: drew, body: "See who you drew.", ...own });
+  assert.deepEqual(exchangeDrawPush(event, drew, true), {
+    title: drew,
+    body: "Names were drawn again. See who you have now.",
+    ...own,
+  });
+  const reminder = "Reminder: your Secret Santa gift for Office swap";
+  assert.deepEqual(exchangeReminderPush(event, reminder, 3), { title: reminder, body: "The event is in 3 days.", ...own });
+  assert.deepEqual(exchangeReminderPush(event, reminder, 1), { title: reminder, body: "The event is in 1 day.", ...own });
+  assert.deepEqual(exchangeWishlistPush(event), { title: "The person you drew added a wishlist for Office swap", ...own });
+});
+
+test("a sign-up push says whether the whole sheet is gone", () => {
+  const event = { slug: "potluck-ab12" };
+  const own = { path: "/", opens: "/e/potluck-ab12?mine=1" };
+  const title = "Change to your sign-up: Potluck";
+  assert.deepEqual(signupRemovedPush(event, title, "Glinda", false), {
+    title,
+    body: "Glinda removed something you signed up for.",
+    ...own,
+  });
+  assert.deepEqual(signupRemovedPush(event, title, "Glinda", true), { title, body: "Glinda removed the sign-up sheet.", ...own });
 });
 
 test("rsvpPushBody says how many people, and the guest's message", () => {

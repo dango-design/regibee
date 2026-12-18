@@ -4,7 +4,7 @@ import { getMailer, sendEmail } from "./mailer";
 import { refusedForLimit, sendFailedMessage } from "./email-failure";
 import { eventIcs } from "./event-ics";
 import { parseGiftEmails, type GiftEmails } from "./gift-emails";
-import { dayBeforePush, eventCancelledPush, eventChangePush, eventSendPush, guestMessagePush } from "./push";
+import { dayBeforePush, eventCancelledPush, eventChangePush, eventSendPush, guestMessagePush, signupRemovedPush } from "./push";
 import { pushToGuests, type GuestPush, type PushGuest } from "./guest-push-server";
 import type { PushKind } from "./push-log";
 import { sendPush } from "./push-server";
@@ -1943,13 +1943,15 @@ export async function sendSignupRemovedEmails(opts: {
   event: EventDetails;
   hostName: string;
   replyTo: string | null;
-  emails: { email: string; token: string; who: string[] | null; claims: string[] }[];
+  emails: ({ token: string; who: string[] | null; claims: string[] } & PushGuest)[];
   sheetGone: boolean;
 }): Promise<{ sent: number; emails: number; error: string | null }> {
+  const subject = `Change to your sign-up: ${opts.event.title}`;
   return sendGuestEmails(
     opts.emails.map((guest) => ({
       to: guest.email,
-      subject: `Change to your sign-up: ${opts.event.title}`,
+      profile_id: guest.profile_id,
+      subject,
       html: signupRemovedHtml({
         hostName: opts.hostName,
         eventTitle: opts.event.title,
@@ -1959,7 +1961,10 @@ export async function sendSignupRemovedEmails(opts: {
         rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
       }),
     })),
-    { ...opts, push: null },
+    {
+      ...opts,
+      push: { notice: signupRemovedPush(opts.event, subject, opts.hostName, opts.sheetGone), kind: "signup_removed" },
+    },
   );
 }
 

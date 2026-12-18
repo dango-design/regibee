@@ -71,6 +71,7 @@ async function tellRemoved(
     replyTo: user.email ?? null,
     emails: emails.slice(0, reservation.granted).map(({ to, who, claims }) => ({
       email: to.email,
+      profile_id: to.profile_id,
       token: to.token,
       who,
       claims: claims.map(describeClaim),

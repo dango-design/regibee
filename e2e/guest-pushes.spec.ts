@@ -5,9 +5,9 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "./test";
-import { CRON_SECRET, createAccount, db, openComposer, saveEventEdits, sendFromComposer, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { CRON_SECRET, createAccount, createExchangeEvent, db, openComposer, saveEventEdits, sendFromComposer, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
 import { localSupabase } from "./local-supabase";
-import { waitForEmail } from "./mailbox";
+import { emailsTo, waitForEmail } from "./mailbox";
 import { addPhone, pushesTo, waitForPush } from "./pushes";
 import { dateIn, nextDate } from "../src/lib/event-updates";
 
@@ -168,4 +168,110 @@ test("the daily reminders reach a guest's phone once", async ({ page }) => {
   await page.waitForTimeout(1500);
   expect(await pushesTo(phone)).toHaveLength(2);
   expect((await kindsFor(ann.id)).sort()).toEqual(["day_before", "rsvp_reminder"]);
+});
+
+test("a gift exchange reaches the giver's phone without naming who they drew", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const host = await createAccount("Hal Host");
+  const ann = await createAccount("Ann Giver");
+  const phone = await addPhone(ann.id);
+  const { event, guests } = await createExchangeEvent(host.id, [
+    { name: "Ann", email: ann.email },
+    { name: "Dot", email: null },
+    { name: "Beatrix", email: uniqueEmail("beatrix") },
+    { name: "Callum", email: uniqueEmail("callum") },
+  ]);
+  const opens = { path: "/", opens: `/e/${event.slug}?mine=1` };
+  const idOf = (name: string) => guests.find((g) => g.name === name)!.id;
+  await db.from("event_guests").update({ in_exchange: true, rsvp_status: "yes" }).eq("event_id", event.id);
+  // Dot is Ann's kid with no address, so Dot's name goes to Ann's email too.
+  await db.from("event_guests").update({ household_id: idOf("Ann") }).in("id", [idOf("Ann"), idOf("Dot")]);
+  await db.from("event_guests").update({ is_kid: true }).eq("id", idOf("Dot"));
+  // The reminder goes three days before.
+  const inThreeDays = nextDate(nextDate(nextDate(dateIn(null))));
+  await db.from("events").update({ event_date: inThreeDays }).eq("id", event.id);
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=exchange`);
+  const drawNames = page.getByRole("button", { name: "Draw names" });
+  await waitForReact(drawNames);
+  await drawNames.click();
+  await page.getByRole("button", { name: "Draw names" }).click();
+  await expect(page.getByRole("button", { name: "Draw again" })).toBeVisible();
+
+  const drew = `Your Secret Santa name for ${event.title}`;
+  const draw = await waitForPush(phone, drew);
+  expect(draw.body).toBe("See who you drew.");
+  expect(draw.data).toEqual(opens);
+  // Two emails, hers and Dot's, and one push, which opens hers.
+  await expect.poll(async () => (await emailsTo(ann.email)).filter((email) => email.subject === drew).length).toBe(2);
+
+  const { data: row } = await db.from("event_guests").select("giftee_id").eq("id", idOf("Ann")).single();
+  const giftee = guests.find((g) => g.id === row!.giftee_id)!;
+  const theirs = await (await browser.newContext()).newPage();
+  await theirs.goto(giftee.rsvpPath);
+  const change = theirs.getByRole("button", { name: "Change your answer or wishlist" });
+  await waitForReact(change);
+  await change.click();
+  await theirs.getByRole("textbox", { name: "Your wishlist", exact: true }).fill("https://example.com/wishlist");
+  await theirs.getByRole("button", { name: /^(Send|Update|Save)/ }).click();
+  const wishlist = await waitForPush(phone, `The person you drew added a wishlist for ${event.title}`);
+  expect(wishlist.body).toBeUndefined();
+  expect(wishlist.data).toEqual(opens);
+  await waitForEmail(ann.email, `${giftee.name} added a wishlist for ${event.title}`);
+
+  const cron = await page.request.get("/api/cron/event-reminders", { headers: { authorization: `Bearer ${CRON_SECRET}` } });
+  expect(cron.status()).toBe(200);
+  const reminder = await waitForPush(phone, `Reminder: your Secret Santa gift for ${event.title}`);
+  expect(reminder.body).toBe("The event is in 3 days.");
+  expect(reminder.data).toEqual(opens);
+
+  await expect.poll(() => kindsFor(ann.id)).toEqual(["exchange_draw", "exchange_wishlist", "exchange_reminder"]);
+  const pushes = await pushesTo(phone);
+  expect(pushes).toHaveLength(3);
+  for (const name of ["Dot", "Beatrix", "Callum"]) expect(JSON.stringify(pushes)).not.toContain(name);
+});
+
+test("a guest taken off the sign-up sheet gets a push", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const ann = await createAccount("Ann Guest");
+  const phone = await addPhone(ann.id);
+  const { event, opens } = await createParty(host.id, { event_type: "potluck" }, [{ name: "Ann", email: ann.email, rsvp_status: "yes" }]);
+  const { data: guest } = await db.from("event_guests").select("id").eq("event_id", event.id).single();
+  await db.from("signup_sheets").insert({ event_id: event.id, title: "Bring a dish" });
+  const { data: items, error } = await db
+    .from("signup_items")
+    .insert([
+      { event_id: event.id, label: "Side", needed: 3, sort_order: 0 },
+      { event_id: event.id, label: "Dessert", needed: 3, sort_order: 1 },
+    ])
+    .select("id");
+  if (error) throw error;
+  const { error: claimError } = await db.from("signup_claims").insert(items.map((item) => ({ item_id: item.id, guest_id: guest!.id, note: null })));
+  if (claimError) throw claimError;
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=signups`);
+  const sheet = page.getByRole("region", { name: "Bring a dish" });
+  const dialog = page.getByRole("dialog", { name: /^Remove / });
+  const title = `Change to your sign-up: ${event.title}`;
+  await expect(async () => {
+    await sheet.getByRole("button", { name: /More actions for Dessert/ }).click();
+    await page.getByRole("menuitem", { name: "Remove row" }).click({ timeout: 1000 });
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await dialog.getByRole("button", { name: "Remove row" }).click();
+  const push = await waitForPush(phone, title);
+  expect(push.body).toBe("Hal Host removed something you signed up for.");
+  expect(push.data).toEqual(opens);
+  await expect(dialog).toBeHidden();
+
+  await sheet.getByRole("button", { name: "More actions for the sign-up sheet" }).click();
+  await page.getByRole("menuitem", { name: "Remove sheet" }).click();
+  await dialog.getByRole("button", { name: "Remove sheet" }).click();
+  await expect.poll(async () => (await pushesTo(phone)).map((p) => p.body)).toEqual([
+    "Hal Host removed something you signed up for.",
+    "Hal Host removed the sign-up sheet.",
+  ]);
+  await expect.poll(() => kindsFor(ann.id)).toEqual(["signup_removed", "signup_removed"]);
 });
