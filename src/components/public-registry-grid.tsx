@@ -28,7 +28,8 @@ import { CategoryNav, type CategoryNavItem } from "@/components/category-nav";
 import { ItemImage } from "@/components/item-image";
 import { getCategorySectionId } from "@/lib/category-section-id";
 import type { PaymentMethods } from "@/lib/types";
-import { classifyStoreLink, detectStore, registryStoreFor, STORES, type StoreId } from "@/lib/retailers";
+import { classifyStoreLink, registryStoreFor, type StoreId } from "@/lib/retailers";
+import { CLEAR_FILTERS, filterListItems, LIST_SORTS, NO_FILTERS, NO_MATCHES, PRICE_FILTERS, storeFilters } from "@/lib/list-filters";
 import { formatDollars, formatPrice } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { ShareItemButton } from "@/components/share-item-button";
@@ -146,23 +147,6 @@ export interface GiftActions {
   startGroupGift?: StartGroupGiftDialogProps["action"];
 }
 
-type SortMode = "default" | "most-wanted" | "price-asc" | "price-desc";
-
-const PRICE_BUCKETS = [
-  { value: "any", label: "Any price", max: Infinity },
-  { value: "25", label: "Under $25", max: 25 },
-  { value: "50", label: "Under $50", max: 50 },
-  { value: "100", label: "Under $100", max: 100 },
-  { value: "250", label: "Under $250", max: 250 },
-];
-
-const SORT_OPTIONS: { value: SortMode; label: string }[] = [
-  { value: "default", label: "Default order" },
-  { value: "most-wanted", label: "Most wanted first" },
-  { value: "price-asc", label: "Price: low to high" },
-  { value: "price-desc", label: "Price: high to low" },
-];
-
 export function PublicRegistryGrid({
   items,
   categories,
@@ -191,7 +175,7 @@ export function PublicRegistryGrid({
   itemShare,
   sharedItemId,
 }: Props) {
-  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState(NO_FILTERS);
   const accountOffer = useAccountOffer();
   const prefill = useGuestPrefill();
   const shared = findSharedItem(items, sharedItemId);
@@ -206,10 +190,6 @@ export function PublicRegistryGrid({
       node.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }, [sharedFound]);
-  const [priceBucket, setPriceBucket] = useState("any");
-  const [sort, setSort] = useState<SortMode>("default");
-  const [storeFilter, setStoreFilter] = useState<StoreId | "any">("any");
-
   const fundsSection = cashFunds.length > 0 ? (
       <div id={getCategorySectionId("gift-funds")} className="scroll-mt-4">
         {fundsPosition === "bottom" && <Separator className="mb-10" />}
@@ -291,25 +271,8 @@ export function PublicRegistryGrid({
     );
   }
 
-  // Offer a store filter only when items come from more than one known store.
-  const storesInItems = STORES.filter((s) =>
-    items.some((item) => detectStore(item.external_url)?.id === s.id)
-  );
-  const showStoreFilter = storesInItems.length >= 2;
+  const storeChoices = storeFilters(items);
 
-  const normalizedQuery = search.trim().toLowerCase();
-  const priceMax =
-    PRICE_BUCKETS.find((b) => b.value === priceBucket)?.max ?? Infinity;
-
-  const filteredItems = items.filter((item) => {
-    if (normalizedQuery) {
-      const haystack = `${item.title} ${item.notes ?? ""}`.toLowerCase();
-      if (!haystack.includes(normalizedQuery)) return false;
-    }
-    if (priceMax !== Infinity && (item.price ?? Infinity) > priceMax) return false;
-    if (storeFilter !== "any" && detectStore(item.external_url)?.id !== storeFilter) return false;
-    return true;
-  });
   // What's taken goes last in each section, so guests see what they can still
   // give first. It keeps its place in the saved order otherwise.
   const isTaken = (item: RegistryItem) =>
@@ -322,25 +285,7 @@ export function PublicRegistryGrid({
         groupGift: groupGifts?.mine[item.id],
       }),
     );
-  const ordered = [...filteredItems].sort((a, b) => {
-    switch (sort) {
-      case "most-wanted":
-        return (b.is_essential ? 1 : 0) - (a.is_essential ? 1 : 0);
-      case "price-asc":
-        return (a.price ?? Infinity) - (b.price ?? Infinity);
-      case "price-desc":
-        return (b.price ?? -Infinity) - (a.price ?? -Infinity);
-      default:
-        return 0;
-    }
-  });
-  const sortedItems = takenLast(ordered, isTaken);
-
-  const filtersActive =
-    normalizedQuery !== "" ||
-    priceBucket !== "any" ||
-    sort !== "default" ||
-    storeFilter !== "any";
+  const sortedItems = takenLast(filterListItems(items, filters), isTaken);
 
   // Group items by category (after filter/sort)
   const itemsByCategory = new Map<string | null, RegistryItem[]>();
@@ -375,13 +320,7 @@ export function PublicRegistryGrid({
   }
   if (fundsNav && fundsPosition === "bottom") navItems.push(fundsNav);
 
-  const noMatches =
-    filtersActive &&
-    sortedItems.length === 0 &&
-    (sort !== "default" ||
-      priceBucket !== "any" ||
-      normalizedQuery !== "" ||
-      storeFilter !== "any");
+  const noMatches = items.length > 0 && sortedItems.length === 0;
 
   const showCategoryNav = navItems.length >= 1;
 
@@ -472,8 +411,8 @@ export function PublicRegistryGrid({
               <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-tertiary" />
               <input
                 type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                value={filters.search}
+                onChange={(e) => setFilters({ ...filters, search: e.target.value })}
                 placeholder="Search items"
                 aria-label="Search items"
                 enterKeyHint="search"
@@ -482,28 +421,25 @@ export function PublicRegistryGrid({
               />
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {showStoreFilter && (
-                <TightSelect<StoreId | "any">
+              {storeChoices.length > 0 && (
+                <TightSelect
                   ariaLabel="Store filter"
-                  value={storeFilter}
-                  onChange={setStoreFilter}
-                  options={[
-                    { value: "any", label: "Any store" },
-                    ...storesInItems.map((s) => ({ value: s.id, label: s.name })),
-                  ]}
+                  value={filters.store}
+                  onChange={(store) => setFilters({ ...filters, store })}
+                  options={storeChoices}
                 />
               )}
               <TightSelect
                 ariaLabel="Price filter"
-                value={priceBucket}
-                onChange={setPriceBucket}
-                options={PRICE_BUCKETS.map((b) => ({ value: b.value, label: b.label }))}
+                value={filters.price}
+                onChange={(price) => setFilters({ ...filters, price })}
+                options={PRICE_FILTERS}
               />
-              <TightSelect<SortMode>
+              <TightSelect
                 ariaLabel="Sort order"
-                value={sort}
-                onChange={setSort}
-                options={SORT_OPTIONS}
+                value={filters.sort}
+                onChange={(sort) => setFilters({ ...filters, sort })}
+                options={LIST_SORTS}
               />
             </div>
           </div>
@@ -519,18 +455,13 @@ export function PublicRegistryGrid({
 
         {noMatches && (
           <div className="rounded-lg border border-dashed border-primary bg-secondary p-8 text-center text-sm text-tertiary">
-            No items match your filters.{" "}
+            {NO_MATCHES}{" "}
             <button
               type="button"
-              onClick={() => {
-                setSearch("");
-                setPriceBucket("any");
-                setSort("default");
-                setStoreFilter("any");
-              }}
+              onClick={() => setFilters(NO_FILTERS)}
               className="font-medium text-brand-tertiary hover:underline"
             >
-              Clear filters
+              {CLEAR_FILTERS}
             </button>
           </div>
         )}

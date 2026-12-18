@@ -99,6 +99,7 @@ on:
       - src/lib/link-swaps.ts
       - src/lib/list-access.ts
       - src/lib/list-design.ts
+      - src/lib/list-filters.ts
       - src/lib/list-headers.ts
       - src/lib/list-look.ts
       - src/lib/list-order.ts

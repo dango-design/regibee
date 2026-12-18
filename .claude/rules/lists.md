@@ -101,7 +101,8 @@ paths:
 - In the phone app, a long press doesn't drag. Items are moved in Reorder mode, from the list's "…" menu (`mobile/src/components/item-reorder-list.tsx`), and the Gift lists tab's and profile screen's Reorder buttons drag the same way. A long press on an item opens its quick-actions card instead (`mobile/src/components/item-quick-actions.tsx`).
 - On the guest page and in the app's copy of it, items nobody can give any more go last in their section (`takenLast` and `takenByOthers` in `src/lib/gifts.ts`). The guest's own gift stays where it was. The saved order doesn't change, and managers' pages don't do this.
 - Each item has one button on the guest page. A group gift starts from the gift dialog ("Start a group gift"), on the website and in the app.
-- A sort or grouping shows another order only while it's chosen: the guest page's price and Most wanted sorts, and the category sections, which show their items in the saved order. Back on Default order, the saved order shows again. A new sort should work the same way: sort a copy and keep ties in the loader's order.
+- A sort or grouping shows another order only while it's chosen: the guest page's price and Most wanted sorts (on the website and in the app), and the category sections, which show their items in the saved order. Back on Default order, the saved order shows again. A new sort should work the same way: sort a copy and keep ties in the loader's order.
+- The guest page's search, its store and price filters, its sorts and their words are in `src/lib/list-filters.ts`, which the phone app shares. The store filter shows only when the items come from two known stores or more. The app shows them on a list with more than 8 items, and the website always does.
 
 ## List headers
 
