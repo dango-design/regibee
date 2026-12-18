@@ -365,6 +365,11 @@ export interface GuestTableProps {
   followActions?: FollowActions;
   /** Opens a guest's details. Left out for a co-host who can only view. */
   onOpen?: (guestId: string) => void;
+  /**
+   * Whether the viewer can change this guest, so their row opens and can be
+   * picked. A co-host who can only add guests changes the ones they added.
+   */
+  canChange?: (guest: EventGuest) => boolean;
   /** On the support page: the details are only to look at, and there's no follow button. */
   onlyLook?: boolean;
   /** Writes to one guest. Left out where the guest can't be emailed. */
@@ -406,6 +411,7 @@ export function GuestTable({
   tags,
   followActions,
   onOpen,
+  canChange = () => true,
   onlyLook = false,
   onMessage,
   canMessage,
@@ -542,17 +548,20 @@ export function GuestTable({
     const lines = coming ? answerLines(questions, storedAnswers(guest.answers)) : [];
     const memberSignups = inFamilyTree && familyFacts?.signups ? [] : (signups?.[guest.id] ?? []);
     const memberMessage = inFamilyTree && familyFacts?.message ? null : messageOf(guest);
+    const changeable = canChange(guest);
     const details = guest.unnamed
-      ? `Added by their family · ${onOpen && !onlyLook ? "add their details" : "no details yet"}`
+      ? `Added by their family · ${onOpen && changeable && !onlyLook ? "add their details" : "no details yet"}`
       : [emailLabel(guest), guest.phone ? formatPhone(guest.phone) : "", guestPartyLimitNote(guest.max_party_size, inFamily) ?? ""]
           .filter(Boolean)
           .join(" · ");
     const isSelected = selected.has(guest.id);
-    const main = selecting
-      ? () => onSelect(guest.id, !isSelected)
-      : onOpen
-        ? () => onOpen(guest.id)
-        : undefined;
+    const main = !changeable
+      ? undefined
+      : selecting
+        ? () => onSelect(guest.id, !isSelected)
+        : onOpen
+          ? () => onOpen(guest.id)
+          : undefined;
     return (
       <Fragment key={guest.id}>
         {startsFamily && (
@@ -652,13 +661,15 @@ export function GuestTable({
             <>
               {selecting && (
                 <td className={cx(shownCell, "w-10 max-md:order-first", compact && "max-md:w-auto", familyRowPad)}>
-                  <Checkbox
-                    aria-label={`Select ${guest.name}`}
-                    size="md"
-                    isSelected={isSelected}
-                    onChange={(on) => onSelect(guest.id, on)}
-                    className="card-action max-sm:p-1"
-                  />
+                  {changeable && (
+                    <Checkbox
+                      aria-label={`Select ${guest.name}`}
+                      size="md"
+                      isSelected={isSelected}
+                      onChange={(on) => onSelect(guest.id, on)}
+                      className="card-action max-sm:p-1"
+                    />
+                  )}
                 </td>
               )}
               <td
@@ -718,7 +729,7 @@ export function GuestTable({
                             {guest.name}
                           </button>
                         ) : guest.follow ? (
-                          // A co-host who can only view has no details to open, so the name opens the profile.
+                          // A guest this co-host can't change has no details to open, so the name opens the profile.
                           <Link href={guest.follow.path} className={cx("font-medium text-primary underline decoration-current/40 underline-offset-3 hover:decoration-current", compact && "truncate")}>
                             {guest.name}
                           </Link>

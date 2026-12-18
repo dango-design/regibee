@@ -30,9 +30,12 @@ export function EmailChangeRequests({
   guests,
   actions: overrides,
   readOnly = false,
+  canAnswer = () => true,
 }: {
   eventId: string;
   guests: EventGuest[];
+  /** Whether the viewer answers for this guest: a co-host who can only add guests does for the ones they added. */
+  canAnswer?: (guest: EventGuest) => boolean;
   actions?: Partial<EmailChangeActions>;
   /** For a co-host who can only view: the requests show, with no buttons. */
   readOnly?: boolean;
@@ -81,7 +84,7 @@ export function EmailChangeRequests({
                 <span className="truncate font-medium text-secondary">{guest.requested_email}</span>
               </p>
             </div>
-            {!readOnly && (
+            {!readOnly && canAnswer(guest) && (
               <div className="flex gap-2 max-sm:w-full max-sm:pl-12">
                 <Button
                   variant="outline"

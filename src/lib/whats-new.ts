@@ -58,6 +58,13 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-18",
     size: "big",
+    icon: "friends",
+    title: "Choose what each co-host can do",
+    body: "A co-host can now add guests and manage only the ones they added, or manage the whole guest list without changing the event. The owner picks in the event's Settings.",
+  },
+  {
+    date: "2026-12-18",
+    size: "big",
     icon: "event",
     title: "All your event's messages in one place",
     body: "The Messages tab shows what went out, what's scheduled and what to send next, from the invitation to the day before. You can schedule messages too, and change the reminders Regibee sends.",

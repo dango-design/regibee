@@ -380,6 +380,40 @@ export const ViewOnlyCoHostPhone: Story = {
   parameters: { storyScreenshot: { skip: true } },
 };
 
+/** A co-host who can add guests: the to-dos are about the guests they added. */
+export const AddGuestsCoHost: Story = {
+  args: {
+    data: {
+      ...page,
+      role: "add_guests",
+      guests: sampleGuests.map((g, i) => ({
+        ...guestForHost(g),
+        ...(i % 2 ? { token: "", phone: null } : {}),
+        can_change: i % 2 === 0,
+      })),
+    } as unknown as EventPageData,
+  },
+  parameters: { storyScreenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/You can add guests and change the ones you added/)).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "More actions" })).not.toBeInTheDocument();
+  },
+};
+
+/** A co-host who can manage guests: all of the Guests tab, and no Edit. */
+export const ManageGuestsCoHost: Story = {
+  args: {
+    data: { ...ownerPage, isOwner: false, role: "manage_guests", viewerId: VENUE_ID } as unknown as EventPageData,
+  },
+  parameters: { ...onTab("guests"), storyScreenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/You can manage the guests but not change the event/)).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Select" })).toBeInTheDocument();
+  },
+};
+
 // A busy, bright stand-in for a host's photo, the hardest kind for white words.
 const PHOTO = "/samples/party-photo.svg";
 

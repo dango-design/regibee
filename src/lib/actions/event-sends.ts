@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { requireAccount } from "@/lib/require-account";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { getEventForManager, getEventGuests } from "@/lib/events-server";
-import { VIEW_ONLY_ERROR } from "@/lib/event-host-roles";
+import { getEventForManager, getEventGuests, guestsHostCanChange } from "@/lib/events-server";
+import { NOT_YOUR_GUEST_ERROR, canAddGuests, canEditEvent, canManageGuests, roleError } from "@/lib/event-host-roles";
 import { withStopped } from "@/lib/email-bounces";
 import {
   MAX_DAY_BEFORE_NOTE_LENGTH,
@@ -24,6 +24,7 @@ import {
   cleanSendContent,
   greetingName,
   isSendKind,
+  mayWriteSend,
   messagePosting,
   readInviteMethod,
   readSendTo,
@@ -63,13 +64,43 @@ type Result<T = object> = ({ error: null } & T) | { error: string };
 
 const CANCELLED = "This event is cancelled. Un-cancel it to send anything.";
 
-async function requireEditor(eventId: string) {
+const NOT_YOUR_SEND = "You can only change emails you wrote.";
+
+/**
+ * The event, for a host who can send to at least the guests they added
+ * (src/lib/event-host-roles.ts). `canChange` says which guests those are, and
+ * `managesAll` whether it's all of them. A co-host who can only add guests
+ * changes only the drafts and scheduled sends they made.
+ */
+async function requireSender(eventId: string) {
   const { user, error } = await requireAccount();
   if (error || !user) return { error: error ?? "You need an account to do this." } as const;
   const found = await getEventForManager(eventId, user.id);
   if (!found) return { error: "That event wasn't found, or you can't manage it." } as const;
-  if (!found.canEdit) return { error: VIEW_ONLY_ERROR } as const;
-  return { error: null, user, event: found.event } as const;
+  if (!canAddGuests(found.role)) return { error: roleError(found.role) } as const;
+  return {
+    error: null,
+    user,
+    event: found.event,
+    role: found.role,
+    managesAll: canManageGuests(found.role),
+    canChange: await guestsHostCanChange(eventId, found.role, user.id),
+  } as const;
+}
+
+/**
+ * The event, for a host who can edit it. The reminders Regibee sends by itself
+ * and the suggestions belong to the event, not to one host's guests.
+ */
+async function requireEditor(eventId: string) {
+  const access = await requireSender(eventId);
+  if (access.error === null && !canEditEvent(access.role)) return { error: roleError(access.role) } as const;
+  return access;
+}
+
+/** Whether a host may change this send: any of the event's, or only their own. */
+function mayChangeSend(access: { managesAll: boolean; user: { id: string } }, send: { created_by: string | null }) {
+  return access.managesAll || send.created_by === access.user.id;
 }
 
 function revalidateEvent(event: Pick<EventDetails, "id" | "slug">) {
@@ -106,7 +137,7 @@ export async function sendEventEmail(
   eventId: string,
   input: SendInput,
 ): Promise<Result<{ sendId: string; sendAt: string; guests: number; emails: number }>> {
-  const access = await requireEditor(eventId);
+  const access = await requireSender(eventId);
   if (access.error !== null) return { error: access.error };
   const { event, user } = access;
   if (event.cancelled_at) return { error: CANCELLED };
@@ -120,7 +151,9 @@ export async function sendEventEmail(
 
   const all = withStopped(await getEventGuests(eventId), event);
   const to = readSendTo(input.to);
+  if (!mayWriteSend(access.role, { kind: input.kind, to })) return { error: roleError(access.role) };
   const picked = await sendTargets(eventId, { guestIds: Array.isArray(input.guestIds) ? input.guestIds : [], to }, all);
+  if (!picked.every((g) => access.canChange(g.id))) return { error: NOT_YOUR_GUEST_ERROR };
   const audience = sendAudience(input.kind, picked, Date.now(), all).send;
   // A message with nobody to email can still be posted for guests the host
   // texted the link. One scheduled for a group can go before anyone is in it.
@@ -145,23 +178,26 @@ export async function sendEventEmail(
     send_to: to,
     send_at: sendAt,
     created_by: user.id,
+    own_guests_only: !access.managesAll,
     updated_at: new Date().toISOString(),
   };
 
   let sendId: string | null = null;
   if (input.draftId) {
-    const { data } = await supabaseAdmin
+    let update = supabaseAdmin
       .from("event_sends")
       .update(row)
       .eq("id", input.draftId)
       .eq("event_id", eventId)
-      .in("status", ["draft", "scheduled"])
-      .select("id")
-      .maybeSingle();
+      .in("status", ["draft", "scheduled"]);
+    // Another host's draft stays as it is: this becomes a send of its own.
+    if (!access.managesAll) update = update.eq("created_by", user.id);
+    const { data } = await update.select("id").maybeSingle();
     sendId = (data?.id as string | undefined) ?? null;
     // A scheduled one the hourly job took while the host was changing it:
     // saving a new one would email everyone twice.
     const before = sendId ? null : await getSend(eventId, input.draftId);
+    if (before?.status === "scheduled" && !mayChangeSend(access, before)) return { error: NOT_YOUR_SEND };
     if (before && before.status !== "draft") return { error: "It already went." };
   }
   if (!sendId) {
@@ -186,10 +222,11 @@ export async function deliverEventSend(
   eventId: string,
   sendId: string,
 ): Promise<Result<{ sent: number; emails: number; waiting?: boolean; problem?: string | null }>> {
-  const access = await requireEditor(eventId);
+  const access = await requireSender(eventId);
   if (access.error !== null) return { error: access.error };
   const send = await getSend(eventId, sendId);
   if (!send) return { error: "That email was undone or deleted." };
+  if (!mayChangeSend(access, send)) return { error: NOT_YOUR_SEND };
 
   // The page waits UNDO_SECONDS on its own clock; allow it to run a little
   // ahead. A page or app build from before the wait went up waits only
@@ -213,9 +250,11 @@ export async function deliverEventSend(
  * keeps its guests: it's a draft of its own.
  */
 export async function cancelEventSend(eventId: string, sendId: string, opts?: { undo?: boolean }): Promise<Result> {
-  const access = await requireEditor(eventId);
+  const access = await requireSender(eventId);
   if (access.error !== null) return { error: access.error };
-  const copy = opts?.undo && (await getSend(eventId, sendId))?.kind !== "message";
+  const before = await getSend(eventId, sendId);
+  if (before && !mayChangeSend(access, before)) return { error: NOT_YOUR_SEND };
+  const copy = opts?.undo && before?.kind !== "message";
   const { data } = await supabaseAdmin
     .from("event_sends")
     .update({ status: "draft", send_at: null, updated_at: new Date().toISOString(), ...(copy && { guest_ids: [], send_to: null }) })
@@ -233,31 +272,33 @@ export async function saveSendDraft(
   eventId: string,
   input: { draftId?: string | null; kind: SendKind; content: unknown; guestIds: string[]; to?: SendTo | null },
 ): Promise<Result<{ sendId: string }>> {
-  const access = await requireEditor(eventId);
+  const access = await requireSender(eventId);
   if (access.error !== null) return { error: access.error };
   if (!isSendKind(input?.kind)) return { error: "Pick what to send." };
-  const { context } = await loadSendContext(access.event);
   const to = readSendTo(input.to);
+  if (!mayWriteSend(access.role, { kind: input.kind, to })) return { error: roleError(access.role) };
+  const { context } = await loadSendContext(access.event);
   const row = {
     event_id: eventId,
     kind: input.kind,
     status: "draft",
     content: cleanSendContent(input.content, input.kind, context),
-    guest_ids: to ? [] : (await guestsOnEvent(eventId, input.guestIds)).map((g) => g.id),
+    guest_ids: to ? [] : (await guestsOnEvent(eventId, input.guestIds)).map((g) => g.id).filter(access.canChange),
     send_to: to,
     send_at: null,
     created_by: access.user.id,
+    own_guests_only: !access.managesAll,
     updated_at: new Date().toISOString(),
   };
   if (input.draftId) {
-    const { data } = await supabaseAdmin
+    let update = supabaseAdmin
       .from("event_sends")
       .update(row)
       .eq("id", input.draftId)
       .eq("event_id", eventId)
-      .eq("status", "draft")
-      .select("id")
-      .maybeSingle();
+      .eq("status", "draft");
+    if (!access.managesAll) update = update.eq("created_by", access.user.id);
+    const { data } = await update.select("id").maybeSingle();
     if (data) {
       revalidateEvent(access.event);
       return { error: null, sendId: data.id as string };
@@ -270,8 +311,10 @@ export async function saveSendDraft(
 }
 
 export async function deleteSendDraft(eventId: string, sendId: string): Promise<Result> {
-  const access = await requireEditor(eventId);
+  const access = await requireSender(eventId);
   if (access.error !== null) return { error: access.error };
+  const draft = await getSend(eventId, sendId);
+  if (draft && !mayChangeSend(access, draft)) return { error: NOT_YOUR_SEND };
   await supabaseAdmin.from("event_sends").delete().eq("id", sendId).eq("event_id", eventId).eq("status", "draft");
   revalidateEvent(access.event);
   return { error: null };
@@ -283,8 +326,9 @@ export async function deleteSendDraft(eventId: string, sendId: string): Promise<
  * Going back keeps when they were invited.
  */
 export async function setGuestInviteMethod(eventId: string, guestId: string, method: string | null): Promise<Result> {
-  const access = await requireEditor(eventId);
+  const access = await requireSender(eventId);
   if (access.error !== null) return { error: access.error };
+  if (!access.canChange(guestId)) return { error: NOT_YOUR_GUEST_ERROR };
   const invite = readInviteMethod(method);
   if (method !== null && !invite) return { error: "Pick how they're invited." };
   const { data: guest } = await supabaseAdmin
@@ -356,7 +400,7 @@ export async function sendTestEmail(
   eventId: string,
   input: { kind: SendKind; content: unknown; to?: string | null },
 ): Promise<Result<{ to: string }>> {
-  const access = await requireEditor(eventId);
+  const access = await requireSender(eventId);
   if (access.error !== null) return { error: access.error };
   const { event, user } = access;
   if (event.cancelled_at) return { error: CANCELLED };
