@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cx } from "@/lib/utils/cx";
 
@@ -31,6 +31,53 @@ export interface SentEmail {
   html: string | null;
   /** Its words, when there's no email to show. */
   body?: string | null;
+}
+
+/**
+ * Who got the email, and how it went for each. The list is as tall as the
+ * room its column has, and scrolls past that. The bottom fades while there are
+ * more names below, since some browsers hide the scrollbar.
+ */
+function RecipientList({ recipients }: { recipients: EmailRecipient[] }) {
+  const list = useRef<HTMLUListElement>(null);
+  const [scrolls, setScrolls] = useState(false);
+  const [moreBelow, setMoreBelow] = useState(false);
+
+  const measure = () => {
+    const el = list.current;
+    if (!el) return;
+    setScrolls(el.scrollHeight > el.clientHeight + 1);
+    setMoreBelow(el.scrollHeight - el.scrollTop - el.clientHeight > 1);
+  };
+  useEffect(() => {
+    measure();
+    const watcher = new ResizeObserver(measure);
+    if (list.current) watcher.observe(list.current);
+    return () => watcher.disconnect();
+  }, [recipients.length]);
+
+  return (
+    <ul
+      ref={list}
+      onScroll={measure}
+      aria-label="Recipients"
+      // Lets the arrow keys scroll it.
+      tabIndex={scrolls ? 0 : undefined}
+      className={cx(
+        "min-h-0 divide-y divide-secondary overflow-y-auto rounded-sm outline-focus-ring focus-visible:outline-2 max-lg:max-h-40",
+        moreBelow && "mask-b-from-[calc(100%-3rem)]",
+      )}
+    >
+      {recipients.map((person) => (
+        <li key={person.id} className="flex items-baseline justify-between gap-3 py-1.5">
+          <span className="min-w-0 font-medium break-words text-primary">{person.name}</span>
+          {person.result && (
+            <span className={cx("shrink-0", person.bad ? "text-error-primary" : "text-tertiary")}>{person.result}</span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /**
@@ -68,28 +115,18 @@ export function SentEmailDialog({
               ) : (
                 <p className="rounded-xl bg-secondary p-4 whitespace-pre-line text-primary max-lg:order-2">{email.body}</p>
               )}
-              <dl className="flex flex-col gap-4 text-sm">
+              {/* No taller than the email beside it, so a long guest list scrolls in here. */}
+              <dl className="flex flex-col gap-4 text-sm lg:max-h-[70dvh]">
                 <div>
                   <dt className="text-tertiary">From</dt>
                   <dd className="mt-0.5 font-medium text-primary">{email.from}</dd>
                 </div>
-                <div>
+                <div className="flex min-h-0 flex-col">
                   <dt className="text-tertiary">To</dt>
                   {email.recipientsNote && <dd className="mt-0.5 font-medium text-primary">{email.recipientsNote}</dd>}
                   {email.recipients.length > 0 && (
-                    <dd className="mt-1">
-                      <ul className="max-h-[24rem] divide-y divide-secondary overflow-y-auto max-lg:max-h-40">
-                        {email.recipients.map((person) => (
-                          <li key={person.id} className="flex items-baseline justify-between gap-3 py-1.5">
-                            <span className="min-w-0 font-medium break-words text-primary">{person.name}</span>
-                            {person.result && (
-                              <span className={cx("shrink-0", person.bad ? "text-error-primary" : "text-tertiary")}>
-                                {person.result}
-                              </span>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
+                    <dd className="mt-1 flex min-h-0 flex-col">
+                      <RecipientList recipients={email.recipients} />
                     </dd>
                   )}
                 </div>
