@@ -44,6 +44,13 @@ export async function GET(request: Request) {
     }
   }
 
+  // A password reset asked for in the phone app. Supabase puts the session
+  // after a # instead of sending a code, so only the browser can read it. The
+  // browser keeps that part through the redirect, and the reset page uses it.
+  if (!code && !searchParams.get("error") && next === "/reset-password") {
+    return NextResponse.redirect(`${origin}/reset-password`);
+  }
+
   // If code exchange fails, redirect to login with error
   return NextResponse.redirect(`${origin}/login`);
 }

@@ -58,6 +58,12 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-18",
     size: "small",
+    title: "Change your password on your Account page",
+    app: { title: "Change your password from your Account screen" },
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
     title: "The phone app can filter someone's list by store or price, and sort it",
     app: { title: "Filter someone's list by store or price, and sort it" },
   },

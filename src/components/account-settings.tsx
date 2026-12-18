@@ -25,8 +25,10 @@ import { GiftProfileForm, type SaveGiftProfile } from "@/components/gift-profile
 import { BirthdayEmailsSetting } from "@/components/birthday-emails-setting";
 import { GiftEmailsSetting } from "@/components/gift-emails-setting";
 import { EmailChangeForm } from "@/components/email-change-form";
+import { PasswordChangeForm } from "@/components/password-change-form";
 import { answerFrom } from "@/lib/action-answer";
 import { EMAIL_CHANGE_WORDS, type AccountEmail } from "@/lib/account-email";
+import { PASSWORD_WORDS } from "@/lib/account-password";
 import type { GiftEmails } from "@/lib/gift-emails";
 import { PhotoUploadButton } from "@/components/photo-upload-button";
 import { AudienceButton } from "@/components/audience-button";
@@ -218,6 +220,8 @@ export function AccountSettings({
   shippingAddressAction,
   email,
   emailActions,
+  hasPassword,
+  passwordActions,
   deleteAccountActions,
   basePath = "",
   readOnly,
@@ -271,6 +275,10 @@ export function AccountSettings({
   email?: AccountEmail;
   /** Stand-ins for changing the address. Stories pass them. */
   emailActions?: Pick<React.ComponentProps<typeof EmailChangeForm>, "changeAction" | "cancelAction">;
+  /** Whether the account has a password. Leave out to hide the section. It needs `email` too. */
+  hasPassword?: boolean;
+  /** Stand-ins for changing the password. Stories pass them. */
+  passwordActions?: Pick<React.ComponentProps<typeof PasswordChangeForm>, "changeAction" | "linkAction">;
   /** Stand-ins for the account API in the Account management card. The demo passes them. */
   deleteAccountActions?: React.ComponentProps<typeof DeleteAccountCard>;
   /** Put in front of every link. The demo passes "/demo". */
@@ -358,6 +366,7 @@ export function AccountSettings({
   const sections: PageSection[] = [
     { id: "profile", label: "Your profile" },
     ...(email ? [{ id: "email", label: EMAIL_CHANGE_WORDS.title }] : []),
+    ...(email && hasPassword !== undefined ? [{ id: "password", label: PASSWORD_WORDS.title }] : []),
     ...(shippingAddress !== undefined ? [{ id: "shipping-address", label: "Shipping address" }] : []),
     ...(giftProfile ? [{ id: "gift-profile", label: "Gift profile" }] : []),
     ...(follows
@@ -524,6 +533,17 @@ export function AccountSettings({
               </CardHeader>
               <CardContent>
                 <EmailChangeForm email={email} {...emailActions} />
+              </CardContent>
+            </Card>
+          )}
+
+          {email && hasPassword !== undefined && (
+            <Card id="password" className={SECTION_SCROLL_MARGIN}>
+              <CardHeader>
+                <SectionTitle sectionId="password">{PASSWORD_WORDS.title}</SectionTitle>
+              </CardHeader>
+              <CardContent>
+                <PasswordChangeForm email={email.address} hasPassword={hasPassword} {...passwordActions} />
               </CardContent>
             </Card>
           )}
