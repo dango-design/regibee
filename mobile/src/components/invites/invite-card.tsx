@@ -6,7 +6,7 @@
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { bandIcon, eventBandLook, eventDesign } from "@shared/event-design";
@@ -37,18 +37,24 @@ const AVATAR = 80;
 export function InviteCard({
   cover,
   inviter,
+  onOpenProfile,
   words,
   children,
 }: {
   cover?: ReactNode;
   /** Whoever asked. Their photo, or initials, sits over the cover's edge. */
   inviter?: InvitePerson | null;
+  /** Opens their profile, from their picture and a link under the title. */
+  onOpenProfile?: () => void;
   words: InviteWords;
   children?: ReactNode;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const tones = listHeader(inviter?.header).color[theme.dark ? "dark" : "light"];
+  const avatar = inviter ? (
+    <ProfileAvatar name={inviter.name} photoUrl={inviter.photoUrl} size={AVATAR} colors={{ bg: tones.pattern, ink: tones.ink }} />
+  ) : null;
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
@@ -61,12 +67,24 @@ export function InviteCard({
         <View style={styles.body}>
           {inviter ? (
             <View style={[styles.avatar, { backgroundColor: theme.surface }, cover ? { marginTop: -AVATAR / 2 - spacing.xl } : null]}>
-              <ProfileAvatar name={inviter.name} photoUrl={inviter.photoUrl} size={AVATAR} colors={{ bg: tones.pattern, ink: tones.ink }} />
+              {onOpenProfile ? (
+                // The link under the title does the same, so screen readers skip this one.
+                <Pressable onPress={onOpenProfile} accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+                  {avatar}
+                </Pressable>
+              ) : (
+                avatar
+              )}
             </View>
           ) : null}
           <Text variant="title" accessibilityRole="header" style={{ textAlign: "center" }}>
             {words.title}
           </Text>
+          {inviter && onOpenProfile ? (
+            <Text variant="callout" tone="tint" style={{ fontWeight: "600", textAlign: "center" }} accessibilityRole="link" onPress={onOpenProfile}>
+              {`See ${inviter.name}'s profile`}
+            </Text>
+          ) : null}
           <Text variant="callout" tone="secondary" style={{ textAlign: "center" }}>
             <Parts parts={words.body} />
           </Text>

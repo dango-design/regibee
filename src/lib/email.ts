@@ -1170,7 +1170,13 @@ export async function sendWelcomeEmail({ userId, fullName }: { userId: string; f
 
 // An invite to follow someone who may not have an account yet. The caller
 // (sendFollowInvite) checks the sending limits and opt-outs first.
-export async function sendFollowInviteEmail(opts: { toEmail: string; inviterName: string; token: string }) {
+export async function sendFollowInviteEmail(opts: {
+  toEmail: string;
+  inviterName: string;
+  /** Their confirmed address. */
+  inviterEmail: string | null;
+  token: string;
+}) {
   try {
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
     const inviterName = opts.inviterName.slice(0, 60);
@@ -1181,6 +1187,7 @@ export async function sendFollowInviteEmail(opts: { toEmail: string; inviterName
       subject: followInviteSubject(inviterName),
       html: followInviteHtml({
         inviterName,
+        inviterEmail: opts.inviterEmail,
         inviteUrl: `${siteUrl}/follow-invite/${opts.token}`,
       }),
     });
