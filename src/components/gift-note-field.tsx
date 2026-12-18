@@ -4,11 +4,11 @@ import { TextArea } from "@/components/base/textarea/textarea";
 import { GIFT_NOTE_PRESETS, giftNoteAfterPreset, giftNotePresetChosen, MAX_GIFT_NOTE_LENGTH } from "@/lib/events";
 import { cx } from "@/lib/utils/cx";
 
-/** An event's gift note, with ready-made ones to start from. */
+/** An event's note about gifts, with ready-made ones to start from. */
 export function GiftNoteField({ value, onChange }: { value: string; onChange: (note: string) => void }) {
   return (
     <div className="flex flex-col gap-2">
-      <div role="group" aria-label="Ready-made gift notes" className="flex flex-wrap gap-2">
+      <div role="group" aria-label="Ready-made notes" className="flex flex-wrap gap-2">
         {GIFT_NOTE_PRESETS.map((preset) => {
           const chosen = giftNotePresetChosen(value, preset.text);
           return (
@@ -31,7 +31,7 @@ export function GiftNoteField({ value, onChange }: { value: string; onChange: (n
         })}
       </div>
       <TextArea
-        aria-label="Gift note"
+        aria-label="Note about gifts"
         value={value}
         onChange={onChange}
         maxLength={MAX_GIFT_NOTE_LENGTH}

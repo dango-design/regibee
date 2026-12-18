@@ -24,7 +24,9 @@ import {
 } from "@/lib/events";
 import type { GiftsGivenData, GivenGift } from "@/lib/gifts-given";
 import { birthdayIsSoon, FOLLOW_REQUESTS_SHOWN, FOLLOWING_UPDATES_SHOWN, UPDATE_DAYS } from "@/lib/home-feed";
+import { eventCanHide } from "@/lib/gifts";
 import { itemSharePath } from "@/lib/item-share";
+import { isRegistry } from "@/lib/occasions";
 import type { FollowingTabData } from "@/lib/people-page-types";
 import { displayName } from "@/lib/profile-link";
 import { storedQuestions } from "@/lib/rsvp-questions";
@@ -110,7 +112,16 @@ export function demoEventPage(eventId: string, today = utcToday()): EventPageDat
     guests: guests.map((g) => ({ ...g, follow: null, message: null })),
     requests: [],
     registries: registry
-      ? [{ id: registry.id, slug: registry.slug, title: registry.title, honoree: registry.honoree_names }]
+      ? [
+          {
+            id: registry.id,
+            slug: registry.slug,
+            title: registry.title,
+            honoree: registry.honoree_names,
+            eventCanHide: eventCanHide(registry),
+            isRegistry: isRegistry(registry.registry_type, registry.event_type),
+          },
+        ]
       : [],
     exchange: event.exchange,
     exchangeStatus: event.exchange ? exchangeStatus(event.guests, event.exchange) : null,

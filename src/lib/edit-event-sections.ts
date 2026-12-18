@@ -40,12 +40,21 @@ export function editSectionHref(editPath: string, section: EditEventSection, fro
 }
 
 /** The tabs an edit link can be on. Without one, the edit page goes back to Settings. */
-export type EditFrom = "overview" | "gifts" | "exchange";
+export type EditFrom = "overview" | "gifts" | "exchange" | "settings";
 
 /** Where the edit page goes back to, from its ?from= param. */
 export function backFromEdit(eventPath: string, from: string | undefined): string {
   if (from === "overview") return eventPath;
   return `${eventPath}?tab=${from === "gifts" || from === "exchange" ? from : "settings"}`;
+}
+
+/**
+ * Where a saved edit goes: back to the tab it started on (`back`, from
+ * backFromEdit). Setting up a gift exchange goes to its new tab, since the
+ * row or card it started from is gone.
+ */
+export function savedEditHref(back: string, section: EditEventSection | undefined, hasExchange: boolean): string {
+  return section === "exchange" && hasExchange ? `${back.split("?")[0]}?tab=exchange` : back;
 }
 
 /**

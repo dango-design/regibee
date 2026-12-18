@@ -92,6 +92,7 @@ import {
   storedQuestions,
   type RsvpQuestion,
 } from "@shared/rsvp-questions";
+import { giftNoteUse } from "@shared/event-gifts";
 import { offersHidingGifts } from "@shared/gifts";
 import { startingExchange } from "@shared/occasions";
 import { hidesAddressUntilSignup } from "@shared/signups";
@@ -157,6 +158,8 @@ interface FormRegistry {
   link?: string;
   /** An event can hide its gifts (eventCanHide in @shared/gifts). Missing from older servers. */
   eventCanHide?: boolean;
+  /** A registry, not a wishlist (isRegistry in @shared/occasions). Missing from older servers. */
+  isRegistry?: boolean;
 }
 
 export default function EventFormScreen() {
@@ -413,7 +416,7 @@ function EventForm({
   const [linked, setLinked] = useState<FormRegistry[]>(() => {
     if (editing) return data.linkedRegistries;
     const start = registries.find((r) => r.id === startRegistryId);
-    return start ? [{ id: start.id, title: start.title, eventCanHide: start.eventCanHide }] : [];
+    return start ? [{ id: start.id, title: start.title, eventCanHide: start.eventCanHide, isRegistry: start.isRegistry }] : [];
   });
   const [pasted, setPasted] = useState("");
   const [lookingUp, setLookingUp] = useState(false);
@@ -479,7 +482,7 @@ function EventForm({
     setLinkError("");
     try {
       const { result } = await runAction<{
-        registry: { id: string; title: string; honoree: string | null; eventCanHide?: boolean };
+        registry: { id: string; title: string; honoree: string | null; eventCanHide?: boolean; isRegistry?: boolean };
       }>(
         "events.lookupRegistryLink",
         link,
@@ -821,7 +824,8 @@ function EventForm({
                   accessibilityLabel={`Link ${registry.title}`}
                   onPress={() => {
                     haptic();
-                    setLinked([...linked, { id: registry.id, title: registry.title, eventCanHide: registry.eventCanHide }]);
+                    const { id, title, eventCanHide, isRegistry } = registry;
+                    setLinked([...linked, { id, title, eventCanHide, isRegistry }]);
                   }}
                   style={({ pressed }) => ({
                     flexDirection: "row",
@@ -1385,8 +1389,14 @@ function EventForm({
 
   const giftNoteField = (
     <View style={{ gap: spacing.sm }}>
-      <Label>Gift note (optional)</Label>
-      <View accessibilityLabel="Ready-made gift notes" style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+      <View style={{ gap: 2 }}>
+        {/* Alone on its screen, the screen's title already names it. */}
+        {part === "giftNote" ? null : <Label>Note about gifts (optional)</Label>}
+        <Text variant="footnote" tone="tertiary">
+          {giftNoteUse({ eventType, lists: linked, everyoneGives: exchangeOn && kind === "everyone" })}
+        </Text>
+      </View>
+      <View accessibilityLabel="Ready-made notes" style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
         {GIFT_NOTE_PRESETS.map((preset) => (
           <Chip
             key={preset.label}
@@ -1398,7 +1408,7 @@ function EventForm({
         ))}
       </View>
       <Field
-        accessibilityLabel="Gift note"
+        accessibilityLabel="Note about gifts"
         value={giftNote}
         onChangeText={setGiftNote}
         maxLength={MAX_GIFT_NOTE_LENGTH}

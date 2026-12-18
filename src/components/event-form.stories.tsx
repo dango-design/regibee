@@ -15,12 +15,14 @@ const registries = [
     title: "Remi & Max's Baby Registry",
     look: { header: { color: "mint", pattern: "feet" }, kind: "Baby registry", icon: "baby", photoUrl: null },
     eventCanHide: false,
+    isRegistry: true,
   },
   {
     id: "00000000-0000-4000-8000-000000000003",
     title: "Max's Birthday Wishlist",
     look: { header: { color: "peach", pattern: "balloons" }, kind: "Wishlist", icon: "cake", photoUrl: null },
     eventCanHide: true,
+    isRegistry: false,
   },
 ];
 
@@ -267,7 +269,7 @@ export const NewGetTogether: Story = {
 };
 
 // The edit page always passes the event's linked registries.
-const linkedRegistries = [{ id: registries[0].id, title: registries[0].title, eventCanHide: false }];
+const linkedRegistries = [{ id: registries[0].id, title: registries[0].title, eventCanHide: false, isRegistry: true }];
 
 // The edit page fills the screen, under the top bar.
 const editPage = { layout: "fullscreen" };
@@ -583,7 +585,7 @@ export const EditingWithGiftsAndExchange: Story = {
       gift_note: "Gifts are optional. If you'd like to bring something, here's what Remi & Max still need.",
     },
     linkedRegistries: [
-      { id: registries[0].id, title: registries[0].title, eventCanHide: false },
+      { id: registries[0].id, title: registries[0].title, eventCanHide: false, isRegistry: true },
       {
         id: sampleLinkedRegistries[1].id,
         title: sampleLinkedRegistries[1].title,

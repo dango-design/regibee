@@ -149,6 +149,8 @@ export interface EventPageData {
     honoree: string | null;
     /** An event can hide its gifts (eventCanHide in src/lib/gifts.ts). Missing from older servers. */
     eventCanHide?: boolean;
+    /** A registry, not a wishlist (isRegistry in src/lib/occasions.ts). Missing from older servers. */
+    isRegistry?: boolean;
   }[];
   exchange: GiftExchange | null;
   exchangeStatus: ExchangeStatus | null;
@@ -255,7 +257,7 @@ export interface EventFormData {
   registries: PickableList[];
   /** The event being edited, or null for a new one. */
   event: (EventDetails & { remind_day_before?: boolean | null; rsvp_questions?: unknown }) | null;
-  linkedRegistries: { id: string; title: string; honoree: string | null; eventCanHide?: boolean }[];
+  linkedRegistries: { id: string; title: string; honoree: string | null; eventCanHide?: boolean; isRegistry?: boolean }[];
   exchange: GiftExchange | null;
   /** The event has a sign-up sheet, so the invitation's sections include it. Missing from older servers. */
   hasSignup?: boolean;

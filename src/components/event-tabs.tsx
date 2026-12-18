@@ -15,6 +15,8 @@ import { cx } from "@/lib/utils/cx";
 
 export interface EventTabPanel {
   id: EventTab;
+  /** Its name, when it isn't the usual one (EVENT_TAB_LABELS). */
+  label?: string;
   /** A count after the name, like the number of guests. */
   count?: number;
   /** A dot after the name, for something waiting on the host. */
@@ -104,7 +106,7 @@ export function EventTabs({ panels, top }: { panels: EventTabPanel[]; /** Shown 
                 panel.id === tab ? "text-primary" : "text-tertiary hover:text-primary",
               )}
             >
-              {EVENT_TAB_LABELS[panel.id]}
+              {panel.label ?? EVENT_TAB_LABELS[panel.id]}
               {panel.count !== undefined && (
                 <span className="rounded-full bg-secondary px-1.5 text-xs font-medium text-tertiary">{panel.count}</span>
               )}
