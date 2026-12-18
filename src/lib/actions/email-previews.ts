@@ -6,12 +6,11 @@ import { getEventForEditor, getEventForGuestManager, getEventGuests, getGiftExch
 import { isUuid } from "@/lib/extension";
 import { isRegistryManager } from "@/lib/extension-server";
 import { senderName } from "@/lib/event-sends-server";
-import { claimsByGuest, describeClaim, hidesAddressUntilSignup, withAddressFor } from "@/lib/signups";
-import { eventChangeEmail, eventEmailDetails, giftThanksParts, guestRsvpUrl } from "@/lib/email";
+import { claimsByGuest, describeClaim, hidesAddressUntilSignup } from "@/lib/signups";
+import { dayBeforeReminderEmail, eventChangeEmail, giftThanksParts, guestRsvpUrl } from "@/lib/email";
 import { MAX_THANKS_LENGTH, thanksSubject } from "@/lib/gift-thanks";
 import { giftToThank } from "@/lib/gift-thanks-server";
 import {
-  dayBeforeReminderHtml,
   eventCancelledHtml,
   eventCancelledSubject,
   followInviteHtml,
@@ -37,7 +36,6 @@ import {
   MAX_MESSAGE_SUBJECT_LENGTH,
   changeRecipients,
   changedParts,
-  dayBeforeSubject,
   isChangeAudience,
   readWhenAndWhere,
   type ChangeAudience,
@@ -85,35 +83,6 @@ export async function previewEventMessage(eventId: string, input: { subject: str
       eventTitle: host.event.title,
       body: text(input?.body, MAX_MESSAGE_BODY_LENGTH),
       rsvpUrl: guestRsvpUrl(host.event.slug, "preview"),
-    }),
-  };
-}
-
-/**
- * The reminder the day before, as these guests would get it: the ones one
- * email is for, so a parent's has what their child signed up for too. The
- * website draws its own (dayBeforePreview in src/components/day-before-dialog.tsx).
- */
-export async function previewDayBefore(eventId: string, input: { note: string; guestIds: string[] }): Promise<Result> {
-  const host = await hostOf(eventId);
-  if (host.error !== null) return { error: host.error };
-  const { event } = host;
-  const sheet = await getSignupSheet(eventId);
-  const claims = sheet ? claimsByGuest(sheet) : new Map();
-  const ids = Array.isArray(input?.guestIds) ? input.guestIds : [];
-  const signups = ids.flatMap((id) => (claims.get(id) ?? []).map(describeClaim));
-  return {
-    error: null,
-    from: host.from,
-    subject: dayBeforeSubject(event.title),
-    html: dayBeforeReminderHtml({
-      guestName: "Guest",
-      hostName: host.hostName,
-      event: eventEmailDetails(withAddressFor(event, signups.length > 0)),
-      rsvpUrl: guestRsvpUrl(event.slug, "preview"),
-      signups,
-      note: typeof input?.note === "string" ? input.note.slice(0, MAX_DAY_BEFORE_NOTE_LENGTH) : null,
-      ...(event.event_date && { calendarUrl: SAMPLE_SITE, icsUrl: SAMPLE_SITE }),
     }),
   };
 }
@@ -169,6 +138,36 @@ export async function previewEventChange(
     if (email) return { error: null, from: host.from, ...email };
   }
   return { error: "Nobody here gets an email." };
+}
+
+/**
+ * The reminder everyone going gets the day before, with the note typed so far
+ * (saveDayBeforeReminder). `guestIds` are the guests one email is for, so a
+ * parent's lists what their child signed up for too. Without any, it's as a
+ * guest who hasn't signed up for anything gets it. On a meal train, that guest
+ * doesn't see the address.
+ */
+export async function previewDayBeforeReminder(
+  eventId: string,
+  input: { note?: string | null; guestIds?: string[] },
+): Promise<Result> {
+  const host = await hostOf(eventId);
+  if (host.error !== null) return { error: host.error };
+  // It goes by itself, in the owner's name when the event names no host, whoever is looking.
+  const hostName = await senderName(host.event, null);
+  const note = typeof input?.note === "string" ? input.note.trim().slice(0, MAX_DAY_BEFORE_NOTE_LENGTH) : "";
+  const ids = Array.isArray(input?.guestIds) ? input.guestIds : [];
+  const sheet = ids.length > 0 ? await getSignupSheet(eventId) : null;
+  const claims = sheet ? claimsByGuest(sheet) : null;
+  return {
+    error: null,
+    from: `${hostName} via Regibee`,
+    ...dayBeforeReminderEmail({ ...host.event, day_before_note: note || null }, hostName, {
+      name: "Guest",
+      token: "preview",
+      signups: ids.flatMap((id) => (claims?.get(id) ?? []).map(describeClaim)),
+    }),
+  };
 }
 
 /**

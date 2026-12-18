@@ -2,7 +2,8 @@
 // on the Messages tab: the website's DayBeforeDialog
 // (src/components/day-before-dialog.tsx). Its words are set, so each guest
 // gets the event as it is that day and what they signed up for. The host can
-// add a note, leave guests out, or turn it off.
+// add a note, leave guests out, or turn it off, and sees the email under it as
+// they type.
 
 import { router, Stack } from "expo-router";
 import { useState } from "react";
@@ -107,10 +108,12 @@ function NoteForm({ data }: { data: EventPageData }) {
           maxLength={MAX_DAY_BEFORE_NOTE_LENGTH}
           placeholder="Parking is behind the building."
         />
-        {/* An older server can't draw it. The same one can't leave guests out. */}
-        {leavesOut ? (
-          <ActionEmailPreview action="emailPreviews.previewDayBefore" args={[event.id, { note, guestIds: first?.covers ?? [] }]} showSubject />
-        ) : null}
+        <ActionEmailPreview
+          action="emailPreviews.previewDayBeforeReminder"
+          args={[event.id, { note, guestIds: first?.covers ?? [] }]}
+          showSubject
+          hideIfMissing
+        />
       </KeyboardScrollView>
     </>
   );

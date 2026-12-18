@@ -74,7 +74,7 @@ import {
 } from "./events";
 import { hidesAddressUntilSignup, withAddressFor } from "./signups";
 import { privateDetailsHidden, seesFullAddress, withPrivateDetailsFor } from "./event-rsvp-rules";
-import type { ChangedPart } from "./event-updates";
+import { dayBeforeSubject, type ChangedPart } from "./event-updates";
 import { FROM, fromHost, hostReplyTo } from "./email-senders";
 import { defaultSendSubject, greetingName, sendFromName, sendGiftsPath, sendSubject, type SendKind } from "./event-sends";
 import type { EmailAllowance } from "./email-budget";
@@ -2083,6 +2083,28 @@ export async function sendSignupRemovedEmails(opts: {
   );
 }
 
+/** The day-before reminder as one guest gets it, for the send and the app's preview. */
+export function dayBeforeReminderEmail(
+  event: EventDetails,
+  hostName: string,
+  guest: { name: string; token: string; signups: string[] },
+): { subject: string; html: string } {
+  const shown = withAddressFor(event, guest.signups.length > 0);
+  return {
+    subject: dayBeforeSubject(event.title),
+    html: dayBeforeReminderHtml({
+      guestName: guest.name,
+      hostName,
+      event: eventEmailDetails(shown),
+      rsvpUrl: guestRsvpUrl(event.slug, guest.token),
+      calendarUrl: googleCalendarUrl(shown, `${siteUrl()}/e/${event.slug}`),
+      icsUrl: calendarFileUrl(event.slug, guest.token),
+      signups: guest.signups,
+      note: event.day_before_note,
+    }),
+  };
+}
+
 /**
  * The day before the event, to everyone going. Returns how many were sent,
  * and the addresses whose email certainly didn't go (notTaken).
@@ -2094,26 +2116,12 @@ export async function sendDayBeforeReminders(opts: {
   replyTo: string | null;
   guests: ({ name: string; token: string; signups: string[] } & PushGuest)[];
 }): Promise<{ sent: number; unsent: string[] }> {
-  const eventUrl = `${siteUrl()}/e/${opts.event.slug}`;
   const { sent, unsent } = await sendGuestEmails(
-    opts.guests.map((guest) => {
-      const event = withAddressFor(opts.event, guest.signups.length > 0);
-      return {
-        to: guest.email,
-        profile_id: guest.profile_id,
-        subject: `Tomorrow: ${opts.event.title}`,
-        html: dayBeforeReminderHtml({
-          guestName: guest.name,
-          hostName: opts.hostName,
-          event: eventEmailDetails(event),
-          rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
-          calendarUrl: googleCalendarUrl(event, eventUrl),
-          icsUrl: calendarFileUrl(opts.event.slug, guest.token),
-          signups: guest.signups,
-          note: opts.event.day_before_note,
-        }),
-      };
-    }),
+    opts.guests.map((guest) => ({
+      to: guest.email,
+      profile_id: guest.profile_id,
+      ...dayBeforeReminderEmail(opts.event, opts.hostName, guest),
+    })),
     { ...opts, push: { notice: dayBeforePush(opts.event, formatEventTime(opts.event)), kind: "day_before" } },
   );
   return { sent, unsent };

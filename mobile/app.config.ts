@@ -19,14 +19,21 @@ const readProductInSafari = `
     } catch (error) {}
 `;
 
-// Links to these website pages open the Android app instead of the browser
-// (Android App Links), in its in-app page (src/app/web.tsx). They are the
-// guest and follower pages in WEB_VIEW_PATHS (src/lib/in-app.ts on the
-// website), without the privacy policy. Android checks that the app may claim
-// them against https://www.regibee.com/.well-known/assetlinks.json
-// (public/.well-known/assetlinks.json on the website), which lists the keys
-// the app is signed with. Only www.regibee.com: regibee.com redirects there,
-// and Android doesn't follow redirects when it checks.
+// Links to these website pages open the app instead of the browser, on the
+// page's own screen or in the web view (src/app/+native-intent.ts). They are
+// the guest and follower pages in WEB_VIEW_PATHS (src/lib/in-app.ts on the
+// website), without the privacy policy.
+//
+// - Android (App Links) reads the paths from here. It checks that the app may
+//   claim them against public/.well-known/assetlinks.json on the website,
+//   which lists the keys the app is signed with.
+// - iPhones (Universal Links) read the paths from the website instead, in
+//   public/.well-known/apple-app-site-association. The app only names the
+//   domain (ios.associatedDomains below). A new path goes in both places, and
+//   tests/app-links.test.ts fails when they differ.
+//
+// Only www.regibee.com: regibee.com redirects there, and neither phone follows
+// redirects when it checks.
 const APP_LINK_PATHS = ["/r/", "/e/", "/u/", "/group-gift/", "/invite/", "/host-invite/", "/follow-invite/", "/list-request/", "/address-request/"];
 
 const config: ExpoConfig = {
@@ -49,6 +56,8 @@ const config: ExpoConfig = {
     // Sign in with Apple (src/lib/social-sign-in.ts). EAS turns the capability
     // on for the bundle id when it builds.
     usesAppleSignIn: true,
+    // Universal Links (see APP_LINK_PATHS above).
+    associatedDomains: ["applinks:www.regibee.com"],
   },
   android: {
     package: "com.regibee.app",
