@@ -7,7 +7,7 @@ import { isUuid } from "@/lib/extension";
 import { isRegistryManager } from "@/lib/extension-server";
 import { senderName } from "@/lib/event-sends-server";
 import { claimsByGuest, hidesAddressUntilSignup } from "@/lib/signups";
-import { eventChangeEmail, giftThanksParts, guestRsvpUrl } from "@/lib/email";
+import { dayBeforeReminderEmail, eventChangeEmail, giftThanksParts, guestRsvpUrl } from "@/lib/email";
 import { MAX_THANKS_LENGTH, thanksSubject } from "@/lib/gift-thanks";
 import { giftToThank } from "@/lib/gift-thanks-server";
 import {
@@ -31,6 +31,7 @@ import {
 import { readCoHostRole } from "@/lib/event-host-roles";
 import { withStopped } from "@/lib/email-bounces";
 import {
+  MAX_DAY_BEFORE_NOTE_LENGTH,
   MAX_MESSAGE_BODY_LENGTH,
   MAX_MESSAGE_SUBJECT_LENGTH,
   changeRecipients,
@@ -137,6 +138,28 @@ export async function previewEventChange(
     if (email) return { error: null, from: host.from, ...email };
   }
   return { error: "Nobody here gets an email." };
+}
+
+/**
+ * The reminder everyone going gets the day before, with the note typed so far
+ * (saveDayBeforeReminder), as a guest who hasn't signed up for anything gets
+ * it. On a meal train, that guest doesn't see the address.
+ */
+export async function previewDayBeforeReminder(eventId: string, input: { note?: string | null }): Promise<Result> {
+  const host = await hostOf(eventId);
+  if (host.error !== null) return { error: host.error };
+  // It goes by itself, in the owner's name when the event names no host, whoever is looking.
+  const hostName = await senderName(host.event, null);
+  const note = typeof input?.note === "string" ? input.note.trim().slice(0, MAX_DAY_BEFORE_NOTE_LENGTH) : "";
+  return {
+    error: null,
+    from: `${hostName} via Regibee`,
+    ...dayBeforeReminderEmail({ ...host.event, day_before_note: note || null }, hostName, {
+      name: "Guest",
+      token: "preview",
+      signups: [],
+    }),
+  };
 }
 
 /**
