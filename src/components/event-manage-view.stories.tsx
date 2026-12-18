@@ -32,7 +32,9 @@ const page = {
   replyToEmail: "venue@example.com",
   // A co-host who can only view gets no RSVP links or phone numbers.
   guests: sampleGuests.map((g) => ({ ...guestForHost(g), token: "", phone: null })),
-  registries: [{ id: "list-1", slug: "remi-max-s-baby-registry-k7m2p9qx4tab", title: "Remi & Max's Baby Registry", honoree: null }],
+  registries: [
+    { id: "list-1", slug: "remi-max-s-baby-registry-k7m2p9qx4tab", title: "Remi & Max's Baby Registry", honoree: "Remi & Max", eventCanHide: false, isRegistry: true },
+  ],
   exchange: null,
   exchangeStatus: null,
   exclusions: [],
@@ -213,9 +215,50 @@ export const SettingsViewOnlyCoHost: Story = {
   },
 };
 
+/**
+ * A baby shower with its registry: the tab is called Registry, and there's no
+ * gift exchange to set up. The note about gifts says where guests see it.
+ */
+export const RegistryTab: Story = {
+  args: { data: { ...ownerPage, event: { ...ownerPage.event, gift_note: null } } },
+  parameters: onTab("gifts"),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const tabs = within(canvas.getByRole("navigation", { name: "Event" }));
+    await expect(tabs.getByRole("link", { name: "Registry" })).toHaveAttribute("aria-current", "page");
+    await expect(tabs.queryByRole("link", { name: "Gifts" })).toBeNull();
+    await expect(
+      canvas.getByText(
+        "Like “Gifts are optional.” Guests see this on the invitation, above the registry, and in invitation emails.",
+      ),
+    ).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Add a note" })).toBeVisible();
+    await expect(canvas.queryByRole("link", { name: "Set up" })).toBeNull();
+  },
+};
+
+/** With a note, it comes first, as guests see it. */
 export const GiftsTab: Story = {
   args: { data: { ...ownerPage, event: { ...ownerPage.event, gift_note: "Bring a favorite children's book instead of a card." } } },
-  parameters: { ...onTab("gifts"), storyScreenshot: { skip: true } },
+  parameters: onTab("gifts"),
+};
+
+/** Christmas with no list yet: guests might give each other gifts, so the tab offers an exchange. */
+export const GiftsTabOffersExchange: Story = {
+  args: {
+    data: {
+      ...ownerPage,
+      event: { ...ownerPage.event, event_type: "christmas", title: "Christmas at Grandma's", gift_note: null },
+      typeLabel: "Christmas",
+      registries: [],
+    } as unknown as EventPageData,
+  },
+  parameters: onTab("gifts"),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: "Set up" })).toBeVisible();
+    await expect(within(canvas.getByRole("navigation", { name: "Event" })).getByRole("link", { name: "Gifts" })).toBeVisible();
+  },
 };
 
 /** Someone was asked to make a list and hasn't yet. Cancelling the request asks first. */

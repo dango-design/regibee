@@ -657,13 +657,23 @@ export function followInviteSubject(inviterName: string): string {
 
 export function followInviteHtml(opts: {
   inviterName: string;
+  /**
+   * The inviter's confirmed address. Anyone can sign up with any name, so this
+   * is how the reader can tell who's really asking.
+   */
+  inviterEmail: string | null;
   inviteUrl: string;
 }): string {
   const name = escapeHtml(opts.inviterName);
   return emailLayout({
     preheader: "Regibee is a gift list for babies, birthdays and other occasions.",
     heading: `${opts.inviterName} wants to follow you on Regibee`,
-    body: `
+    body: `${
+      opts.inviterEmail
+        ? `
+      <p>${name}'s email address is <strong>${escapeHtml(opts.inviterEmail)}</strong>. Anyone can sign up with any name, so check that you know this address before you say yes.</p>`
+        : ""
+    }
       <p>Regibee is a gift list for babies, birthdays and other occasions. If you say yes, ${name} will see the lists you choose to show on your profile.</p>
       <p>You can say yes with a free account, and remove them as a follower whenever you like.</p>
       ${emailButton(opts.inviteUrl, "See the invite")}

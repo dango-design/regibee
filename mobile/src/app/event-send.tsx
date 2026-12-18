@@ -521,7 +521,7 @@ function Composer({
                 />
               ) : null}
               {context.hasGifts && !hasLists && !saveTheDate ? (
-                <SwitchRow label="Gift note" value={content.gifts} onValueChange={(on) => set("gifts", on)} />
+                <SwitchRow label="Note about gifts" value={content.gifts} onValueChange={(on) => set("gifts", on)} />
               ) : null}
               {setup.details.signup && !saveTheDate ? (
                 <SwitchRow label="Sign-ups" value={showsSendLine(content, "signup")} onValueChange={(on) => setLine("signup", on)} />

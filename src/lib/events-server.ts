@@ -6,6 +6,7 @@ import { splitEventFamilies } from "@/lib/household-split-server";
 import { bandIcon, eventBandLook, eventDesign, type EventBandLook } from "@/lib/event-design";
 import { LIST_LOOK_COLUMNS, listLook, type ListLook, type PickableList } from "@/lib/list-look";
 import { eventCanHide, giftStatusHiddenFrom, reservationsHiddenFrom, type HoldableList } from "@/lib/gifts";
+import { isRegistry } from "@/lib/occasions";
 import { itemsHiddenFromOwner, loadItemsForLists } from "@/lib/list-items";
 import { givenOnElfster } from "@/lib/elfster-sync-server";
 import { listPreview, type PreviewItem } from "@/lib/event-list-preview";
@@ -55,6 +56,7 @@ export async function getManageableRegistries(userId: string): Promise<PickableL
     title: row.title,
     look: listLook(row),
     eventCanHide: eventCanHide(row),
+    isRegistry: isRegistry(row.registry_type, row.event_type),
   }));
 }
 
@@ -514,6 +516,8 @@ export interface EventRegistry extends LinkedRegistry {
   look?: ListLook;
   /** An event can hide its gifts (eventCanHide in src/lib/gifts.ts). For hosts, not guests. */
   eventCanHide: boolean;
+  /** A baby or wedding registry, or a list for a new home (isRegistry in src/lib/occasions.ts). For hosts, not guests. */
+  isRegistry: boolean;
   /** A few gifts that are still needed, for the preview. */
   items: InvitationItem[];
   /** How many items still need a giver. */
@@ -583,6 +587,7 @@ export async function getEventRegistries(
     photo_url: row.registries!.photo_url,
     look: listLook(row.registries!),
     eventCanHide: eventCanHide(row.registries!),
+    isRegistry: isRegistry(row.registries!.registry_type, row.registries!.event_type),
     linked_by: row.linked_by,
     items: [],
     itemsLeft: 0,
@@ -669,7 +674,7 @@ export async function getEventRegistries(
  */
 export async function resolveRegistryLink(
   input: string,
-): Promise<{ id: string; slug: string; title: string; honoree: string | null; eventCanHide: boolean } | null> {
+): Promise<{ id: string; slug: string; title: string; honoree: string | null; eventCanHide: boolean; isRegistry: boolean } | null> {
   const slug = registrySlugFromLink(input);
   if (!slug) return null;
   const list = await findListBySlug(slug);
@@ -688,6 +693,7 @@ export async function resolveRegistryLink(
     title: data.title,
     honoree: data.honoree_names?.trim() || data.parent_names?.trim() || null,
     eventCanHide: eventCanHide(data),
+    isRegistry: isRegistry(data.registry_type, data.event_type),
   };
 }
 
