@@ -3,6 +3,7 @@
 // reserved, on the dashboard, the registry page, its public page and in
 // emails. Guests and co-managers still see everything.
 
+import type { Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "./test";
 import {
@@ -23,6 +24,15 @@ import { localSupabase } from "./local-supabase";
 async function settingsOf(registryId: string) {
   const { data } = await db.from("registries").select("settings").eq("id", registryId).single();
   return (data?.settings ?? {}) as Record<string, unknown>;
+}
+
+/** Opens the Saved tab on its Gifted items, or on the ones still wanted. */
+async function openSaved(page: Page, filter: "Still wanted" | "Gifted") {
+  await page.goto("/dashboard/saved");
+  const button = page.getByRole("radio", { name: new RegExp(`^${filter}`) });
+  await waitForReact(button);
+  await button.click();
+  await expect(button).toBeChecked();
 }
 
 test("a wishlist added to a gift exchange hides reservations from its owner only", async ({ browser }) => {
@@ -165,14 +175,24 @@ test("a hidden list's card counts the gifts its event revealed, not newer ones (
   await page.goto("/dashboard/lists");
   await expect(page.getByText("What's been reserved is hidden from you")).toBeVisible();
   await expect(page.getByText(/of 2 gifted/)).toHaveCount(0);
+  await openSaved(page, "Still wanted");
+  await expect(page.getByRole("heading", { name: item.title })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mittens" })).toBeVisible();
 
   // Once it's over, the gift from before it counts. The new one doesn't.
   await db.from("events").update({ event_date: daysAgo(2).slice(0, 10) }).eq("id", event.id);
-  await page.reload();
+  await page.goto("/dashboard/lists");
   await expect(page.getByText("1 of 2 gifted")).toBeVisible();
   await expect(page.getByText("New gifts hidden")).toBeVisible();
   await page.goto("/dashboard");
   await expect(page.getByText("1 of 2 gifted")).toBeVisible();
+  // The Saved tab says the same.
+  await openSaved(page, "Gifted");
+  await expect(page.getByRole("heading", { name: item.title })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mittens" })).toHaveCount(0);
+  await openSaved(page, "Still wanted");
+  await expect(page.getByRole("heading", { name: "Mittens" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: item.title })).toHaveCount(0);
   // The daily job reads every past event, and other tests run it.
   await db.from("events").delete().eq("id", event.id);
 });
@@ -224,12 +244,16 @@ test("a gift on two hidden lists waits while the other list has an event coming"
   await expect(page.getByText("Glinda Guest")).toHaveCount(0);
   await page.goto("/dashboard/lists");
   await expect(page.getByText("What's been reserved is hidden from you")).toHaveCount(2);
+  await openSaved(page, "Still wanted");
+  await expect(page.getByRole("heading", { name: scarf.title })).toBeVisible();
 
   // With the birthday off, its list has nothing coming and holds nothing back.
   await db.from("events").update({ cancelled_at: day(0) }).eq("id", next.id);
   expect(await giversSeen()).toEqual(["Glinda Guest"]);
-  await page.reload();
+  await page.goto("/dashboard/lists");
   await expect(page.getByText("1 of 1 gifted")).toHaveCount(1);
+  await openSaved(page, "Gifted");
+  await expect(page.getByRole("heading", { name: scarf.title })).toBeVisible();
   await page.goto(`/dashboard/registry/${christmas.id}?tab=purchases`);
   await expect(page.getByText("Glinda Guest").first()).toBeVisible();
   // The daily job reads every past event, and other tests run it.
@@ -294,4 +318,104 @@ test("an event's invitation doesn't show the owner what's been reserved on their
   const { data: session, error } = await app.auth.signInWithPassword({ email: hal.email, password: hal.password });
   if (error || !session.session) throw error ?? new Error("No session");
   expect(await itemsLeft(session.session.access_token)).toBe(2);
+});
+
+test("an owner's own guest view and invitation show the gifts their event revealed, not newer ones", async ({ page, request }) => {
+  const maya = await createAccount("Maya Owner");
+  const { registry, item: scarf } = await createWishlist(maya.id, { settings: { gift_visibility: "hidden", hide_reservations: true } });
+  const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  const added = async (title: string, extra: Record<string, unknown> = {}) => {
+    const { data, error } = await db
+      .from("registry_items")
+      .insert({ registry_id: registry.id, title, price: 20, quantity_needed: 1, ...extra })
+      .select("id")
+      .single();
+    if (error) throw error;
+    return data.id as string;
+  };
+  const mittens = await added("Mittens");
+  const teapot = await added("Teapot");
+  // Maya bought the lamp herself, and a guest covered it.
+  const lamp = await added("Lamp", { is_parent_purchased: true, quantity_fulfilled: 1 });
+  const { data: fund, error: fundError } = await db
+    .from("cash_funds")
+    .insert({ registry_id: registry.id, title: "Trip fund", goal_amount: 100, current_amount: 70 })
+    .select("id")
+    .single();
+  if (fundError) throw fundError;
+  const { event } = await createExchangeEvent(maya.id, [{ name: "Gus", email: uniqueEmail("gus") }]);
+  const { error: linkError } = await db
+    .from("event_registries")
+    .insert({ event_id: event.id, registry_id: registry.id, linked_by: maya.id });
+  if (linkError) throw linkError;
+
+  // The scarf, the lamp, $30 and a teapot someone is still buying came before
+  // the event. The mittens and $40 came after it.
+  const gift = { buyer_name: "Glinda Guest", status: "purchased", quantity: 1 };
+  const late = { buyer_name: "Newt Newcomer", status: "purchased", quantity: 1 };
+  for (const row of [
+    { ...gift, registry_item_id: scarf.id, created_at: daysAgo(4) },
+    { ...gift, registry_item_id: lamp, created_at: daysAgo(4) },
+    { ...gift, registry_item_id: teapot, created_at: daysAgo(4), status: "reserved", reserved_until: daysAgo(-3) },
+    { ...gift, cash_fund_id: fund.id, amount: 30, created_at: daysAgo(4) },
+    { ...late, registry_item_id: mittens, created_at: daysAgo(0) },
+    { ...late, cash_fund_id: fund.id, amount: 40, created_at: daysAgo(0) },
+  ]) {
+    const { error } = await db.from("purchases").insert(row);
+    if (error) throw error;
+  }
+  await db.from("registry_items").update({ quantity_fulfilled: 1 }).in("id", [scarf.id, mittens, teapot]);
+
+  const { apiUrl, anonKey } = localSupabase();
+  const app = createClient(apiUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: session, error } = await app.auth.signInWithPassword({ email: maya.email, password: maya.password });
+  if (error || !session.session) throw error ?? new Error("No session");
+  const token = session.session.access_token;
+  const load = async (loader: string, args: unknown[], as: string | null = token) => {
+    const response = await request.post("/api/app/data", {
+      headers: as ? { Authorization: `Bearer ${as}` } : {},
+      data: { loader, args },
+    });
+    expect(response.ok()).toBe(true);
+    return (await response.json()).data;
+  };
+  /** What the list's guest page says is taken. */
+  const taken = async (as: string | null = token) => {
+    const list = await load("publicList", [registry.slug], as);
+    return {
+      gifted: (list.items as { id: string; quantity_fulfilled: number; is_parent_purchased: boolean }[])
+        .filter((i) => !i.is_parent_purchased && i.quantity_fulfilled > 0)
+        .map((i) => i.id)
+        .sort(),
+      reserved: Object.keys(list.reservedCounts),
+      covered: Object.keys(list.coverCounts),
+      fund: Number(list.cashFunds[0].current_amount),
+    };
+  };
+  const itemsLeft = async (as: string | null = token) =>
+    (await load("invitationPage", [event.slug, null], as)).registries.find((l: { slug: string }) => l.slug === registry.slug)
+      ?.itemsLeft;
+
+  // Before the event, nothing shows.
+  expect(await taken()).toEqual({ gifted: [], reserved: [], covered: [], fund: 0 });
+  expect(await itemsLeft()).toBe(3);
+
+  await db.from("events").update({ event_date: daysAgo(2).slice(0, 10) }).eq("id", event.id);
+  expect(await taken()).toEqual({ gifted: [scarf.id, teapot].sort(), reserved: [teapot], covered: [lamp], fund: 30 });
+  expect(await itemsLeft()).toBe(1);
+  // Guests see everything that's taken, as before.
+  expect(await taken(null)).toEqual({ gifted: [scarf.id, mittens, teapot].sort(), reserved: [teapot], covered: [lamp], fund: 70 });
+  expect(await itemsLeft(null)).toBe(0);
+
+  // The page says so without naming who gave it.
+  await signIn(page, maya);
+  await page.goto(`/r/${registry.slug}`);
+  await expect(page.getByText("New reservations are hidden from you")).toBeVisible();
+  await expect(page.getByText("Gifted", { exact: true })).toBeVisible();
+  await expect(page.getByText("Reserved by a guest")).toBeVisible();
+  await expect(page.getByText("1 of 1 available")).toHaveCount(1);
+  await expect(page.getByText(/Glinda|Newt/)).toHaveCount(0);
+
+  // The daily job reads every past event, and other tests run it.
+  await db.from("events").delete().eq("id", event.id);
 });

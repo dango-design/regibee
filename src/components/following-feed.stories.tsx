@@ -70,6 +70,7 @@ const meta: Meta<typeof FollowingFeed> = {
         friends: [remiAndMax],
       },
     ],
+    profilePath: "/u/dorothy-gale-d3r7k5ty9b",
     searchAction: mockSearch,
     inviteAction: mockInvite,
     people: [

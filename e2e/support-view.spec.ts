@@ -266,7 +266,8 @@ test("the support team sees any account and list, read only, and each look is re
   await page.goto(`/support/users/${owner.id}`);
   await page.locator(`a[href="/support/users/${owner.id}/settings"]`).click();
   await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("Pia Owner");
+  // Not the address's "Name (optional)". The * marks a required field.
+  await expect(page.getByRole("textbox", { name: "Name *", exact: true })).toHaveValue("Pia Owner");
   await expect(page.getByRole("heading", { name: "Gift emails" })).toBeVisible();
   expect(await liveEditButtons(page)).toEqual([]);
 

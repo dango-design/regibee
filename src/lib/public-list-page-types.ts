@@ -125,7 +125,7 @@ export interface PublicListPageData {
   /** The person's sizes and likes, as far as the viewer may see them. Wishlists only. */
   giftProfile: GiftProfile | null;
   showBirthday: boolean;
-  /** The owner is looking and hides what's been reserved from themselves, so nothing shows as reserved. */
+  /** The owner is looking and hides what's been reserved from themselves, so only gifts already revealed to them show. */
   hideReservations: boolean;
   /** A gift exchange turned that on, not the owner. */
   hiddenByExchange: boolean;
@@ -133,6 +133,8 @@ export interface PublicListPageData {
   hiddenByEvent?: boolean;
   /** How much the list's owner sees. Missing from older servers. */
   giftVisibility?: GiftVisibility;
+  /** Some gifts hidden from the owner have been revealed, and show as taken. Missing from older servers. */
+  giftsRevealed?: boolean;
   categories: PublicListCategory[];
   items: PublicListItem[];
   cashFunds: PublicListFund[];

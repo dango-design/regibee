@@ -277,7 +277,7 @@ function SavedItems({ view, onView }: { view: View_; onView: (view: View_) => vo
             <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
               <Icon name="eyeSlash" size={15} color={theme.textTertiary} />
               <Text variant="footnote" tone="tertiary" style={{ flex: 1 }}>
-                On lists where you hide what&apos;s been reserved, items show as still wanted.
+                On lists where you hide what&apos;s been reserved, items show as still wanted until their gifts are revealed.
               </Text>
             </View>
           ) : null}

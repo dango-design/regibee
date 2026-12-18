@@ -3,13 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Logo } from "@/components/logo";
-import { TextArea } from "@/components/base/textarea/textarea";
+import { AddressFields } from "@/components/address-fields";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { answerFrom } from "@/lib/action-answer";
 import { declineAddressRequest, sendAddress } from "@/lib/actions/address-requests";
-import { MAX_ADDRESS_LENGTH, addressRequestPath, cleanAddress } from "@/lib/address-requests";
+import { addressRequestPath, cleanAddress } from "@/lib/address-requests";
 import type { AddressRequestView } from "@/lib/invite-page-types";
 
 /**
@@ -100,16 +100,7 @@ export function AddressRequestCard({
           Your address goes only to{" "}
           <span className="break-all font-semibold text-primary">{request.email}</span>. Check that you know them first.
         </div>
-        <TextArea
-          label="Your address"
-          name="address"
-          placeholder={"Remi & Max Porter\n123 Main Street, Apt 4B\nNew York, NY 10001"}
-          rows={4}
-          value={address}
-          onChange={setAddress}
-          maxLength={MAX_ADDRESS_LENGTH}
-          isRequired
-        />
+        <AddressFields label="Your address" hideLabel value={address} onChange={setAddress} isRequired />
         {!(request.saved && cleanAddress(address) === request.address) && (
           <Checkbox isSelected={save} onChange={setSave} label="Save it to my account for next time" />
         )}
