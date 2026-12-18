@@ -57,6 +57,12 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-18",
+    size: "small",
+    title: "The phone app can filter someone's list by store or price, and sort it",
+    app: { title: "Filter someone's list by store or price, and sort it" },
+  },
+  {
+    date: "2026-12-18",
     size: "big",
     icon: "friends",
     title: "Choose what each co-host can do",
