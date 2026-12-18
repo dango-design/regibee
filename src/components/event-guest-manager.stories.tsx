@@ -479,6 +479,32 @@ export const EditingGuestOnPhone: Story = {
 };
 
 /**
+ * The Edit form shows a phone number as the guest list does, without its +1.
+ * Changing only the name saves the number as it was, +1 included.
+ */
+export const EditingGuestWithPhone: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: {
+    guests: sampleGuests.map((g) => (g.id === "g1" ? { ...g, phone: "+14155550134" } : g)),
+    actions: { updateGuest: fn(async () => ({ error: null })) },
+  },
+  play: async ({ canvasElement, args }) => {
+    const dialog = await openEdit(within(canvasElement), "Glinda Upland");
+    await expect(dialog.getByRole("textbox", { name: /^Phone/ })).toHaveValue("(415) 555-0134");
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.type(dialog.getByRole("textbox", { name: "Name" }), " Jr");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(args.actions?.updateGuest).toHaveBeenCalledWith(
+        expect.anything(),
+        "g1",
+        expect.objectContaining({ name: "Glinda Upland Jr", phone: "+14155550134" }),
+      ),
+    );
+  },
+};
+
+/**
  * A host can let one guest RSVP for more or fewer people than the event's
  * limit: 1 to 9 people, or no limit. Elphaba's row says 4 people per RSVP,
  * and the host takes Glinda's limit off.

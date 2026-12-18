@@ -29,7 +29,7 @@ import type { EventPageData } from "@shared/events-page-types";
 import type { GuestTag } from "@shared/guest-tags";
 import { cleanHouseholdName, defaultHouseholdName, familyOf, firstName } from "@shared/households";
 import { setByHost, setByText } from "@shared/rsvp-changes";
-import { cleanPhone, MAX_PHONE_LENGTH } from "@shared/text-invites";
+import { cleanPhone, editedPhone, formatPhone, MAX_PHONE_LENGTH } from "@shared/text-invites";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { FamilyCard } from "@/components/event/family-card";
@@ -75,7 +75,7 @@ function GuestForm({
   const eventId = data.event.id;
   const [name, setName] = useState(guest.name);
   const [email, setEmail] = useState(guest.email ?? "");
-  const [phone, setPhone] = useState(guest.phone ?? "");
+  const [phone, setPhone] = useState(guest.phone ? formatPhone(guest.phone) : "");
   const [kid, setKid] = useState(Boolean(guest.is_kid));
   const [rsvpOpen, setRsvpOpen] = useState(false);
   const [rsvp, setRsvp] = useState<RsvpStatus>(guest.rsvp_status);
@@ -99,7 +99,7 @@ function GuestForm({
   const detailsChanged =
     name.trim() !== guest.name ||
     (!guest.from_account && (email.trim().toLowerCase() || null) !== guest.email) ||
-    (phone.trim() || null) !== (guest.phone ?? null) ||
+    editedPhone(phone, guest.phone) !== (guest.phone ?? null) ||
     (onTheirOwn && ownLimit !== (guest.max_party_size ?? null)) ||
     kid !== Boolean(guest.is_kid);
   const rsvpChanged = rsvpOpen && rsvp !== guest.rsvp_status;
@@ -128,7 +128,7 @@ function GuestForm({
         await run("events.updateEventGuest", eventId, guest.id, {
           name: name.trim(),
           email: email.trim() || null,
-          phone: phone.trim() || null,
+          phone: editedPhone(phone, guest.phone),
           maxPartySize: onTheirOwn ? ownLimit : (guest.max_party_size ?? null),
           kid,
         });

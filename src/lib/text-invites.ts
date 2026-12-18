@@ -32,6 +32,23 @@ export function formatPhone(phone: string): string {
   return `(${us.slice(0, 3)}) ${us.slice(3, 6)}-${us.slice(6)}`;
 }
 
+/**
+ * The number to save from an Edit guest form, whose phone box opens with
+ * formatPhone(saved). Returns the saved number when the digits haven't
+ * changed, so compare the two to see if the host edited it. formatPhone hides
+ * a +1, so a new 10-digit number keeps the one the saved number had. A number
+ * cleanPhone can't read comes back as typed, for the save to refuse.
+ */
+export function editedPhone(typed: string, saved: string | null | undefined): string | null {
+  const text = typed.trim();
+  if (!text) return null;
+  if (saved && text === formatPhone(saved)) return saved;
+  const cleaned = cleanPhone(text);
+  if (cleaned === null || cleaned === "invalid") return text;
+  const hiddenCode = saved && formatPhone(saved) !== saved ? saved.match(/^\+?1(?=\d{10}$)/)?.[0] : undefined;
+  return hiddenCode && /^\d{10}$/.test(cleaned) ? `${hiddenCode}${cleaned}` : cleaned;
+}
+
 /** The text the host sends: who's inviting them, to what, and their own link. */
 export function textInviteMessage(opts: { eventTitle: string; hostName: string | null; url: string }): string {
   const from = opts.hostName?.trim() ? `${opts.hostName.trim()} invited you to ${opts.eventTitle}!` : `You're invited to ${opts.eventTitle}!`;
