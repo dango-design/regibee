@@ -45,9 +45,18 @@ export function composerConfirm(opts: {
   names: string[];
   subject: string;
   when?: string | null;
+  /** For a scheduled send to a group: "Everyone going". Who's in it can change before it goes. */
+  group?: string | null;
 }): SendConfirm {
   const kind = opts.kind.toLowerCase();
   const count = opts.names.length;
+  if (opts.when && opts.group) {
+    return {
+      title: `Schedule this ${kind}?`,
+      rows: [{ label: "To", value: `${opts.group}, ${count} now` }, ...rows([], 0, opts.subject, opts.when)],
+      confirmLabel: "Schedule",
+    };
+  }
   return {
     title: opts.when ? `Schedule this ${kind} for ${guestsWord(count)}?` : `Send this ${kind} to ${guestsWord(count)}?`,
     rows: rows(opts.names, count, opts.subject, opts.when),

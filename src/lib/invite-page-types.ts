@@ -7,6 +7,7 @@
 // imports, so the app can share it through its @shared/* path.
 
 import type { AddressRequestStatus } from "./address-requests";
+import type { CoHostRole } from "./event-host-roles";
 import type { EventDetails } from "./events";
 import type { HeaderChoice } from "./list-headers";
 import type { ListLook } from "./list-look";
@@ -50,8 +51,10 @@ export type HostInvitePage =
       signedIn: boolean;
       event: EventCoverData;
       inviter: InvitePerson;
-      /** They'll see the event but can't change it. */
+      /** They'll see the event but can't change it. For app builds from before `role`. */
       viewOnly: boolean;
+      /** What they'll be able to do. Missing from older servers. */
+      role?: CoHostRole;
     };
 
 export type FollowInviteView = "signed-out" | "open" | "own" | "answered" | "expired" | "invalid";

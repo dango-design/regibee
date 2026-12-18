@@ -164,10 +164,11 @@ test("Messages names who got each email, and a click opens it", async ({ page })
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
 
   const invitation = page.getByRole("listitem").filter({ hasText: "Come play" });
-  await expect(invitation).toContainText("Glinda Upland, Nessa Thropp and Boq Woodsman");
-  await expect(invitation).toContainText("1 of 3 may have opened");
+  for (const guest of [glinda, nessa, boq]) await expect(invitation).toContainText(guest.name);
+  // Someone who viewed their invitation counts as having opened the email.
+  await expect(invitation).toContainText("3 may have opened");
   // Anywhere on the row opens the email, with how it went for each guest.
-  await invitation.getByText("1 of 3 may have opened").click({ force: true });
+  await invitation.getByText(/3 may have opened/).click({ force: true });
   const email = page.getByRole("dialog", { name: "Come play" });
   await expect(email.getByTitle("The email")).toBeVisible();
   await expect(email.getByRole("listitem").filter({ hasText: "Glinda" })).toContainText("May have opened");
@@ -176,11 +177,11 @@ test("Messages names who got each email, and a click opens it", async ({ page })
   await expect(email).toBeHidden();
 
   const message = page.getByRole("listitem").filter({ hasText: "Parking" });
-  await expect(message).toContainText("To Glinda Upland");
+  await expect(message).toContainText("Glinda Upland");
   await expect(message).toContainText("On the invitation");
 
   // Everyone who answered did so after the new date, so nobody sees its line.
-  const change = page.getByRole("listitem").filter({ hasText: "Automatic update" });
+  const change = page.getByRole("listitem").filter({ hasText: "New date" });
   await expect(change).toContainText("Not on the invitation now");
   await change.getByRole("button", { name: 'More actions for "New date"' }).click();
   await expect(page.getByRole("menuitem", { name: "Edit" })).toHaveCount(0);

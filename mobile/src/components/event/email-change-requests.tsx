@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { canChangeGuest, pageRole } from "@shared/event-host-roles";
 import type { EventGuest } from "@shared/events";
 import type { EventPageData } from "@shared/events-page-types";
 import { emailChangeRequests } from "@shared/guest-email-change";
@@ -79,7 +80,7 @@ export function EmailChangeRequests({ data, viewOnly = false }: { data: EventPag
                     {guest.email ? "→ " : ""}
                     {guest.requested_email}
                   </Text>
-                  {viewOnly ? null : (
+                  {viewOnly || !canChangeGuest(pageRole(data), guest) ? null : (
                     <View style={{ flexDirection: "row", gap: spacing.sm, marginTop: spacing.xs }}>
                       <Button
                         title="Decline"

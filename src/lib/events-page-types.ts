@@ -132,7 +132,8 @@ export interface EventPageData {
   /**
    * The viewer's part: "owner", or their role as a co-host
    * (src/lib/event-host-roles.ts). With "view", the page shows everything
-   * read-only. Missing from older servers, where every co-host could edit.
+   * read-only. With "add_guests", each guest's `can_change` says whether it's
+   * one they added. Missing from older servers, where every co-host could edit.
    */
   role?: EventHostRole;
   viewerId: string;
@@ -210,10 +211,17 @@ export interface EventPageData {
   /** The invitation's comment wall, for the host to read, post on and tidy. Null with comments off. */
   comments?: InvitationComments | null;
   /**
-   * The emails hosts sent to picked guests, newest first: drafts, scheduled
-   * and sent (src/lib/event-sends.ts). Missing from older servers.
+   * The invitations, save the dates and reminders hosts sent, newest first:
+   * drafts, scheduled and sent (src/lib/event-sends.ts). Missing from older servers.
    */
   sends?: EventSendSummary[];
+  /**
+   * The messages hosts wrote in the composer, the same way. They're apart
+   * from `sends`, since app builds from before them only know its three
+   * kinds. Those builds see a message once it's sent, in `messages`. Missing
+   * from older servers.
+   */
+  messageSends?: EventSendSummary[];
   /** What the composer needs to draw the email and offer its choices. Missing from older servers. */
   sendSetup?: SendSetup;
 }

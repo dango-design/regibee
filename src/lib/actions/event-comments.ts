@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { findEventBySlug } from "@/lib/event-links";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { eventHostIds, getEventForEditor } from "@/lib/events-server";
+import { eventHostIds, getEventForGuestManager } from "@/lib/events-server";
 import { getSessionUser } from "@/lib/viewer";
 import { track } from "@/lib/analytics-server";
 import { tellAboutReply } from "@/lib/comment-replies-server";
@@ -70,7 +70,7 @@ async function findPoster(input: EventCommentInput): Promise<Poster | { error: s
   }
 
   const user = await getSessionUser();
-  if (!user || !(await getEventForEditor(event.id, user.id))) {
+  if (!user || !(await getEventForGuestManager(event.id, user.id))) {
     return { error: "Open the link in your invitation to post." };
   }
   const { data: profile } = await supabaseAdmin.from("profiles").select("full_name").eq("id", user.id).maybeSingle();
@@ -202,7 +202,7 @@ export async function deleteEventComment(input: EventCommentInput & { commentId:
   // A host can delete any comment on their event, from the invitation or
   // their own page, even with comments turned off since.
   const user = await getSessionUser();
-  const isHost = Boolean(user && (await getEventForEditor(event.id, user.id)));
+  const isHost = Boolean(user && (await getEventForGuestManager(event.id, user.id)));
   let allowed = isHost;
   if (!allowed && input.token) {
     const { data: guest } = await supabaseAdmin
@@ -224,7 +224,7 @@ export async function deleteEventComment(input: EventCommentInput & { commentId:
 /**
  * Adds the viewer's emoji to a comment, their own included, or takes it away if
  * they'd already added it. Anyone who can post can react: a guest on their
- * own link, or a host who can edit. Hands back the comment's reactions as
+ * own link, or a host who manages the guests. Hands back the comment's reactions as
  * the viewer now sees them.
  */
 export async function toggleCommentReaction(

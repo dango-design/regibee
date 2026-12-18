@@ -26,7 +26,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { deletePhrase } from "@shared/delete-confirmation";
 import { eventBandLook } from "@shared/event-design";
-import { canEditEvent, pageRole } from "@shared/event-host-roles";
+import { canEditEvent, pageRole, roleNotice } from "@shared/event-host-roles";
 import { giftsTabLabel } from "@shared/event-gifts";
 import { eventTabs, readEventTab, type EventTab } from "@shared/event-tabs";
 import { usuallyHasGifts } from "@shared/occasions";
@@ -43,8 +43,7 @@ import { useEventBand } from "@/components/event/event-band";
 import { EventHostBand } from "@/components/event/host-band";
 import { EventHostTabs } from "@/components/event/host-tabs";
 import { HostsPanel } from "@/components/event/hosts-panel";
-import { MessagesPanel } from "@/components/event/messages-panel";
-import { SendsPanel } from "@/components/event/sends-panel";
+import { MessageTimeline } from "@/components/event/message-timeline";
 import { OverviewPanel } from "@/components/event/overview-panel";
 import { SettingsPanel } from "@/components/event/settings-panel";
 import { SignupPanel, SignupStarter } from "@/components/event/signup-panel";
@@ -100,9 +99,13 @@ function EventHostScreen({
   const { event } = data;
   const band = useEventBand({ ...event, look: eventBandLook(event) });
   const cancelled = Boolean(event.cancelled_at);
-  // A co-host who can only view sees the screen read-only, like the website:
-  // what only leads to changes is left out, and the panels can't be tapped.
-  const viewOnly = !canEditEvent(pageRole(data));
+  // A co-host who can't edit the event sees the screen read-only, like the
+  // website: what only leads to changes is left out, and the panels can't be
+  // tapped. One who can add or manage guests still has what their role lets
+  // them do on the Guests and Messages tabs (@shared/event-host-roles).
+  const role = pageRole(data);
+  const viewOnly = !canEditEvent(role);
+  const notice = roleNotice(role);
   // Guests who get the "cancelled" email. A cancelled event emails nobody when it's deleted.
   const cancellationCount = cancellationRecipients(data.event, data.guests).length;
   // And how many more would, but for addresses Regibee stopped emailing.
@@ -221,14 +224,8 @@ function EventHostScreen({
       />
     ),
     guests: <GuestsPanel data={data} />,
-    messages: (
-      <View style={{ gap: spacing.lg }}>
-        {/* Invitations and reminders sent to picked guests. Older websites don't send them.
-            It isn't read-only for a co-host who can only view: they can still see the sent emails. */}
-        {data.sendSetup ? <SendsPanel data={data} viewOnly={viewOnly} onChangeReminder={() => openTab("settings")} /> : null}
-        <MessagesPanel data={data} viewOnly={viewOnly} onChangeReminder={() => openTab("settings")} />
-      </View>
-    ),
+    // It isn't read-only for a co-host who can only view: they can still open the sent emails.
+    messages: <MessageTimeline data={data} />,
     signups: data.signupSheet ? (
       <ReadOnlyView on={viewOnly}>
         <SignupPanel data={data} />
@@ -315,10 +312,10 @@ function EventHostScreen({
         {/* At least a screen tall, so a short tab can still scroll its tabs up to the header. */}
         <View style={[column(pageWidth), { paddingTop: spacing.lg, gap: spacing.lg, minHeight: screen.height - insets.top - 44 - 49 }]}>
           {update === "failed" ? <UpdateFailedNotice onRetry={() => page.refetch()} /> : null}
-          {viewOnly ? (
+          {notice ? (
             <Card>
               <Text variant="footnote" tone="secondary">
-                You can see this event but not change it. Ask the owner if you need to edit.
+                {notice}
               </Text>
             </Card>
           ) : null}

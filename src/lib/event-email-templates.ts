@@ -16,6 +16,7 @@ import {
   escapeHtml,
   multiline,
 } from "./email-font.ts";
+import type { CoHostRole } from "./event-host-roles.ts";
 
 /** Tells a registry's owners that someone linked it to their event. */
 export function registryLinkedHtml(opts: {
@@ -45,28 +46,33 @@ export function coHostInviteSubject(inviterName: string, eventTitle: string): st
   return `${inviterName} asked you to co-host ${eventTitle}`;
 }
 
+/** What each role lets a co-host do, in their invitation. */
+const CO_HOST_INVITE_LINES: Record<CoHostRole, string> = {
+  view: "You'll see the guest list and RSVPs as they come in. You won't be able to change the event or message guests.",
+  add_guests:
+    "You can add guests, send them invitations and reminders, and change the ones you added. You'll see everyone's RSVPs as they come in.",
+  manage_guests:
+    "You can add guests, change anyone on the guest list, send invitations, reminders and messages, and see RSVPs. You won't be able to change the event itself.",
+  edit: "Co-hosts can edit the event, add guests, send invitations and reminders, see RSVPs and draw names.",
+};
+
 /** Invites someone to co-host an event. */
 export function coHostInviteHtml(opts: {
   inviterName: string;
   eventTitle: string;
   inviteUrl: string;
-  /** "view" for a co-host who can only see the event. Missing means "edit". */
-  role?: "edit" | "view";
+  /** What they'll be able to do (src/lib/event-host-roles.ts). Missing means "edit". */
+  role?: CoHostRole;
 }): string {
-  const viewOnly = opts.role === "view";
   return emailLayout({
-    preheader: viewOnly
+    preheader: opts.role === "view"
       ? `${opts.inviterName} asked you to follow along as a co-host on Regibee.`
       : `${opts.inviterName} asked you to co-host on Regibee.`,
     eyebrow: `From ${opts.inviterName}`,
     heading: `Co-host ${opts.eventTitle}`,
     body: `
       <p><strong>${escapeHtml(opts.inviterName)}</strong> asked you to co-host <strong>${escapeHtml(opts.eventTitle)}</strong>.</p>
-      <p>${
-        viewOnly
-          ? "You'll see the guest list and RSVPs as they come in. You won't be able to change the event or message guests."
-          : "Co-hosts can edit the event, add guests, send invitations and reminders, see RSVPs and draw names."
-      }</p>
+      <p>${CO_HOST_INVITE_LINES[opts.role ?? "edit"]}</p>
       ${emailButton(opts.inviteUrl, "Co-host this event")}
       ${emailCopyLink(opts.inviteUrl)}`,
     footer: `You're getting this because ${escapeHtml(opts.inviterName)} entered your email address on Regibee. The invitation expires in 14 days. If you don't know them, you can ignore this email.`,

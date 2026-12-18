@@ -12,7 +12,8 @@ import type { EventTab } from "@shared/event-tabs";
 import { dateIn } from "@shared/event-updates";
 import { appleMapsUrl, formatEventDate, mapsUrl, RSVP_LABELS, summarizeRsvps } from "@shared/events";
 import type { EventPageData } from "@shared/events-page-types";
-import { hostTodos, latestReplies } from "@shared/host-todos";
+import { hostTodosFor, latestReplies } from "@shared/host-todos";
+import { pageRole } from "@shared/event-host-roles";
 import { guestPageNoun } from "@shared/occasions";
 
 import { Icon } from "@/components/icon";
@@ -50,7 +51,7 @@ export function OverviewPanel({
   signupStarter,
 }: {
   data: EventPageData;
-  /** A co-host who can only view: no to-dos, and nothing that leads to a change. */
+  /** A co-host who can't edit the event: nothing that leads to a change of it. */
   viewOnly: boolean;
   /** Room for the invitation in a column beside the rest. */
   wide: boolean;
@@ -71,7 +72,7 @@ export function OverviewPanel({
   const { event, guests } = data;
   const requests = data.requests ?? [];
   const summary = summarizeRsvps(guests);
-  const todos = viewOnly ? [] : hostTodos({ event, guests, requests, needsGifts, drawStale: Boolean(data.exchangeStatus?.stale) });
+  const todos = hostTodosFor(pageRole(data), { event, guests, requests, needsGifts, drawStale: Boolean(data.exchangeStatus?.stale) });
   const replies = latestReplies(guests);
   const capacity = event.capacity ?? null;
   const spotsLeft = spotsLeftFor(event.capacity, guests);

@@ -19,7 +19,8 @@ import {
   type GiftExchange,
 } from "@/lib/events";
 import { ACTIVITY_ID } from "@/lib/guest-activity";
-import { hostTodos, latestReplies } from "@/lib/host-todos";
+import type { EventHostRole } from "@/lib/event-host-roles";
+import { hostTodosFor, latestReplies } from "@/lib/host-todos";
 import { guestPageNoun } from "@/lib/occasions";
 import { RSVP_STATUS_STYLES } from "@/lib/rsvp-status-styles";
 import { designerHref, editSectionHref } from "@/lib/edit-event-sections";
@@ -50,6 +51,7 @@ export function EventOverview({
   needsGifts,
   drawStale,
   viewOnly,
+  role,
   signupStarter,
   hostChoices,
   linkable,
@@ -70,8 +72,10 @@ export function EventOverview({
   /** The occasion usually has gifts and none were added. */
   needsGifts: boolean;
   drawStale: boolean;
-  /** A co-host who can only view: no to-dos, and nothing that leads to a change. */
+  /** A co-host who can't edit the event: nothing that leads to a change of it. */
   viewOnly: boolean;
+  /** The viewer's role, for which to-dos are theirs (hostTodosFor). */
+  role: EventHostRole;
   /** "Add a sign-up sheet", for an event without one. */
   signupStarter?: ReactNode;
   /** The event's hosts, for its "Hosted by" line. Without them, as in the demo, it's a text box. */
@@ -87,14 +91,14 @@ export function EventOverview({
 }) {
   const noun = guestPageNoun(event.event_type);
   const summary = summarizeRsvps(guests);
-  const todos = viewOnly ? [] : hostTodos({
-        event,
-        guests,
-        requests,
-        needsGifts,
-        drawStale,
-        now: today ? Date.parse(`${today}T12:00:00Z`) : undefined,
-      });
+  const todos = hostTodosFor(role, {
+    event,
+    guests,
+    requests,
+    needsGifts,
+    drawStale,
+    now: today ? Date.parse(`${today}T12:00:00Z`) : undefined,
+  });
   const replies = latestReplies(guests);
 
   return (

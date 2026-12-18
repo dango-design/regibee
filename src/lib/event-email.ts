@@ -3,6 +3,7 @@ import { refusedForLimit } from "./email-failure";
 import { supabaseAdmin } from "./supabase-admin";
 import { withoutStopped } from "./email-bounces-server";
 import { guestEmailTags } from "./email-tracking";
+import type { CoHostRole } from "./event-host-roles";
 import { formatEventDate, type EventDetails, type EventGuest, type GiftExchange } from "./events";
 import {
   coHostInviteHtml,
@@ -90,7 +91,7 @@ export async function sendCoHostInvite(opts: {
   inviterName: string;
   eventTitle: string;
   token: string;
-  role?: "edit" | "view";
+  role?: CoHostRole;
 }) {
   try {
     await sendEmail({

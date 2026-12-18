@@ -35,7 +35,15 @@ import type { SignupClaim, SignupItem, SignupSheet, SignupSheetWithRows } from "
 import { dateIn, invitationUpdates, type EventMessage, type InvitationUpdate } from "@/lib/event-updates";
 import type { EventGuestContext } from "@/lib/event-guest-cookie";
 import { seesGuestAddress, type AddressAudience } from "@/lib/exchange-addresses";
-import { canEditEvent, readCoHostRole, type CoHostRole, type EventHostRole } from "@/lib/event-host-roles";
+import {
+  canEditEvent,
+  canManageGuests,
+  changeableGuestIds,
+  readCoHostRole,
+  weakerRoles,
+  type CoHostRole,
+  type EventHostRole,
+} from "@/lib/event-host-roles";
 
 // Reads for the event pages. The event tables have no access rules for the
 // API roles (see 015_events.sql), so everything goes through the service-role
@@ -100,7 +108,7 @@ async function coHostRole(eventId: string, userId: string): Promise<CoHostRole |
  * shows it to guests and gives nobody rights over anything.
  *
  * A co-host who can only view gets the event too, so check `canEdit` before
- * changing anything.
+ * changing anything, or the role, for what co-hosts who manage guests may do.
  */
 export async function getEventForManager(
   eventId: string,
@@ -122,6 +130,37 @@ export async function getEventForEditor(
 ): Promise<{ event: EventDetails; isOwner: boolean; role: EventHostRole } | null> {
   const found = await getEventForManager(eventId, userId);
   return found?.canEdit ? found : null;
+}
+
+/** The event, only if the user can manage all of its guests: its owner, or a co-host who can manage guests or edit. */
+export async function getEventForGuestManager(
+  eventId: string,
+  userId: string,
+): Promise<{ event: EventDetails; isOwner: boolean; role: EventHostRole } | null> {
+  const found = await getEventForManager(eventId, userId);
+  return found && canManageGuests(found.role) ? found : null;
+}
+
+/**
+ * The guests a host can change (changeableGuestIds in
+ * src/lib/event-host-roles.ts), as a test for one guest's id. Someone who can
+ * manage guests can change them all, so nothing is read for them. Requests to
+ * join count as guests here, so a family with one waiting isn't a co-host's
+ * own.
+ */
+export async function guestsHostCanChange(
+  eventId: string,
+  role: EventHostRole,
+  userId: string,
+): Promise<(guestId: string) => boolean> {
+  if (canManageGuests(role)) return () => true;
+  const { data } = await supabaseAdmin.from("event_guests").select("id, household_id, invited_by").eq("event_id", eventId);
+  const ids = changeableGuestIds(
+    role,
+    userId,
+    (data || []) as { id: string; household_id: string | null; invited_by: string | null }[],
+  );
+  return (guestId) => ids.has(guestId);
 }
 
 /** The event's owner first, then its co-hosts of either role: everyone who hears about RSVPs and comments. */
@@ -902,7 +941,7 @@ export async function getSignupSheet(eventId: string): Promise<SignupSheetWithRo
 export async function getEventMessages(eventId: string, limit = 20): Promise<EventMessage[]> {
   const { data } = await supabaseAdmin
     .from("event_messages")
-    .select("id, event_id, sent_by, kind, audience, guest_id, subject, body, recipients, guest_ids, edited_at, tag_name, created_at")
+    .select("id, event_id, sent_by, kind, audience, guest_id, subject, body, recipients, guest_ids, edited_at, tag_name, send_id, created_at")
     .eq("event_id", eventId)
     .is("removed_at", null)
     .order("created_at", { ascending: false })
@@ -919,10 +958,10 @@ export async function getEventMessages(eventId: string, limit = 20): Promise<Eve
 export async function getInvitationUpdates(
   eventId: string,
   limit = 20,
-): Promise<(InvitationUpdate & { audience: string | null; guest_id: string | null })[]> {
+): Promise<(InvitationUpdate & { audience: string | null; guest_id: string | null; guest_ids: string[] | null })[]> {
   const { data, error } = await supabaseAdmin
     .from("event_messages")
-    .select("id, kind, subject, body, created_at, audience, guest_id")
+    .select("id, kind, subject, body, created_at, audience, guest_id, guest_ids")
     .eq("event_id", eventId)
     .in("kind", ["message", "change"])
     .is("removed_at", null)
@@ -937,12 +976,14 @@ export async function getInvitationUpdates(
   const rows = (data || []) as (Pick<EventMessage, "id" | "kind" | "subject" | "body" | "created_at"> & {
     audience: string | null;
     guest_id: string | null;
+    guest_ids: string[] | null;
   })[];
   const byId = new Map(rows.map((row) => [row.id, row]));
   return invitationUpdates(rows).map((update) => ({
     ...update,
     audience: byId.get(update.id)?.audience ?? null,
     guest_id: byId.get(update.id)?.guest_id ?? null,
+    guest_ids: byId.get(update.id)?.guest_ids ?? null,
   }));
 }
 
@@ -951,9 +992,14 @@ export async function listOtherEventsForCopy(
   userId: string,
   exceptEventId: string,
 ): Promise<{ id: string; title: string; guestCount: number }[]> {
-  const events = await listEventsForUser(userId);
+  const [events, { data: limited }] = await Promise.all([
+    listEventsForUser(userId),
+    // Copying a guest list takes managing it (copyGuestsFromEvent).
+    supabaseAdmin.from("event_hosts").select("event_id").eq("user_id", userId).in("role", weakerRoles("manage_guests")),
+  ]);
+  const limitedIds = new Set((limited || []).map((h) => h.event_id as string));
   return events
-    .filter((e) => e.id !== exceptEventId && e.event_guests.length > 0)
+    .filter((e) => e.id !== exceptEventId && e.event_guests.length > 0 && !limitedIds.has(e.id))
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map((e) => ({ id: e.id, title: e.title, guestCount: e.event_guests.length }));
 }
