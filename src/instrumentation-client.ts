@@ -1,5 +1,6 @@
 // Starts PostHog (analytics) in the browser. Next.js runs this file once, before
-// the page becomes interactive.
+// the page becomes interactive. It also adds the listener that lets an open
+// editor catch the Back button (src/lib/back-guard.ts).
 //
 // The browser sends page views, a few named clicks (trackClick in
 // src/lib/analytics-client.ts), heatmaps (where people click and scroll) and
@@ -27,7 +28,11 @@
 
 import posthog from "posthog-js";
 import { isUntrackedPath, scrubAttribute, scrubEventProperties, scrubLinksInText, scrubUrl } from "@/lib/analytics-urls";
+import { listenForBack } from "@/lib/back-guard";
 import { IN_APP_COOKIE } from "@/lib/in-app";
+
+// Before PostHog starts, so it doesn't count a Back that an editor caught.
+listenForBack();
 
 const key = process.env.NEXT_PUBLIC_POSTHOG_KEY;
 
