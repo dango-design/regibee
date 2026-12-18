@@ -5,11 +5,12 @@
 import { useState } from "react";
 import { View } from "react-native";
 
-import { MAX_ADDRESS_LENGTH, SAVED_ADDRESS_HINT, cleanAddress } from "@shared/address-requests";
+import { SAVED_ADDRESS_HINT, cleanAddress } from "@shared/address-requests";
 
+import { AddressFields } from "@/components/address-fields";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { ErrorText, useSavedLabel } from "@/components/list-settings";
-import { Button, ErrorState, Field, LoadingState, Text } from "@/components/ui";
+import { Button, ErrorState, LoadingState } from "@/components/ui";
 import { useUnsavedChangesWarning } from "@/components/unsaved-changes-warning";
 import { errorMessage } from "@/lib/data";
 import { pageContent } from "@/lib/layout";
@@ -55,18 +56,7 @@ function AddressForm({ saved }: { saved: string }) {
 
   return (
     <View style={{ gap: spacing.lg }}>
-      <Field
-        label="Address"
-        value={address}
-        onChangeText={setAddress}
-        placeholder={"Remi & Max Porter\n123 Main Street, Apt 4B\nNew York, NY 10001"}
-        multiline
-        maxLength={MAX_ADDRESS_LENGTH}
-        textContentType="fullStreetAddress"
-      />
-      <Text variant="footnote" tone="tertiary">
-        {SAVED_ADDRESS_HINT}
-      </Text>
+      <AddressFields value={address} onChange={setAddress} hint={SAVED_ADDRESS_HINT} />
       <ErrorText error={error} />
       <Button title={saveLabel} loading={isPending} disabled={!unsaved && saveLabel === "Save"} onPress={save} />
     </View>

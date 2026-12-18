@@ -93,6 +93,23 @@ test("items hidden from their owner show as nothing reserved", () => {
   );
 });
 
+test("a hidden item counts only the gifts revealed to its owner", () => {
+  const preview = listPreview(
+    [item("a", { quantity_fulfilled: 1 }), item("b", { quantity_fulfilled: 1 }), item("c", { quantity_needed: 2, quantity_fulfilled: 2 })],
+    4,
+    new Map(),
+    new Set(["a", "b", "c"]),
+    new Map([
+      ["a", [{ status: "purchased", quantity: 1 }]],
+      ["c", [{ status: "purchased", quantity: 1 }]],
+    ]),
+  );
+  assert.deepEqual(
+    preview.items.map((i) => i.id),
+    ["b", "c"],
+  );
+});
+
 test("an item its owner bought themselves stays bought when gifts are hidden", () => {
   const preview = listPreview(
     [item("a", { quantity_fulfilled: 1, is_parent_purchased: true }), item("b")],

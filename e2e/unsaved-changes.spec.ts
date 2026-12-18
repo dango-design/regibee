@@ -55,7 +55,8 @@ test("the Account page asks before Back leaves an unsaved name, and Leave goes b
   await signIn(page, person);
   await page.goto("/dashboard/account");
 
-  const name = page.getByRole("textbox", { name: "Name" });
+  // Not the address's "Name (optional)". The * marks a required field.
+  const name = page.getByRole("textbox", { name: "Name *", exact: true });
   await expect(name).toHaveValue("Ada Account");
   await waitForReact(name);
   await name.fill("Ada Lovelace");

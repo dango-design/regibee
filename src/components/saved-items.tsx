@@ -887,7 +887,7 @@ export function SavedItems({
           {hidesSome && (
             <p className="mt-3 flex items-start gap-1.5 text-sm text-tertiary">
               <EyeOff aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-              On lists where you hide what&apos;s been reserved, items show as still wanted.
+              On lists where you hide what&apos;s been reserved, items show as still wanted until their gifts are revealed.
             </p>
           )}
 

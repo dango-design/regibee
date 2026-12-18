@@ -269,6 +269,10 @@ test("the owner's notice says when an event is hiding gifts", () => {
   assert.equal(hiddenByRegibee({ hide_reservations: true, hide_reservations_source: "default" }), null);
   assert.match(reservationsHiddenText({ turnedOnByEvent: true }).why, /Your event hides gifts/);
   assert.equal(reservationsHiddenText({ level: "gifted" }).title, "Who gave what is hidden from you");
+  // The guest view names no givers, so only the title says some are revealed.
+  const guestView = reservationsHiddenText({ level: "hidden", someRevealed: true });
+  assert.equal(guestView.title, "New reservations are hidden from you");
+  assert.equal(guestView.revealed, null);
 });
 
 // ── guestItemStatus ─────────────────────────────────────────────────────

@@ -80,6 +80,26 @@ export function revealedThroughForItem(
   return waiting ? null : revealedThrough;
 }
 
+/**
+ * An item's reveal moment across every list it's on that hides gifts from its
+ * owner, for a page that shows the item once, not list by list. It's the
+ * latest moment any of those lists has for it (revealedThroughForItem), since
+ * a gift one list shows has been seen. Null when none has one. The database
+ * has the same rule in item_gift_hidden_from_owner.
+ */
+export function revealedThroughAcrossLists(
+  lists: { revealedThrough: string | null; events: { event_date: string | null; created_at: string }[] }[],
+  now: Date = new Date(),
+): string | null {
+  let latest: string | null = null;
+  for (const list of lists) {
+    const others = lists.filter((other) => other !== list).flatMap((other) => other.events);
+    const through = revealedThroughForItem(list.revealedThrough, others, now);
+    if (through && (!latest || Date.parse(through) > Date.parse(latest))) latest = through;
+  }
+  return latest;
+}
+
 /** "Dec 26", or "Dec 26, 2027" when it isn't this year. */
 export function formatRevealDate(date: string, today: string): string {
   const sameYear = date.slice(0, 4) === today.slice(0, 4);
