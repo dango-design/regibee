@@ -3,19 +3,29 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
+  Bell,
   Check,
   ChevronDown,
   ChevronLeft,
+  ChevronRight,
+  CircleHelp,
+  Clock,
+  Eye,
   EyeOff,
   Gift,
   Link2,
   Mail,
+  MailCheck,
   MessageSquareText,
   Pencil,
+  Reply,
   Send,
   Trash2,
   TriangleAlert,
+  UserPen,
   Users,
+  X,
+  type LucideIcon,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -26,6 +36,8 @@ import { SegmentedControl } from "@/components/segmented-control";
 import { DIALOG_FOOTER_MENU, RowActionsMenu } from "@/components/row-actions-menu";
 import { ReadOnly } from "@/components/read-only";
 import { GuestHistory } from "@/components/guest-history";
+import { emailFromMessage, emailFromSend, type SentEmailContext } from "@/components/sent-email";
+import { SentEmailDialog, type SentEmail } from "@/components/sent-email-dialog";
 import { GuestFamilyCard } from "@/components/guest-family-card";
 import { GuestTagChip, GuestTagsField } from "@/components/guest-tags";
 import { membersToSend, type MemberDraft } from "@/components/household-members-editor";
@@ -59,10 +71,16 @@ import {
   familyRepliedAt,
   replyLine,
   type DetailFact,
+  type DetailStep,
+  type PersonFacts,
+  type StepIcon,
 } from "@/lib/guest-details";
 import { guestGiftDetail, guestGiftTitle, hiddenGiftsText, type GuestGift, type GuestGiftsInfo } from "@/lib/guest-gifts";
 import { MESSAGE_SOURCE_LABELS, type GuestMessage } from "@/lib/guest-messages";
-import { INVITE_METHODS, readInviteMethod } from "@/lib/event-sends";
+import { INVITE_METHODS, readInviteMethod, type EventSendSummary } from "@/lib/event-sends";
+import type { EventMessage } from "@/lib/event-updates";
+import { emailsToGuest } from "@/lib/guest-sent-emails";
+import { replacedReply, setByHost, setByText } from "@/lib/rsvp-changes";
 import { smsLink, smsPlatform, textInviteMessage } from "@/lib/text-invites";
 import { RSVP_STATUS_STYLES } from "@/lib/rsvp-status-styles";
 import { initialsFor } from "@/lib/initials";
@@ -82,10 +100,18 @@ import { cx } from "@/lib/utils/cx";
 //   and timeline.
 // - A guest on their own shows all of that straight away.
 // - Edit opens the guest's form, and Edit family the family's. Both go back
-//   to the details on Cancel or Save. The RSVP sits closed in the form until
-//   the host chooses Change.
+//   to the details on Cancel or Save. The RSVP is a closed row in the form
+//   until the host opens it. Changing one is rare, so nothing in the details
+//   offers it.
 
 type View = { kind: "look" } | { kind: "guest"; id: string } | { kind: "family" };
+
+/** The emails that went to the event's guests, and what drawing one again takes (src/components/sent-email.ts). */
+export interface GuestSentEmails {
+  sends: EventSendSummary[];
+  messages: EventMessage[];
+  context: SentEmailContext;
+}
 
 export interface GuestDetailsDialogProps {
   guest: EventGuest;
@@ -106,6 +132,8 @@ export interface GuestDetailsDialogProps {
   actions: GuestManagerActions;
   /** The support team's copy: everything shows as the host sees it, and nothing can change. */
   onlyLook?: boolean;
+  /** With it, the timeline has each email the guest got, and opens it. The demo has none. */
+  sentEmails?: GuestSentEmails;
   onClose: () => void;
   onSaved: () => void;
   /** Emails one guest. */
@@ -194,15 +222,9 @@ function Avatar({ guest, size = "sm", current = false }: { guest: EventGuest; si
   );
 }
 
-function RsvpPill({ status, large = false }: { status: RsvpStatus; large?: boolean }) {
+function RsvpPill({ status }: { status: RsvpStatus }) {
   return (
-    <span
-      className={cx(
-        "shrink-0 rounded-full whitespace-nowrap",
-        large ? "px-2.5 py-0.5 text-sm font-semibold" : "px-2 py-0.5 text-xs font-medium",
-        RSVP_STATUS_STYLES[status],
-      )}
-    >
+    <span className={cx("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", RSVP_STATUS_STYLES[status])}>
       {RSVP_LABELS[status]}
     </span>
   );
@@ -375,11 +397,15 @@ function InviteAgainMenu({ guest, props, className }: { guest: EventGuest; props
   );
 }
 
-function BounceAlert({ guest, onFix }: { guest: EventGuest; onFix: () => void }) {
+function BounceAlert({ guest, onFix, onlyLook }: { guest: EventGuest; onFix: () => void; onlyLook: boolean }) {
   const note = bounceNote(guest);
+  // ReadOnly goes inside: around nothing, its empty box would double the gap in the support view.
   if (!note) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-error_subtle bg-error-primary px-3 py-2.5">
+    <ReadOnly
+      on={onlyLook}
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-error_subtle bg-error-primary px-3 py-2.5"
+    >
       <p className="flex min-w-48 flex-1 items-start gap-2 text-sm text-error-primary">
         <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
         {note}
@@ -387,7 +413,7 @@ function BounceAlert({ guest, onFix }: { guest: EventGuest; onFix: () => void })
       <Button variant="outline" size="sm" onClick={onFix}>
         Fix email
       </Button>
-    </div>
+    </ReadOnly>
   );
 }
 
@@ -414,47 +440,120 @@ function MessageLine({ message, by }: { message: GuestMessage; by?: string | nul
   );
 }
 
-/** Everything that happened with the guest, oldest first, with their gifts. */
-function Timeline({ guest, gifts }: { guest: EventGuest; gifts: GuestGift[] }) {
-  const steps = detailTimeline(guest, gifts, RSVP_LABELS);
+const STEP_ICONS: Record<StepIcon, LucideIcon> = {
+  reply: Reply,
+  host: UserPen,
+  bounce: TriangleAlert,
+  gift: Gift,
+  email: Mail,
+  reminder: Bell,
+  sent: Send,
+  delivered: MailCheck,
+  seen: Eye,
+};
+
+/** An answer takes its RSVP's color, and "Can't go" a grey that shows on the dialog. */
+function answerColor(status: RsvpStatus): string {
+  return status === "no" || status === "declined" ? "bg-tertiary text-secondary" : RSVP_STATUS_STYLES[status];
+}
+
+function stepColor(step: DetailStep, guest: EventGuest): string {
+  if (step.kind === "reply" || step.kind === "host") return answerColor((step.status as RsvpStatus | undefined) ?? guest.rsvp_status);
+  if (step.kind === "bounce") return "bg-error-primary text-error-primary";
+  return "bg-brand-primary text-brand-secondary";
+}
+
+/**
+ * Everything that happened with the guest, newest first, with their gifts. An
+ * email opens as they got it.
+ */
+function Timeline({
+  guest,
+  gifts,
+  everyone,
+  sentEmails,
+}: {
+  guest: EventGuest;
+  gifts: GuestGift[];
+  everyone: EventGuest[];
+  sentEmails?: GuestSentEmails;
+}) {
+  const [viewing, setViewing] = useState<SentEmail | null>(null);
+  const emails = sentEmails ? emailsToGuest(guest, everyone, sentEmails.sends, sentEmails.messages) : [];
+  const steps = detailTimeline(guest, gifts, RSVP_LABELS, emails);
   if (steps.length === 0) return null;
+  const openerFor = (step: DetailStep) => {
+    if (!step.email || !sentEmails) return null;
+    const { sends, messages, context } = sentEmails;
+    const { type, id } = step.email;
+    if (type === "message") {
+      const message = messages.find((m) => m.id === id);
+      return message ? () => setViewing(emailFromMessage(context, message, guest)) : null;
+    }
+    const send = sends.find((s) => s.id === id);
+    if (!send || !context.setup) return null;
+    return () => setViewing(emailFromSend(context, send, messages.find((m) => m.send_id === id) ?? null, guest));
+  };
   return (
-    <section aria-label="Timeline" className="flex flex-col gap-2">
+    <section aria-label="Timeline" className="flex flex-col gap-1">
       <h3 className="text-sm font-semibold text-primary">Timeline</h3>
-      <ol className="flex flex-col gap-1.5">
-        {steps.map((step, i) => (
-          <li key={step.key} className="flex gap-2.5 text-sm">
-            <span aria-hidden="true" className="relative flex w-5 shrink-0 justify-center">
-              {i < steps.length - 1 && <span className="absolute top-3 -bottom-3 w-0.5 bg-border-secondary" />}
-              {step.kind === "reply" ? (
-                <span className={cx("relative flex size-5 items-center justify-center rounded-full", RSVP_STATUS_STYLES[guest.rsvp_status])}>
-                  <Check className="size-3" strokeWidth={3} />
-                </span>
-              ) : (
-                <span
-                  className={cx(
-                    "relative mt-1.5 size-2 rounded-full ring-3 ring-bg-primary",
-                    step.kind === "bounce" ? "bg-error-solid" : step.kind === "gift" ? "bg-brand-solid" : "bg-fg-quaternary",
-                  )}
-                />
-              )}
-            </span>
-            <span
-              className={cx(
-                "min-w-0 flex-1",
-                step.kind === "bounce" ? "font-semibold text-error-primary" : step.kind === "reply" ? "font-semibold text-primary" : step.kind === "gift" ? "font-medium text-primary" : "text-secondary",
-              )}
-            >
-              {step.label}
-            </span>
-            <time dateTime={step.at} title={fullTime(step.at)} className="shrink-0 text-tertiary">
-              {shortDay(step.at)}
-            </time>
-          </li>
+      <ol className="flex flex-col">
+        {steps.map((step) => (
+          <TimelineRow key={step.key} step={step} color={stepColor(step, guest)} onOpen={openerFor(step)} />
         ))}
       </ol>
       {seenState(guest) === "email_opened" && <p className="text-xs text-tertiary">{EMAIL_OPEN_HINT}</p>}
+      <SentEmailDialog email={viewing} onClose={() => setViewing(null)} />
     </section>
+  );
+}
+
+/** One step. An email says how it went under its name, and is a button that opens it. */
+function TimelineRow({ step, color, onOpen }: { step: DetailStep; color: string; onOpen: (() => void) | null }) {
+  const Icon = STEP_ICONS[step.icon];
+  const { result } = step;
+  const row = (
+    <>
+      <span aria-hidden="true" className={cx("flex size-7 shrink-0 items-center justify-center rounded-full", color)}>
+        <Icon className="size-3.5" />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span
+          className={cx(
+            step.kind === "bounce" ? "font-semibold text-error-primary" : step.kind === "reply" || step.kind === "host" ? "font-semibold text-primary" : "font-medium text-primary",
+            onOpen && "group-hover:underline",
+          )}
+        >
+          {step.label}
+        </span>
+        {result && (
+          <span className={cx("text-[13px] leading-4.5", result.error ? "font-medium text-error-primary" : "text-tertiary")}>
+            {result.text}
+            {result.at && shortDay(result.at) !== shortDay(step.at) && ` ${shortDay(result.at)}`}
+          </span>
+        )}
+        {onOpen && <span className="sr-only">. See the email</span>}
+      </span>
+      <time dateTime={step.at} title={fullTime(step.at)} className="shrink-0 text-[13px] text-tertiary">
+        {shortDay(step.at)}
+      </time>
+      {/* Every row keeps the arrow's room, so the dates line up. */}
+      <span aria-hidden="true" className="flex w-4 shrink-0 justify-center text-fg-quaternary">
+        {onOpen && <ChevronRight className="size-4" />}
+      </span>
+    </>
+  );
+  if (!onOpen) return <li className="flex min-h-10 items-center gap-3 py-1 text-sm">{row}</li>;
+  return (
+    <li className="text-sm">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="group flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-md py-1 text-left outline-focus-ring focus-visible:outline-2"
+      >
+        {row}
+      </button>
+    </li>
   );
 }
 
@@ -498,10 +597,56 @@ function Gifts({ guest, info }: { guest: EventGuest; info: GuestGiftsInfo | null
   );
 }
 
+const ANSWER_ICONS: Record<RsvpStatus, LucideIcon> = {
+  yes: Check,
+  maybe: CircleHelp,
+  no: X,
+  pending: Clock,
+  waitlist: Clock,
+  requested: Clock,
+  declined: X,
+};
+
+/**
+ * The guest's answer, whose it is and when, with their own reply under it
+ * when a host's answer took its place. What they said with it comes last.
+ */
+function AnswerPanel({ guest, everyone, own }: { guest: EventGuest; everyone: EventGuest[]; own?: PersonFacts }) {
+  const reply = replyLine(guest, everyone, { day: longDay, shortDay });
+  const replaced = replacedReply(guest);
+  const Icon = ANSWER_ICONS[guest.rsvp_status];
+  const facts = own?.facts ?? [];
+  return (
+    <section aria-label="RSVP" className="flex flex-col divide-y divide-secondary rounded-xl border border-secondary px-4">
+      <div className="flex items-center gap-3 py-3.5">
+        <span aria-hidden="true" className={cx("flex size-10 shrink-0 items-center justify-center rounded-full", answerColor(guest.rsvp_status))}>
+          <Icon className="size-5" strokeWidth={2.4} />
+        </span>
+        <div className="min-w-0">
+          <p className="text-lg leading-6 font-semibold text-primary">{RSVP_LABELS[guest.rsvp_status]}</p>
+          <p className={cx("text-sm", reply.error ? "font-medium text-error-primary" : "text-tertiary")}>{reply.text}</p>
+        </div>
+      </div>
+      {replaced && (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 py-3 text-sm text-secondary">
+          <Reply className="size-4 shrink-0 text-fg-quaternary" aria-hidden />
+          {guest.unnamed ? "They" : firstName(guest.name)} replied <RsvpPill status={replaced.status as RsvpStatus} />
+          <span className="text-tertiary">{longDay(replaced.at)}</span>
+        </p>
+      )}
+      {(facts.length > 0 || own?.message) && (
+        <div className="flex flex-col gap-3 py-3">
+          <Facts facts={facts} />
+          {own?.message && <MessageLine message={own.message} />}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function GuestLook(props: GuestDetailsDialogProps & { onEdit: () => void }) {
   const { guest, everyone, questions, signups, giftsInfo, tags, onlyLook = false, onEdit } = props;
   const own = familyDetails([guest], questions, signups).own.get(guest.id);
-  const reply = replyLine(guest, everyone, { day: longDay, shortDay });
   const guestTags = tags.filter((t) => guest.tag_ids?.includes(t.id));
   return (
     <>
@@ -522,23 +667,14 @@ function GuestLook(props: GuestDetailsDialogProps & { onEdit: () => void }) {
           <InviteAgainMenu guest={guest} props={props} className="size-8 max-sm:size-11" />
         </ReadOnly>
       </DialogHeader>
+      <AnswerPanel guest={guest} everyone={everyone} own={own} />
+      <BounceAlert guest={guest} onFix={onEdit} onlyLook={onlyLook} />
       <ReadOnly on={onlyLook}>
         <GuestActions guest={guest} props={props} withCopy withMenu={false} editLabel="Edit" onEdit={onEdit} />
       </ReadOnly>
-      <ReadOnly on={onlyLook}>
-        <BounceAlert guest={guest} onFix={onEdit} />
-      </ReadOnly>
-      <div className="flex flex-col gap-3 rounded-xl border border-secondary bg-secondary px-4 py-3.5">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <RsvpPill status={guest.rsvp_status} large />
-          <span className={cx("text-sm font-medium", reply.error ? "text-error-primary" : "text-primary")}>{reply.text}</span>
-        </div>
-        <Facts facts={own?.facts ?? []} />
-        {own?.message && <MessageLine message={own.message} />}
-      </div>
+      <Timeline guest={guest} gifts={guest.gifts ?? []} everyone={everyone} sentEmails={props.sentEmails} />
       <Gifts guest={guest} info={giftsInfo} />
       <GuestHistory entries={guest.other_events ?? []} />
-      <Timeline guest={guest} gifts={guest.gifts ?? []} />
     </>
   );
 }
@@ -675,12 +811,10 @@ function FamilyPersonRow({
           <ReadOnly on={onlyLook}>
             <GuestActions guest={person} props={props} withCopy={false} withMenu editLabel={`Edit ${first}`} onEdit={() => onEdit(person.id)} />
           </ReadOnly>
-          <ReadOnly on={onlyLook}>
-            <BounceAlert guest={person} onFix={() => onEdit(person.id)} />
-          </ReadOnly>
+          <BounceAlert guest={person} onFix={() => onEdit(person.id)} onlyLook={onlyLook} />
+          <Timeline guest={person} gifts={gifts} everyone={everyone} sentEmails={props.sentEmails} />
           <Gifts guest={person} info={giftsInfo} />
           <GuestHistory entries={person.other_events ?? []} />
-          <Timeline guest={person} gifts={gifts} />
         </div>
       )}
     </li>
@@ -701,12 +835,13 @@ function EditHeader({ title, onBack }: { title: string; onBack: () => void }) {
 }
 
 /**
- * An RSVP that stays as it is until the host chooses Change, so it can't be
- * changed by accident while reading.
+ * An RSVP that stays as it is until the host opens its row, so it can't be
+ * changed by accident. Closing the row again keeps the answer as it was.
  */
 function RsvpChange({
   label,
   summary,
+  note,
   open,
   onOpen,
   onKeep,
@@ -716,7 +851,10 @@ function RsvpChange({
   hint,
 }: {
   label: string;
+  /** The answer as it is now. */
   summary: ReactNode;
+  /** Under the row, such as the guest's note. */
+  note?: ReactNode;
   open: boolean;
   onOpen: () => void;
   onKeep: () => void;
@@ -727,21 +865,19 @@ function RsvpChange({
 }) {
   return (
     <section aria-label="RSVP" className="flex flex-col rounded-xl border border-secondary">
-      <div className="flex flex-wrap items-center gap-2.5 py-2 pr-2 pl-4">
-        <span className="text-sm font-medium text-secondary">RSVP</span>
-        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-sm text-tertiary">{summary}</span>
-        {open ? (
-          <Button variant="ghost" size="sm" onClick={onKeep}>
-            Keep
-          </Button>
-        ) : (
-          <Button variant="outline" size="sm" onClick={onOpen}>
-            {label}
-          </Button>
-        )}
-      </div>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={open ? onKeep : onOpen}
+        className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-4 py-2.5 text-left outline-focus-ring hover:bg-primary_hover focus-visible:outline-2"
+      >
+        <span className="text-sm font-medium text-secondary">{label}</span>
+        <span className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 text-sm text-tertiary">{summary}</span>
+        <ChevronDown aria-hidden className={cx("size-4 shrink-0 text-fg-quaternary transition-transform", open && "rotate-180")} />
+      </button>
+      {note && <div className="px-4 pt-1 pb-3 text-sm text-secondary">{note}</div>}
       {open && (
-        <div className="flex flex-col gap-2 px-4 pb-4">
+        <div className="flex flex-col gap-2 px-4 pt-1 pb-4">
           <SegmentedControl
             label="RSVP"
             hideLabel
@@ -819,6 +955,7 @@ function GuestEditForm(props: GuestDetailsDialogProps & { family: EventGuest[]; 
   const familyChanged = onTheirOwn && typedMembers.length > 0;
   const first = firstName(guest.name);
   const replied = guest.rsvp_status !== "pending" && guest.responded_at;
+  const setBy = setByHost(guest);
   const freesSignups = status === "no" && guest.rsvp_status !== "no" && (signups?.[guest.id]?.length ?? 0) > 0;
 
   const save = async () => {
@@ -899,14 +1036,18 @@ function GuestEditForm(props: GuestDetailsDialogProps & { family: EventGuest[]; 
       </div>
 
       <RsvpChange
-        label="Change"
+        label="RSVP"
         summary={
           <>
             <RsvpPill status={guest.rsvp_status} />
-            {replied && <span>Replied {shortDay(guest.responded_at!)}</span>}
-            {guest.rsvp_note && <span className="w-full text-secondary">Their note: “{guest.rsvp_note}”</span>}
+            {replied && (
+              <span>
+                {setBy ? setByText(setBy) : "Replied"} {shortDay(guest.responded_at!)}
+              </span>
+            )}
           </>
         }
+        note={guest.rsvp_note ? <p>Their note: “{guest.rsvp_note}”</p> : null}
         open={rsvpOpen}
         onOpen={() => setRsvpOpen(true)}
         onKeep={() => {
@@ -917,7 +1058,7 @@ function GuestEditForm(props: GuestDetailsDialogProps & { family: EventGuest[]; 
         onChange={setStatus}
         // A waitlisted guest shows as waiting. The host can move them to going.
         options={hostRsvpChoices(guest.rsvp_status)}
-        hint={`${replied ? `Replaces ${first}’s own answer. ` : ""}They aren’t emailed.${freesSignups ? " What they signed up for is freed." : ""}`}
+        hint={`${replied && !setBy ? `Replaces ${first}’s own answer. ` : ""}They aren’t emailed.${freesSignups ? " What they signed up for is freed." : ""}`}
       />
 
       {onTheirOwn && (
@@ -1116,7 +1257,7 @@ function FamilyEditForm(props: GuestDetailsDialogProps & { family: EventGuest[];
         }
       />
       <RsvpChange
-        label="Change all"
+        label="Everyone’s RSVP"
         summary={<span>{counts}</span>}
         open={rsvpOpen}
         onOpen={() => setRsvpOpen(true)}

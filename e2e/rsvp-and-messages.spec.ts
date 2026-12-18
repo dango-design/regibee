@@ -895,7 +895,7 @@ test("the image in an invitation email marks it opened once a person loads it, a
   expect(saved).toHaveLength(1);
   await page.getByRole("button", { name: "See Reader" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("region", { name: "Timeline" }).getByText("May have opened email")).toBeVisible();
+  await expect(dialog.getByRole("region", { name: "Timeline" }).getByText(/^May have opened/)).toBeVisible();
   await dialog.getByRole("button", { name: "Edit", exact: true }).click();
   await dialog.getByRole("textbox", { name: "Email" }).fill(uniqueEmail("reader-new"));
   await dialog.getByRole("button", { name: "Save" }).click();

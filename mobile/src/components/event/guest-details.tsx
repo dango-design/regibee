@@ -33,13 +33,16 @@ import {
   replyLine,
   type DetailFact,
   type DetailStep,
+  type StepIcon,
 } from "@shared/guest-details";
 import { canEmail } from "@shared/guest-emails";
 import { guestGiftDetail, guestGiftTitle, hiddenGiftsText, type GuestGiftsInfo } from "@shared/guest-gifts";
 import { MESSAGE_SOURCE_LABELS, type GuestMessage } from "@shared/guest-messages";
 import { EMAIL_OPEN_HINT, seenState } from "@shared/guest-opens";
+import { emailsToGuest } from "@shared/guest-sent-emails";
 import { tagsOf } from "@shared/guest-tags";
 import { firstName, householdName } from "@shared/households";
+import { replacedReply } from "@shared/rsvp-changes";
 import { cleanPhone, smsLink, textInviteMessage } from "@shared/text-invites";
 
 import { GuestFollow } from "@/components/event/guest-follow";
@@ -48,14 +51,14 @@ import { STATUS_TONE } from "@/components/event/guest-row";
 import { guestLink, shortDay } from "@/components/event/guest-screen";
 import { TagChip } from "@/components/event/guest-tags";
 import { HeaderMenu } from "@/components/header-menu";
-import { Icon } from "@/components/icon";
+import { Icon, type IconName } from "@/components/icon";
 import { showToast } from "@/components/toast";
 import { Button, haptic, IconButton, Pill, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
-import { openComposer } from "@/lib/event-sends-data";
+import { allSends, openComposer } from "@/lib/event-sends-data";
 import { useRunEventAction } from "@/lib/events-data";
 import { initials } from "@/lib/format";
-import { radius, spacing, useTheme } from "@/lib/theme";
+import { radius, spacing, useTheme, type Theme } from "@/lib/theme";
 
 function longDay(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
@@ -378,16 +381,55 @@ function Gifts({ guest, info }: { guest: EventGuest; info: GuestGiftsInfo | null
   );
 }
 
-/** Everything that happened with the guest, oldest first, with their gifts. */
-function Timeline({ guest }: { guest: EventGuest }) {
-  const steps = detailTimeline(guest, guest.gifts ?? [], RSVP_LABELS);
+const STEP_ICONS: Record<StepIcon, IconName> = {
+  reply: "reply",
+  // A pencil for an answer a host set, which isn't the guest's own.
+  host: "edit",
+  bounce: "error",
+  gift: "gift",
+  email: "mail",
+  reminder: "bell",
+  sent: "send",
+  delivered: "check",
+  seen: "eye",
+};
+
+/** The colors of an answer's circle, the same as its pill's. */
+function answerColors(status: RsvpStatus, theme: Theme): { bg: string; fg: string } {
+  return {
+    neutral: { bg: theme.surfaceAlt, fg: theme.textSecondary },
+    tint: { bg: theme.tintSoft, fg: theme.tint },
+    accent: { bg: theme.accentSoft, fg: theme.onAccentSoft },
+    success: { bg: theme.successSoft, fg: theme.success },
+  }[STATUS_TONE[status]];
+}
+
+/** Everything that happened with the guest, newest first, with their gifts. An email opens as they got it. */
+function Timeline({ data, guest }: { data: EventPageData; guest: EventGuest }) {
+  // The demo's emails can't be drawn, so it lists only when they went.
+  const emails = data.sendSetup ? emailsToGuest(guest, data.guests, allSends(data), data.messages) : [];
+  const steps = detailTimeline(guest, guest.gifts ?? [], RSVP_LABELS, emails);
   if (steps.length === 0) return null;
   return (
-    <View style={{ gap: spacing.sm }}>
+    <View style={{ gap: spacing.xs }}>
       <PartHeading>Timeline</PartHeading>
       <View>
-        {steps.map((step, i) => (
-          <TimelineStep key={step.key} step={step} last={i === steps.length - 1} />
+        {steps.map((step) => (
+          <TimelineStep
+            key={step.key}
+            step={step}
+            status={(step.status as RsvpStatus | undefined) ?? guest.rsvp_status}
+            onOpen={
+              step.email &&
+              (({ type, id }) => {
+                haptic();
+                router.push({
+                  pathname: "/event-email",
+                  params: { eventId: data.event.id, guestId: guest.id, ...(type === "send" ? { sendId: id } : { messageId: id }) },
+                });
+              })
+            }
+          />
         ))}
       </View>
       {seenState(guest) === "email_opened" ? (
@@ -399,47 +441,114 @@ function Timeline({ guest }: { guest: EventGuest }) {
   );
 }
 
-function TimelineStep({ step, last }: { step: DetailStep; last: boolean }) {
+/** One step. An email says how it went under its name, and opens. */
+function TimelineStep({
+  step,
+  status,
+  onOpen,
+}: {
+  step: DetailStep;
+  status: RsvpStatus;
+  onOpen?: (email: NonNullable<DetailStep["email"]>) => void;
+}) {
   const theme = useTheme();
   const bounced = step.kind === "bounce";
-  const strong = bounced || step.kind === "reply";
+  const answered = step.kind === "reply" || step.kind === "host";
+  const { email, result } = step;
+  const colors = bounced
+    ? { bg: theme.dangerSoft, fg: theme.danger }
+    : answered
+      ? answerColors(status, theme)
+      : { bg: theme.tintSoft, fg: theme.tint };
+  const how = result ? `${result.text}${result.at && shortDay(result.at) !== shortDay(step.at) ? ` ${shortDay(result.at)}` : ""}` : null;
   return (
-    <View style={styles.step} accessible accessibilityLabel={`${step.label}, ${shortDay(step.at)}`}>
-      <View style={styles.rail}>
-        {last ? null : <View style={[styles.line, { backgroundColor: theme.border }]} />}
-        {step.kind === "reply" ? (
-          <View style={[styles.replyDot, { backgroundColor: theme.tint }]}>
-            <Icon name="check" size={10} color={theme.onTint} weight="bold" />
-          </View>
-        ) : (
-          <View
-            style={[
-              styles.dot,
-              { backgroundColor: bounced ? theme.danger : step.kind === "gift" ? theme.tint : theme.textTertiary },
-            ]}
-          />
-        )}
+    <Pressable
+      style={({ pressed }) => [styles.step, pressed ? { opacity: 0.6 } : null]}
+      disabled={!email || !onOpen}
+      onPress={() => email && onOpen?.(email)}
+      accessible
+      accessibilityRole={email ? "button" : undefined}
+      accessibilityLabel={`${step.label}, ${shortDay(step.at)}${how ? `, ${how}` : ""}${email ? ". See the email" : ""}`}
+    >
+      <View style={[styles.stepIcon, { backgroundColor: colors.bg }]}>
+        <Icon name={STEP_ICONS[step.icon]} size={14} color={colors.fg} />
       </View>
-      <Text
-        variant="subhead"
-        tone={bounced ? "danger" : step.kind ? undefined : "secondary"}
-        style={{ flex: 1, fontWeight: strong ? "600" : step.kind === "gift" ? "500" : "400" }}
-      >
-        {step.label}
-      </Text>
-      <Text variant="footnote" tone="secondary" style={{ lineHeight: 20 }}>
+      <View style={{ flex: 1 }}>
+        <Text variant="subhead" tone={bounced ? "danger" : undefined} style={{ fontWeight: bounced || answered ? "600" : "500" }}>
+          {step.label}
+        </Text>
+        {how ? (
+          <Text variant="footnote" tone={result?.error ? "danger" : "secondary"}>
+            {how}
+          </Text>
+        ) : null}
+      </View>
+      <Text variant="footnote" tone="secondary">
         {shortDay(step.at)}
       </Text>
-    </View>
+      {/* Every row keeps the arrow's room, so the dates line up. */}
+      <View style={styles.stepArrow}>{email ? <Icon name="chevronRight" size={12} color={theme.textTertiary} /> : null}</View>
+    </Pressable>
   );
 }
 
 // ── A guest on their own ─────────────────────────────────────
 
-export function GuestLook({ data, guest }: { data: EventPageData; guest: EventGuest }) {
+const ANSWER_ICONS: Record<RsvpStatus, IconName> = {
+  yes: "check",
+  maybe: "question",
+  no: "close",
+  pending: "clock",
+  waitlist: "clock",
+  requested: "clock",
+  declined: "close",
+};
+
+/**
+ * The guest's answer, whose it is and when, with their own reply under it
+ * when a host's answer took its place. What they said with it comes last.
+ */
+function AnswerPanel({ data, guest }: { data: EventPageData; guest: EventGuest }) {
   const theme = useTheme();
   const own = familyDetails([guest], data.questions, data.signupsByGuest).own.get(guest.id);
   const reply = replyLine(guest, data.guests, { day: longDay, shortDay });
+  const replaced = replacedReply(guest);
+  const colors = answerColors(guest.rsvp_status, theme);
+  const line = { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border };
+  return (
+    <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+      <View style={styles.answer} accessible>
+        <View style={[styles.answerIcon, { backgroundColor: colors.bg }]}>
+          <Icon name={ANSWER_ICONS[guest.rsvp_status]} size={18} color={colors.fg} weight="bold" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text variant="headline">{RSVP_LABELS[guest.rsvp_status]}</Text>
+          <Text variant="subhead" tone={reply.error ? "danger" : "secondary"}>
+            {reply.text}
+          </Text>
+        </View>
+      </View>
+      {replaced ? (
+        <View style={[styles.padded, styles.name, line]} accessible>
+          <Icon name="reply" size={14} color={theme.textTertiary} />
+          <Text variant="subhead">{guest.unnamed ? "They" : firstName(guest.name)} replied</Text>
+          <RsvpPill status={replaced.status as RsvpStatus} />
+          <Text variant="subhead" tone="secondary">
+            {longDay(replaced.at)}
+          </Text>
+        </View>
+      ) : null}
+      {own && (own.facts.length > 0 || own.message) ? (
+        <View style={[styles.padded, line]}>
+          <Facts facts={own.facts} />
+          {own.message ? <MessageLine message={own.message} /> : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+export function GuestLook({ data, guest }: { data: EventPageData; guest: EventGuest }) {
   const tags = tagsOf(guest, data.tags ?? []);
   return (
     <>
@@ -463,21 +572,12 @@ export function GuestLook({ data, guest }: { data: EventPageData; guest: EventGu
         </View>
         <MoreMenu data={data} guest={guest} />
       </View>
-      <GuestActions data={data} guest={guest} />
+      <AnswerPanel data={data} guest={guest} />
       <BounceAlert guest={guest} onFix={() => editGuest(data, guest.id)} />
-      <View style={[styles.card, styles.padded, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-        <View style={styles.name}>
-          <RsvpPill status={guest.rsvp_status} />
-          <Text variant="subhead" tone={reply.error ? "danger" : undefined} style={{ fontWeight: "500", flexShrink: 1 }}>
-            {reply.text}
-          </Text>
-        </View>
-        <Facts facts={own?.facts ?? []} />
-        {own?.message ? <MessageLine message={own.message} /> : null}
-      </View>
+      <GuestActions data={data} guest={guest} />
+      <Timeline data={data} guest={guest} />
       <Gifts guest={guest} info={data.guestGifts} />
       <GuestHistory entries={guest.other_events ?? []} />
-      <Timeline guest={guest} />
     </>
   );
 }
@@ -657,9 +757,9 @@ function FamilyPersonRow({
           </View>
           <GuestActions data={data} guest={person} inRow />
           <BounceAlert guest={person} onFix={() => editGuest(data, person.id)} />
+          <Timeline data={data} guest={person} />
           <Gifts guest={person} info={data.guestGifts} />
           <GuestHistory entries={person.other_events ?? []} />
-          <Timeline guest={person} />
         </View>
       ) : null}
     </View>
@@ -680,9 +780,9 @@ const styles = StyleSheet.create({
   personRow: { flex: 1, flexDirection: "row", alignItems: "flex-start", gap: spacing.md, padding: spacing.md, paddingRight: spacing.sm },
   rowEnd: { flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 32 },
   opened: { gap: spacing.lg, paddingHorizontal: spacing.md, paddingTop: spacing.xs, paddingBottom: spacing.lg },
-  step: { flexDirection: "row", gap: spacing.sm, minHeight: 28 },
-  rail: { width: 20, alignItems: "center" },
-  line: { position: "absolute", top: 10, bottom: -10, width: 2 },
-  dot: { width: 8, height: 8, borderRadius: 4, marginTop: 6 },
-  replyDot: { width: 18, height: 18, borderRadius: 9, marginTop: 1, alignItems: "center", justifyContent: "center" },
+  answer: { flexDirection: "row", alignItems: "center", gap: spacing.md, padding: spacing.md },
+  answerIcon: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  step: { flexDirection: "row", alignItems: "center", gap: spacing.md, minHeight: 44, paddingVertical: spacing.xs },
+  stepIcon: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  stepArrow: { width: 12, alignItems: "center" },
 });

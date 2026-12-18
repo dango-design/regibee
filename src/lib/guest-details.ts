@@ -19,9 +19,11 @@ import { STOPPED_LABEL } from "./email-bounces.ts";
 import { canEmail } from "./guest-emails.ts";
 import type { GuestGift } from "./guest-gifts.ts";
 import { SEEN_LABELS, guestTimeline, type GuestProgress, type GuestStep } from "./guest-opens.ts";
-import { familySharedFacts, guestProgress, lastSent, type TableGuest } from "./guest-table.ts";
+import { SEND_CELL_LABELS, familySharedFacts, guestProgress, lastSent, type TableGuest } from "./guest-table.ts";
 import { familyOf, firstName, namesList } from "./households.ts";
 import { messageOf, type GuestMessage } from "./guest-messages.ts";
+import type { GuestEmail } from "./guest-sent-emails.ts";
+import { changeLine, setByHost, setByText, type RsvpChange } from "./rsvp-changes.ts";
 import { answerLines, storedAnswers, type RsvpAnswers, type RsvpQuestion } from "./rsvp-questions.ts";
 import { formatPhone } from "./text-invites.ts";
 
@@ -39,6 +41,7 @@ export interface DetailPerson {
   rsvp_note?: string | null;
   message?: GuestMessage | null;
   responded_at?: string | null;
+  rsvp_changes?: RsvpChange[];
 }
 
 export interface PersonFacts {
@@ -95,13 +98,14 @@ export function familyDetails(
 
 /**
  * The time the whole family replied, when everyone did on the same day, so it
- * shows once. `day` turns a time into the reader's calendar day.
+ * shows once. An answer a host set isn't a reply, so then each person's row
+ * says whose it was. `day` turns a time into the reader's calendar day.
  */
 export function familyRepliedAt(
   people: readonly DetailPerson[],
   day: (iso: string) => string,
 ): string | null {
-  if (people.length < 2 || people.some((p) => p.rsvp_status === "pending" || !p.responded_at)) return null;
+  if (people.length < 2 || people.some((p) => p.rsvp_status === "pending" || !p.responded_at || setByHost(p))) return null;
   const first = people[0].responded_at!;
   return people.every((p) => day(p.responded_at!) === day(first)) ? first : null;
 }
@@ -116,15 +120,19 @@ export function answerCounts(people: readonly { rsvp_status: string }[], labels:
 }
 
 /**
- * "Replied Sat, Dec 5", or how far a guest who hasn't replied got. `day`
- * writes the reply's date, and `shortDay` the date of the last thing sent.
+ * "Replied Sat, Dec 5", "Changed by you Sat, Dec 5" for an answer a host set,
+ * or how far a guest who hasn't replied got. `day` writes the reply's date,
+ * and `shortDay` the date of the last thing sent.
  */
 export function replyLine(
-  guest: TableGuest,
+  guest: TableGuest & { rsvp_changes?: RsvpChange[] },
   everyone: readonly TableGuest[],
   { day, shortDay = day }: { day: (iso: string) => string; shortDay?: (iso: string) => string },
 ): { text: string; error: boolean } {
-  if (guest.rsvp_status !== "pending" && guest.responded_at) return { text: `Replied ${day(guest.responded_at)}`, error: false };
+  if (guest.rsvp_status !== "pending" && guest.responded_at) {
+    const change = setByHost(guest);
+    return { text: `${change ? setByText(change) : "Replied"} ${day(guest.responded_at)}`, error: false };
+  }
   const progress = guestProgress(guest, SEEN_LABELS, STOPPED_LABEL, everyone);
   if (progress) return { text: progress.label, error: progress.tone === "error" };
   const sent = lastSent(guest);
@@ -145,33 +153,120 @@ export function contactParts(guest: TableGuest, everyone: readonly TableGuest[])
   return parts;
 }
 
+/** The picture beside a step. Each platform draws its own. */
+export type StepIcon = "reply" | "host" | "bounce" | "gift" | "email" | "reminder" | "sent" | "delivered" | "seen";
+
 export interface DetailStep {
   key: string;
   label: string;
   at: string;
-  kind: GuestStep["kind"] | "gift" | null;
+  kind: GuestStep["kind"] | "gift" | "email" | null;
+  icon: StepIcon;
+  /** For a reply, or an RSVP a host set: the answer. */
+  status?: string;
+  /** For an email: which one, to open it. */
+  email?: Pick<GuestEmail, "type" | "id">;
+  /** For an email: how it went, under its name, with the day when that's known. */
+  result?: { text: string; at: string | null; error: boolean };
 }
 
-/** Everything that happened with the guest, oldest first, with their gifts. `labels` is RSVP_LABELS. */
+/**
+ * The guest's own dates for the last time each kind of email went. An email
+ * stamps them as it goes, so one sent this close to it is the same email.
+ */
+const SENT_STEPS = ["Invited", "Reminded", "Save the date"];
+const SAME_EMAIL_MS = 10 * 60 * 1000;
+
+const sameEmail = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) <= SAME_EMAIL_MS;
+
+/** Whether one of the emails already says this step, so it doesn't show twice. */
+function saidByAnEmail(step: GuestStep, emails: readonly GuestEmail[]): boolean {
+  if (SENT_STEPS.includes(step.label)) return emails.some((email) => sameEmail(email.at, step.at));
+  if (step.label === SEEN_LABELS.delivered) return emails.some((email) => email.result === "delivered" || email.result === "opened");
+  if (step.label === SEEN_LABELS.email_opened) return emails.some((email) => email.result === "opened");
+  if (step.kind === "bounce") {
+    // The last email before it is the one that bounced.
+    const before = emails.filter((email) => Date.parse(email.at) <= Date.parse(step.at) + SAME_EMAIL_MS);
+    return before.at(-1)?.result === "bounced";
+  }
+  return false;
+}
+
+function stepIcon(step: GuestStep): StepIcon {
+  if (step.kind) return step.kind;
+  if (step.label === "Reminded") return "reminder";
+  if (step.label === SEEN_LABELS.delivered) return "delivered";
+  if (step.label === SEEN_LABELS.email_opened || step.label === SEEN_LABELS.opened) return "seen";
+  return "sent";
+}
+
+/**
+ * Everything that happened with the guest, newest first, with their gifts and
+ * each email they got (emailsToGuest in src/lib/guest-sent-emails.ts, oldest
+ * first). An email says how it went, in place of a step of its own. `labels`
+ * is RSVP_LABELS.
+ */
 export function detailTimeline(
-  guest: GuestProgress,
+  guest: GuestProgress & { name?: string; unnamed?: boolean },
   gifts: readonly GuestGift[],
   labels: Record<string, string>,
+  emails: readonly GuestEmail[] = [],
 ): DetailStep[] {
-  const answer = labels[guest.rsvp_status];
+  const happened = guestTimeline(guest);
+  const opened = emails.filter((email) => email.result === "opened");
   const stepLabel = (step: GuestStep) => {
-    if (step.kind === "reply") return guest.added_by_guest ? `RSVPed ${answer} from the event link` : `Replied ${answer}`;
+    if (step.change) return changeLine(step.change, labels);
+    const answer = labels[step.status ?? guest.rsvp_status];
+    if (step.kind === "reply") {
+      if (guest.added_by_guest) return `RSVPed ${answer} from the event link`;
+      return guest.name && !guest.unnamed ? `${firstName(guest.name)} replied ${answer}` : `Replied ${answer}`;
+    }
     if (step.label === "Invited") return "Invitation sent";
     if (step.label === "Save the date") return "Save the date sent";
+    if (step.label === "Reminded") return "Reminder sent";
     return step.label;
   };
-  return [
-    ...guestTimeline(guest).map((step) => ({ key: `${step.label}-${step.at}`, label: stepLabel(step), at: step.at, kind: step.kind ?? null })),
+  const steps: DetailStep[] = [
+    // An invitation sent by text, or before emails were kept, has no email to open.
+    ...happened
+      .filter((step) => !saidByAnEmail(step, emails))
+      .map((step) => ({
+        key: `${step.label}-${step.at}`,
+        label: stepLabel(step),
+        at: step.at,
+        kind: step.kind ?? null,
+        icon: stepIcon(step),
+        ...((step.status ?? step.change?.to) && { status: step.status ?? step.change?.to }),
+      })),
+    ...emails.map(({ type, id, label, at, result, reminder }) => {
+      // A send is marked sent once every email in it has gone, which can be after this one arrived.
+      const stamp = happened.find((step) => SENT_STEPS.includes(step.label) && sameEmail(at, step.at));
+      const first = stamp && Date.parse(stamp.at) < Date.parse(at) ? stamp.at : at;
+      return {
+        key: id,
+        label,
+        at: first,
+        kind: "email" as const,
+        icon: reminder ? ("reminder" as const) : ("email" as const),
+        email: { type, id },
+        ...(result &&
+          result !== "sent" && {
+            result: {
+              text: SEND_CELL_LABELS[result],
+              // The guest's row has only the first open of any email.
+              at: result === "opened" && opened.length === 1 ? (guest.email_opened_at ?? null) : null,
+              error: result === "bounced",
+            },
+          }),
+      };
+    }),
     ...gifts.map((gift) => ({
       key: gift.id,
       label: gift.kind === "fund" ? "Gave to a gift fund" : gift.reserved ? "Reserved a gift" : "Gave a gift",
       at: gift.at,
       kind: "gift" as const,
+      icon: "gift" as const,
     })),
-  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  ];
+  return steps.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).reverse();
 }

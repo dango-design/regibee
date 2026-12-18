@@ -16,8 +16,10 @@
 //   image when the email arrives. The ones Regibee can spot don't count, but
 //   Apple Mail's look like a person's, so it says "may have".
 //
-// This file has no imports, so the browser, the server, the phone app and
-// tests can all use it.
+// This file imports only other shared files, so the browser, the server, the
+// phone app and tests can all use it.
+
+import { changedBy, ownReplies, type RsvpChange } from "./rsvp-changes.ts";
 
 /** How a guest who hasn't replied stands, furthest along first. */
 export type SeenState = "opened" | "email_opened" | "delivered" | "not_opened" | "bounced";
@@ -51,6 +53,8 @@ export interface GuestProgress {
   email_opened_at?: string | null;
   /** Emails to the address that bounced in a row (src/lib/email-bounces.ts). */
   email_bounces?: number | null;
+  /** Each time a host set their RSVP (src/lib/rsvp-changes.ts). */
+  rsvp_changes?: RsvpChange[];
 }
 
 /**
@@ -92,21 +96,26 @@ export function seenCounts(guests: GuestProgress[]): Record<SeenState, number> {
 export interface GuestStep {
   label: string;
   at: string;
-  /** The reply, or a bounce, which the guest's details draw apart from the other steps. */
-  kind?: "reply" | "bounce";
+  /** The guest's reply, an RSVP a host set, or a bounce, which the guest's details draw apart from the other steps. */
+  kind?: "reply" | "host" | "bounce";
+  /** For a reply: the answer. */
+  status?: string;
+  /** For an RSVP a host set: who, and from what to what. */
+  change?: RsvpChange;
 }
 
-/**
- * Everything that has happened with a guest's invitation, oldest first:
- * invited, reminded, delivered or bounced, opened the email, viewed the
- * invitation and replied. Each step shows once, with its time.
- */
 /** "Email bounced", or "Email bounced twice" once it has bounced more than once in a row. */
 function bouncedLabel(bounces: number | null | undefined): string {
   if (!bounces || bounces < 2) return "Email bounced";
   return `Email bounced ${bounces === 2 ? "twice" : `${bounces} times`}`;
 }
 
+/**
+ * Everything that has happened with a guest's invitation, oldest first:
+ * invited, reminded, delivered or bounced, opened the email, viewed the
+ * invitation and replied, and each time a host set their RSVP. The rest show
+ * once, with their time.
+ */
 export function guestTimeline(guest: GuestProgress): GuestStep[] {
   const steps: (GuestStep | null)[] = [
     step("Save the date", guest.save_the_date_at),
@@ -116,7 +125,14 @@ export function guestTimeline(guest: GuestProgress): GuestStep[] {
     step(bouncedLabel(guest.email_bounces), guest.email_bounced_at, "bounce"),
     step("May have opened email", guest.email_opened_at),
     step("Viewed invite", guest.first_opened_at),
-    guest.rsvp_status === "pending" ? null : step(guest.added_by_guest ? "RSVPed from the event link" : "Replied", guest.responded_at, "reply"),
+    ...ownReplies(guest).map((reply) => {
+      const replied = step(guest.added_by_guest ? "RSVPed from the event link" : "Replied", reply.at, "reply");
+      return replied && { ...replied, status: reply.status };
+    }),
+    ...(guest.rsvp_changes ?? []).map((change) => {
+      const set = step(`RSVP changed by ${changedBy(change)}`, change.at, "host");
+      return set && { ...set, change };
+    }),
   ];
   return steps
     .filter((s): s is GuestStep => s !== null)

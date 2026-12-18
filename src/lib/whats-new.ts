@@ -72,6 +72,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-18",
     size: "small",
+    title: "A guest's details say when a host changed their RSVP, and open each email they got",
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
     title: "Show your event's full address only after guests RSVP. Until then they see the city and state",
   },
   {

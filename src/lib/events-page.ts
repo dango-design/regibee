@@ -59,6 +59,7 @@ import { answerCounts, storedQuestions } from "@/lib/rsvp-questions";
 import { eventCardLook } from "@/lib/event-design";
 import { countsByTag } from "@/lib/guest-tags";
 import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
+import { getRsvpChanges } from "@/lib/rsvp-changes-server";
 import { claimsByGuest, describeClaim, hidesAddressUntilSignup, signupForPreview, signupRowsForHost, withAddressFor } from "@/lib/signups";
 import { claimsThatEmail } from "@/lib/signup-removals";
 import { canAddGuests, canEditEvent, canManageGuests, changeableGuestIds, type EventHostRole } from "@/lib/event-host-roles";
@@ -220,7 +221,7 @@ async function buildEventPage(
   const managesGuests = canManageGuests(role);
   const addsGuests = canAddGuests(role);
 
-  const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, guestTags, requests, guestComments, otherEvents] =
+  const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, guestTags, requests, guestComments, otherEvents, rsvpChanges] =
     await Promise.all([
       getEventGuests(event.id),
       getEventRegistries(event.id),
@@ -244,6 +245,8 @@ async function buildEventPage(
       // Only events this viewer hosts too, for a guest's details
       // (src/lib/guest-history.ts). A co-host who can only view has no details to open.
       addsGuests ? otherHostedGuests(viewer.id, event.id) : { events: [], rows: [] },
+      // Which answers a host set, and who (src/lib/rsvp-changes.ts).
+      getRsvpChanges(event.id, viewer.id),
     ]);
   // In the hosts' order, each family together (src/lib/guest-order.ts).
   const allGuests = withTagIds(orderGuests(untaggedGuests, event.guest_order), guestTags.byGuest);
@@ -343,6 +346,7 @@ async function buildEventPage(
         can_change: canChange,
         follow: follows.get(g.id) ?? null,
         message: messagesByGuest.get(g.id) ?? null,
+        rsvp_changes: rsvpChanges.get(g.id) ?? [],
         // For the guest's details, which open only for a guest they can change.
         other_events: canChange ? (histories.get(g.id) ?? []) : [],
         gifts: canChange ? (gifts.byGuest.get(g.id) ?? []) : [],

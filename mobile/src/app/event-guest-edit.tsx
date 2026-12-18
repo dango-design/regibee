@@ -4,7 +4,7 @@
 //
 // Everything saves together with Save in the header, and Save goes back to the
 // details. Leaving with changes asks first. Tags save as they're changed, as
-// on the website. The RSVP stays as it is until the host taps Change.
+// on the website. The RSVP stays as it is until the host opens its row.
 //
 // A guest on their own sets how many people they can RSVP for, and becomes a
 // family with Add person (FamilyCard). A family's name, order, people and
@@ -28,6 +28,7 @@ import {
 import type { EventPageData } from "@shared/events-page-types";
 import type { GuestTag } from "@shared/guest-tags";
 import { cleanHouseholdName, defaultHouseholdName, familyOf, firstName } from "@shared/households";
+import { setByHost, setByText } from "@shared/rsvp-changes";
 import { cleanPhone, MAX_PHONE_LENGTH } from "@shared/text-invites";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
@@ -108,6 +109,8 @@ function GuestForm({
 
   const first = firstName(guest.name);
   const replied = guest.rsvp_status !== "pending" && guest.responded_at;
+  const setBy = setByHost(guest);
+  const answeredBy = setBy ? setByText(setBy) : "Replied";
   const freesSignups = rsvp === "no" && guest.rsvp_status !== "no" && (data.signupsByGuest?.[guest.id]?.length ?? 0) > 0;
 
   const leave = useUnsavedChangesWarning(changed);
@@ -248,7 +251,8 @@ function GuestForm({
         </View>
 
         <RsvpChange
-          label="Change"
+          label="RSVP"
+          spoken={`${RSVP_LABELS[guest.rsvp_status]}${replied ? `, ${answeredBy} ${shortDay(replied)}` : ""}`}
           summary={
             <>
               <View>
@@ -256,7 +260,7 @@ function GuestForm({
               </View>
               {replied ? (
                 <Text variant="footnote" tone="secondary">
-                  Replied {shortDay(replied)}
+                  {answeredBy} {shortDay(replied)}
                 </Text>
               ) : null}
             </>
@@ -278,7 +282,7 @@ function GuestForm({
           onChange={setRsvp}
           // A waitlisted guest shows as waiting. The host can move them to going.
           options={hostRsvpChoices(guest.rsvp_status)}
-          hint={`${replied ? `Replaces ${first}’s own answer. ` : ""}They aren’t emailed.${freesSignups ? " What they signed up for is freed." : ""}`}
+          hint={`${replied && !setBy ? `Replaces ${first}’s own answer. ` : ""}They aren’t emailed.${freesSignups ? " What they signed up for is freed." : ""}`}
         />
 
         {onTheirOwn ? (

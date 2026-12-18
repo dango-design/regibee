@@ -1,0 +1,199 @@
+// An email that went to guests, ready for SentEmailDialog: drawn again from
+// what was saved, with who got it. The Messages tab shows it for everyone it
+// reached, and a guest's details for that guest alone, greeting them.
+
+import { formatSendTime } from "@/components/event-send-composer";
+import type { SentEmail } from "@/components/sent-email-dialog";
+import { dayBeforeReminderHtml, eventInvitationHtml, guestMessageHtml } from "@/lib/email-templates";
+import {
+  defaultSendSubject,
+  greetingName,
+  guestsInGroup,
+  replyNames,
+  sendFromName,
+  sendKindLabel,
+  type EventEmailDetails,
+  type EventSendSummary,
+} from "@/lib/event-sends";
+import {
+  MESSAGE_AUDIENCES,
+  isMessageAudience,
+  updateReach,
+  updateReachText,
+  type EventMessage,
+} from "@/lib/event-updates";
+import type { EventGuest } from "@/lib/events";
+import type { SendSetup } from "@/lib/events-page-types";
+import { canEmail } from "@/lib/guest-emails";
+import type { GuestTag } from "@/lib/guest-tags";
+import { familyOf, reachGreeting } from "@/lib/households";
+import { sendToLabel } from "@/lib/message-timeline";
+import { namesOf, recipientsLine, sendRecipients } from "@/lib/recipients";
+
+/** What drawing an event's emails again takes. */
+export interface SentEmailContext {
+  event: { title: string; day_before_note?: string | null };
+  guests: EventGuest[];
+  /** What the composer needs. The demo has none, so its sends can't be drawn. */
+  setup?: SendSetup;
+  details?: EventEmailDetails;
+  hostName: string;
+  tags: GuestTag[];
+  signedUp: ReadonlySet<string>;
+  /** The event's plain link shows no updates: it asks people to join, or hides its address. */
+  guestsOnly: boolean;
+}
+
+// "Automatic update" is the line Regibee writes when the date, time or place
+// changes, so it isn't taken for a message the host wrote.
+export const MESSAGE_LABELS: Record<EventMessage["kind"], string> = {
+  message: "Message",
+  change: "Automatic update",
+  reminder: "Day-before reminder",
+};
+
+export function formatDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+export const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+
+/** "Everyone going", or "Family, everyone going" for a message to a tag. */
+function messageAudience(message: EventMessage): string | null {
+  const label = isMessageAudience(message.audience) ? MESSAGE_AUDIENCES[message.audience].label : null;
+  if (!message.tag_name) return label;
+  return label ? `${message.tag_name}, ${label.toLowerCase()}` : message.tag_name;
+}
+
+/** Who a message that isn't a send went to, as its row says it. */
+export function messageTo(message: EventMessage, guests: readonly EventGuest[]): string {
+  if (message.audience === "guest" && message.guest_name) return message.guest_name;
+  if (message.recipients === 0 && message.kind !== "reminder") return "nobody by email";
+  const names = namesOf([...guests], message.guest_ids ?? []);
+  if (names.length > 0) return recipientsLine(names, message.recipients);
+  // From before names were kept: the group, and how many.
+  return [messageAudience(message), recipientsLine([], message.recipients)].filter(Boolean).join(" · ");
+}
+
+function messageNotes(message: EventMessage, { guests, guestsOnly }: SentEmailContext): string[] {
+  const reach = updateReach(message, guests, { guestsOnly });
+  return [
+    reach ? `${updateReachText(reach)}.` : "",
+    message.edited_at && message.recipients > 0
+      ? `Edited on the invitation ${formatDay(message.edited_at)}. The email guests got has the earlier words.`
+      : "",
+  ].filter(Boolean);
+}
+
+/**
+ * How the email that reached `guest` greets its reader. Someone with no
+ * address of their own got it through a family member, whose email names both
+ * (reachFamilies in src/lib/households.ts).
+ */
+function greetingFor(send: EventSendSummary, guest: EventGuest, everyone: readonly EventGuest[]): string {
+  const family = familyOf(guest, everyone).filter((g) => send.results?.[g.id]);
+  const to = canEmail(guest) ? guest : (family.find((g) => canEmail(g)) ?? guest);
+  const covers = [to, ...family.filter((g) => g.id !== to.id && !canEmail(g))];
+  return greetingName(
+    reachGreeting({ to, covers }),
+    covers.map((g) => ({ name: g.name, kid: g.is_kid })),
+  );
+}
+
+/**
+ * A send, sent or waiting. With `only`, just that guest's copy. Null when
+ * there's nothing to draw it from.
+ */
+export function emailFromSend(
+  context: SentEmailContext,
+  send: EventSendSummary,
+  message: EventMessage | null = null,
+  only: EventGuest | null = null,
+): SentEmail | null {
+  const { event, guests, setup, details, tags, signedUp } = context;
+  if (!setup) return null;
+  const group = send.to && send.status !== "sent" ? guestsInGroup(send.to, guests, signedUp) : null;
+  const everyone = group
+    ? group.map((g) => ({ id: g.id, name: g.name, result: null, bad: false }))
+    : sendRecipients(send, guests);
+  const recipients = only ? everyone.filter((r) => r.id === only.id) : everyone;
+  const reached = everyone.filter((r) => r.result !== "Skipped").length;
+  const gone = !only && send.status === "sent" && everyone.length > 0 ? send.sentCount - reached : 0;
+  return {
+    subject: send.content.subject || defaultSendSubject(send.kind, details?.title ?? event.title),
+    kind: sendKindLabel(send.kind),
+    from: `${sendFromName(send.content, setup.hostName)} via Regibee`,
+    when:
+      send.status === "scheduled" && send.sendAt
+        ? `Goes ${formatSendTime(send.sendAt)}`
+        : send.status === "sending"
+          ? "Sending…"
+          : `${send.automatic ? "Sent by Regibee" : "Sent"} ${formatSendTime(send.sentAt ?? send.createdAt)}`,
+    recipients,
+    recipientsNote: only
+      ? null
+      : send.to
+        ? sendToLabel(send.to, tags.find((t) => t.id === send.to?.tagId)?.name ?? null)
+        : recipients.length === 0
+          ? recipientsLine([], send.sentCount)
+          : null,
+    notes: [
+      group ? "Anyone who joins or leaves this group before then is counted too." : "",
+      gone > 0 ? (gone === 1 ? "1 more isn't on the guest list anymore." : `${gone} more aren't on the guest list anymore.`) : "",
+      ...(message ? messageNotes(message, context) : []),
+      (!only && send.error) || "",
+    ].filter(Boolean),
+    html: eventInvitationHtml({
+      guestName: "Guest",
+      hostName: setup.hostName,
+      event: setup.details,
+      rsvpUrl: "#",
+      giftsUrl: "#",
+      send: {
+        kind: send.kind,
+        content: send.content,
+        // Each guest's email has their own name. For everyone's, this shows the first one's.
+        greeting: only ? greetingFor(send, only, guests) : greetingName(recipients[0]?.name ?? "Alex"),
+        designUrl: setup.designUrl,
+        gifts: setup.gifts,
+        colors: setup.colors,
+        // "Null" is whoever sent it, whom the line names as the host.
+        replyNames: replyNames(send.content, "", setup.replyHosts ?? []),
+      },
+    }),
+  };
+}
+
+/** A change notice, a day-before reminder, or a message that isn't a send. With `only`, just that guest's copy. */
+export function emailFromMessage(context: SentEmailContext, message: EventMessage, only: EventGuest | null = null): SentEmail {
+  const { event, guests, details, hostName } = context;
+  const ids = message.guest_ids ?? (message.guest_id ? [message.guest_id] : []);
+  const recipients = (only ? [only] : guests.filter((g) => ids.includes(g.id))).map((g) => ({ id: g.id, name: g.name }));
+  const audience = messageAudience(message);
+  const guestName = only?.name ?? "Guest";
+  return {
+    subject: message.subject,
+    kind: MESSAGE_LABELS[message.kind],
+    from: `${hostName} via Regibee`,
+    when: `Sent ${formatDay(message.created_at)}`,
+    recipients,
+    recipientsNote: only
+      ? null
+      : recipients.length === 0
+        ? capital(messageTo(message, guests))
+        : audience && `${audience} · ${recipientsLine([], message.recipients)}`,
+    notes: [
+      ...messageNotes(message, context),
+      ...(message.kind === "change"
+        ? ["Regibee wrote this when the details changed. Only guests who replied before the change see it on their invitation."]
+        : []),
+    ],
+    html:
+      message.kind === "message"
+        ? guestMessageHtml({ guestName, hostName, eventTitle: event.title, body: message.body ?? "", rsvpUrl: "#" })
+        : message.kind === "reminder" && details
+          ? dayBeforeReminderHtml({ guestName, hostName, event: details, rsvpUrl: "#", note: event.day_before_note })
+          : null,
+    body: message.body,
+  };
+}

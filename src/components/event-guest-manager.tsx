@@ -82,7 +82,7 @@ import {
   planCombine,
 } from "@/lib/households";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
-import { GuestDetailsDialog } from "@/components/guest-details-dialog";
+import { GuestDetailsDialog, type GuestSentEmails } from "@/components/guest-details-dialog";
 import type { GuestGiftsInfo } from "@/lib/guest-gifts";
 import { canEmail } from "@/lib/guest-emails";
 import { stoppedNotice } from "@/lib/email-bounces";
@@ -319,6 +319,8 @@ export interface EventGuestManagerProps {
   sends?: EventSendSummary[];
   /** The messages sent to guests, so the composer counts them among the emails each guest got. */
   messages?: { guest_ids?: string[] | null }[];
+  /** Every email that went to guests, for their timelines to open. The demo has none. */
+  sentEmails?: GuestSentEmails;
   /** The ids of the guests who signed up for something, for a message to the ones who haven't. */
   signedUp?: string[];
   /** Stand-ins for the composer's server actions, for stories. */
@@ -436,6 +438,7 @@ export function EventGuestManager({
   sends = [],
   signedUp,
   messages,
+  sentEmails,
   sendActions,
 }: EventGuestManagerProps) {
   const router = useRouter();
@@ -1301,6 +1304,7 @@ export function EventGuestManager({
           actions={actions}
           tags={tags}
           onlyLook={inspect}
+          sentEmails={sentEmails}
           onClose={() => setEditingId(null)}
           onSaved={() => router.refresh()}
           onMessage={

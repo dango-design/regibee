@@ -11,6 +11,7 @@ import type { GuestHistoryEntry } from "./guest-history";
 import type { GuestGift } from "./guest-gifts";
 import type { AddressAudience } from "./exchange-addresses";
 import type { GuestMessage } from "./guest-messages";
+import type { RsvpChange } from "./rsvp-changes";
 
 /** Every event type: the occasions in src/lib/occasions.ts, in order. */
 export const EVENT_TYPES = OCCASION_IDS;
@@ -211,6 +212,11 @@ export interface EventGuest {
    */
   message?: GuestMessage | null;
   responded_at: string | null;
+  /**
+   * On the host's page only: each time a host set this guest's RSVP, oldest
+   * first (src/lib/rsvp-changes.ts). Missing from older servers.
+   */
+  rsvp_changes?: RsvpChange[];
   invited_at: string | null;
   reminded_at: string | null;
   /** When the guest was last sent a save the date (src/lib/event-sends.ts). Missing from older servers. */

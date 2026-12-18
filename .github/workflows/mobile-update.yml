@@ -85,6 +85,7 @@ on:
       - src/lib/guest-messages.ts
       - src/lib/email-bounces.ts
       - src/lib/guest-opens.ts
+      - src/lib/guest-sent-emails.ts
       - src/lib/guest-tags.ts
       - src/lib/guest-table.ts
       - src/lib/households.ts
@@ -122,6 +123,7 @@ on:
       - src/lib/plan-again.ts
       - src/lib/photo-ask.ts
       - src/lib/profile-link.ts
+      - src/lib/rsvp-changes.ts
       - src/lib/profile-photos.ts
       - src/lib/public-list-page-types.ts
       - src/lib/push.ts
