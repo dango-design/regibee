@@ -23,6 +23,7 @@ import { Button, haptic, Text } from "@/components/ui";
 import { useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
+import { setSignupSource } from "@/lib/signup-source";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
 import { useInvitationColors } from "./colors";
@@ -59,6 +60,7 @@ export function WishlistStep({ page, wishlist, token }: { page: InvitationPageDa
   // The sign-in and sign-up screens open only signed out, so the demo ends first.
   function goToAccount(path: "/sign-in" | "/sign-up") {
     if (demo) endDemo();
+    setSignupSource("invitation");
     router.push(path);
   }
 

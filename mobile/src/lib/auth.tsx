@@ -8,6 +8,7 @@ import { moveSignedOutGifts } from "@/lib/my-gifts";
 import { moveSignedOutPledges } from "@/lib/my-pledges";
 import { forgetThisPhone, registerAfterSignIn } from "@/lib/notifications";
 import { queryClient } from "@/lib/query";
+import { currentSignupSource } from "@/lib/signup-source";
 import { supabase, SITE_URL } from "@/lib/supabase";
 
 interface AuthState {
@@ -135,6 +136,8 @@ export async function signUp(input: { fullName: string; email: string; password:
         full_name: input.fullName.trim(),
         // Read by the handle_new_user trigger (017_profile_links_and_email_search.sql).
         findable: input.findable,
+        // Counted once the account is confirmed (src/lib/new-accounts.ts on the website).
+        signup_source: currentSignupSource(),
       },
       emailRedirectTo: `${SITE_URL}/auth/callback?next=${encodeURIComponent(next === "/" ? "/dashboard" : next)}`,
     },

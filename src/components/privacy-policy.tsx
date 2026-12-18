@@ -141,6 +141,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             <P>
               To make an account you give your name, email address and a password. Supabase, which runs our
               sign-in, keeps only a scrambled form of the password (a hash), so nobody at Regibee can read it.
+              We also keep what kind of page or email led you to sign up, such as an invitation, but not which one.
             </P>
             <P>
               You can sign in with Google or Apple instead. Then you don&apos;t make a password with us. Google or
@@ -585,7 +586,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               <li>
                 <strong className="font-semibold text-primary">Usage counts.</strong> The app tells PostHog which
                 screens you open and when it opens or closes, with your phone&apos;s model, system version and
-                language and the app&apos;s version, whether you saw or tapped the offer of an account while signed out,
+                language and the app&apos;s version, whether you saw, tapped or closed the offer of an account while signed out,
+                which kind of page led you to sign up,
                 and, once you sign in, your account&apos;s ID. Screen names
                 never say which registry, item or event, and the gift idea screen isn&apos;t counted. The app keeps a
                 random ID for your phone and any counts it hasn&apos;t sent yet. Signing out starts a new ID.
@@ -830,11 +832,13 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 &ldquo;added an item&rdquo;, &ldquo;gave a gift&rdquo;, &ldquo;opened a page&rdquo; or &ldquo;used
                 Regibee while signed in&rdquo;, with your account&apos;s ID if you&apos;re signed in, the kind of device
                 and browser, your rough location (country,
-                region and city), which website or app it came from, and which store a product came from. These counts never include your name, your email,
+                region and city), which website or app it came from, and which store a product came from. When you make an
+                account, it also gets what kind of page or email led you to sign up, such as an invitation or a
+                registry, but not which one. These counts never include your name, your email,
                 messages, what a registry holds, the words of a comment, the private part of a registry&apos;s or
                 invitation&apos;s link, or anything about your gift ideas. Guests&apos; gifts and RSVPs are counted
                 without any ID that ties them to each other or to a person. On the website, PostHog also gets where
-                people click and scroll on each page and whether the offer of an account was seen or tapped, and
+                people click and scroll on each page and whether the offer of an account was seen, tapped or closed, and
                 records some visits: the page as it looked, how it changed,
                 and where the mouse moved and clicked. A recording shows the words and pictures on the page, so it
                 can show the names of registries, items and people, and messages and comments that were on the

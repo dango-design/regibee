@@ -19,6 +19,7 @@ import { useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
 import { formatPrice } from "@/lib/format";
 import { useStartGroupGift, type EventLink } from "@/lib/public-list-data";
+import { setSignupSource } from "@/lib/signup-source";
 import { spacing } from "@/lib/theme";
 import { openSite } from "@/lib/web";
 
@@ -70,6 +71,7 @@ export function GroupGiftSheet({
   const goToAccount = (path: "/sign-in" | "/sign-up") => {
     onClose();
     if (demo) endDemo();
+    setSignupSource("list");
     router.push(path);
   };
 

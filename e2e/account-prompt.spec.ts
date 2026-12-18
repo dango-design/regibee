@@ -117,7 +117,12 @@ test("a signed-out guest's RSVP offers an account until they close it", async ({
   // The confirmation email offers the same.
   const confirmation = await waitForEmail(guestEmail, `You're going to ${event.title}`);
   const fromEmail = new URL(linkCalled(confirmation, "Sign up free"));
-  expect(`${fromEmail.pathname}${fromEmail.search}`).toBe(`${href.pathname}${href.search}`);
+  // Only where the link was differs, so accounts from each can be counted.
+  expect(href.searchParams.get("from")).toBe("offer_rsvp");
+  expect(fromEmail.searchParams.get("from")).toBe("email_rsvp");
+  for (const name of ["redirect", "email", "name"]) {
+    expect(fromEmail.searchParams.get(name)).toBe(href.searchParams.get(name));
+  }
   expect(href.searchParams.get("name")).toBe("Gwen");
 
   // On a later visit it's still there, until the guest closes it.
@@ -133,6 +138,20 @@ test("a signed-out guest's RSVP offers an account until they close it", async ({
   await page.goto(`${href.pathname}${href.search}`);
   await expect(page.getByRole("textbox", { name: "Your name" })).toHaveValue("Gwen");
   await expect(page.getByRole("textbox", { name: "Email" })).toHaveValue(guestEmail);
+
+  // Going to log in and back keeps where they came from, and the account saves it
+  // for account_confirmed (src/lib/new-accounts.ts).
+  await page.getByRole("link", { name: "Sign in", exact: true }).click();
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await expect(page).toHaveURL(/\/signup\?.*from=offer_rsvp/);
+  await page.getByRole("textbox", { name: "Your name" }).fill("Gwen");
+  await page.getByRole("textbox", { name: "Email" }).fill(guestEmail);
+  await page.getByLabel("Password").fill("a-test-password");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByText(`We sent a link to ${guestEmail}`)).toBeVisible();
+  const { data: accounts, error: accountsError } = await db.auth.admin.listUsers({ perPage: 1000 });
+  if (accountsError) throw accountsError;
+  expect(accounts.users.find((user) => user.email === guestEmail)?.user_metadata.signup_source).toBe("offer_rsvp");
 });
 
 test("a guest with an account, and a guest of an event with no occasion, get no offer in the confirmation email", async ({ page }) => {

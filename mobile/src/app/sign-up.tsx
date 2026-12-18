@@ -1,14 +1,16 @@
 import { router, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View, type TextInputInstance } from "react-native";
 
 import { AutofillFields } from "@/components/autofill-fields";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { SocialSignIn } from "@/components/social-sign-in";
 import { Button, EmptyState, Field, haptic, Section, SwitchRow, Text } from "@/components/ui";
+import { trackSignupOpened } from "@/lib/analytics";
 import { signUp } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
+import { currentSignupSource } from "@/lib/signup-source";
 import { SITE_URL } from "@/lib/supabase";
 import { spacing, useTheme } from "@/lib/theme";
 import { pageContent } from "@/lib/layout";
@@ -31,6 +33,8 @@ export default function SignUpScreen() {
   const [checkEmail, setCheckEmail] = useState(false);
   const emailRef = useRef<TextInputInstance>(null);
   const passwordRef = useRef<TextInputInstance>(null);
+
+  useEffect(() => trackSignupOpened(currentSignupSource()), []);
 
   async function submit() {
     if (!fullName.trim() || !email.trim()) {
