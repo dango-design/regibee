@@ -381,5 +381,7 @@ export const MessagingATag: Story = {
     await waitForAnimations();
     await userEvent.click(confirm.getByRole("button", { name: "Send now" }));
     await expect(args.messageActions?.hold).toHaveBeenCalledWith(sampleEvent.id, expect.objectContaining({ tagId: "tag-family" }));
+    // Both dialogs close, and focus goes back to the button that opened them.
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Message guests" })).toHaveFocus());
   },
 };

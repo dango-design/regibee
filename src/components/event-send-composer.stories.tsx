@@ -110,14 +110,17 @@ export const Sending: Story = {
     // Nothing is saved until the host says yes.
     await expect(args.actions!.send).not.toHaveBeenCalled();
     await userEvent.click(await screen.findByRole("button", { name: "Send now" }));
-    await expect(args.actions!.send).toHaveBeenCalledWith(
-      sampleEvent.id,
-      expect.objectContaining({
-        kind: "invitation",
-        guestIds: ["g4", "g6", "g7"],
-        sendAt: null,
-        content: expect.objectContaining({ replyBy: false }),
-      }),
+    // It sends once the question has closed (CONFIRM_CLOSE_MS).
+    await waitFor(() =>
+      expect(args.actions!.send).toHaveBeenCalledWith(
+        sampleEvent.id,
+        expect.objectContaining({
+          kind: "invitation",
+          guestIds: ["g4", "g6", "g7"],
+          sendAt: null,
+          content: expect.objectContaining({ replyBy: false }),
+        }),
+      ),
     );
   },
 };

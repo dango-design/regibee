@@ -21,7 +21,7 @@ import type { EventEmailDetails } from "@/lib/event-sends";
 import type { EventGuest } from "@/lib/events";
 import { namesOf, recipientsLine } from "@/lib/recipients";
 import { deleteEventUpdate, editEventUpdate } from "@/lib/actions/event-messages";
-import { SendConfirmDialog } from "@/components/send-confirm-dialog";
+import { CONFIRM_CLOSE_MS, SendConfirmDialog } from "@/components/send-confirm-dialog";
 import { MESSAGE_ACTIONS, startHeldSend, type HeldSendActions, type MessageInput } from "@/components/held-send";
 import { messageConfirm, type SendConfirm } from "@/lib/send-confirm";
 import {
@@ -208,15 +208,21 @@ export function MessageGuestsDialog({
       "Your message may have been saved. Copy it, reload the page and look in Messages before you send it again.",
       SITE_UPDATED_COPY,
     );
-    setSending(false);
     if (result.error !== null) {
+      setSending(false);
       setConfirmError(result.error);
       return;
     }
+    // The question closes first, so focus goes back to the button that
+    // opened this dialog when it closes too (CONFIRM_CLOSE_MS). Its buttons
+    // stay off until then.
     setConfirm(null);
-    onOpenChange(false);
-    setBody("");
-    onSent?.();
+    setTimeout(() => {
+      setSending(false);
+      onOpenChange(false);
+      setBody("");
+      onSent?.();
+    }, CONFIRM_CLOSE_MS);
     const toOne = Boolean(guest);
     const toEveryone = everyone;
     startHeldSend({

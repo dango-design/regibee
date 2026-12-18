@@ -13,6 +13,14 @@ import {
 import type { SendConfirm } from "@/lib/send-confirm";
 
 /**
+ * How long the dialog takes to close (its exit animation), plus a little.
+ * A form that closes once the host says yes waits this long after closing
+ * the question, so focus goes back into the form first, and then to the
+ * button that opened the form. Closed together, focus is lost.
+ */
+export const CONFIRM_CLOSE_MS = 250;
+
+/**
  * The host's last look before an email to guests goes: who gets it and what
  * it's called, with one button to send (src/lib/send-confirm.ts). `confirm`
  * is "loading" while the server works out who it reaches. An email to go

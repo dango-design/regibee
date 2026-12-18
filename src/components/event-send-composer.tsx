@@ -23,7 +23,7 @@ import { EmailPane } from "@/components/email-pane";
 import { Segmented } from "@/components/invitation-studio";
 import { SegmentedControl } from "@/components/segmented-control";
 import { SendGuestPicker, SendGuestRow } from "@/components/send-guest-picker";
-import { SendConfirmDialog } from "@/components/send-confirm-dialog";
+import { CONFIRM_CLOSE_MS, SendConfirmDialog } from "@/components/send-confirm-dialog";
 import { composerConfirm, type SendConfirm } from "@/lib/send-confirm";
 import { SITE_UPDATED_COPY, answerFrom } from "@/lib/action-answer";
 import { eventInvitationHtml } from "@/lib/email-templates";
@@ -882,8 +882,11 @@ export function EventSendComposer({
         confirm={confirm}
         onCancel={() => setConfirm(null)}
         onConfirm={() => {
+          // The question closes before the composer can, so focus goes back
+          // to the button that opened the composer (CONFIRM_CLOSE_MS).
           setConfirm(null);
-          void send();
+          setBusy("send");
+          setTimeout(() => void send(), CONFIRM_CLOSE_MS);
         }}
       />
     </ModalOverlay>
