@@ -4,6 +4,7 @@ import { MessageTimeline } from "./message-timeline";
 import { sampleEvent, sampleGuests, sampleMessageSends, sampleSendSetup, sampleSends } from "@/lib/event-sample-data";
 import type { EventMessage } from "@/lib/event-updates";
 import { PHONE_MODES } from "@/stories/viewports";
+import { emailPreviewHtml } from "@/stories/email-preview-html";
 import { waitForAnimations } from "@/stories/settle";
 import { typeInto } from "@/stories/type-into";
 
@@ -149,12 +150,21 @@ export const RemovingASuggestion: Story = {
 
 /** The day-before reminder's words are set, and the host can add a note. */
 export const DayBeforeNote: Story = {
-  play: async ({ canvasElement, args }) => {
+  play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Edit day-before reminder" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Day-before reminder" }));
+    await waitForAnimations();
     await typeInto(dialog.getByRole("textbox", { name: "Your note" }), "Park on Rose Street.");
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
-    await expect(args.actions!.dayBefore).toHaveBeenCalledWith(sampleEvent.id, { note: "Park on Rose Street." });
+    await waitFor(() => expect(emailPreviewHtml(dialog.getByTitle("Email preview"))).toContain("Park on Rose Street."));
+  },
+};
+
+export const SavingTheDayBeforeNote: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  play: async (context) => {
+    await DayBeforeNote.play!(context);
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(context.args.actions!.dayBefore).toHaveBeenCalledWith(sampleEvent.id, { note: "Park on Rose Street." }));
   },
 };
 

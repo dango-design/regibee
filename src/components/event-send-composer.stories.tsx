@@ -289,7 +289,7 @@ export const SchedulingAMessage: Story = {
   },
 };
 
-/** The reminder Regibee sends by itself: the host picks the day and the words, and saves it. */
+/** The reminder Regibee sends by itself: the host picks the day and the words. */
 export const AutomaticReminder: Story = {
   args: {
     start: {
@@ -299,13 +299,25 @@ export const AutomaticReminder: Story = {
       automatic: { rsvpBy: "2026-03-07", today: "2026-02-20", days: 3, content: null },
     },
   },
-  play: async ({ args }) => {
+  play: async () => {
     const dialog = within(await screen.findByRole("dialog", { name: "Reminder to reply" }));
     await waitForAnimations();
     await userEvent.click(dialog.getByRole("button", { name: /When$/ }));
     await userEvent.click(await screen.findByRole("option", { name: "Sat, Feb 28, 7 days before the RSVP deadline" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
-    await expect(args.actions!.saveReminder).toHaveBeenCalledWith(sampleEvent.id, { days: 7, content: null });
+    // As it closes, the list puts the focus back on its button. Until then, a click elsewhere loses it.
+    await waitFor(() => expect(dialog.getByRole("button", { name: /When$/ })).toHaveFocus());
+    await waitForAnimations();
+  },
+};
+
+/** Saving keeps the day. With the usual words, none are saved, so the reminder still follows the invitation. */
+export const SavingTheAutomaticReminder: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: AutomaticReminder.args,
+  play: async (context) => {
+    await AutomaticReminder.play!(context);
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(context.args.actions!.saveReminder).toHaveBeenCalledWith(sampleEvent.id, { days: 7, content: null }));
   },
 };
 
