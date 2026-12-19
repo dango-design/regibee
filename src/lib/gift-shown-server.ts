@@ -3,8 +3,8 @@
 // answers a gift checks this first, so an owner who hides what's been reserved
 // learns nothing from it.
 
-import { eventRevealsFor, getGiftsRevealedThrough, otherHidingLists } from "@/lib/events-server";
-import { isGiftRevealed, reservationsHiddenFrom } from "@/lib/gifts";
+import { eventRevealsFor, getGiftsRevealedThrough, loadItemReveals, otherHidingLists } from "@/lib/events-server";
+import { isGiftRevealed, isItemGiftRevealed, reservationsHiddenFrom } from "@/lib/gifts";
 import { itemsHiddenFromOwner } from "@/lib/list-items";
 import { revealedThroughForItem } from "@/lib/reveal";
 
@@ -19,11 +19,10 @@ export interface ShownGiftRow {
 
 /**
  * `shown` is whether the manager sees the gift on this list's page. `hidden`
- * is whether the list hides who gave what from them, so they see only the
- * gifts that have been revealed.
+ * is whether the gift's item hides who gave what from them, on this list or
+ * another one it's on, so they see only the gifts that have been revealed.
  *
- * `lists` is every list the gift's item is on. When only another one of them
- * hides the item's gifts, this list's page shows the owner none of them.
+ * `lists` is every list the gift's item is on.
  */
 export async function giftShownToManager({
   gift,
@@ -40,7 +39,8 @@ export async function giftShownToManager({
   if (!reservationsHiddenFrom(registry, userId)) {
     const hiddenElsewhere =
       registry.owner_id === userId && itemId !== null && (await itemsHiddenFromOwner([itemId], userId)).has(itemId);
-    return { shown: !hiddenElsewhere, hidden: false };
+    if (!hiddenElsewhere) return { shown: true, hidden: false };
+    return { shown: isItemGiftRevealed(itemId, gift, await loadItemReveals([itemId], [gift], userId)), hidden: true };
   }
   const [listRevealedThrough, eventReveals, { eventsByItem }] = await Promise.all([
     getGiftsRevealedThrough(registry.id),

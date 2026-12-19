@@ -25,7 +25,7 @@ import {
   fundsPosition,
   guestItemStatus,
   hidesReservations,
-  itemAsUnreserved,
+  itemAsRevealed,
   itemProgress,
   listProgress,
   listProgressParts,
@@ -89,8 +89,8 @@ test("reads only the values it knows", () => {
 });
 
 test("an item shows nothing reserved, unless the owner bought it", () => {
-  assert.equal(itemAsUnreserved({ quantity_fulfilled: 2, is_parent_purchased: false }).quantity_fulfilled, 0);
-  assert.equal(itemAsUnreserved({ quantity_fulfilled: 3, is_parent_purchased: true }).quantity_fulfilled, 3);
+  assert.equal(itemAsRevealed({ quantity_fulfilled: 2, quantity_needed: 3, is_parent_purchased: false }, []).quantity_fulfilled, 0);
+  assert.equal(itemAsRevealed({ quantity_fulfilled: 3, quantity_needed: 3, is_parent_purchased: true }, []).quantity_fulfilled, 3);
   assert.equal(fundAsUnpledged({ current_amount: 75, title: "Trip" }).current_amount, 0);
 });
 

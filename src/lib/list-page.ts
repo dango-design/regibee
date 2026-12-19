@@ -29,8 +29,8 @@ import {
   giftVisibility,
   hiddenByRegibee,
   isGiftRevealed,
+  isItemGiftRevealed,
   itemAsRevealed,
-  itemAsUnreserved,
   maskGiverForOwner,
   readReservationPrivacy,
   reservationsHiddenFrom,
@@ -44,6 +44,7 @@ import {
   getEventsForReveal,
   getGiftsRevealedThrough,
   listEventsForRegistry,
+  loadItemReveals,
   otherHidingLists,
   type OtherHidingLists,
   type RegistryEventEntry,
@@ -339,10 +340,10 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
       loadLinkReview(listItems),
     ]);
   // A gift belongs to the item. If another list it's on hides what's been
-  // reserved from the owner, this page hides that item's gifts too.
+  // reserved from the owner, this page hides that item's gifts too, until
+  // they're revealed.
   // At "What's been gifted", the owner sees what's taken, except on an item
-  // that's also on a list at "Hidden": that shows only what's revealed.
-  const showsRevealedOnly = (id: string) => hideStatus || statusHiddenElsewhere.has(id);
+  // that's also on a list at "Hidden".
   const hidesItem = (id: string | null | undefined) =>
     hideStatus || (!!id && (hiddenItemIds.has(id) || statusHiddenElsewhere.has(id)));
 
@@ -356,6 +357,13 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
   // coming (revealedThroughForItem).
   const mergedPurchases = mergePurchases(purchases, placedPurchases);
   const eventReveals = hideReservations ? await eventRevealsFor(mergedPurchases) : new Map<string, string>();
+  // This list doesn't hide gifts, but another one an item is on does. Those
+  // items' gifts show once they're revealed, as on the Saved tab.
+  const hiddenElsewhere = mergedPurchases.filter((p: any) => hiddenItemIds.has(p.registry_item_id));
+  const itemReveals =
+    viewer.hiddenItemsFor && hiddenElsewhere.length > 0
+      ? await loadItemReveals(hiddenElsewhere.map((p: any) => p.registry_item_id as string), hiddenElsewhere, viewer.hiddenItemsFor)
+      : null;
   const revealedPurchases = hideReservations
     ? mergedPurchases.filter((p: any) =>
         isGiftRevealed(p.created_at, revealedThroughForItem(revealedThrough, eventsByItem.get(p.registry_item_id) ?? []), {
@@ -363,7 +371,9 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
           eventRevealAt: p.event_guest_id ? eventReveals.get(p.event_guest_id) : null,
         }),
       )
-    : [];
+    : itemReveals
+      ? hiddenElsewhere.filter((p: any) => isItemGiftRevealed(p.registry_item_id, p, itemReveals))
+      : [];
   const revealedFor = (key: "registry_item_id" | "cash_fund_id", id: string) =>
     revealedPurchases.filter((p: any) => p[key] === id);
   const today = new Date().toISOString().slice(0, 10);
@@ -394,16 +404,13 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
     : undefined;
 
   const allItems: ListPageItem[] = listItems.map((item) => ({
-    ...(showsRevealedOnly(item.id)
-      ? itemAsRevealed(item, revealedFor("registry_item_id", item.id))
-      : hidesItem(item.id)
-        ? itemAsUnreserved(item)
-        : item),
+    ...(hidesItem(item.id) ? itemAsRevealed(item, revealedFor("registry_item_id", item.id)) : item),
     otherLists: otherListsByItem.get(item.id) ?? [],
     otherListIds: otherListIdsByItem.get(item.id) ?? [],
     ...(priceCheckSettings.has(item.id) ? { priceChecks: priceCheckSettings.get(item.id) } : {}),
-    // The page can't show this item's gifts, so a gift marked on it would
-    // seem to vanish. The item card doesn't offer "Mark as gifted" then.
+    // The page shows only this item's revealed gifts, so the owner can't tell
+    // how many are left. The item card doesn't offer "Mark as gifted" then,
+    // and an edit to a gift can't change how many or the day.
     ...(hidesItem(item.id) ? { giftsHidden: true } : {}),
   }));
   const dismissedChecklistItems = (registry.settings as Record<string, unknown> | null)?.checklist_dismissed as string[] | undefined;
@@ -429,7 +436,10 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
   // browser or the app.
   // A gift a manager recorded themselves says so, without saying which
   // manager: the page doesn't need their account id.
-  const shownPurchases = hideReservations ? revealedPurchases : mergedPurchases.filter((p: any) => !hidesItem(p.registry_item_id));
+  const revealedIds = new Set(revealedPurchases.map((p: any) => p.id));
+  const shownPurchases = hideReservations
+    ? revealedPurchases
+    : mergedPurchases.filter((p: any) => !hidesItem(p.registry_item_id) || revealedIds.has(p.id));
   const thanks = await loadGiftThanks(shownPurchases.map((p: any) => p.id), viewer.userId);
   const allPurchases = shownPurchases.map(
     ({ recorded_by, ...p }: any) => ({

@@ -106,9 +106,10 @@ export interface Item {
    */
   checklist_entry?: string | null;
   /**
-   * Its gifts are hidden from this account: the owner hides what's been
-   * reserved. The list doesn't offer "Mark as gifted" then. Missing means
-   * they aren't, and from older servers' answers.
+   * Its gifts are hidden from this account until they're revealed: the owner
+   * hides what's been reserved, here or on another list it's on. The list
+   * doesn't offer "Mark as gifted" then. Missing means they aren't, and from
+   * older servers' answers.
    */
   giftsHidden?: boolean;
 }
