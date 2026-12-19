@@ -170,9 +170,12 @@ export interface EventPageData {
   signupSheet: { sheet: SignupSheet; rows: HostSignupRow[] } | null;
   /**
    * The hosts' plan (src/lib/event-planning.ts), or null until a host starts
-   * one. Only hosts ever get it. Missing from older servers.
+   * one and while the Planning tab is hidden. Only hosts ever get it. Missing
+   * from older servers.
    */
   plan?: EventPlanPage | null;
+  /** A host hid the Planning tab. The plan is still saved. */
+  planHidden?: boolean;
   /**
    * What the guests' details can say about gifts: whether some are hidden
    * from this host, and whether they see every list (src/lib/guest-gifts.ts).

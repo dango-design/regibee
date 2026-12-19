@@ -38,6 +38,8 @@ interface SavedRow {
 
 /** An event's plan as the database holds it, or null when no host has started one. */
 export interface SavedPlan {
+  /** A host hid the Planning tab. The plan stays saved. */
+  hidden: boolean;
   fields: Record<string, unknown>;
   rows: SavedRow[];
 }
@@ -54,6 +56,7 @@ export async function getSavedPlan(eventId: string): Promise<SavedPlan | null> {
     .order("created_at")
     .order("id");
   return {
+    hidden: plan.hidden === true,
     fields: {
       theme: plan.theme,
       pickedVenue: plan.picked_venue,
@@ -61,6 +64,7 @@ export async function getSavedPlan(eventId: string): Promise<SavedPlan | null> {
       quotePaidBy: plan.quote_paid_by,
       splitBetween: plan.split_between,
       groups: plan.supply_groups,
+      starter: plan.starter,
     },
     rows: (rows || []) as SavedRow[],
   };
@@ -74,6 +78,22 @@ export async function startPlan(eventId: string): Promise<{ error: string | null
   if (error) {
     console.error("[planning] Failed to start a plan:", error);
     return { error: "Planning didn't start. Try again." };
+  }
+  return { error: null };
+}
+
+/**
+ * Shows the event's Planning tab or hides it, for every host. Showing it
+ * starts a plan when there is none. Hiding it changes nothing on the plan.
+ */
+export async function setPlanShown(eventId: string, shown: boolean): Promise<{ error: string | null }> {
+  const plans = supabaseAdmin.from("event_plans");
+  const { error } = shown
+    ? await plans.upsert({ event_id: eventId, hidden: false }, { onConflict: "event_id" })
+    : await plans.update({ hidden: true }).eq("event_id", eventId);
+  if (error) {
+    console.error("[planning] Failed to show or hide the Planning tab:", error);
+    return { error: shown ? "The Planning tab wasn't added. Try again." : "The Planning tab wasn't hidden. Try again." };
   }
   return { error: null };
 }
@@ -327,6 +347,7 @@ export async function applyPlanChanges(
     quotePaidBy: "quote_paid_by",
     splitBetween: "split_between",
     groups: "supply_groups",
+    starter: "starter",
   };
   for (const [name, value] of Object.entries(fields)) columns[column[name as keyof PlanFields]] = value;
   if (Object.keys(columns).length > 0) {

@@ -4,20 +4,26 @@ import {
   cleanPlanFields,
   cleanPlanRow,
   costLines,
+  dueDate,
   emptyPlan,
   guestKey,
   headcount,
   hostKey,
+  likelyTotal,
   newSupply,
+  newTime,
   newTodo,
   planChanges,
   planFromSaved,
+  planOnDay,
   planRows,
   quoteTotal,
   signupAsk,
   sortTodos,
   splitCosts,
   supplyGroups,
+  timingLabel,
+  todosByWhen,
   venueFit,
   type EventPlan,
 } from "./event-planning.ts";
@@ -93,11 +99,13 @@ test("cleaning keeps what's valid and drops the rest", () => {
     who: "Dorothy",
     got: false,
     cost: null,
+    estimate: null,
     // Nobody paid for something with no cost.
     paidBy: null,
     note: null,
     askGuests: false,
     signupItemId: null,
+    key: null,
   });
 });
 
@@ -175,7 +183,9 @@ test("a row of a kind this version doesn't know is left out", () => {
 test("what a supply or a to-do asks guests for", () => {
   assert.deepEqual(signupAsk("supply", { label: "Canopy", quantity: 2 }), { label: "Canopy", needed: 2 });
   assert.deepEqual(signupAsk("supply", { label: "Cake", quantity: null }), { label: "Cake", needed: 1 });
-  assert.deepEqual(signupAsk("supply", { label: "Cups", quantity: 400 }), { label: "Cups", needed: 50 });
+  // One guest brings all the cups, or a chair for everyone. The name says how many.
+  assert.deepEqual(signupAsk("supply", { label: "Cups", quantity: 400 }), { label: "Cups (400)", needed: 1 });
+  assert.deepEqual(signupAsk("supply", { label: "Chairs", quantity: 8, perGuest: true }), { label: "Chairs (8)", needed: 1 });
   assert.deepEqual(signupAsk("todo", { label: "Set up", needed: 3 }), { label: "Set up", needed: 3 });
 });
 
@@ -245,4 +255,59 @@ test("costs: the picked place, the picked rentals, supplies and anything else", 
     { name: "Glinda", paid: 220, balance: 55 },
     { name: "Dorothy", paid: 85, balance: -80 },
   ]);
+});
+
+test("a due date counts back from the party", () => {
+  assert.equal(dueDate({ daysBefore: 35, since: "2027-01-01" }, "2027-06-05"), "2027-05-01");
+  assert.equal(dueDate({ daysBefore: -3, since: "2027-01-01" }, "2027-06-05"), "2027-06-08");
+});
+
+test("a party that's soon squeezes the dates in, in order, none before the plan was made", () => {
+  for (const left of [0, 1, 3, 10, 20, 55]) {
+    const since = "2027-03-01";
+    const party = new Date(Date.UTC(2027, 2, 1 + left)).toISOString().slice(0, 10);
+    const dates = [56, 49, 35, 21, 14, 7, 2, 1, 0].map((daysBefore) => dueDate({ daysBefore, since }, party));
+    assert.deepEqual(dates, [...dates].sort(), `${left} days`);
+    assert.ok(dates[0] >= since && dates.at(-1) === party, `${left} days: ${dates}`);
+  }
+  // With time for it, the last week stays as it is.
+  assert.equal(dueDate({ daysBefore: 2, since: "2027-03-01" }, "2027-03-21"), "2027-03-19");
+});
+
+test("dates and times move with the party, and one a host set doesn't", () => {
+  const one = plan({
+    todos: [{ ...newTodo("Order the cake", A), timing: { daysBefore: 14, since: "2027-01-01" } }, { ...newTodo("Call Em", B), due: "2027-02-02" }],
+    schedule: [{ ...newTime("00:00", "Cake", C), fromStart: 90 }, newTime("12:00", "Set up", B)],
+  });
+  const shown = (date: string | null, start: string | null) => {
+    const on = planOnDay(one, date, start);
+    return [...on.todos.map((t) => t.due), ...on.schedule.map((r) => r.time)];
+  };
+  assert.deepEqual(shown("2027-05-15", "13:00"), ["2027-05-01", "2027-02-02", "14:30", "12:00"]);
+  assert.deepEqual(shown("2027-05-22", "15:00"), ["2027-05-08", "2027-02-02", "16:30", "12:00"]);
+  assert.deepEqual(shown(null, null), [null, "2027-02-02", "15:30", "12:00"]);
+});
+
+test("a date with no party yet says how long before it is", () => {
+  assert.deepEqual([42, 7, 3, 1, 0, -1, -14].map(timingLabel), ["6 weeks before", "1 week before", "3 days before", "1 day before", "On the day", "1 day after", "2 weeks after"]);
+});
+
+test("to-dos sit under when they're due", () => {
+  const todo = (id: string, due: string | null, status: "todo" | "done" = "todo") => ({ ...newTodo(id, id), due, status });
+  const groups = todosByWhen(
+    [todo("later", "2027-02-20"), todo("none", null), todo("late", "2027-01-31"), todo("today", "2027-02-01"), todo("next", "2027-02-08"), todo("after", "2027-03-02"), todo("done", "2027-01-01", "done")],
+    "2027-02-01",
+    "2027-03-01",
+  );
+  assert.deepEqual(groups.map((g) => [g.id, ...g.todos.map((t) => t.id)]), [["late", "late"], ["week", "today"], ["next", "next"], ["later", "later"], ["after", "after"], ["none", "none"], ["done", "done"]]);
+});
+
+test("a guess at a cost counts until there's a real one, and is never split", () => {
+  const supplies = [
+    { ...newSupply("Food", "Cake", A), source: "buy" as const, estimate: 50, cost: 85, paidBy: "Dorothy" },
+    { ...newSupply("Food", "Fruit", B), source: "buy" as const, estimate: 20 },
+    { ...newSupply("Seating", "Chairs", C), source: "borrow" as const, estimate: 60 },
+  ];
+  assert.equal(likelyTotal(plan({ supplies })), 105);
+  assert.equal(costLines(plan({ supplies })).length, 1);
 });

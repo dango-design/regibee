@@ -2,12 +2,14 @@
 paths:
   - "src/lib/event-planning*"
   - "src/lib/event-plan-scene*"
+  - "src/lib/ready-plan*"
+  - "src/lib/shower-plan*"
   - "src/lib/demo-planning*"
   - "src/lib/actions/event-planning.ts"
   - "src/lib/signup-removals-server.ts"
   - "src/components/event-planning*"
   - "src/components/event-planning/**"
-  - "supabase/migrations/*event_plans*"
+  - "supabase/migrations/*event_plan*"
   - "e2e/event-planning*"
 ---
 
@@ -18,7 +20,25 @@ paths:
 - Hosts plan the party on the event's Planning tab: a summary, the theme with a board of pictures and links, the places they're considering, to-dos, supplies with rental quotes, the day's schedule and costs. The rules and their tests are in `src/lib/event-planning.ts`, which has no imports. The tab is `EventPlanningPanel` (`src/components/event-planning-panel.tsx`), with a file per part in `src/components/event-planning`. `EventPlanning` (`src/components/event-planning.tsx`) puts it on the real page.
 - Only hosts ever see a plan, and guests see none of it: not the theme, the schedule or the costs. Only the host's page loader reads it (`buildEventPage`, through `getSavedPlan` and `loadEventPlan` in `src/lib/event-planning-server.ts`). A loader for guests must never read `event_plans` or `event_plan_rows`. Showing the theme or the schedule on the invitation would be a new choice for hosts, off until they turn it on.
 - Every host sees the tab. Changing the plan takes a host who can edit the event, like the sign-up sheet, which a plan can add rows to (`requireHost` in `src/lib/actions/event-planning.ts`, checked by `src/lib/event-host-roles.test.ts`). Anyone else, and the support team, gets the parts with nothing to click (`ReadOnly`). The Summary and the row of parts stay live, since they only open things.
-- The tab shows once a host starts a plan, with "Start planning" on the Overview (`PlanStarter`, `startEventPlan`), like Sign-ups. The phone app has no Planning tab yet.
+- The tab shows once a host starts a plan, with "Start planning" on the Overview (`PlanStarter`, or `ReadyPlanCard` for a baby shower until the day has passed) or the "Planning tab" switch on Settings (`PlanningRow` in `src/components/event-settings-panel.tsx`). Both call `showPlanningTab`. The phone app has no Planning tab yet, so its Settings has no switch.
+- Turning the switch off hides the tab from every host and keeps the whole plan (`event_plans.hidden`, `20261219222544_event_plan_hidden.sql`). Rows it put on the sign-up sheet stay there, and guests can still sign up. While it's hidden, the page gets no plan (`planHidden` in its place), and the Overview doesn't offer "Start planning". Turning it on brings the same plan back.
+- The tab doesn't say that only hosts see it. Guests see none of the event's host page, so a line on one tab makes the others sound public.
+- To-dos are listed by when they're due: past due, this week, next week, later, after the party (`todosByWhen`).
+
+## The ready-made plan
+
+- A baby shower's plan comes filled in: to-dos with dates, the day's schedule, a menu, supplies, activities, a theme and notes. While nothing is on the plan, the Summary shows it whole, with every choice already made, so a host can use it as it is (`ReadyPlanSetup` in `src/components/event-planning/ready-plan.tsx`). Nothing is saved until they do. "Change the plan" on the Summary opens it again later.
+- What's in it is in `src/lib/shower-plan.ts`, made by `showerPlan` from the host's choices. It's a fixed set of words and numbers, with no AI and no outside service. The file says where the amounts, dates and health advice come from. Read the CDC's and FDA's listeria pages again before changing the food note or a dish, and move `FOOD_SAFETY_CHECKED`.
+- Each row it adds has a `key`, such as `food.cake`. Never change one: saved plans find their rows by it. A new kind of event's plan goes in a file of its own, beside `shower-plan.ts`.
+- `withReadyPlan` (`src/lib/ready-plan.ts`) puts it on the plan and changes it later. It makes the plan for the old choices and for the new ones, and changes only what differs. So what a host edited stays, one field at a time. What they removed stays gone. What isn't needed any more goes only if nobody has touched it. A row on the sign-up sheet is never changed, since guests see it.
+- The choices are saved in `event_plans.starter` (`20261219223659_event_plan_starter.sql`). `readChoices` reads them and fills in anything missing.
+- A to-do has `timing` (days before the party) and a time has `fromStart` (minutes after it starts) in place of a fixed date or time. `planOnDay` works them out when the plan is shown, so they move when the event does. A `due` or `time` saved beside them is ignored. Use the plan `usePlan()` gives for anything shown. A date or time a host sets replaces them.
+- When the party is less than eight weeks off, `dueDate` squeezes the early dates into the time left, so a new plan never starts with to-dos past due.
+- Some to-dos are done once the event has something, like a date or a sent invitation (`isDoneAlready`). They show ticked, with nothing to click. `TODO_TABS` links a to-do to the tab where it's done.
+- `estimate` on a supply is a rough guess at its cost. Always show it with "about". It counts toward `likelyTotal` until the supply has a real `cost`, and never toward what hosts owe each other.
+- Linking a registry emails its owners. So the plan for a surprise says to put the registry's link in the gift note instead.
+- It never asks guests for anything by itself, except a potluck's dishes when a host ticks "Put the dishes on the sign-up sheet".
+- When more people are coming than it was made for, or clearly fewer once everyone has answered, the Summary and Supplies offer to change the amounts (`HeadcountNotice`).
 
 ## How a plan is saved
 
@@ -31,7 +51,7 @@ paths:
 
 ## What a plan changes elsewhere
 
-- A supply or a to-do can ask guests ("Ask guests to bring it", "Ask guests to help"). The server then gives it a row on the event's sign-up sheet, starting the sheet when there is none, and keeps the row's name and count in step (`signupAsk`). The plan's row keeps the sign-up row's id as `signupItemId`, which only the server sets. A row whose sign-up row was removed on the Sign-ups tab reads as not asking.
+- A supply or a to-do can ask guests ("Ask guests to bring it", "Ask guests to help"). The server then gives it a row on the event's sign-up sheet, starting the sheet when there is none, and keeps the row's name and count in step (`signupAsk`). Two canopies ask for two guests. One for each person, or more than ten of something, asks for one guest, with the number in the row's name. The plan's row keeps the sign-up row's id as `signupItemId`, which only the server sets. A row whose sign-up row was removed on the Sign-ups tab reads as not asking.
 - When a row stops asking, or is removed, its sign-up row goes too, and guests who had signed up get the same email as a removal on the Sign-ups tab (`tellSignupsRemoved` in `src/lib/signup-removals-server.ts`). So the tab asks first and says who gets an email (`signupGoes`).
 - Picking a place only changes the plan: its supplies count as covered. It goes on the invitation when a host clicks "Put it on the invitation", which saves through the page's settings (`EventSettingsProvider`), so the page then asks whether to tell guests. Don't change the event's place from the plan any other way.
 - The theme offers an invitation scene whose name shares a word with the theme's (`sceneForTheme` in `src/lib/event-plan-scene.ts`). "Use on the invitation" changes only the scene (`putSceneOnInvitation`, `withScene`), and guests see it at once.
@@ -40,4 +60,4 @@ paths:
 
 ## The demo
 
-- The demo page has no Planning tab. Its story, "Planning", shows the panel with a sample plan (`src/lib/demo-planning.ts`) and no saving. There, people are plain names, and a row that asks guests gets a sign-up row in the page (`demoPlanSignup`).
+- The demo page has no Planning tab. Its story "Ready Made Plan" shows the tab with nothing on it yet. "Planning" shows the panel with a sample plan (`src/lib/demo-planning.ts`) and no saving. There, people are plain names, and a row that asks guests gets a sign-up row in the page (`demoPlanSignup`).

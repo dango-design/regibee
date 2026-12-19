@@ -3,6 +3,8 @@
 // The hosts' Planning tab (src/lib/event-planning.ts). Its parts are in
 // src/components/event-planning: a summary, the theme, the places being
 // considered, to-dos, supplies with rental quotes, the schedule and costs.
+// A baby shower starts with a ready-made plan (src/lib/shower-plan.ts): while
+// nothing is on the plan, the Summary shows it, filled in, to use or change.
 //
 // A change shows at once and is saved a moment later: the tab works out which
 // rows and fields differ from what the server has (planChanges) and sends only
@@ -10,34 +12,42 @@
 // page and a reload starts it over.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Lock } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { ReadOnly } from "@/components/read-only";
 import { answerFrom } from "@/lib/action-answer";
 import { missedEmailsNotice } from "@/lib/signups";
 import { cx } from "@/lib/utils/cx";
 import {
-  BABY_SHOWER_GAMES,
-  addMinutes,
-  newSupply,
-  newTodo,
+  isEmptyPlan,
   planChanges,
+  planOnDay,
   type EventPlan,
-  type GameIdea,
   type Headcount,
   type PersonKey,
   type PlanChange,
   type PlanSignupRow,
   type VenueOption,
 } from "@/lib/event-planning";
+import { withReadyPlan } from "@/lib/ready-plan";
+import {
+  activitiesOn,
+  activityPlan,
+  isDoneAlready,
+  readChoices,
+  showerPlan,
+  startingChoices,
+  storeChoices,
+  type ShowerChoices,
+  type ShowerFacts,
+} from "@/lib/shower-plan";
 import type { PhotoUploadResult } from "@/lib/upload-registry-photo";
+import { ActivitiesDialog } from "./event-planning/activities";
 import { PlanCosts } from "./event-planning/costs";
 import { PlanPlace } from "./event-planning/place";
+import { ReadyPlanSetup } from "./event-planning/ready-plan";
 import { PlanSchedule } from "./event-planning/schedule";
-import { PlanContext, newId, type PlanContextValue, type PlanSection } from "./event-planning/shared";
+import { PlanContext, newId, type PlanContextValue, type PlanSection, type ReadyPlanContext } from "./event-planning/shared";
 import { PlanSummary } from "./event-planning/summary";
 import { PlanSupplies } from "./event-planning/supplies";
 import { PlanTheme } from "./event-planning/theme";
@@ -63,12 +73,14 @@ export interface EventPlanningPanelProps {
   count: Headcount;
   /** YYYY-MM-DD. */
   today: string;
+  /** The party's date, YYYY-MM-DD. */
+  eventDate: string | null;
   /** When the party starts, HH:MM. */
   startTime: string | null;
   /** The sign-up sheet's rows, for what guests were asked for. */
   signupRows: PlanSignupRow[];
-  /** Whether to offer the baby shower games. */
-  games?: boolean;
+  /** For a baby shower, what its ready-made plan goes by. Null for other events. */
+  shower?: { facts: ShowerFacts; minutes: number | null } | null;
   /** The place the invitation shows now. */
   eventPlace: { name: string | null; address: string | null };
   onPutPlace: (venue: VenueOption) => void;
@@ -102,6 +114,11 @@ function withLocalSignups(plan: EventPlan): EventPlan {
   return { ...plan, supplies: plan.supplies.map(link), todos: plan.todos.map(link) };
 }
 
+/** The plan with a tick on each to-do the event has done already, like sending the invitations. */
+function withDone(plan: EventPlan, isDone: ReadyPlanContext["isDone"]): EventPlan {
+  return { ...plan, todos: plan.todos.map((t) => (t.status !== "done" && isDone(t) ? { ...t, status: "done" } : t)) };
+}
+
 export function EventPlanningPanel({
   plan: fromServer,
   save,
@@ -113,9 +130,10 @@ export function EventPlanningPanel({
   guests,
   count,
   today,
+  eventDate,
   startTime,
   signupRows,
-  games = false,
+  shower = null,
   eventPlace,
   onPutPlace,
   sceneInUse,
@@ -123,11 +141,11 @@ export function EventPlanningPanel({
   uploadPicture,
   onChange,
 }: EventPlanningPanelProps) {
-  const [plan, setPlan] = useState(fromServer);
+  const [stored, setPlan] = useState(fromServer);
   const [section, setSection] = useState<PlanSection>("summary");
   const [opened, setOpened] = useState<string | null>(null);
   const [removing, setRemoving] = useState<{ title: string; description: string; confirmLabel?: string; onConfirm: () => void } | null>(null);
-  const [gamesOpen, setGamesOpen] = useState(false);
+  const [activitiesOpen, setActivitiesOpen] = useState(false);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle");
 
   // ── Saving ──
@@ -230,6 +248,31 @@ export function EventPlanningPanel({
     });
   }, []);
 
+  // ── The ready-made plan ──
+  const choices = useMemo(() => (shower ? readChoices(stored.starter) : null), [shower, stored.starter]);
+  const ready: ReadyPlanContext | null = useMemo(() => {
+    if (!shower) return null;
+    const isDone: ReadyPlanContext["isDone"] = (todo) => isDoneAlready(todo.key, shower.facts);
+    const made = (on: EventPlan, next: ShowerChoices) => {
+      const had = readChoices(on.starter);
+      return withReadyPlan(on, showerPlan(next), had && showerPlan(had), { newId, today, starter: storeChoices(next) });
+    };
+    return {
+      choices,
+      start: choices ?? startingChoices({ expected: count.coming + count.waiting, minutes: shower.minutes, scene: sceneInUse }),
+      preview: (next) => withDone(planOnDay(made(stored, next), eventDate, startTime), isDone),
+      use: (next) => update((p) => made(p, next)),
+      openActivities: () => setActivitiesOpen(true),
+      isDone,
+    };
+  }, [shower, choices, stored, count, sceneInUse, eventDate, startTime, today, update]);
+
+  // What the tab shows: dates and times from the party's own, and to-dos the event has done already.
+  const plan = useMemo(() => {
+    const onDay = planOnDay(stored, eventDate, startTime);
+    return ready ? withDone(onDay, ready.isDone) : onDay;
+  }, [stored, eventDate, startTime, ready]);
+
   const value: PlanContextValue = useMemo(() => {
     const nameOf = (key: PersonKey) => people[key] ?? (/^(host|guest):/.test(key) ? "Someone" : key);
     return {
@@ -242,45 +285,38 @@ export function EventPlanningPanel({
       label: (key) => (key === me ? "Me" : nameOf(key)),
       count,
       today,
+      eventDate,
       startTime,
       signupRows,
       go,
       opened,
       clearOpened,
       askRemove: setRemoving,
-      openGames: games ? () => setGamesOpen(true) : null,
+      ready,
       eventPlace,
       putPlaceOnInvitation: onPutPlace,
       sceneInUse,
       applyScene: onUseScene,
       uploadPicture,
     };
-  }, [plan, update, people, hosts, me, guests, count, today, startTime, signupRows, go, opened, clearOpened, games, eventPlace, onPutPlace, sceneInUse, onUseScene, uploadPicture]);
+  }, [plan, update, people, hosts, me, guests, count, today, eventDate, startTime, signupRows, go, opened, clearOpened, ready, eventPlace, onPutPlace, sceneInUse, onUseScene, uploadPicture]);
 
-  // A game is on the plan while one of its supplies is.
-  const gamesAdded = BABY_SHOWER_GAMES.filter((game) => plan.supplies.some((s) => s.group === "Games" && s.note === game.name)).map((game) => game.id);
-
-  // A game adds what it takes to the supplies, a time to the schedule, and one to-do to get it all.
-  const addGame = (game: GameIdea) => {
-    const supplies = game
-      .needs(Math.max(count.coming, 1))
-      .map((need) => ({ ...newSupply("Games", need.label, newId()), quantity: need.quantity, source: "buy" as const, note: game.name }));
-    const ids = supplies.map((s) => s.id);
-    // Games go one after another, from the schedule's "Games" row.
-    const first = plan.schedule.find((row) => /game/i.test(row.label))?.time ?? addMinutes(startTime ?? "14:00", 45);
-    const taken = BABY_SHOWER_GAMES.filter((g) => gamesAdded.includes(g.id)).reduce((sum, g) => sum + g.minutes, 0);
-    update((p) => ({
-      ...p,
-      supplies: [...p.supplies, ...supplies],
-      todos: [...p.todos, { ...newTodo(`Get what "${game.name}" needs`, newId()), supplyIds: ids }],
-      schedule: game.minutes > 0 ? [...p.schedule, { id: newId(), time: addMinutes(first, taken), label: game.name, who: null, supplyIds: ids }] : p.schedule,
-    }));
+  // An activity adds what it takes to the supplies, a time to the schedule and
+  // a to-do. On a ready-made plan, the cake and the gifts move to make room.
+  const planFor = choices?.people ?? Math.max(count.coming, 1);
+  const addActivity = (id: string) => {
+    if (ready && choices) return ready.use({ ...choices, activities: [...choices.activities, id] });
+    // They go one after another, 45 minutes in.
+    const taken = plan.schedule.filter((row) => row.key?.startsWith("time.activity.")).length * 15;
+    update((p) => withReadyPlan(p, activityPlan(id, planFor, 45 + taken), null, { newId, today, starter: p.starter }));
   };
 
   const counts: Partial<Record<PlanSection, number>> = {
     todos: plan.todos.filter((t) => t.status !== "done").length,
     supplies: plan.supplies.filter((s) => !s.got).length,
   };
+  // With nothing on the plan, the Summary offers the ready-made one. The other parts work as ever.
+  const starting = ready !== null && isEmptyPlan(stored);
 
   return (
     <PlanContext.Provider value={value}>
@@ -288,7 +324,7 @@ export function EventPlanningPanel({
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <nav aria-label="Planning" className="scrollbar-hide -mx-4 flex max-w-[100vw] gap-1 overflow-x-auto px-4 sm:mx-0 sm:px-0">
             {SECTIONS.map((item) => {
-              const on = item.id === section;
+              const on = item.id === (section === "setup" ? "summary" : section);
               return (
                 <button
                   key={item.id}
@@ -308,17 +344,14 @@ export function EventPlanningPanel({
               );
             })}
           </nav>
-          <p className="flex items-center gap-1.5 text-sm text-tertiary">
-            <Lock aria-hidden="true" className="size-4 shrink-0" />
-            Only hosts see this tab.
-            <span role="status" className="min-w-14">
-              {status === "saving" ? "Saving…" : status === "saved" ? "Saved" : status === "failed" ? "Not saved" : ""}
-            </span>
-          </p>
+          <span role="status" className="min-w-14 text-sm text-tertiary">
+            {status === "saving" ? "Saving…" : status === "saved" ? "Saved" : status === "failed" ? "Not saved" : ""}
+          </span>
         </div>
 
         {/* The summary only leads to the other parts, so it stays live for a host who can't edit. */}
-        {section === "summary" && <PlanSummary canEdit={canEdit} />}
+        {section === "summary" && !(starting && canEdit) && <PlanSummary canEdit={canEdit} />}
+        {ready && canEdit && (section === "setup" || (section === "summary" && starting)) && <ReadyPlanSetup ready={ready} />}
         <ReadOnly on={!canEdit}>
           {section === "theme" && <PlanTheme />}
           {section === "place" && <PlanPlace />}
@@ -329,7 +362,7 @@ export function EventPlanningPanel({
         </ReadOnly>
       </div>
 
-      {games && <GamesDialog open={gamesOpen} onOpenChange={setGamesOpen} coming={Math.max(count.coming, 1)} added={gamesAdded} onAdd={addGame} />}
+      {shower && <ActivitiesDialog open={activitiesOpen} onOpenChange={setActivitiesOpen} people={planFor} added={activitiesOn(plan)} onAdd={addActivity} />}
 
       <ConfirmActionDialog
         open={removing !== null}
@@ -343,57 +376,5 @@ export function EventPlanningPanel({
         }}
       />
     </PlanContext.Provider>
-  );
-}
-
-function GamesDialog({
-  open,
-  onOpenChange,
-  coming,
-  added,
-  onAdd,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  coming: number;
-  added: string[];
-  onAdd: (game: GameIdea) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Game ideas</DialogTitle>
-          <DialogDescription>
-            Adding one puts what it takes on your supplies, counted for {coming} {coming === 1 ? "person" : "people"}, with a to-do to get it.
-          </DialogDescription>
-        </DialogHeader>
-        <ul className="flex flex-col divide-y divide-secondary">
-          {BABY_SHOWER_GAMES.map((game) => {
-            const isAdded = added.includes(game.id);
-            return (
-              <li key={game.id} className="flex items-start gap-3 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium text-primary">
-                    {game.name}
-                    <span className="font-normal text-tertiary"> · {game.minutes > 0 ? `${game.minutes} minutes` : "all party"}</span>
-                  </p>
-                  <p className="text-sm text-secondary">{game.about}</p>
-                  <p className="text-sm text-tertiary">
-                    {game
-                      .needs(coming)
-                      .map((need) => `${need.quantity} ${need.label.toLowerCase()}`)
-                      .join(", ")}
-                  </p>
-                </div>
-                <Button variant={isAdded ? "ghost" : "outline"} disabled={isAdded} onClick={() => onAdd(game)}>
-                  {isAdded ? "Added" : "Add"}
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-      </DialogContent>
-    </Dialog>
   );
 }

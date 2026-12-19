@@ -1,0 +1,236 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  cleanPlanFields,
+  cleanPlanRow,
+  emptyPlan,
+  likelyTotal,
+  planChanges,
+  planFromSaved,
+  planOnDay,
+  planRows,
+  type EventPlan,
+} from "./event-planning.ts";
+import { sceneForTheme } from "./event-plan-scene.ts";
+import { eventScene } from "./event-scenes.ts";
+import { withReadyPlan } from "./ready-plan.ts";
+import {
+  COOKING_OPTIONS,
+  GIFTS_OPTIONS,
+  MENU_OPTIONS,
+  PLACE_OPTIONS,
+  PLANNER_OPTIONS,
+  SHOWER_ACTIVITIES,
+  SHOWER_THEMES,
+  TODO_TABS,
+  activitiesOn,
+  activityPlan,
+  isDoneAlready,
+  peopleToPlanFor,
+  readChoices,
+  showerPlan,
+  startingChoices,
+  storeChoices,
+  usualActivities,
+  type ShowerChoices,
+} from "./shower-plan.ts";
+
+const TODAY = "2027-01-04";
+const usual = startingChoices({ expected: 0, minutes: null, scene: null });
+const newId = () => crypto.randomUUID();
+
+/** `plan` with the ready-made plan for `next`, from the choices it has now. */
+function use(plan: EventPlan, next: ShowerChoices): EventPlan {
+  const had = readChoices(plan.starter);
+  return withReadyPlan(plan, showerPlan(next), had && showerPlan(had), { newId, today: TODAY, starter: storeChoices(next) });
+}
+const byKey = <T extends { key: string | null }>(rows: T[], key: string): T => {
+  const found = rows.find((row) => row.key === key);
+  assert.ok(found, key);
+  return found;
+};
+const has = (rows: { key: string | null }[], key: string) => rows.some((row) => row.key === key);
+
+/** Every mix of choices that changes what's on the plan. */
+function* everyChoice(): Generator<ShowerChoices> {
+  for (const { value: planner } of PLANNER_OPTIONS)
+    for (const { value: place } of PLACE_OPTIONS)
+      for (const { value: menu } of MENU_OPTIONS)
+        for (const { value: cooking } of COOKING_OPTIONS)
+          for (const { value: gifts } of GIFTS_OPTIONS)
+            for (const [people, activities] of [[2, []], [20, usual.activities], [200, SHOWER_ACTIVITIES.map((a) => a.id)]] as const)
+              yield { ...usual, planner, place, menu, cooking, gifts, people, activities: [...activities], favors: people === 200 };
+}
+
+test("every mix of choices makes a plan that saves as it is", () => {
+  for (const choices of everyChoice()) {
+    const plan = use(emptyPlan(), choices);
+    const name = JSON.stringify(choices);
+    const keys = [...plan.supplies, ...plan.todos, ...plan.schedule, ...plan.notes].map((row) => row.key);
+    assert.equal(new Set(keys).size, keys.length, `${name}: two rows share a key`);
+    // The server cleans each row. Nothing is cut short, dropped or changed.
+    for (const { kind, data } of planRows(planOnDay(plan, "2027-03-06", "14:00"))) assert.deepEqual(cleanPlanRow(kind, data), data, name);
+    assert.deepEqual(cleanPlanFields({ theme: plan.theme, groups: plan.groups, starter: plan.starter }).starter, plan.starter);
+    // One save takes it.
+    assert.ok(planChanges(emptyPlan(), plan).length <= 300, name);
+    // Each link is to a supply that's there.
+    const ready = showerPlan(choices);
+    const supplies = new Set(ready.supplies.map((s) => s.key));
+    for (const row of [...ready.todos, ...ready.schedule]) for (const key of row.supplies) assert.ok(supplies.has(key), `${name}: ${row.key} names ${key}`);
+  }
+});
+
+test("the plan reads back the same once it's saved", () => {
+  const plan = planOnDay(use(emptyPlan(), usual), null, null);
+  const { pictures: _none, ...theme } = plan.theme;
+  const back = planFromSaved({ theme, groups: plan.groups, starter: plan.starter }, planRows(plan));
+  assert.deepEqual(back, plan);
+  assert.deepEqual(readChoices(back.starter), usual);
+});
+
+test("the day runs in order and ends on time with the usual activities", () => {
+  for (const hours of [2, 3, 4] as const) {
+    for (const { value: menu } of MENU_OPTIONS) {
+      const plan = showerPlan({ ...usual, hours, menu, activities: usualActivities(hours) });
+      assert.equal(plan.over, 0, `${hours} hours, ${menu}`);
+      assert.equal(plan.schedule.find((row) => row.key === "time.cleanup")?.fromStart, hours * 60);
+      const at = (key: string) => plan.schedule.find((row) => row.key === `time.${key}`)!.fromStart;
+      assert.ok(at("arrive") < at("cake") && at("cake") < at("gifts") && at("gifts") < at("goodbye"));
+    }
+  }
+});
+
+test("too much for the time says by how much", () => {
+  assert.ok(showerPlan({ ...usual, hours: 2, activities: SHOWER_ACTIVITIES.map((a) => a.id) }).over > 60);
+});
+
+test("gift bingo is left out when gifts aren't opened at the party", () => {
+  const plan = showerPlan({ ...usual, gifts: "later", activities: ["bingo"] });
+  assert.ok(!plan.supplies.some((s) => s.key.startsWith("activity.bingo")));
+  assert.ok(!plan.schedule.some((row) => row.key === "time.gifts"));
+});
+
+test("a surprise never says to link the registry, since that emails its owners", () => {
+  const plan = showerPlan({ ...usual, planner: "surprise" });
+  assert.match(plan.todos.find((t) => t.key === "todo.registry")!.note!, /Don't link the registry/);
+});
+
+test("changing the number of people changes the amounts, and not what a host wrote", () => {
+  const first = use(emptyPlan(), usual);
+  const chairs = byKey(first.supplies, "seat.chairs");
+  const plates = byKey(first.supplies, "ware.plates");
+  const edited: EventPlan = {
+    ...first,
+    supplies: first.supplies
+      .filter((s) => s.key !== "decor.wall")
+      .map((s) => (s.id === chairs.id ? { ...s, label: "Grandma's chairs" } : s.id === plates.id ? { ...s, quantity: 100 } : s)),
+  };
+  const next = use(edited, { ...usual, people: 30 });
+  // Renamed: it keeps the name and gets the new amount.
+  assert.deepEqual([byKey(next.supplies, "seat.chairs").label, byKey(next.supplies, "seat.chairs").quantity], ["Grandma's chairs", 30]);
+  // An amount a host set stays.
+  assert.equal(byKey(next.supplies, "ware.plates").quantity, 100);
+  // One a host removed stays gone.
+  assert.ok(!has(next.supplies, "decor.wall"));
+  assert.equal(byKey(next.supplies, "seat.chairs").id, chairs.id);
+});
+
+test("a new place swaps what it needs, and keeps what someone has started on", () => {
+  const first = use(emptyPlan(), { ...usual, place: "outdoors" });
+  const canopy = byKey(first.supplies, "seat.canopy");
+  const started: EventPlan = { ...first, supplies: first.supplies.map((s) => (s.id === canopy.id ? { ...s, got: true } : s)) };
+  const next = use(started, { ...usual, place: "home" });
+  assert.ok(has(next.supplies, "seat.canopy"));
+  assert.ok(!has(next.supplies, "seat.coolers"));
+  assert.ok(!has(next.todos, "todo.place.outdoors"));
+  assert.ok(has(next.todos, "todo.place.home"));
+  // And back again is the plan it was.
+  const back = use(next, { ...usual, place: "outdoors" });
+  assert.ok(has(back.supplies, "seat.coolers"));
+});
+
+test("something guests were asked for is never changed or taken away", () => {
+  const first = use(emptyPlan(), { ...usual, cooking: "potluck", dishSignup: true });
+  // The server gives each one its row on the sheet.
+  const asked: EventPlan = { ...first, supplies: first.supplies.map((s) => (s.askGuests ? { ...s, signupItemId: newId() } : s)) };
+  const dishes = asked.supplies.filter((s) => s.askGuests);
+  assert.ok(dishes.length >= 3);
+  const next = use(asked, { ...usual, people: 60, cooking: "order" });
+  assert.deepEqual(next.supplies.filter((s) => s.askGuests), dishes);
+});
+
+test("using it again with the same choices changes nothing", () => {
+  const plan = use(emptyPlan(), usual);
+  assert.deepEqual(planChanges(plan, use(plan, usual)), []);
+});
+
+test("the hosts' own rows and theme stay", () => {
+  const own = emptyPlan();
+  own.theme = { name: "Bees", colors: ["#f9d94f"], note: "", pictures: [] };
+  own.notes = [{ id: newId(), title: "Parking", body: "On the street", key: null }];
+  const next = use(use(own, usual), { ...usual, theme: "ocean" });
+  assert.equal(next.theme.name, "Bees");
+  assert.deepEqual(next.theme.colors, ["#f9d94f"]);
+  assert.ok(next.notes.some((note) => note.title === "Parking"));
+});
+
+test("a theme it picked changes with the choice", () => {
+  const next = use(use(emptyPlan(), usual), { ...usual, theme: "ocean" });
+  assert.equal(next.theme.name, "Under the sea");
+  assert.match(byKey(next.supplies, "decor.wall").label, /whales/);
+});
+
+test("each theme with a scene is the one the Theme part offers", () => {
+  for (const theme of SHOWER_THEMES) {
+    if (!theme.scene) continue;
+    assert.ok(eventScene(theme.scene), theme.scene);
+    assert.equal(sceneForTheme(theme.name)?.id, theme.scene, theme.name);
+  }
+});
+
+test("one activity goes on a plan that wasn't made from choices", () => {
+  const plan = withReadyPlan(emptyPlan(), activityPlan("baby-food", 12, 45), null, { newId, today: TODAY, starter: null });
+  assert.deepEqual(activitiesOn(plan), ["baby-food"]);
+  assert.equal(plan.starter, null);
+  assert.equal(plan.schedule[0].fromStart, 45);
+  assert.equal(plan.todos[0].supplyIds.length, 3);
+});
+
+test("the choices start from what the event knows", () => {
+  const choices = startingChoices({ expected: 34, minutes: 120, scene: "paper-ocean" });
+  assert.deepEqual([choices.people, choices.hours, choices.theme], [34, 2, "ocean"]);
+});
+
+test("saved choices this version doesn't know read as the usual", () => {
+  const read = readChoices({ kind: "baby_shower", people: 9999, place: "moon base", activities: ["wishes", "gone"] });
+  assert.deepEqual([read?.people, read?.place, read?.activities], [200, "home", ["wishes"]]);
+  assert.equal(readChoices({ kind: "wedding" }), null);
+});
+
+test("it offers new amounts when more come than planned, or clearly fewer once everyone has answered", () => {
+  assert.equal(peopleToPlanFor(usual, { coming: 26, waiting: 3 }), 26);
+  assert.equal(peopleToPlanFor(usual, { coming: 12, waiting: 4 }), null);
+  assert.equal(peopleToPlanFor(usual, { coming: 12, waiting: 0 }), 12);
+  assert.equal(peopleToPlanFor(usual, { coming: 18, waiting: 0 }), null);
+});
+
+test("a to-do the event has done already needs no tick", () => {
+  const facts = { date: true, place: false, guests: true, invited: false, gifts: false, diet: false };
+  assert.equal(isDoneAlready("todo.date", facts), true);
+  assert.equal(isDoneAlready("todo.invite", facts), false);
+  assert.equal(isDoneAlready("toString", facts), false);
+  assert.equal(isDoneAlready(null, facts), false);
+});
+
+test("each to-do with a link to the page is one the plan can have", () => {
+  const keys = new Set([...everyChoice()].flatMap((choices) => showerPlan(choices).todos.map((t) => t.key)));
+  for (const key of Object.keys(TODO_TABS)) assert.ok(keys.has(key), key);
+});
+
+test("the guess stays within what guides say a shower costs", () => {
+  const cost = (choices: Partial<ShowerChoices>) => likelyTotal(use(emptyPlan(), { ...usual, ...choices }));
+  // WebBabyShower's 2026 guide: about $550 for a typical one, and $5 to $10 a person for snacks made at home.
+  assert.ok(cost({}) >= 250 && cost({}) <= 550, String(cost({})));
+  assert.ok(cost({ cooking: "potluck" }) < cost({}));
+  assert.ok(cost({ cooking: "order" }) > cost({}));
+});
