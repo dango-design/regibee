@@ -606,6 +606,35 @@ export function FormPageSkeleton({
   );
 }
 
+/**
+ * Matches the invitation designer (InvitationStudio), which fills the screen.
+ * It covers the top bar too, so nothing moves when the designer shows.
+ */
+export function DesignerSkeleton() {
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-primary" aria-busy="true">
+      <LoadingMessage>Loading the designer</LoadingMessage>
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-secondary px-4 py-3 sm:px-6">
+        <Skeleton className="h-7 w-32" />
+        <Skeleton className="h-9 w-16 rounded-full" />
+      </div>
+      <div className="min-h-0 flex-1 lg:grid lg:grid-cols-[minmax(22rem,28rem)_1fr]">
+        <div className="h-full overflow-hidden px-4 py-5 sm:px-6 lg:border-r lg:border-secondary">
+          <div className="mx-auto flex max-w-xl flex-col gap-8">
+            <Skeleton className="h-10 w-full" />
+            <div className="grid grid-cols-3 gap-3">
+              {[0, 1, 2, 3, 4, 5].map((index) => (
+                <Skeleton key={index} className="h-24 w-full rounded-xl" />
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="hidden h-full bg-secondary lg:block" />
+      </div>
+    </div>
+  );
+}
+
 /** Matches src/app/(protected)/dashboard/new/page.tsx. */
 export function PlanPickerSkeleton() {
   return (

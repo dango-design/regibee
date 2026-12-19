@@ -33,6 +33,7 @@ export default async function AccountPage() {
       giftEmails={data.giftEmails ?? "instant"}
       shippingAddress={data.shippingAddress ?? null}
       email={data.email}
+      hasPassword={data.hasPassword}
     />
   );
 }

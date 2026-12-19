@@ -4,21 +4,25 @@ paths:
   - "src/app/*/dashboard/name/**"
   - "src/lib/sign-in-providers*"
   - "src/lib/account-email*"
+  - "src/lib/account-password*"
   - "src/lib/email-address*"
   - "src/lib/actions/account-email.ts"
   - "src/lib/auth-email-templates.ts"
   - "supabase/config.toml"
   - "src/components/social-sign-in*"
   - "src/components/email-change*"
+  - "src/components/password-change*"
   - "src/components/name-step*"
   - "mobile/src/app/sign-*"
   - "mobile/src/app/account/email*"
+  - "mobile/src/app/account/password*"
   - "mobile/src/components/social-sign-in*"
   - "mobile/src/lib/social-sign-in.ts"
   - "mobile/src/lib/people-data.ts"
   - "mobile/src/lib/auth.tsx"
   - "mobile/app.config.ts"
   - "e2e/change-email*"
+  - "e2e/change-password*"
   - "e2e/accounts*"
 ---
 
@@ -35,6 +39,14 @@ paths:
 - Everything reads the account's address from Supabase live (`auth.getUser()`, `auth.admin.getUserById`), so account levels, support access, invitations matched by email and Regibee's emails follow the confirmed address at once. `star_emails` and `support_emails` hold addresses, so when a tester or support person changes theirs, a trigger on `auth.users` moves their row to the new address, keeping when it was added (`20261207202048_email_change_moves_account_access.sql`). It moves only an address the account had confirmed, the same rule `account_level` and `is_support` use. A new table that grants something by email address needs a line there too. Invitations a host typed for the old address stop matching the account.
 - Three tables keep a copy of an account's address beside its id: `event_guests` (`profile_id`), `group_members` (`profile_id`) and `group_gift_pledges` (`user_id`). A trigger on `auth.users` in the same migration moves each copy that holds the old address to the new one. A new table that copies an account's address needs a line there. A guest's gift (`purchases.buyer_email`) has no account id and keeps its address.
 - The app's saved session keeps the old address until its token refreshes. `useSessionEmailSync` (`mobile/src/lib/people-data.ts`) refreshes it when the Account screen loads a different address.
+
+## Changing a password
+
+- A signed-in person changes their password in the "Password" card on the Account page (`PasswordChangeForm`, `src/components/password-change-form.tsx`) or on the app's Password screen (`mobile/src/app/account/password.tsx`). The words and rules are in `src/lib/account-password.ts`, which the app shares.
+- They type the current password first. Supabase checks it only when its "Require current password" setting is on, so `changePassword` doesn't count on that: it signs in with it on a second client that saves nothing, then ends that session. The current password is also sent with the change, as that setting needs. Nobody has tested the forms with the setting on.
+- An account made with Google or Apple has no password. The card then says so and offers "Set a password", with no current one to type. `account_has_password` (`20261218214609_account_has_password.sql`) says whether there is one, and until that migration has run the card is left out. Don't go by Supabase's `identities`: an account made with Google that later sets a password still lists only Google.
+- Supabase signs the account out everywhere else, emails the `password_changed` notice, and ends the link of an email address change that was waiting. The forms say the first. The Email address card then says the link has ended.
+- A reset link asked for on the website brings `/auth/callback` a code. One asked for in the app brings the session after a `#`, which the server can't see, so the callback sends it on to `/reset-password`, and that page signs in with it (`recoverySession`). Until December 2026 those links opened the sign-in page and reset nothing.
 
 ## Matching people by email
 

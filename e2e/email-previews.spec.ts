@@ -6,8 +6,9 @@
 import { createClient } from "@supabase/supabase-js";
 import type { APIRequestContext } from "@playwright/test";
 import { expect, test } from "./test";
-import { createAccount, createWishlist, db, uniqueId } from "./fixtures";
+import { createAccount, createWishlist, db, uniqueEmail, uniqueId } from "./fixtures";
 import { localSupabase } from "./local-supabase";
+import { MAX_DAY_BEFORE_NOTE_LENGTH } from "../src/lib/event-updates";
 
 type Preview = { error: string | null; subject?: string; html?: string; from?: string };
 
@@ -74,6 +75,92 @@ test("a host sees the co-host, name draw and deleted event emails, and nobody el
       const refused = await call(action, event.id, "");
       expect(refused, `${account.name} ${action}`).toEqual({ error: "That event wasn't found, or you can't manage it." });
     }
+  }
+});
+
+test("a host sees the day-before reminder with the note they're typing, and nothing is saved", async ({ request }) => {
+  const owner = await createAccount("Dora Daybefore");
+  const coHost = await createAccount("Cole Cohost");
+  const viewer = await createAccount("Vera Viewer");
+  const stranger = await createAccount("Sam Stranger");
+  const makeEvent = async (fields: Record<string, unknown>) => {
+    const { data, error } = await db
+      .from("events")
+      .insert({
+        owner_id: owner.id,
+        slug: `e2e-event-${uniqueId()}`,
+        title: `Picnic ${uniqueId()}`,
+        event_date: "2030-06-15",
+        location_name: "Emerald Park",
+        location_address: "12 Yellow Brick Road",
+        ...fields,
+      })
+      .select("id, title")
+      .single();
+    if (error) throw error;
+    return data;
+  };
+  const event = await makeEvent({ event_type: "birthday", day_before_note: "Bring a hat." });
+  await db
+    .from("event_hosts")
+    .insert([
+      { event_id: event.id, user_id: coHost.id, role: "edit" },
+      { event_id: event.id, user_id: viewer.id, role: "view" },
+    ])
+    .throwOnError();
+
+  const host = await appAs(request, owner);
+  const typed = await host("previewDayBeforeReminder", event.id, { note: "  Wear boots, it's muddy.  " });
+  expect(typed.error).toBeNull();
+  expect(typed.subject).toBe(`Tomorrow: ${event.title}`);
+  expect(typed.html).toContain("Wear boots, it&#39;s muddy.");
+  expect(typed.html).toContain("12 Yellow Brick Road");
+  // What's typed takes the saved note's place, and an emptied note leaves none.
+  expect(typed.html).not.toContain("Bring a hat.");
+  expect((await host("previewDayBeforeReminder", event.id, { note: "" })).html).not.toContain("Bring a hat.");
+  // Cut where saving cuts it.
+  const long = await host("previewDayBeforeReminder", event.id, { note: `${"a".repeat(MAX_DAY_BEFORE_NOTE_LENGTH)}TOOLONG` });
+  expect(long.html).toContain("a".repeat(MAX_DAY_BEFORE_NOTE_LENGTH));
+  expect(long.html).not.toContain("TOOLONG");
+  const { data: after } = await db.from("events").select("day_before_note").eq("id", event.id).single().throwOnError();
+  expect(after.day_before_note).toBe("Bring a hat.");
+
+  // It goes in the owner's name, whichever host looks.
+  const other = await appAs(request, coHost);
+  const theirs = await other("previewDayBeforeReminder", event.id, { note: "Hello" });
+  expect(theirs.from).toBe("Dora Daybefore via Regibee");
+  expect(theirs.html).not.toContain("Cole Cohost");
+
+  // A meal train's address is only for guests who signed up.
+  const meals = await makeEvent({ event_type: "meal_train" });
+  const meal = await host("previewDayBeforeReminder", meals.id, { note: "Ring the bell" });
+  expect(meal.html).toContain("Ring the bell");
+  expect(meal.html).not.toContain("Yellow Brick Road");
+  expect(meal.html).not.toContain("Emerald Park");
+  // As the guest who signed up gets it: what they bring, and where to.
+  const { data: cook } = await db
+    .from("event_guests")
+    .insert({ event_id: meals.id, name: "Boq Woodsman", email: uniqueEmail("boq"), token: uniqueId(), rsvp_status: "yes" })
+    .select("id")
+    .single()
+    .throwOnError();
+  await db.from("signup_sheets").insert({ event_id: meals.id, title: "Meals" }).throwOnError();
+  const { data: item } = await db
+    .from("signup_items")
+    .insert({ event_id: meals.id, label: "Dinner", needed: 1, sort_order: 0 })
+    .select("id")
+    .single()
+    .throwOnError();
+  await db.from("signup_claims").insert({ item_id: item.id, guest_id: cook.id }).throwOnError();
+  const cooks = await host("previewDayBeforeReminder", meals.id, { note: "Ring the bell", guestIds: [cook.id] });
+  expect(cooks.html).toContain("Dinner");
+  expect(cooks.html).toContain("12 Yellow Brick Road");
+
+  for (const account of [viewer, stranger]) {
+    const call = await appAs(request, account);
+    expect(await call("previewDayBeforeReminder", event.id, { note: "Hi" }), account.name).toEqual({
+      error: "That event wasn't found, or you can't manage it.",
+    });
   }
 });
 

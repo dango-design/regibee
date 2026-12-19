@@ -18,6 +18,7 @@ import {
   listEventsForUser,
   listHostInvitesForUser,
   listInvitedEventsForUser,
+  loadItemReveals,
   listLinkedEventsForUser,
   type EventListEntry,
 } from "@/lib/events-server";
@@ -85,6 +86,7 @@ function toCard(
   viewerId: string,
   hiddenItemIds: Set<string>,
   reveals: CardReveals | undefined,
+  hiddenItemReveals: CardReveals,
   role: DashboardCard["role"],
   weekAgo: number,
   managers: DashboardManager[],
@@ -101,6 +103,7 @@ function toCard(
   const { progress, revealedGifts } = cardGiftCounts(allItems, {
     reveals: hidden ? (reveals ?? { ownerId: viewerId, throughByItem: new Map(), eventReveals: new Map() }) : null,
     hiddenItemIds,
+    hiddenItemReveals,
   });
   const recentPurchases = [...visiblePurchases].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 3);
 
@@ -561,6 +564,17 @@ async function buildDashboard(
 
   const managed = [...owned, ...sharedRegistries];
   const cardReveals = loadCardReveals(owned, placements, user.id);
+  // Items on a list that shows gifts and on another that hides them. Their
+  // cards count the gifts already revealed, as the lists' pages do.
+  const hiddenItems = owned
+    .filter((registry) => !giftStatusHiddenFrom(registry, user.id))
+    .flatMap((registry) => (registry.registry_items as CardItem[] | null) ?? [])
+    .filter((item) => hiddenItemIds.has(item.id));
+  const itemReveals = loadItemReveals(
+    hiddenItems.map((item) => item.id),
+    activePurchases({ registry_items: hiddenItems }),
+    user.id,
+  );
   const [detailReviews, updates, giftCheckIns] = withFeed
     ? await Promise.all([
         loadDetailReviews(managed).catch(() => []),
@@ -582,9 +596,9 @@ async function buildDashboard(
       ])
     : [[], [], []];
 
-  const reveals = await cardReveals;
+  const [reveals, hiddenItemReveals] = await Promise.all([cardReveals, itemReveals]);
   const card = (registry: any, role: DashboardCard["role"]) =>
-    toCard(registry, user.id, hiddenItemIds, reveals.get(registry.id), role, weekAgo, managers.get(registry.id) ?? []);
+    toCard(registry, user.id, hiddenItemIds, reveals.get(registry.id), hiddenItemReveals, role, weekAgo, managers.get(registry.id) ?? []);
   const ownedCards = owned.map((registry) => card(registry, "owner"));
   const sharedCards = sharedRegistries.map((registry) => card(registry, "manager"));
 

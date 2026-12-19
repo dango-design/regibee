@@ -2,6 +2,7 @@
 // screen. The form (src/app/event-form.tsx) shows only that part, so changing
 // one thing doesn't mean scrolling past the rest. On the website these open in
 // place, under their row (src/components/event-setting-editors.tsx there).
+// The invitation is the exception: its part is the designer, with no form.
 
 import type { EventSettingField } from "@shared/event-setting-fields";
 
@@ -35,7 +36,7 @@ export const EVENT_FORM_PARTS: Record<EventFormPart, { title: string; fields?: E
   hosts: { title: "Hosted by", fields: ["hostedBy", "hostsShown"] },
   message: { title: "Message on the invitation", fields: ["message"] },
   replyBy: { title: "RSVP deadline", fields: ["rsvpBy"] },
-  guestLimit: { title: "Guest limit", fields: ["capacity"] },
+  guestLimit: { title: "Event guest limit", fields: ["capacity"] },
   questions: { title: "Questions", fields: ["rsvpQuestions"] },
   guestList: { title: "Who the guest list shows", fields: ["guestListGroups"] },
   giftNote: { title: "Note about gifts", fields: ["giftNote"] },
@@ -47,4 +48,9 @@ export const EVENT_FORM_PARTS: Record<EventFormPart, { title: string; fields?: E
 /** The form's `part` param, or null for the whole form. */
 export function readEventFormPart(value: string | undefined): EventFormPart | null {
   return value && Object.hasOwn(EVENT_FORM_PARTS, value) ? (value as EventFormPart) : null;
+}
+
+/** Whether the form's params open the invitation designer alone, which fills the screen and has its own header. */
+export function opensDesigner(params: { eventId?: string; part?: string } | undefined): boolean {
+  return Boolean(params?.eventId) && params?.part === "invitation";
 }

@@ -54,14 +54,14 @@ function DemoNotice() {
 export function DemoEventForm({
   eventId,
   registryId,
-  openDesigner = false,
+  designerOnly = false,
   from,
   only,
 }: {
   eventId?: string;
   registryId?: string;
-  /** "Edit design" on the event's page opens the designer straight away. */
-  openDesigner?: boolean;
+  /** "Edit design" on the event's page opens the designer alone. */
+  designerOnly?: boolean;
   /** The tab of the event's page the link was on (backFromEdit). */
   from?: string;
   /** One section of the edit page alone. */
@@ -81,6 +81,25 @@ export function DemoEventForm({
 
   const back = event ? backFromEdit(`/demo/dashboard/events/${event.id}`, from) : "/demo/dashboard/events";
 
+  const editForm = event && (
+    <EventForm
+      eventId={event.id}
+      initial={event}
+      registries={registries}
+      startRegistryId={event.registryId}
+      exchange={event.exchange}
+      signup={event.signup && signupForPreview(event.signup, today, hidesAddressUntilSignup(event.event_type))}
+      designerOnly={designerOnly}
+      backHref={back}
+      only={only}
+      lookupAction={demoLookup(today)}
+      updateAction={notSaved}
+      setImageAction={notSaved}
+      uploadImage={notSaved}
+    />
+  );
+  if (designerOnly && editForm) return <DemoOwnerShell>{editForm}</DemoOwnerShell>;
+
   return (
     <DemoOwnerShell>
       {/* Editing is as wide as the Account page, for the section navigation on the left from lg. */}
@@ -96,21 +115,7 @@ export function DemoEventForm({
         <DemoNotice />
         <div className="mt-6">
           {event ? (
-            <EventForm
-              eventId={event.id}
-              initial={event}
-              registries={registries}
-              startRegistryId={event.registryId}
-              exchange={event.exchange}
-              signup={event.signup && signupForPreview(event.signup, today, hidesAddressUntilSignup(event.event_type))}
-              openDesigner={openDesigner}
-              backHref={back}
-              only={only}
-              lookupAction={demoLookup(today)}
-              updateAction={notSaved}
-              setImageAction={notSaved}
-              uploadImage={notSaved}
-            />
+            editForm
           ) : (
             <EventForm
               registries={registries}

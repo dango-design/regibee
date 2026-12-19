@@ -44,6 +44,22 @@ export const guestSupabase = createClient(supabaseUrl, supabaseAnonKey, {
   },
 });
 
+/**
+ * A client that saves nothing, for checking someone's current password before
+ * it changes (changeAccountPassword in src/lib/auth.tsx). The phone stays
+ * signed in with its own session.
+ */
+export function passwordCheckClient() {
+  return createClient(supabaseUrl!, supabaseAnonKey!, {
+    auth: {
+      storageKey: "regibee-password-check",
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
+}
+
 // Refresh the session only while the app is in front.
 if (Platform.OS !== "web") {
   AppState.addEventListener("change", (state) => {

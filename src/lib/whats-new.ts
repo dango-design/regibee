@@ -66,6 +66,18 @@ export const UPDATES: Update[] = [
   },
   {
     date: "2026-12-18",
+    size: "small",
+    title: "Change your password on your Account page",
+    app: { title: "Change your password from your Account screen" },
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
+    title: "The phone app can filter someone's list by store or price, and sort it",
+    app: { title: "Filter someone's list by store or price, and sort it" },
+  },
+  {
+    date: "2026-12-18",
     size: "big",
     icon: "friends",
     title: "Choose what each co-host can do",
@@ -81,7 +93,22 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-18",
     size: "small",
-    title: "An event's Messages tab shows the reminders Regibee will send for you, and when",
+    title: "A guest's details say when a host changed their RSVP, and open each email they got",
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
+    title: "Show your event's full address only after guests RSVP. Until then they see the city and state",
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
+    title: "Any name on an event's Hosted by line can link to the profile of a co-host or someone you follow",
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
+    title: "Open a reminder Regibee will send for your event to see the email and who gets it, change it, or leave guests out",
   },
   {
     date: "2026-12-18",

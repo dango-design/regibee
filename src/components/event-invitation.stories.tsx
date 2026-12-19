@@ -409,6 +409,19 @@ export const WithGiftExchange: Story = {
   ),
 };
 
+/** The host shows the full address only after the RSVP, so this guest sees the place's name, city and state. */
+export const AddressAfterRsvp: Story = {
+  args: {
+    event: { ...samplePotluckEvent, location_address: "San Francisco, CA" },
+    registry: null,
+    detailsHidden: true,
+    addressAfterRsvp: true,
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("The full address shows here once you RSVP.")).toBeVisible();
+  },
+};
+
 const potluckRows = signupRowsForGuest(samplePotluckSheet, "g1", SAMPLE_TODAY);
 
 /**

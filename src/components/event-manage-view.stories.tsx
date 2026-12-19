@@ -140,8 +140,8 @@ export const SettingsEditing: Story = {
   parameters: onTab("settings"),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: /^Edit Guest limit/ }));
-    await expect(canvas.getByRole("spinbutton", { name: "Guest limit" })).toHaveFocus();
+    await userEvent.click(canvas.getByRole("button", { name: /^Edit Event guest limit/ }));
+    await expect(canvas.getByRole("spinbutton", { name: "Event guest limit" })).toHaveFocus();
     await userEvent.click(canvas.getByRole("button", { name: /^Edit Who it lists/ }));
     await expect(canvas.getByRole("checkbox", { name: "Going" })).toBeInTheDocument();
   },
@@ -209,7 +209,7 @@ export const SettingsCanEditCoHost: Story = {
   parameters: onTab("settings"),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("button", { name: /^Edit Guest limit/ })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: /^Edit Event guest limit/ })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Invite a co-host" })).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "More actions for Remi Chen" })).toBeNull();
     await expect(canvas.queryByRole("button", { name: "More actions for Rose Garden Events" })).toBeNull();
@@ -233,7 +233,7 @@ export const SettingsViewOnlyCoHost: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("You can see this event but not change it. Ask the owner if you need to edit.")).toBeVisible();
-    await expect(canvas.getByText("Guest limit")).toBeVisible();
+    await expect(canvas.getByText("Event guest limit")).toBeVisible();
     await expect(canvas.queryByRole("button", { name: /^Edit / })).toBeNull();
     await expect(canvas.queryByRole("switch")).toBeNull();
     await expect(canvas.queryByRole("button", { name: "Invite a co-host" })).toBeNull();

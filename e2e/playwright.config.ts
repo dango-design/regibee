@@ -45,6 +45,11 @@ export default defineConfig({
     timeout: 180_000,
     stdout: "pipe",
     env: {
+      // Without this the server sometimes starts without /dashboard and other
+      // pages, and answers 404 for them all run (see the file). It replaces any
+      // NODE_OPTIONS of yours: Next.js joins two --require options into one
+      // path that doesn't exist.
+      NODE_OPTIONS: `--require "${path.join(__dirname, "one-route-scan-at-a-time.cjs")}"`,
       NEXT_DIST_DIR: ".next-e2e",
       NEXT_PUBLIC_SITE_URL: SITE_URL,
       NEXT_PUBLIC_SUPABASE_URL: supabase.apiUrl,

@@ -20,9 +20,10 @@ import { EventTabLink } from "@/components/event-tabs";
 import { useEditor, useEventSettings } from "@/components/setting-rows";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { joinMode, joinModeText, videoHost } from "@/lib/event-rsvp-rules";
+import { addressViewers, addressViewersText, joinMode, joinModeText, videoHost } from "@/lib/event-rsvp-rules";
 import { eventTypeLabel, formatEventDate, formatEventTime, type EventDetails } from "@/lib/events";
 import type { EventFormHost } from "@/lib/events-page-types";
+import type { LinkablePerson } from "@/lib/shown-hosts";
 
 export type DetailsEvent = Pick<
   EventDetails,
@@ -42,6 +43,7 @@ export type DetailsEvent = Pick<
   | "open_rsvp"
   | "ask_to_join"
   | "hide_address"
+  | "address_after_rsvp"
   | "show_guest_list"
   | "close_at_rsvp_by"
 >;
@@ -49,17 +51,21 @@ export type DetailsEvent = Pick<
 export function EventDetailsCard({
   event: saved,
   hosts,
+  linkable,
   mealTrain,
 }: {
   event: DetailsEvent;
   /** The event's hosts, for "Hosted by". Without them, as in the demo, it's a text box. */
   hosts?: Omit<EventFormHost, "path">[];
+  /** Who else a name on "Hosted by" can link to. */
+  linkable?: LinkablePerson[];
   mealTrain: boolean;
 }) {
   const { canEdit, shown } = useEventSettings();
   const event = shown(saved);
   const time = formatEventTime(event);
   const when = event.event_date ? `${formatEventDate(event.event_date)}${time ? ` · ${time}` : ""}` : null;
+  const addressText = addressViewersText(addressViewers(event));
   const where = [event.location_name, event.location_address].filter(Boolean).join("\n");
   return (
     <Card className="py-0">
@@ -87,7 +93,7 @@ export function EventDetailsCard({
             <Detail
               icon={MapPin}
               copy={where ? { text: where, label: "Copy place" } : null}
-              editLabel={where ? "Edit place" : "Add a place"}
+              editLabel={where ? "Edit place" : mealTrain || event.video_url ? "Add a place" : "Add a place or video link"}
               editor={(onDone) => <PlaceEditor event={event} mealTrain={mealTrain} onDone={onDone} />}
             >
               {where ? (
@@ -103,25 +109,22 @@ export function EventDetailsCard({
               )}
             </Detail>
           )}
-          {!mealTrain && (event.video_url || canEdit) && (
+          {/* Most events never have one, so there's no row until it's added, in the place's editor. */}
+          {!mealTrain && event.video_url && (
             <Detail
               icon={Video}
-              copy={event.video_url ? { text: event.video_url, label: "Copy video link" } : null}
-              editLabel={event.video_url ? "Edit video link" : "Add a video link"}
+              copy={{ text: event.video_url, label: "Copy video link" }}
+              editLabel="Edit video link"
               editor={(onDone) => <VideoLinkEditor event={event} onDone={onDone} />}
             >
-              {event.video_url ? (
-                `Join on ${videoHost(event.video_url)}`
-              ) : (
-                <span className="text-tertiary">No video link</span>
-              )}
+              Join on {videoHost(event.video_url)}
             </Detail>
           )}
           {(event.hosted_by || canEdit) && (
             <Detail
               icon={Users}
               editLabel="Edit hosted by"
-              editor={(onDone) => <HostedByEditor event={event} hosts={hosts} onDone={onDone} />}
+              editor={(onDone) => <HostedByEditor event={event} hosts={hosts} linkable={linkable} onDone={onDone} />}
             >
               {event.hosted_by ? (
                 `Hosted by ${event.hosted_by}`
@@ -134,7 +137,7 @@ export function EventDetailsCard({
         <div className="flex flex-col items-start gap-2 border-t border-secondary pt-3">
           <ul className="flex flex-col gap-1 text-tertiary">
             <li>{joinModeText(joinMode(event))}</li>
-            {event.hide_address && <li>Only invited guests, and people who RSVP, see the address and video link.</li>}
+            {addressText && <li>{addressText}</li>}
             {event.show_guest_list && <li>Guests see the guest list.</li>}
             {event.close_at_rsvp_by && event.rsvp_by && <li>RSVPs close after {formatEventDate(event.rsvp_by)}.</li>}
           </ul>
@@ -166,7 +169,7 @@ function Detail({
   const { canEdit } = useEventSettings();
   const { open, setOpen, button, onDone, note } = useEditor();
   return (
-    <li className={open ? "my-1 border-y border-secondary py-4 first:mt-0 first:border-t-0 first:pt-1" : undefined}>
+    <li className={open ? "my-1 border-y border-secondary py-4 first:mt-0 first:border-t-0 first:pt-1 last:mb-0 last:border-b-0" : undefined}>
       {open ? (
         editor(onDone)
       ) : (

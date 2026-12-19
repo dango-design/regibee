@@ -4,8 +4,10 @@
 // job delivers. The Messages tab lists each one.
 
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "./test";
+import { createClient } from "@supabase/supabase-js";
+import { expect, test, type Locator, type Page } from "./test";
 import { CRON_SECRET, chooseOption, confirmSend, createAccount, createWishlist, db, newMessage, openComposer, sendFromComposer, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { localSupabase } from "./local-supabase";
 import { emailsTo, linkCalled, waitForEmail } from "./mailbox";
 import { DAILY_TEST_EMAILS, NO_TESTS_LEFT } from "../src/lib/account-levels";
 
@@ -44,6 +46,11 @@ async function createShower(hostId: string, names: string[]) {
     .select("id, name, email, token");
   if (guestError) throw guestError;
   return { event, guests: guests as { id: string; name: string; email: string; token: string }[] };
+}
+
+/** An email's words as someone reads them, with the spacing evened out. */
+async function wordsOf(email: Locator): Promise<string> {
+  return (await email.innerText()).replace(/\s+/g, " ").trim();
 }
 
 /** Picks guests on the list with Select, by name. */
@@ -202,16 +209,29 @@ test("the next email opens exactly as the host left the last one", async ({ page
   await expect(second.getByRole("checkbox", { name: /Please reply by/ })).not.toBeChecked();
   await expect(second.getByRole("checkbox", { name: /Hosted by/ })).not.toBeChecked();
 
-  // Changes are kept when it closes without sending.
+  // Closing with changes asks first. "Keep editing" goes back to it.
   await second.getByRole("textbox", { name: "Message" }).fill("Cake at four.");
   await second.getByRole("button", { name: "Close" }).click();
+  const asks = page.getByRole("dialog", { name: "Save this as a draft?" });
+  await asks.getByRole("button", { name: "Keep editing" }).click();
+  await expect(asks).toBeHidden();
+  await expect(second.getByRole("textbox", { name: "Message" })).toHaveValue("Cake at four.");
+  await page.keyboard.press("Escape");
+  await asks.getByRole("button", { name: "Save draft" }).click();
   await expect(second).toBeHidden();
   const { data: kept } = await db.from("event_sends").select("id, guest_ids").eq("event_id", event.id).eq("status", "draft");
   expect(kept).toHaveLength(1);
-  expect(kept![0].guest_ids).toEqual([]);
+  expect(kept![0].guest_ids).toEqual([nessa.id]);
 
-  await page.reload();
-  const third = await openComposer(page, "Send invitations");
+  // The draft is on the Messages tab, with its guest.
+  await page.goto(`/dashboard/events/${event.id}?tab=messages`);
+  const next = page.getByRole("list", { name: "Coming up" });
+  await expect(next).toContainText(nessa.name);
+  const third = page.getByRole("dialog", { name: "Email guests" });
+  await expect(async () => {
+    await next.getByRole("button", { name: "Invitation", exact: true }).click();
+    await expect(third).toBeVisible({ timeout: 1000 });
+  }).toPass();
   await expect(third.getByRole("textbox", { name: "Message" })).toHaveValue("Cake at four.");
   await third.getByRole("button", { name: "Change other words" }).click();
   await expect(third.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Tea for Priya");
@@ -653,20 +673,39 @@ test("the host changes the reminder Regibee sends, and it goes on the new day in
   const day = (n: number) => new Date(Date.now() + n * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const { event, guests } = await createPotluck(host.id, { rsvp_by: day(9), event_date: day(30), time_zone: "UTC" });
   const [, , boq] = guests;
+  const { data: avaric, error: addError } = await db
+    .from("event_guests")
+    .insert({
+      event_id: event.id,
+      name: "Avaric Tenmeadows",
+      email: uniqueEmail("avaric"),
+      token: randomUUID().replace(/-/g, ""),
+      rsvp_status: "pending",
+      invited_at: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
+    })
+    .select("id, name, email")
+    .single();
+  if (addError) throw addError;
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
   const composer = page.getByRole("dialog", { name: "Reminder to reply" });
+  // A click anywhere on the card opens it, with who it would go to now.
   await expect(async () => {
-    await page.getByRole("button", { name: "Edit reminder to reply" }).click();
+    await page.getByText("Guests who haven't replied, 2 now").click({ force: true });
     await expect(composer).toBeVisible({ timeout: 1000 });
   }).toPass();
   await composer.getByRole("button", { name: /When$/ }).click();
   await page.getByRole("option", { name: /7 days before/ }).click();
   await composer.getByRole("textbox", { name: "Message" }).fill("We need a headcount for chairs.");
+  await composer.getByRole("button", { name: "Change guests" }).click();
+  await composer.getByRole("checkbox", { name: avaric.name }).locator("xpath=ancestor::label[1]").click();
+  await composer.getByRole("button", { name: "Done" }).click();
+  await expect(composer.getByText("You left out 1 guest.")).toBeVisible();
   await composer.getByRole("button", { name: "Save" }).click();
   await expect(composer).toBeHidden();
   await expect(page.getByText("7 days before the RSVP deadline")).toBeVisible();
+  await expect(page.getByText("Guests who haven't replied, 1 now, 1 left out")).toBeVisible();
 
   // Two days on, it's that day. The daily job reads the dates, so move them instead of the clock.
   const { error } = await db.from("events").update({ rsvp_by: day(7) }).eq("id", event.id);
@@ -676,9 +715,10 @@ test("the host changes the reminder Regibee sends, and it goes on the new day in
   const email = await waitForEmail(boq.email, `Reminder: will you be at ${event.title}?`);
   expect(email.html).toContain("We need a headcount for chairs.");
   expect(await emailsTo(guests[0].email)).toHaveLength(0);
+  expect(await emailsTo(avaric.email)).toHaveLength(0);
 });
 
-test("the day-before reminder has the host's note", async ({ page }) => {
+test("the day-before reminder has the host's note, and skips a guest they left out", async ({ page }) => {
   const host = await createAccount("Dana Daybefore");
   const day = (n: number) => new Date(Date.now() + n * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   // Not tomorrow yet: another test can run the daily job, which covers every event.
@@ -692,7 +732,11 @@ test("the day-before reminder has the host's note", async ({ page }) => {
     await expect(dialog).toBeVisible({ timeout: 1000 });
   }).toPass();
   await dialog.getByRole("textbox", { name: "Your note" }).fill("Wear boots, it's muddy.");
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByRole("button", { name: "Change guests" }).click();
+  await dialog.getByRole("checkbox", { name: guests[1].name }).locator("xpath=ancestor::label[1]").click();
+  // Closing with changes asks, and saves them.
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Your note: Wear boots, it's muddy.")).toBeVisible();
 
   const { error } = await db.from("events").update({ event_date: day(1) }).eq("id", event.id);
@@ -701,4 +745,233 @@ test("the day-before reminder has the host's note", async ({ page }) => {
   expect(job.ok()).toBe(true);
   const email = await waitForEmail(guests[0].email, `Tomorrow: ${event.title}`);
   expect(email.html).toContain("Wear boots, it&#39;s muddy.");
+  expect(await emailsTo(guests[1].email)).toHaveLength(0);
+});
+
+// The website draws this preview itself, from the page's data, so it's checked
+// against the email the daily job really sends. The co-host isn't the one it's from.
+for (const type of ["potluck", "meal_train"] as const) {
+  test(`a co-host sees the day-before reminder as guests get it (${type})`, async ({ page, browser }) => {
+    const owner = await createAccount("Olive Owner");
+    const coHost = await createAccount("Cole Cohost");
+    const day = (n: number) => new Date(Date.now() + n * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const { data: event } = await db
+      .from("events")
+      .insert({
+        owner_id: owner.id,
+        slug: `e2e-sends-${uniqueId()}`,
+        title: `Supper ${uniqueId()}`,
+        event_type: type,
+        // Not tomorrow: another test can run the daily job, which covers every event.
+        event_date: day(5),
+        start_time: "18:00",
+        time_zone: "UTC",
+        location_name: "Emerald Hall",
+        location_address: "12 Yellow Brick Road",
+        day_before_note: "Ring the bell twice.",
+        rsvp_by: day(4),
+      })
+      .select("id, title")
+      .single()
+      .throwOnError();
+    await db.from("event_hosts").insert({ event_id: event.id, user_id: coHost.id, role: "edit" }).throwOnError();
+    const { data: guest } = await db
+      .from("event_guests")
+      .insert({ event_id: event.id, name: "Boq Woodsman", email: uniqueEmail("boq"), token: uniqueId(), rsvp_status: "yes" })
+      .select("id, email")
+      .single()
+      .throwOnError();
+    await db.from("signup_sheets").insert({ event_id: event.id, title: "Food" }).throwOnError();
+    const { data: item } = await db
+      .from("signup_items")
+      .insert({ event_id: event.id, label: "Dinner", needed: 1, sort_order: 0 })
+      .select("id")
+      .single()
+      .throwOnError();
+    await db.from("signup_claims").insert({ item_id: item.id, guest_id: guest.id }).throwOnError();
+
+    await signIn(page, coHost);
+    await page.goto(`/dashboard/events/${event.id}?tab=messages`);
+
+    // The reminder to reply goes in the owner's name too.
+    const reply = page.getByRole("dialog", { name: "Reminder to reply" });
+    await expect(async () => {
+      await page.getByRole("button", { name: "Edit reminder to reply" }).click();
+      await expect(reply).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    await expect(reply.getByText("Olive Owner via Regibee").first()).toBeVisible();
+    await expect(reply.getByText("Cole Cohost via Regibee")).toHaveCount(0);
+    await expect(reply.getByText("Replies go to Olive Owner.")).toBeVisible();
+    await reply.getByRole("button", { name: "Close" }).click();
+    await expect(reply).toBeHidden();
+
+    await page.getByRole("button", { name: "Edit day-before reminder" }).click();
+    const dialog = page.getByRole("dialog", { name: "Day-before reminder" });
+    await expect(dialog.getByText("Olive Owner via Regibee")).toBeVisible();
+    const preview = dialog.frameLocator('iframe[title="Email preview"]').locator("body");
+    await expect(preview).toContainText("Ring the bell twice.");
+    const shown = await wordsOf(preview);
+
+    // The date is the only thing that changes between the preview and the email.
+    await db.from("events").update({ event_date: day(1) }).eq("id", event.id).throwOnError();
+    const job = await page.request.get("/api/cron/event-reminders", { headers: { authorization: `Bearer ${CRON_SECRET}` } });
+    expect(job.ok()).toBe(true);
+    const email = await waitForEmail(guest.email, `Tomorrow: ${event.title}`);
+    const inbox = await browser.newPage();
+    await inbox.setContent(email.html);
+    const longDay = (date: string) =>
+      new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+    expect(shown).toContain(longDay(day(5)));
+    expect(shown.replace(longDay(day(5)), longDay(day(1)))).toBe(await wordsOf(inbox.locator("body")));
+    for (const words of ["Olive Owner", "Dinner", "12 Yellow Brick Road", "Add to calendar"]) expect(shown).toContain(words);
+    await inbox.close();
+  });
+}
+
+test("an email another host sent keeps that host's name, on the website and in the app", async ({ page, request }) => {
+  const owner = await createAccount("Olive Owner");
+  const coHost = await createAccount("Cole Cohost");
+  const { event, guests } = await createShower(owner.id, ["Glinda Upland"]);
+  await db.from("event_hosts").insert({ event_id: event.id, user_id: coHost.id, role: "edit" }).throwOnError();
+  const now = new Date().toISOString();
+  const sent = { event_id: event.id, kind: "invitation", status: "sent", guest_ids: [guests[0].id], send_at: now, sent_at: now, sent_count: 1, email_count: 1 };
+  const { data: sends } = await db
+    .from("event_sends")
+    .insert([
+      { ...sent, content: { subject: "From the owner" }, created_by: owner.id },
+      { ...sent, content: { subject: "From the co-host" }, created_by: coHost.id },
+    ])
+    .select("id, content")
+    .throwOnError();
+  const { data: message } = await db
+    .from("event_messages")
+    .insert({ event_id: event.id, sent_by: owner.id, kind: "message", audience: "not_declined", subject: "Bring a sweater", body: "It gets cold.", recipients: 1, guest_ids: [guests[0].id] })
+    .select("id")
+    .single()
+    .throwOnError();
+
+  await signIn(page, coHost);
+  await page.goto(`/dashboard/events/${event.id}?tab=messages`);
+  const dialog = page.getByRole("dialog");
+  const email = dialog.frameLocator('iframe[title="The email"]').locator("body");
+  await page.getByRole("button", { name: "Bring a sweater", exact: true }).click();
+  await expect(dialog.getByText("Olive Owner via Regibee")).toBeVisible();
+  await expect(email).toContainText("A message from Olive Owner");
+  await expect(email).not.toContainText("Cole Cohost");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  const batches = page.getByRole("button", { name: /^Emailed 1 guest on/ });
+  await expect(batches).toHaveCount(2);
+  const seen: string[] = [];
+  for (const i of [0, 1]) {
+    await batches.nth(i).click();
+    await expect(email).toContainText("invited you");
+    const words = await wordsOf(email);
+    const subject = (await dialog.getByText("From the owner").count()) > 0 ? "owner" : "co-host";
+    seen.push(subject);
+    expect(words).toContain(subject === "owner" ? "Olive Owner invited you" : "Cole Cohost invited you");
+    expect(words).not.toContain(subject === "owner" ? "Cole Cohost" : "Olive Owner");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  }
+  expect(seen.sort()).toEqual(["co-host", "owner"]);
+
+  // The app asks the server for the same emails.
+  const { data: session } = await createClient(localSupabase().apiUrl, localSupabase().anonKey, { auth: { persistSession: false } }).auth.signInWithPassword(coHost);
+  const call = async (action: string, args: unknown[]) => {
+    const res = await request.post("/api/app/action", { headers: { authorization: `Bearer ${session.session!.access_token}` }, data: { action, args } });
+    expect(res.status()).toBe(200);
+    return (await res.json()).result;
+  };
+  for (const send of sends) {
+    const name = send.content.subject === "From the owner" ? "Olive Owner" : "Cole Cohost";
+    const drawn = await call("eventSends.previewEventSend", [event.id, { kind: "invitation", content: send.content, sendId: send.id }]);
+    expect(drawn.html).toContain(`${name} invited you`);
+  }
+  const drawn = await call("emailPreviews.previewEventMessage", [event.id, { subject: "Bring a sweater", body: "It gets cold.", messageId: message.id }]);
+  expect(drawn.from).toBe("Olive Owner via Regibee");
+  expect(drawn.html).toContain("A message from Olive Owner");
+  // A message being written is still the viewer's.
+  expect((await call("emailPreviews.previewEventMessage", [event.id, { subject: "Hi", body: "Hi" }])).from).toBe("Cole Cohost via Regibee");
+});
+
+test("a host turns off a reminder while looking at it", async ({ page }) => {
+  const host = await createAccount("Otto Off");
+  const day = (n: number) => new Date(Date.now() + n * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const { event } = await createPotluck(host.id, { event_date: day(5), time_zone: "UTC" });
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=messages`);
+  const dialog = page.getByRole("dialog", { name: "Day-before reminder" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Edit day-before reminder" }).click();
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await dialog.getByText("Send this reminder").click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "Turn on day-before reminder" })).toBeVisible();
+  const { data } = await db.from("events").select("remind_day_before, day_before_note, day_before_skip").eq("id", event.id).single();
+  expect(data).toEqual({ remind_day_before: false, day_before_note: null, day_before_skip: [] });
+});
+
+test("the full address waits for the RSVP, on the invitation, in the email and in the calendar file", async ({ page, browser }) => {
+  const host = await createAccount("Anna Host");
+  const { event, guests } = await createShower(host.id, ["Glinda Upland", "Nessa Thropp"]);
+  const [glinda, nessa] = guests;
+  const street = "1450 Sunnyside Ave";
+  const { error } = await db
+    .from("events")
+    .update({
+      location_name: "Sandra's",
+      location_address: `${street}\nBerkeley, CA 94703`,
+      video_url: "https://zoom.us/j/123456789",
+      hide_address: true,
+      address_after_rsvp: true,
+    })
+    .eq("id", event.id);
+  if (error) throw error;
+  // Nessa already said yes, so her email has all of it.
+  await db.from("event_guests").update({ rsvp_status: "yes", responded_at: new Date().toISOString() }).eq("id", nessa.id);
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=guests`);
+  await pick(page, [glinda.name]);
+  await openComposer(page, "Email 1");
+  await page.getByRole("button", { name: "Send invitation to 1 guest" }).click();
+  await confirmSend(page);
+  const invitation = await waitForEmail(glinda.email, `You're invited: ${event.title}`);
+  expect(invitation.html).toContain("Berkeley, CA");
+  expect(invitation.html).not.toContain(street);
+  expect(invitation.html).not.toContain("94703");
+  expect(invitation.html).not.toContain("zoom.us");
+
+  const calendar = async (token: string) => (await page.request.get(`/e/${event.slug}/calendar?g=${token}`)).text();
+  expect(await calendar(glinda.token)).not.toContain(street);
+  expect(await calendar(nessa.token)).toContain(street);
+
+  const guestPage = await (await browser.newContext()).newPage();
+  await guestPage.goto(`/e/${event.slug}?g=${glinda.token}`);
+  await expect(guestPage.getByText("The full address shows here once you RSVP.")).toBeVisible();
+  await expect(guestPage.getByText("Berkeley, CA", { exact: true })).toBeVisible();
+  // The server doesn't send it either. The page's own source can't show that
+  // here: the dev server adds the database rows to it, for debugging.
+  const data = await page.request.post("/api/app/data", {
+    data: { loader: "invitationPage", args: [event.slug, glinda.token] },
+  });
+  expect(data.ok()).toBe(true);
+  const sent = await data.text();
+  expect(sent).toContain("Berkeley, CA");
+  expect(sent).not.toContain(street);
+  expect(sent).not.toContain("zoom.us");
+
+  await expect(async () => {
+    await guestPage.getByRole("button", { name: "Going" }).click();
+    await expect(guestPage.getByRole("button", { name: "Going" })).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+  }).toPass();
+  await guestPage.getByRole("button", { name: "Send RSVP" }).click();
+  await expect(guestPage.getByText(street)).toBeVisible();
+  await expect(guestPage.getByText("zoom.us")).toBeVisible();
+  const confirmation = await waitForEmail(glinda.email, `You're going to ${event.title}`);
+  expect(confirmation.html).toContain(street);
 });

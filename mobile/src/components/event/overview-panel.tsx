@@ -7,12 +7,13 @@ import * as Clipboard from "expo-clipboard";
 import type { ReactNode } from "react";
 import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 
-import { joinMode, joinModeText, spotsLeft as spotsLeftFor, videoHost } from "@shared/event-rsvp-rules";
+import { addressViewers, addressViewersText, joinMode, joinModeText, spotsLeft as spotsLeftFor, videoHost } from "@shared/event-rsvp-rules";
 import type { EventTab } from "@shared/event-tabs";
 import { dateIn } from "@shared/event-updates";
 import { appleMapsUrl, formatEventDate, mapsUrl, RSVP_LABELS, summarizeRsvps } from "@shared/events";
 import type { EventPageData } from "@shared/events-page-types";
 import { hostTodosFor, latestReplies } from "@shared/host-todos";
+import { setByHost, setByText, type ChangedGuest } from "@shared/rsvp-changes";
 import { pageRole } from "@shared/event-host-roles";
 import { guestPageNoun } from "@shared/occasions";
 
@@ -26,6 +27,12 @@ import { spacing, useTheme } from "@/lib/theme";
 
 function shortDate(date: string): string {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+/** "Changed by you · " before the day, for an answer a host set (@shared/rsvp-changes). */
+function setBy(guest: ChangedGuest): string {
+  const change = setByHost(guest);
+  return change ? `${setByText(change)} · ` : "";
 }
 
 /** The day a guest replied, in the event's own time zone, as the website shows it. */
@@ -81,6 +88,7 @@ export function OverviewPanel({
   const directions = Platform.OS === "ios" ? appleMapsUrl(event) : mapsUrl(event);
   const noun = guestPageNoun(event.event_type);
   const when = event.event_date ? `${formatEventDate(event.event_date)}${data.time ? ` · ${data.time}` : ""}` : null;
+  const addressText = addressViewersText(addressViewers(event));
   const where = [event.location_name, event.location_address].filter(Boolean).join("\n");
   const edit = (part: EventFormPart, label: string) => (viewOnly ? undefined : { label, onPress: () => onEdit(part) });
   const goToGuests = () => {
@@ -197,6 +205,8 @@ export function OverviewPanel({
                 ) : null}
               </View>
               <Text variant="footnote" tone="tertiary">
+                {/* Not the guest's own reply. */}
+                {setBy(guest)}
                 {replyDay(guest.responded_at as string, event.time_zone)}
               </Text>
             </View>
@@ -273,18 +283,19 @@ export function OverviewPanel({
             <DetailLine
               icon="location"
               copy={where ? { text: where, label: "Copy place" } : undefined}
-              edit={edit("where", where ? "Edit place" : "Add a place")}
+              edit={edit("where", where ? "Edit place" : data.mealTrain || event.video_url ? "Add a place" : "Add a place or video link")}
             >
               {where || "No place yet"}
             </DetailLine>
           ) : null}
-          {!data.mealTrain && (event.video_url || !viewOnly) ? (
+          {/* Most events never have one, so there's no row until it's added, in the place's part of the form. */}
+          {!data.mealTrain && event.video_url ? (
             <DetailLine
               icon="video"
-              copy={event.video_url ? { text: event.video_url, label: "Copy video link" } : undefined}
-              edit={edit("video", event.video_url ? "Edit video link" : "Add a video link")}
+              copy={{ text: event.video_url, label: "Copy video link" }}
+              edit={edit("video", "Edit video link")}
             >
-              {event.video_url ? `Join on ${videoHost(event.video_url)}` : "No video link"}
+              {`Join on ${videoHost(event.video_url)}`}
             </DetailLine>
           ) : null}
           {event.hosted_by || !viewOnly ? (
@@ -315,9 +326,9 @@ export function OverviewPanel({
             <Text variant="footnote" tone="tertiary">
               {joinModeText(joinMode(event))}
             </Text>
-            {event.hide_address ? (
+            {addressText ? (
               <Text variant="footnote" tone="tertiary">
-                Only invited guests, and people who RSVP, see the address and video link.
+                {addressText}
               </Text>
             ) : null}
             {event.show_guest_list ? (

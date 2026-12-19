@@ -4,7 +4,7 @@
 //
 // Everything saves together with Save in the header, and Save goes back to the
 // details. Leaving with changes asks first. Tags save as they're changed, as
-// on the website. The RSVP stays as it is until the host taps Change.
+// on the website. The RSVP stays as it is until the host opens its row.
 //
 // A guest on their own sets how many people they can RSVP for, and becomes a
 // family with Add person (FamilyCard). A family's name, order, people and
@@ -28,7 +28,8 @@ import {
 import type { EventPageData } from "@shared/events-page-types";
 import type { GuestTag } from "@shared/guest-tags";
 import { cleanHouseholdName, defaultHouseholdName, familyOf, firstName } from "@shared/households";
-import { cleanPhone, MAX_PHONE_LENGTH } from "@shared/text-invites";
+import { setByHost, setByText } from "@shared/rsvp-changes";
+import { cleanPhone, editedPhone, formatPhone, MAX_PHONE_LENGTH } from "@shared/text-invites";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { FamilyCard } from "@/components/event/family-card";
@@ -74,7 +75,7 @@ function GuestForm({
   const eventId = data.event.id;
   const [name, setName] = useState(guest.name);
   const [email, setEmail] = useState(guest.email ?? "");
-  const [phone, setPhone] = useState(guest.phone ?? "");
+  const [phone, setPhone] = useState(guest.phone ? formatPhone(guest.phone) : "");
   const [kid, setKid] = useState(Boolean(guest.is_kid));
   const [rsvpOpen, setRsvpOpen] = useState(false);
   const [rsvp, setRsvp] = useState<RsvpStatus>(guest.rsvp_status);
@@ -98,7 +99,7 @@ function GuestForm({
   const detailsChanged =
     name.trim() !== guest.name ||
     (!guest.from_account && (email.trim().toLowerCase() || null) !== guest.email) ||
-    (phone.trim() || null) !== (guest.phone ?? null) ||
+    editedPhone(phone, guest.phone) !== (guest.phone ?? null) ||
     (onTheirOwn && ownLimit !== (guest.max_party_size ?? null)) ||
     kid !== Boolean(guest.is_kid);
   const rsvpChanged = rsvpOpen && rsvp !== guest.rsvp_status;
@@ -108,6 +109,8 @@ function GuestForm({
 
   const first = firstName(guest.name);
   const replied = guest.rsvp_status !== "pending" && guest.responded_at;
+  const setBy = setByHost(guest);
+  const answeredBy = setBy ? setByText(setBy) : "Replied";
   const freesSignups = rsvp === "no" && guest.rsvp_status !== "no" && (data.signupsByGuest?.[guest.id]?.length ?? 0) > 0;
 
   const leave = useUnsavedChangesWarning(changed);
@@ -125,7 +128,7 @@ function GuestForm({
         await run("events.updateEventGuest", eventId, guest.id, {
           name: name.trim(),
           email: email.trim() || null,
-          phone: phone.trim() || null,
+          phone: editedPhone(phone, guest.phone),
           maxPartySize: onTheirOwn ? ownLimit : (guest.max_party_size ?? null),
           kid,
         });
@@ -248,7 +251,8 @@ function GuestForm({
         </View>
 
         <RsvpChange
-          label="Change"
+          label="RSVP"
+          spoken={`${RSVP_LABELS[guest.rsvp_status]}${replied ? `, ${answeredBy} ${shortDay(replied)}` : ""}`}
           summary={
             <>
               <View>
@@ -256,7 +260,7 @@ function GuestForm({
               </View>
               {replied ? (
                 <Text variant="footnote" tone="secondary">
-                  Replied {shortDay(replied)}
+                  {answeredBy} {shortDay(replied)}
                 </Text>
               ) : null}
             </>
@@ -278,7 +282,7 @@ function GuestForm({
           onChange={setRsvp}
           // A waitlisted guest shows as waiting. The host can move them to going.
           options={hostRsvpChoices(guest.rsvp_status)}
-          hint={`${replied ? `Replaces ${first}’s own answer. ` : ""}They aren’t emailed.${freesSignups ? " What they signed up for is freed." : ""}`}
+          hint={`${replied && !setBy ? `Replaces ${first}’s own answer. ` : ""}They aren’t emailed.${freesSignups ? " What they signed up for is freed." : ""}`}
         />
 
         {onTheirOwn ? (
@@ -294,7 +298,7 @@ function GuestForm({
             busy={busy !== null}
             footer={
               <ValueRow
-                label="People per RSVP"
+                label="Max people per RSVP"
                 value={ownLimit === null ? `${partyLimitText(eventLimit)} (event's limit)` : partyLimitText(ownLimit)}
                 onPress={() => setChoosingLimit(true)}
               />
@@ -321,7 +325,7 @@ function GuestForm({
       <ChoiceSheet
         visible={choosingLimit}
         onClose={() => setChoosingLimit(false)}
-        title="People per RSVP"
+        title="Max people per RSVP"
         choices={guestPartyLimitOptions(eventLimit, guest.max_party_size).map((option) => ({
           key: String(option.limit),
           label: option.label,

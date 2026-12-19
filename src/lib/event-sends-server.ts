@@ -103,6 +103,23 @@ export async function senderName(event: Pick<EventDetails, "hosted_by" | "owner_
 }
 
 /**
+ * The same name for several senders at once, for emails that already went:
+ * each is shown in the name of the host who sent it, not whoever is looking.
+ * Nobody (null) is Regibee itself, which sends in the owner's name.
+ */
+export async function senderNames(
+  event: Pick<EventDetails, "hosted_by" | "owner_id">,
+  userIds: readonly (string | null)[],
+): Promise<(userId: string | null) => string> {
+  const { hosted_by } = event;
+  if (hosted_by) return () => hosted_by;
+  const ids = [...new Set(userIds.map((id) => id ?? event.owner_id))];
+  const { data } = ids.length > 0 ? await supabaseAdmin.from("profiles").select("id, full_name").in("id", ids) : { data: [] };
+  const names = new Map((data ?? []).map((p) => [p.id as string, (p.full_name as string | null)?.trim()]));
+  return (id) => names.get(id ?? event.owner_id) || "Your host";
+}
+
+/**
  * Where a guest's reply to a send goes (content.replyTo): the addresses, and
  * the names for the email's last line. The sender's own address without a
  * choice. Empty when nobody gets replies.
@@ -328,6 +345,7 @@ async function runSend(
       name: r.greeting,
       email: r.email,
       token: r.token,
+      rsvp_status: r.rsvp_status,
       profile_id: r.profile_id,
       people: [r, ...r.covers.filter((c) => c.id !== r.id)].map((p) => ({ name: p.name, kid: p.is_kid })),
     })),
@@ -640,7 +658,7 @@ async function sendHistory(sendIds: string[]): Promise<HistoryRow[]> {
  * src/lib/event-sends.ts).
  */
 export async function getEventSends(
-  eventId: string,
+  event: Pick<EventDetails, "id" | "hosted_by" | "owner_id">,
   context: SendContext,
   viewer: { id: string; role: EventHostRole },
   limit = 60,
@@ -648,10 +666,11 @@ export async function getEventSends(
   const { data } = await supabaseAdmin
     .from("event_sends")
     .select(SEND_COLUMNS)
-    .eq("event_id", eventId)
+    .eq("event_id", event.id)
     .order("created_at", { ascending: false })
     .limit(limit);
   const rows = ((data || []) as SendRow[]).filter((r) => isSendKind(r.kind));
+  const nameOf = await senderNames(event, rows.map((r) => r.created_by));
   const sentIds = rows.filter((r) => r.status === "sent").map((r) => r.id);
   const counts = new Map<string, { delivered: number; opened: number; bounced: number }>();
   const results = new Map<string, NonNullable<EventSendSummary["results"]>>();
@@ -682,6 +701,7 @@ export async function getEventSends(
     emailCount: r.email_count,
     error: r.error,
     automatic: r.automatic,
+    senderName: nameOf(r.created_by),
     ...sendForViewer(viewer, {
       createdBy: r.created_by,
       ownGuestsOnly: r.own_guests_only,

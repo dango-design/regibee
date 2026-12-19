@@ -32,7 +32,7 @@ import {
   threadFeed,
   type InvitationComment,
 } from "./event-guest-list.ts";
-import { cleanPhone, formatPhone, smsLink, smsPlatform, textInviteMessage, textQueue } from "./text-invites.ts";
+import { cleanPhone, editedPhone, formatPhone, smsLink, smsPlatform, textInviteMessage, textQueue } from "./text-invites.ts";
 
 const guests = [
   { id: "a", name: "Maya", rsvp_status: "yes", party_size: 3 },
@@ -321,6 +321,24 @@ test("phone numbers keep only digits and a leading plus", () => {
   assert.equal(cleanPhone("123"), "invalid");
   assert.equal(formatPhone("+14155550134"), "(415) 555-0134");
   assert.equal(formatPhone("+442079460958"), "+442079460958");
+});
+
+test("opening a guest's phone number to edit doesn't change it", () => {
+  for (const saved of ["4155550134", "14155550134", "+14155550134", "+442079460958"]) {
+    assert.equal(editedPhone(formatPhone(saved), saved), saved);
+  }
+  assert.equal(editedPhone("", null), null);
+  assert.equal(editedPhone("415-555-0134", "+14155550134"), "+14155550134", "same digits, typed another way");
+});
+
+test("an edited phone number keeps the +1 the form didn't show", () => {
+  assert.equal(editedPhone("(415) 555-0199", "+14155550134"), "+14155550199");
+  assert.equal(editedPhone("(415) 555-0199", "4155550134"), "4155550199");
+  assert.equal(editedPhone("+44 20 7946 0958", "+14155550134"), "+442079460958");
+  assert.equal(editedPhone("(415) 555-0199", "+442079460958"), "4155550199");
+  assert.equal(editedPhone("(415) 555-0199", null), "4155550199");
+  assert.equal(editedPhone(" ", "+14155550134"), null);
+  assert.equal(editedPhone("123", "4155550134"), "123", "the save refuses it");
 });
 
 test("a text invite opens the messaging app with the guest's link", () => {

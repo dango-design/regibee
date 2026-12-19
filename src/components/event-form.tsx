@@ -32,13 +32,19 @@ import { giftNoteUse } from "@/lib/event-gifts";
 import { offersHidingGifts } from "@/lib/gifts";
 import { startingExchange } from "@/lib/occasions";
 import {
-  ADDRESS_HIDDEN_HINT,
+  ADDRESS_VIEWERS_HINT,
   addressFieldHint,
   addressViewerChoices,
+  addressViewers,
+  GUEST_LIMIT_HINT,
+  isAddressViewers,
   isJoinMode,
   JOIN_MODES,
   joinMode,
   joinModeHint,
+  MAX_PEOPLE_HINT,
+  RSVP_DEADLINE_HINT,
+  type AddressViewers,
   type JoinMode,
 } from "@/lib/event-rsvp-rules";
 import {
@@ -68,11 +74,12 @@ import {
   type EventDesign,
 } from "@/lib/event-design";
 import { InvitationStudio, Segmented } from "@/components/invitation-studio";
+import { DesignerSkeleton } from "@/components/page-skeletons";
 import { InvitationPreview, type PreviewPlay } from "@/components/invitation-preview";
 import { InvitationSectionsField } from "@/components/invitation-sections-field";
 import { GiftNoteField } from "@/components/gift-note-field";
 import { HostedByField } from "@/components/hosted-by-field";
-import { hostedByPeople, hostedByText, readShownHosts, startingShownHosts, type ShownHost } from "@/lib/shown-hosts";
+import { hostedByPeople, hostedByText, linkPaths, readShownHosts, startingShownHosts, type LinkablePerson, type ShownHost } from "@/lib/shown-hosts";
 import type { EventFormHost } from "@/lib/events-page-types";
 import type { InvitationSignup } from "@/lib/invitation-page-types";
 import { PREVIEW_GUESTS, previewGuestChoice, type PreviewGuest } from "@/lib/invitation-samples";
@@ -117,6 +124,7 @@ type Values = Pick<
   | "open_rsvp"
   | "ask_to_join"
   | "hide_address"
+  | "address_after_rsvp"
   | "email_host_on_rsvp"
   | "retry_bounced_emails"
   | "gift_note"
@@ -187,6 +195,8 @@ export interface EventFormProps {
    * the demo, "Hosted by" is a text box.
    */
   hosts?: EventFormHost[];
+  /** Who else a name on "Hosted by" can link to. */
+  linkable?: LinkablePerson[];
   /** How many guests answered each RSVP question, for the warning before one is removed. */
   answerCounts?: Record<string, number>;
   createAction?: (formData: FormData) => Promise<ActionResult & { id?: string }>;
@@ -203,8 +213,12 @@ export interface EventFormProps {
   readOnly?: boolean;
   /** Today's date (YYYY-MM-DD), for the countdown in the invitation designer's preview. Stories pass a fixed date. */
   today?: string;
-  /** Open the invitation designer straight away: the event page's "Edit design" (designerHref). */
-  openDesigner?: boolean;
+  /**
+   * Editing: the invitation designer alone, with no form around it, for the
+   * event page's "Edit design" (designerHref). Done saves, and Done and the X
+   * both go back to `backHref`.
+   */
+  designerOnly?: boolean;
   /** Where saving and Cancel go when editing: the tab the edit started on. The Settings tab unless given. */
   backHref?: string;
   /** Editing: show this section alone, with no section navigation. Save still saves the whole form. */
@@ -250,6 +264,7 @@ export function EventForm({
   exchange = null,
   signup = null,
   hosts,
+  linkable = [],
   answerCounts,
   createAction = createEvent,
   lookupAction = lookupRegistryLink,
@@ -259,7 +274,7 @@ export function EventForm({
   uploadImage = uploadEventImage,
   readOnly,
   today,
-  openDesigner = false,
+  designerOnly = false,
   backHref,
   only,
 }: EventFormProps) {
@@ -271,7 +286,7 @@ export function EventForm({
   // making it.
   const [typedHostedBy, setHostedBy] = useState(initial.hosted_by ?? "");
   const [shownHosts, setShownHosts] = useState<ShownHost[]>(() => {
-    const start = startingShownHosts(initial, new Set((hosts ?? []).map((h) => h.userId)));
+    const start = startingShownHosts(initial, hosts ?? [], linkable);
     if (start.length > 0 || editing) return start;
     const you = hosts?.find((h) => h.isYou);
     return you ? [{ user_id: you.userId, name: you.name, link: true }] : [];
@@ -297,7 +312,7 @@ export function EventForm({
   // Who can RSVP from the plain link (src/lib/event-rsvp-rules.ts).
   const [join, setJoin] = useState<JoinMode>(joinMode({ open_rsvp: initial.open_rsvp ?? true, ask_to_join: initial.ask_to_join }));
   const openRsvp = join !== "invited";
-  const [hideAddress, setHideAddress] = useState(initial.hide_address ?? false);
+  const [whoSeesAddress, setWhoSeesAddress] = useState<AddressViewers>(addressViewers(initial));
   const [emailHost, setEmailHost] = useState(initial.email_host_on_rsvp ?? true);
   const [askKids, setAskKids] = useState(initial.ask_kids ?? false);
   const [giftNote, setGiftNote] = useState(initial.gift_note ?? "");
@@ -348,7 +363,7 @@ export function EventForm({
   });
   // The invitation designer, which fills the screen (InvitationStudio).
   const backTo = backHref ?? `/dashboard/events/${eventId}?tab=settings`;
-  const [studioOpen, setStudioOpen] = useState(openDesigner);
+  const [studioOpen, setStudioOpen] = useState(designerOnly);
   // The part of the invitation open in the designer, which its preview outlines.
   const [designPart, setDesignPart] = useState<InvitationPart | null>(null);
   // Each goes up to play the opening or the reply effect in the preview.
@@ -565,7 +580,7 @@ export function EventForm({
     data.set("maxPartySize", maxPartySize);
     data.set("openRsvp", String(openRsvp));
     data.set("joinMode", join);
-    data.set("hideAddress", String(hideAddress));
+    data.set("addressViewers", whoSeesAddress);
     data.set("emailHostOnRsvp", String(emailHost));
     data.set("askKids", String(askKids));
     data.set("rsvpQuestions", JSON.stringify(questions));
@@ -635,10 +650,17 @@ export function EventForm({
   const unsaved = !readOnly && current !== baseline;
   // Leaving with unsaved changes, by a link, Back, a reload or closing the
   // tab, asks first. `leave` moves on after saving or creating (see the hook).
-  const { warning: leaveWarning, leave } = useUnsavedChangesWarning(unsaved && !saving);
+  const { warning: leaveWarning, leave, close } = useUnsavedChangesWarning(unsaved && !saving);
+  // Once an edit is saved. The designer's page doesn't stay in the history:
+  // Back from the event would open the designer again.
+  const leaveSaved = () => (designerOnly ? close(backTo) : leave(backTo));
 
-  const handleSubmit = async (event: React.FormEvent) => {
+  const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    void save();
+  };
+
+  const save = async () => {
     if (!title.trim()) {
       if (editing) {
         setError("Give your event a name.");
@@ -681,7 +703,7 @@ export function EventForm({
         setPendingChange(result.change);
         return;
       }
-      leave(backTo);
+      leaveSaved();
       return;
     }
 
@@ -859,7 +881,7 @@ export function EventForm({
   // invitation looks. The preview beside them shows each change as it's made.
   const hostedByField = (hint?: string) =>
     hosts ? (
-      <HostedByField value={shownHosts} onChange={setShownHosts} hosts={hosts} hint={hint} />
+      <HostedByField value={shownHosts} onChange={setShownHosts} hosts={hosts} linkable={linkable} hint={hint} />
     ) : (
       <Input
         label="Hosted by (optional)"
@@ -932,7 +954,7 @@ export function EventForm({
     event_type: eventType,
     title,
     hosted_by: hostedBy.trim() || null,
-    hosted_by_people: hosts ? hostedByPeople(cleanHosts, new Map(hosts.map((h) => [h.userId, h.path]))) : null,
+    hosted_by_people: hosts ? hostedByPeople(cleanHosts, linkPaths(hosts, linkable)) : null,
     event_date: eventDate || null,
     start_time: startTime || null,
     end_time: endTime || null,
@@ -966,7 +988,7 @@ export function EventForm({
     showGuestList,
     allowComments,
   });
-  const [designerStart, setDesignerStart] = useState(() => (openDesigner ? designerFields() : null));
+  const [designerStart, setDesignerStart] = useState(() => (designerOnly ? designerFields() : null));
   const designerKey = (fields: ReturnType<typeof designerFields>) =>
     JSON.stringify({ ...fields, imageFile: fields.imageFile && [fields.imageFile.name, fields.imageFile.size, fields.imageFile.lastModified] });
   const designerChanged = designerStart !== null && designerKey(designerStart) !== designerKey(designerFields());
@@ -978,6 +1000,10 @@ export function EventForm({
   };
 
   const discardDesign = () => {
+    if (designerOnly) {
+      close(backTo);
+      return;
+    }
     if (designerStart) {
       setThemeColor(designerStart.themeColor);
       setDesign(designerStart.design);
@@ -997,9 +1023,16 @@ export function EventForm({
   const studio = (
     <InvitationStudio
       isOpen={studioOpen}
-      onClose={() => setStudioOpen(false)}
+      onClose={() => {
+        if (!designerOnly) setStudioOpen(false);
+        else if (unsaved) void save();
+        else close(backTo);
+      }}
       onDiscard={discardDesign}
       hasChanges={designerChanged}
+      // In the form, its own buttons save and its own line shows the error.
+      saving={designerOnly && saving}
+      error={designerOnly && error ? error : null}
       readOnly={readOnly}
       controls={invitationControls}
       previewTools={
@@ -1094,13 +1127,13 @@ export function EventForm({
    * Under the address: who sees it. Next to what it hides, not
    * among the RSVP settings.
    */
-  const hideAddressField = (
+  const addressViewersField = (
     <SelectField
-      label="Who sees the address and video link"
-      value={hideAddress ? "guests" : "anyone"}
-      onChange={(value) => setHideAddress(value === "guests")}
+      label="Who sees the full address"
+      value={whoSeesAddress}
+      onChange={(value) => setWhoSeesAddress(isAddressViewers(value) ? value : "anyone")}
       options={addressViewerChoices(join)}
-      hint={hideAddress ? ADDRESS_HIDDEN_HINT : undefined}
+      hint={ADDRESS_VIEWERS_HINT}
       className="sm:col-span-2"
     />
   );
@@ -1114,24 +1147,24 @@ export function EventForm({
           type="date"
           value={rsvpBy}
           onChange={setRsvpBy}
-          hint="The invitation asks guests to reply by this date."
+          hint={RSVP_DEADLINE_HINT}
         />
         {/* A dropdown, not a number field: it also offers No limit. */}
         <SelectField
-          label="People per RSVP"
-          hint="Including the guest. You can give one guest a different number later."
+          label="Max people per RSVP"
+          hint={MAX_PEOPLE_HINT}
           value={maxPartySize}
           onChange={setMaxPartySize}
           options={partySizeOptions}
         />
         <Input
-          label="Guest limit (optional)"
+          label="Event guest limit (optional)"
           type="number"
           inputMode="numeric"
           value={capacity}
           onChange={setCapacity}
           placeholder="No limit"
-          hint="Past it, people who say yes join a waitlist."
+          hint={GUEST_LIMIT_HINT}
         />
         {/* Who can RSVP from the plain link. */}
         <SelectField
@@ -1444,11 +1477,11 @@ export function EventForm({
                 value={place}
                 onChange={setPlace}
                 namePlaceholder={`e.g., "Grandma's house"`}
-                addressHint={addressFieldHint(hideAddress)}
+                addressHint={addressFieldHint(whoSeesAddress)}
                 fieldClassName="sm:col-span-2"
               />
               {videoField}
-              {hideAddressField}
+              {addressViewersField}
             </>
           )}
         </div>
@@ -1526,6 +1559,22 @@ export function EventForm({
           </Button>
         </div>
       </form>
+    );
+  }
+
+  const changeNotice = eventId && (
+    <ChangeNoticeDialog eventId={eventId} change={pendingChange} actions={changeActions} onDone={leaveSaved} />
+  );
+
+  if (designerOnly) {
+    return (
+      <>
+        {/* The designer draws only in the browser, so this shows until it does. */}
+        <DesignerSkeleton />
+        {studio}
+        {leaveWarning}
+        {changeNotice}
+      </>
     );
   }
 
@@ -1635,10 +1684,10 @@ export function EventForm({
               value={place}
               onChange={setPlace}
               namePlaceholder={`e.g., "Grandma's house" or "The Garden Room"`}
-              addressHint={addressFieldHint(hideAddress)}
+              addressHint={addressFieldHint(whoSeesAddress)}
             />
             {videoField}
-            {hideAddressField}
+            {addressViewersField}
           </Section>
         )}
 
@@ -1716,14 +1765,7 @@ export function EventForm({
 
       {leaveWarning}
 
-      {eventId && (
-        <ChangeNoticeDialog
-          eventId={eventId}
-          change={pendingChange}
-          actions={changeActions}
-          onDone={() => leave(backTo)}
-        />
-      )}
+      {changeNotice}
     </div>
   );
 }

@@ -19,6 +19,9 @@ test("a field that needs another is left out without it", () => {
 });
 
 test("no two settings write the same column", () => {
-  const columns = Object.values(SETTING_COLUMNS).flat();
+  // hideAddress is addressViewers as older app builds send it.
+  const { hideAddress, ...fields } = SETTING_COLUMNS;
+  assert.deepEqual(hideAddress, fields.addressViewers);
+  const columns = Object.values(fields).flat();
   assert.equal(new Set(columns).size, columns.length);
 });

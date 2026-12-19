@@ -46,6 +46,9 @@ jest.mock("react-native-webview", () => {
   return { WebView: ({ source }: { source: { uri: string } }) => <Text>{source.uri}</Text> };
 });
 
+// The phone's date picker, which the event form uses. No test opens it.
+jest.mock("@react-native-community/datetimepicker", () => ({ __esModule: true, default: () => null }));
+
 // Reanimated ships a mock, and expo-router's testing library uses it. Loading
 // that mock runs this file, which throws without the native module.
 jest.mock("react-native-reanimated/src/initializers", () => ({ initializeReanimatedModule: () => {} }));

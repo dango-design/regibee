@@ -96,3 +96,14 @@ test("the website lets the Android app open its links", async ({ request }) => {
   expect(app.target.sha256_cert_fingerprints.length).toBeGreaterThan(0);
   for (const fingerprint of app.target.sha256_cert_fingerprints) expect(fingerprint).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
 });
+
+test("the website lets the iPhone app open its links", async ({ request }) => {
+  // Apple fetches this for Universal Links (associatedDomains in
+  // mobile/app.config.ts). The file's name has no extension, so next.config.ts
+  // says it's JSON. mobile/tests/app-links.test.ts checks the paths in it.
+  const response = await request.get("/.well-known/apple-app-site-association", { maxRedirects: 0 });
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toContain("application/json");
+  const { applinks } = await response.json();
+  expect(applinks.details[0].appIDs[0]).toMatch(/\.com\.regibee\.app$/);
+});

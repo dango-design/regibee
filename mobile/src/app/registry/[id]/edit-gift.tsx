@@ -50,7 +50,7 @@ export default function EditGiftScreen() {
       {!registry.data ? (
         <LoadingState />
       ) : gift && item && canEditGift(gift) ? (
-        <EditGift registryId={id} gift={gift} item={item} detailsOnly={registry.data.reservationsHidden} />
+        <EditGift registryId={id} gift={gift} item={item} detailsOnly={registry.data.reservationsHidden || Boolean(item.giftsHidden)} />
       ) : (
         <EmptyState icon="gift" title="This gift is gone" message="It may have been cancelled on another device." />
       )}

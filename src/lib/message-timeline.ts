@@ -21,7 +21,9 @@ import {
   type SendKind,
   type SendTo,
 } from "./event-sends.ts";
-import { addDays, dateIn, dayBeforeReminderDate, rsvpReminderDays, type EventMessage } from "./event-updates.ts";
+import type { TableGuest } from "./guest-table.ts";
+import { sendRecipients } from "./recipients.ts";
+import { addDays, dateIn, dayBeforeReminderDate, familyEmails, rsvpReminderDays, type EventMessage } from "./event-updates.ts";
 
 export type Suggestion = "invitation" | "reply_reminder" | "signup";
 export const SUGGESTIONS: Suggestion[] = ["invitation", "reply_reminder", "signup"];
@@ -49,11 +51,18 @@ export interface TimelineEvent {
   remind_day_before?: boolean | null;
   reminded_for?: string | null;
   dismissed_suggestions?: string[] | null;
+  rsvp_reminder_skip?: string[] | null;
+  day_before_skip?: string[] | null;
 }
 
 export type TimelineGuest = GroupGuest & {
+  name: string;
   invited_at: string | null;
   email: string | null;
+  /** Regibee stopped emailing their address after it bounced. */
+  email_stopped?: boolean;
+  reminded_at?: string | null;
+  unnamed?: boolean;
   email_hidden?: boolean;
   invite_method?: string | null;
 };
@@ -77,6 +86,8 @@ export interface InvitationsItem {
   reached: number;
   /** Guests invited by text, in person or by mail, or by an email from before sends were kept. */
   otherWays: number;
+  /** Their ids. Empty when they can't be told from the guests an old send reached. */
+  otherGuests: string[];
   /** Of everyone invited. */
   opened: number;
   replied: number;
@@ -91,8 +102,8 @@ export type TimelineItem =
   | { type: "send"; id: string; at: string | null; send: EventSendSummary; message: EventMessage | null }
   /** A change notice, the day-before reminder, or a message that isn't a send. */
   | { type: "message"; id: string; at: string; message: EventMessage }
-  /** A reminder Regibee will send by itself. `on` is false when the host turned it off. */
-  | { type: "automatic"; id: "reply_reminder" | "day_before"; date: string; on: boolean; count: number }
+  /** A reminder Regibee will send by itself. `on` is false when the host turned it off. `count` is how many guests it reaches as of now, and `leftOut` how many emails the host turned off. */
+  | { type: "automatic"; id: AutomaticId; date: string; on: boolean; count: number; leftOut: number }
   /** `date` is null for "now". */
   | { type: "suggestion"; id: Suggestion; date: string | null; count: number }
   | { type: "event"; id: "event"; date: string };
@@ -141,6 +152,7 @@ function invitationsItem(sends: readonly EventSendSummary[], guests: readonly Ti
     reached: results.size || sent.reduce((n, s) => n + s.sentCount, 0),
     // Without results, an emailed guest can't be told from one invited another way.
     otherWays: sent.length > 0 && results.size === 0 ? 0 : others.length,
+    otherGuests: sent.length > 0 && results.size === 0 ? [] : others.map((g) => g.id),
     opened: invited.filter((g) => results.get(g.id) === "opened" || g.first_opened_at).length,
     replied: invited.filter((g) => g.rsvp_status !== "pending").length,
     bounced: [...results.values()].filter((r) => r === "bounced").length,
@@ -153,6 +165,90 @@ function needsInvitation(guest: TimelineGuest): boolean {
   return guest.rsvp_status === "pending" && !guest.invited_at && !readInviteMethod(guest.invite_method);
 }
 
+// ── Who gets a reminder Regibee sends by itself ──────────────
+
+export type AutomaticId = "reply_reminder" | "day_before";
+
+/** A guest an automatic reminder can email. */
+export interface AutomaticGuest {
+  id: string;
+  /** Everyone the email is for: "Maria", or "Maria & Sofia" for a parent and a child with no address. */
+  name: string;
+  /** The ids of everyone it's for. */
+  covers: string[];
+  /** The host left them out. */
+  off: boolean;
+}
+
+/** The daily job skips a guest reminded this recently, by the host or by Regibee. */
+export const RECENT_REMINDER_DAYS = 2;
+
+/** The ids of the guests the host left out of a reminder. */
+export function skippedIds(id: AutomaticId, event: Pick<TimelineEvent, "rsvp_reminder_skip" | "day_before_skip">): string[] {
+  return (id === "day_before" ? event.day_before_skip : event.rsvp_reminder_skip) ?? [];
+}
+
+/**
+ * Who a reminder would go to with the guest list as it is now: everyone it can
+ * email, with the ones the host left out marked `off`, and the guests it can't
+ * reach, with why. The daily job works it out the same way on the day
+ * (src/lib/event-reminders-server.ts), so change both together.
+ *
+ * `date` is the day it goes: a guest reminded just before it is skipped.
+ */
+export function automaticGuests(
+  id: AutomaticId,
+  guests: readonly TimelineGuest[],
+  skip: Iterable<string>,
+  date: string,
+): { emailed: AutomaticGuest[]; missed: { id: string; name: string; reason: string }[] } {
+  const off = new Set(skip);
+  // A guest whose address the viewer can't see still gets the email.
+  const all = guests.map((g) => (g.email_hidden && !g.email ? { ...g, email: "hidden" } : g));
+  const noEmail = (g: TimelineGuest) => (g.email && g.email_stopped ? "Emails bounced" : "No email address");
+  const sendsAt = Date.parse(`${date}T15:00:00Z`);
+  const missed: { id: string; name: string; reason: string }[] = [];
+  const due = all.filter((g) => {
+    if (id === "day_before") return g.rsvp_status === "yes";
+    if (g.rsvp_status !== "pending" || !g.invited_at) return false;
+    // Each guest here is reached at their own address, as the job does it.
+    const method = readInviteMethod(g.invite_method);
+    const reason = method
+      ? method === "mail"
+        ? "Invited by mail"
+        : "Invited in person"
+      : !g.email || g.email_stopped
+        ? noEmail(g)
+        : g.reminded_at && sendsAt - Date.parse(g.reminded_at) < RECENT_REMINDER_DAYS * 24 * 60 * 60 * 1000
+          ? "Just reminded"
+          : null;
+    if (reason) missed.push({ id: g.id, name: g.name, reason });
+    return !reason;
+  });
+  const emailed = familyEmails(due, all).map((e) => ({
+    id: e.id,
+    name: e.greeting,
+    covers: e.covers.map((c) => c.id),
+    off: off.has(e.id),
+  }));
+  const reached = new Set(emailed.flatMap((e) => e.covers));
+  return {
+    emailed,
+    missed: [...missed, ...due.filter((g) => !reached.has(g.id)).map((g) => ({ id: g.id, name: g.name, reason: noEmail(g) }))],
+  };
+}
+
+/** What a reminder's row counts. */
+function automaticCounts(id: AutomaticId, event: TimelineEvent, guests: readonly TimelineGuest[], date: string) {
+  const { emailed } = automaticGuests(id, guests, skippedIds(id, event), date);
+  return { count: automaticCount(emailed), leftOut: emailed.filter((g) => g.off).length };
+}
+
+/** How many guests it reaches. Two parents' emails can cover the same child, who counts once. */
+export function automaticCount(emailed: readonly AutomaticGuest[]): number {
+  return new Set(emailed.filter((g) => !g.off).flatMap((g) => g.covers)).size;
+}
+
 function automaticItems(event: TimelineEvent, guests: readonly TimelineGuest[], today: string, mailedExchange: boolean): TimelineItem[] {
   const items: TimelineItem[] = [];
   if (event.rsvp_by && event.rsvp_reminded_for !== event.rsvp_by) {
@@ -163,7 +259,7 @@ function automaticItems(event: TimelineEvent, guests: readonly TimelineGuest[], 
         id: "reply_reminder",
         date,
         on: event.auto_rsvp_reminder !== false,
-        count: guests.filter(pendingWithInvitation).length,
+        ...automaticCounts("reply_reminder", event, guests, date),
       });
     }
   }
@@ -175,7 +271,7 @@ function automaticItems(event: TimelineEvent, guests: readonly TimelineGuest[], 
       id: "day_before",
       date: dayBefore,
       on: event.remind_day_before !== false,
-      count: guests.filter((g) => g.rsvp_status === "yes").length,
+      ...automaticCounts("day_before", event, guests, dayBefore),
     });
   }
   return items;
@@ -324,18 +420,48 @@ export function sendToLabel(to: SendTo, tagName?: string | null): string {
   return to.tagId ? `${tagName ?? "A deleted tag"}, ${label.charAt(0).toLowerCase()}${label.slice(1)}` : label;
 }
 
+/** The invitations row, in one line: "30 guests invited, 12 have replied". */
+export function invitedLine(item: Pick<InvitationsItem, "reached" | "otherWays" | "replied">): string {
+  const invited = item.reached + item.otherWays;
+  const replied = item.replied === 0 ? "nobody has replied yet" : `${item.replied} ${item.replied === 1 ? "has" : "have"} replied`;
+  return `${invited === 1 ? "1 guest" : `${invited} guests`} invited, ${replied}`;
+}
+
+/** One sending of invitations: who got it, and how it went in one line, "9 of 10 replied · 8 may have opened". */
+export function invitationSending<G extends TableGuest & TimelineGuest>(
+  send: EventSendSummary,
+  guests: readonly G[],
+): { names: string[]; outcome: string } {
+  const byId = new Map(guests.map((g) => [g.id, g]));
+  const got = sendRecipients(send, guests).filter((r) => r.result !== "Skipped");
+  const replied = got.filter((r) => byId.get(r.id)?.rsvp_status !== "pending").length;
+  // Opening the invitation's own link counts too.
+  const opened = got.filter((r) => r.result?.startsWith("May have opened") || byId.get(r.id)?.first_opened_at).length;
+  const bounced = got.filter((r) => r.bad).length;
+  return {
+    names: got.map((r) => r.name),
+    outcome:
+      got.length === 0
+        ? ""
+        : [`${replied} of ${got.length} replied`, opened > 0 && `${opened} may have opened`, bounced > 0 && `${bounced} bounced`]
+            .filter(Boolean)
+            .join(" · "),
+  };
+}
+
 /** A reminder Regibee sends by itself: what it is, who gets it and why then. */
 export function automaticWords(
   item: Extract<TimelineItem, { type: "automatic" }>,
   event: Pick<TimelineEvent, "rsvp_reminder_days">,
 ): { title: string; who: string; why: string | null } {
+  const now = `${item.count} now${item.leftOut > 0 ? `, ${item.leftOut} left out` : ""}`;
   if (item.id === "day_before") {
-    return { title: "Day-before reminder", who: `Everyone going, ${item.count} now`, why: null };
+    return { title: "Day-before reminder", who: `Everyone going, ${now}`, why: null };
   }
   const days = rsvpReminderDays(event);
   return {
     title: "Reminder to reply",
-    who: `Guests who haven't replied, ${item.count} now`,
+    who: `Guests who haven't replied, ${now}`,
     why: `${days === 1 ? "The day" : `${days} days`} before the RSVP deadline`,
   };
 }

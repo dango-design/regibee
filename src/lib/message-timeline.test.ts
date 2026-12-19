@@ -2,7 +2,19 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { defaultSendContent, type EventSendSummary, type SendContext, type SendKind } from "./event-sends.ts";
 import type { EventMessage } from "./event-updates.ts";
-import { messageTimeline, reminderDayChoices, suggestionWords, type TimelineEvent, type TimelineGuest, type TimelineItem } from "./message-timeline.ts";
+import {
+  automaticCount,
+  automaticGuests,
+  automaticWords,
+  invitationSending,
+  invitedLine,
+  messageTimeline,
+  reminderDayChoices,
+  suggestionWords,
+  type TimelineEvent,
+  type TimelineGuest,
+  type TimelineItem,
+} from "./message-timeline.ts";
 
 const context: SendContext = {
   message: null,
@@ -18,6 +30,7 @@ const now = new Date("2026-02-20T18:00:00Z");
 
 const guest = (id: string, changes: Partial<TimelineGuest> = {}): TimelineGuest => ({
   id,
+  name: id,
   email: `${id}@example.com`,
   rsvp_status: "pending",
   invited_at: null,
@@ -130,6 +143,66 @@ test("the automatic reminders follow the host's choices and stop once they went"
   // Its day has passed, so it won't go.
   assert.equal(at({ rsvp_reminder_days: 20 }).length, 1);
   assert.deepEqual(at({ cancelled_at: "2026-02-19T00:00:00Z" }), []);
+});
+
+test("the reminder to reply reaches invited guests who haven't replied, but not the ones left out", () => {
+  const guests = [
+    guest("a", { invited_at: invited }),
+    guest("out", { invited_at: invited }),
+    guest("replied", { invited_at: invited, rsvp_status: "yes" }),
+    guest("new"),
+    guest("mail", { invited_at: invited, invite_method: "mail" }),
+    guest("texted", { invited_at: invited, email: null }),
+    guest("private", { invited_at: invited, email: null, email_hidden: true }),
+    guest("bounced", { invited_at: invited, email_stopped: true }),
+    guest("recent", { invited_at: invited, reminded_at: "2026-03-03T18:00:00Z" }),
+    guest("earlier", { invited_at: invited, reminded_at: "2026-02-19T18:00:00Z" }),
+  ];
+  const { emailed, missed } = automaticGuests("reply_reminder", guests, ["out", "someone-removed"], "2026-03-04");
+  assert.deepEqual(emailed.map((g) => [g.id, g.off]), [["a", false], ["out", true], ["private", false], ["earlier", false]]);
+  assert.deepEqual(missed.map((g) => [g.id, g.reason]), [
+    ["mail", "Invited by mail"],
+    ["texted", "No email address"],
+    ["bounced", "Emails bounced"],
+    ["recent", "Just reminded"],
+  ]);
+  const item = messageTimeline({ event: { ...event, rsvp_reminder_skip: ["out"] }, now, guests, sends: [], messages: [] }).upcoming.find(
+    (i) => i.type === "automatic" && i.id === "reply_reminder",
+  );
+  assert.ok(item?.type === "automatic");
+  assert.equal(automaticWords(item, event).who, "Guests who haven't replied, 3 now, 1 left out");
+});
+
+test("the day-before reminder reaches a child through their parents, and counts them once", () => {
+  const family = { household_id: "h", rsvp_status: "yes" };
+  const guests = [
+    guest("Maria Garcia", family),
+    guest("Luis Garcia", family),
+    guest("Sofia Garcia", { ...family, email: null }),
+    guest("Boq", { rsvp_status: "yes", email: null }),
+    guest("Nessa", { rsvp_status: "maybe" }),
+  ];
+  const all = automaticGuests("day_before", guests, [], "2026-03-13");
+  assert.deepEqual(all.emailed.map((g) => g.name), ["Maria & Sofia", "Luis & Sofia"]);
+  assert.equal(automaticCount(all.emailed), 3);
+  assert.deepEqual(all.missed.map((g) => g.name), ["Boq"]);
+  assert.equal(automaticCount(automaticGuests("day_before", guests, ["Maria Garcia"], "2026-03-13").emailed), 2);
+});
+
+test("the invitations say in plain words who was invited, who replied, and how each sending went", () => {
+  assert.equal(invitedLine({ reached: 20, otherWays: 10, replied: 12 }), "30 guests invited, 12 have replied");
+  assert.equal(invitedLine({ reached: 1, otherWays: 0, replied: 0 }), "1 guest invited, nobody has replied yet");
+  const person = (id: string, changes: Partial<TimelineGuest> = {}) => ({
+    ...guest(id, { invited_at: invited, ...changes }),
+    party_size: 1,
+    kids_count: 0,
+    reminded_at: null,
+  });
+  const sending = invitationSending(
+    send("i", "invitation", { sentCount: 3, guestIds: ["a", "b", "c", "skipped"], results: { a: "opened", b: "delivered", c: "bounced" } }),
+    [person("a", { rsvp_status: "yes" }), person("b", { first_opened_at: invited }), person("c"), person("skipped")],
+  );
+  assert.deepEqual(sending, { names: ["a", "b", "c"], outcome: "1 of 3 replied · 2 may have opened · 1 bounced" });
 });
 
 const suggested = (opts: Partial<Parameters<typeof messageTimeline>[0]>) =>

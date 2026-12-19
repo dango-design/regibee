@@ -21,16 +21,24 @@ import {
 import { ACTIVITY_ID } from "@/lib/guest-activity";
 import type { EventHostRole } from "@/lib/event-host-roles";
 import { hostTodosFor, latestReplies } from "@/lib/host-todos";
+import { setByHost, setByText } from "@/lib/rsvp-changes";
 import { guestPageNoun } from "@/lib/occasions";
 import { RSVP_STATUS_STYLES } from "@/lib/rsvp-status-styles";
 import { designerHref, editSectionHref } from "@/lib/edit-event-sections";
 import type { EventFormHost } from "@/lib/events-page-types";
+import type { LinkablePerson } from "@/lib/shown-hosts";
 import { cx } from "@/lib/utils/cx";
 
 type OverviewEvent = ThumbEvent & DetailsEvent & Pick<EventDetails, "auto_rsvp_reminder" | "rsvp_reminded_for">;
 
 function shortDate(date: string): string {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+/** "Changed by you · " before the day, for an answer a host set (src/lib/rsvp-changes.ts). */
+function setBy(guest: EventGuest): string {
+  const change = setByHost(guest);
+  return change ? `${setByText(change)} · ` : "";
 }
 
 /** The day a guest replied, in the event's own time zone, so the server and the browser agree. */
@@ -54,6 +62,7 @@ export function EventOverview({
   signupStarter,
   planStarter,
   hostChoices,
+  linkable,
   registries = [],
   exchange = null,
   mealTrain = false,
@@ -81,6 +90,8 @@ export function EventOverview({
   planStarter?: ReactNode;
   /** The event's hosts, for its "Hosted by" line. Without them, as in the demo, it's a text box. */
   hostChoices?: Omit<EventFormHost, "path">[];
+  /** Who else a name on that line can link to. */
+  linkable?: LinkablePerson[];
   /** For the picture of the invitation. */
   registries?: { title: string; slug: string; honoree: string | null }[];
   exchange?: GiftExchange | null;
@@ -187,6 +198,8 @@ export function EventOverview({
                     {guest.rsvp_note && <p className="mt-1 line-clamp-2 text-sm text-secondary">{guest.rsvp_note}</p>}
                   </div>
                   <span className="shrink-0 text-sm text-tertiary">
+                    {/* Not the guest's own reply. */}
+                    {setBy(guest)}
                     {replyDay(guest.responded_at as string, event.time_zone)}
                   </span>
                 </li>
@@ -216,7 +229,7 @@ export function EventOverview({
           />
         </Card>
 
-        <EventDetailsCard event={event} hosts={hostChoices} mealTrain={mealTrain} />
+        <EventDetailsCard event={event} hosts={hostChoices} linkable={linkable} mealTrain={mealTrain} />
 
         {!viewOnly && (!hasGiftsTab || signupStarter || planStarter) && (
           <div className="flex flex-col items-start gap-2">

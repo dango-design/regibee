@@ -2,7 +2,7 @@
 // (src/app/event-guest.tsx): the website's FamilyEditForm
 // (src/components/guest-details-dialog.tsx). It holds the family's name, its
 // people in order, Add person, how many more it can add, and everyone's RSVP,
-// which stays as it is until the host taps Change all.
+// which stays as it is until the host opens its row.
 //
 // Everything saves together with Save in the header, and Save goes back to the
 // details. Taking someone out saves at once, after the card asks.
@@ -178,7 +178,8 @@ function FamilyForm({ data, guest }: { data: EventPageData; guest: EventGuest })
           }
         />
         <RsvpChange
-          label="Change all"
+          label="Everyone’s RSVP"
+          spoken={answerCounts(family, RSVP_LABELS)}
           summary={
             <Text variant="footnote" tone="secondary">
               {answerCounts(family, RSVP_LABELS)}

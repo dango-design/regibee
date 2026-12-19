@@ -25,7 +25,7 @@ export default async function SupportEditEventPage({
   // (src/lib/events-page.ts).
   const data = await loadEventFormForSupport(eventId);
   if (!data) notFound();
-  const { event, registries, linkedRegistries, exchange, signup, hosts, answerCounts } = data;
+  const { event, registries, linkedRegistries, exchange, signup, hosts, linkable, answerCounts } = data;
 
   // Recorded before anything is shown. If it can't be saved, the page fails.
   await recordSupportView({ supportUserId: support.id, what: "event", accountId: event.owner_id, eventId });
@@ -44,6 +44,7 @@ export default async function SupportEditEventPage({
             exchange={exchange}
             signup={signup}
             hosts={hosts}
+            linkable={linkable}
             answerCounts={answerCounts}
             readOnly
             only={readEditSection(section)}

@@ -6,8 +6,8 @@ import { getEventForEditor, getEventForGuestManager, getEventGuests, getGiftExch
 import { isUuid } from "@/lib/extension";
 import { isRegistryManager } from "@/lib/extension-server";
 import { senderName } from "@/lib/event-sends-server";
-import { claimsByGuest, hidesAddressUntilSignup } from "@/lib/signups";
-import { eventChangeEmail, giftThanksParts, guestRsvpUrl } from "@/lib/email";
+import { claimsByGuest, describeClaim, hidesAddressUntilSignup } from "@/lib/signups";
+import { dayBeforeReminderEmail, eventChangeEmail, giftThanksParts, guestRsvpUrl } from "@/lib/email";
 import { MAX_THANKS_LENGTH, thanksSubject } from "@/lib/gift-thanks";
 import { giftToThank } from "@/lib/gift-thanks-server";
 import {
@@ -31,6 +31,7 @@ import {
 import { readCoHostRole } from "@/lib/event-host-roles";
 import { withStopped } from "@/lib/email-bounces";
 import {
+  MAX_DAY_BEFORE_NOTE_LENGTH,
   MAX_MESSAGE_BODY_LENGTH,
   MAX_MESSAGE_SUBJECT_LENGTH,
   changeRecipients,
@@ -67,18 +68,30 @@ async function hostOf(eventId: string, need: "edit" | "guests" = "edit") {
   return { error: null, event, hostName, from: `${hostName} via Regibee` } as const;
 }
 
-/** A host's message to guests (sendEventMessage). It says the same to each guest. */
-export async function previewEventMessage(eventId: string, input: { subject: string; body: string }): Promise<Result> {
+/**
+ * A host's message to guests (sendEventMessage). It says the same to each
+ * guest. With `messageId`, one that already went, in the name of the host who
+ * sent it.
+ */
+export async function previewEventMessage(
+  eventId: string,
+  input: { subject: string; body: string; messageId?: string | null },
+): Promise<Result> {
   const host = await hostOf(eventId, "guests");
   if (host.error !== null) return { error: host.error };
+  const { data: sent } =
+    typeof input?.messageId === "string" && isUuid(input.messageId)
+      ? await supabaseAdmin.from("event_messages").select("sent_by").eq("event_id", eventId).eq("id", input.messageId).maybeSingle()
+      : { data: null };
+  const hostName = sent ? await senderName(host.event, sent.sent_by as string | null) : host.hostName;
   const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
   return {
     error: null,
-    from: host.from,
+    from: `${hostName} via Regibee`,
     subject: text(input?.subject, MAX_MESSAGE_SUBJECT_LENGTH),
     html: guestMessageHtml({
       guestName: "Guest",
-      hostName: host.hostName,
+      hostName,
       eventTitle: host.event.title,
       body: text(input?.body, MAX_MESSAGE_BODY_LENGTH),
       rsvpUrl: guestRsvpUrl(host.event.slug, "preview"),
@@ -131,11 +144,42 @@ export async function previewEventChange(
     const email = eventChangeEmail(change, {
       name: guest.greeting,
       token: "preview",
+      rsvp_status: guest.rsvp_status,
       signedUp: guest.covers.some((c) => signedUp.has(c.id)),
     });
     if (email) return { error: null, from: host.from, ...email };
   }
   return { error: "Nobody here gets an email." };
+}
+
+/**
+ * The reminder everyone going gets the day before, with the note typed so far
+ * (saveDayBeforeReminder). `guestIds` are the guests one email is for, so a
+ * parent's lists what their child signed up for too. Without any, it's as a
+ * guest who hasn't signed up for anything gets it. On a meal train, that guest
+ * doesn't see the address.
+ */
+export async function previewDayBeforeReminder(
+  eventId: string,
+  input: { note?: string | null; guestIds?: string[] },
+): Promise<Result> {
+  const host = await hostOf(eventId);
+  if (host.error !== null) return { error: host.error };
+  // It goes by itself, in the owner's name when the event names no host, whoever is looking.
+  const hostName = await senderName(host.event, null);
+  const note = typeof input?.note === "string" ? input.note.trim().slice(0, MAX_DAY_BEFORE_NOTE_LENGTH) : "";
+  const ids = Array.isArray(input?.guestIds) ? input.guestIds : [];
+  const sheet = ids.length > 0 ? await getSignupSheet(eventId) : null;
+  const claims = sheet ? claimsByGuest(sheet) : null;
+  return {
+    error: null,
+    from: `${hostName} via Regibee`,
+    ...dayBeforeReminderEmail({ ...host.event, day_before_note: note || null }, hostName, {
+      name: "Guest",
+      token: "preview",
+      signups: ids.flatMap((id) => (claims?.get(id) ?? []).map(describeClaim)),
+    }),
+  };
 }
 
 /**

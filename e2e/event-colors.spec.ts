@@ -16,7 +16,7 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
 
   // The host opens the invitation designer from "Edit design" on the
   // event's Overview and picks Lavender in the Card row.
-  // Done closes the designer; Save changes saves.
+  // Done saves and goes back to the Overview.
   const hostPage = await (await browser.newContext()).newPage();
   await signIn(hostPage, host);
   await hostPage.goto(`/dashboard/events/${event.id}`);
@@ -26,7 +26,6 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
   await expect(designer).toBeVisible();
   const colors = designer.getByRole("group", { name: "Color" });
   await expect(async () => {
-    if (!(await designer.isVisible())) await hostPage.getByRole("button", { name: "Design invitation" }).click();
     if (!(await colors.isVisible())) await designer.getByRole("button", { name: /^Card: / }).click({ timeout: 1000 });
     await colors.getByRole("button", { name: "Lavender" }).click({ timeout: 1000 });
     await expect(colors.getByRole("button", { name: "Lavender" })).toHaveAttribute("aria-pressed", "true", {
@@ -40,9 +39,8 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
     "rgb(217, 200, 240)",
   );
   await designer.getByRole("button", { name: "Done" }).click();
-  // Only the invitation is on the page, so Save is under it.
-  await hostPage.getByRole("button", { name: "Save changes" }).click();
   await hostPage.waitForURL(`**/dashboard/events/${event.id}`);
+  await expect(designer).toBeHidden();
   const { data: saved } = await db.from("events").select("theme_color").eq("id", event.id).single();
   expect(saved?.theme_color).toBe("#d9c8f0");
 
@@ -52,7 +50,29 @@ test("the host picks a color for the invitation, and guests see it", async ({ pa
   const top = page.getByRole("heading", { level: 1, name: `Max Turns 30 ${id}` }).locator("xpath=../..");
   await expect(top).toHaveCSS("background-color", "rgb(217, 200, 240)");
 
-  // None takes it away, and the occasion's colors come back.
+  // From Settings, the X goes back to Settings, and asks first only after a
+  // change. The browser's Back doesn't open the designer again.
+  await hostPage.goto(`/dashboard/events/${event.id}?tab=settings`);
+  await hostPage.getByRole("link", { name: "Edit design" }).click();
+  await expect(designer).toBeVisible();
+  // The edit form isn't behind the designer, so it can't show before or after it.
+  await expect(hostPage.getByText("Edit event", { exact: true })).toHaveCount(0);
+  await designer.getByRole("button", { name: "Close without saving" }).click();
+  await hostPage.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);
+  await hostPage.getByRole("link", { name: "Edit design" }).click();
+  await designer.getByRole("button", { name: /^Card: / }).click();
+  await colors.getByRole("button", { name: "None" }).click();
+  await designer.getByRole("button", { name: "Close without saving" }).click();
+  await hostPage.getByRole("dialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave" }).click();
+  await hostPage.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);
+  await hostPage.goBack();
+  await expect(hostPage.getByRole("heading", { name: "What guests see" })).toBeVisible();
+  await expect(designer).toBeHidden();
+  const { data: kept } = await db.from("events").select("theme_color").eq("id", event.id).single();
+  expect(kept?.theme_color).toBe("#d9c8f0");
+
+  // None takes it away, and the occasion's colors come back. The whole edit
+  // page has the designer too, where Done only closes it.
   await hostPage.goto(`/dashboard/events/${event.id}/edit`);
   await expect(async () => {
     if (!(await designer.isVisible())) await hostPage.getByRole("button", { name: "Design invitation" }).click();

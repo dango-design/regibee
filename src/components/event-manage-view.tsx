@@ -135,6 +135,10 @@ export function EventManageView({
         }
       : null;
 
+  const everySend = [...(data.sends ?? []), ...(data.messageSends ?? [])];
+  // The event's plain link shows no updates.
+  const guestsOnly = joinMode(event) === "ask" || Boolean(event.hide_address);
+
   const content: Record<EventTab, ReactNode> = {
     // Every host sees the plan. One who can't edit the event, and the support
     // team, can look through it and change nothing.
@@ -167,7 +171,8 @@ export function EventManageView({
         role={role}
         signupStarter={!signupSheet && !viewOnly && !readOnly ? <SignupSheetStarter eventId={event.id} /> : undefined}
         planStarter={!data.plan && !viewOnly && !readOnly ? <PlanStarter eventId={event.id} /> : undefined}
-        hostChoices={hosts.map((h) => ({ userId: h.userId, name: h.name, isOwner: h.isOwner, isYou: h.userId === data.viewerId }))}
+        hostChoices={hosts.map((h) => ({ userId: h.userId, name: h.name, isOwner: h.isOwner, isYou: h.userId === data.viewerId, publicId: h.publicId }))}
+        linkable={data.linkable}
         registries={registries}
         exchange={exchange}
         mealTrain={mealTrain}
@@ -206,6 +211,20 @@ export function EventManageView({
         sends={data.sends}
         signedUp={timelineSignup?.signedUp}
         messages={messages}
+        sentEmails={{
+          sends: everySend,
+          messages,
+          context: {
+            event,
+            guests,
+            setup: data.sendSetup,
+            details: data.sendSetup?.details,
+            hostName: data.sendSetup?.hostName ?? "Your host",
+            tags: data.tags ?? [],
+            signedUp: new Set(timelineSignup?.signedUp ?? []),
+            guestsOnly,
+          },
+        }}
       />
     ),
     messages: (
@@ -214,13 +233,14 @@ export function EventManageView({
           eventId={event.id}
           event={event}
           guests={guests}
-          sends={[...(data.sends ?? []), ...(data.messageSends ?? [])]}
+          sends={everySend}
           messages={messages}
           setup={data.sendSetup}
           tags={data.tags ?? []}
           signup={timelineSignup}
+          signupsByGuest={data.signupsByGuest}
           mailedExchange={Boolean(exchange?.mailed)}
-          guestsOnly={joinMode(event) === "ask" || Boolean(event.hide_address)}
+          guestsOnly={guestsOnly}
           replyToEmail={data.replyToEmail}
           readOnly={readOnly || !canAddGuests(role)}
           role={role}

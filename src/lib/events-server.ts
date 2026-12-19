@@ -11,6 +11,7 @@ import {
   reservationsHiddenFrom,
   revealedItemGifts,
   type CardGift,
+  type CardReveals,
   type HoldableList,
 } from "@/lib/gifts";
 import { isRegistry } from "@/lib/occasions";
@@ -18,8 +19,9 @@ import { itemsHiddenFromOwner, listsForItems, loadItemsForLists } from "@/lib/li
 import { givenOnElfster } from "@/lib/elfster-sync-server";
 import { listPreview, type PreviewItem } from "@/lib/event-list-preview";
 import { displayName, profilePath } from "@/lib/profile-link";
+import { profilePhotoUrl } from "@/lib/profile-photos";
 import { revealedThroughAcrossLists, revealMomentFor } from "@/lib/reveal";
-import { hostedByPeople, readShownHosts, type HostedByPerson } from "@/lib/shown-hosts";
+import { hostedByPeople, linkKey, linkPaths, linkedProfiles, readShownHosts, type HostedByPerson, type LinkablePerson } from "@/lib/shown-hosts";
 import { giveGuestsTheirLinkedLists } from "@/lib/guest-linked-lists";
 import {
   exchangeKind,
@@ -765,6 +767,8 @@ export interface EventHost {
   role: EventHostRole;
   /** Their profile's path (/u/…), for the "Hosted by" line (src/lib/shown-hosts.ts). */
   path: string;
+  /** The id in that path. Missing for an account with no profile. */
+  publicId?: string;
 }
 
 /** The owner and co-hosts, owner first. */
@@ -790,22 +794,69 @@ export async function getEventHosts(event: Pick<EventDetails, "id" | "owner_id">
       isOwner: id === event.owner_id,
       role: roles.get(id) ?? "edit",
       path: profile ? profilePath(profile) : "",
+      publicId: profile?.public_id,
     };
   });
 }
 
 /**
- * The invitation's "Hosted by" line with links to the profiles of the hosts
- * who asked for one (src/lib/shown-hosts.ts). Only accounts that still host
- * the event link. Null when nobody links: the invitation shows hosted_by.
+ * Of the profiles in `publicIds`, the ones the "Hosted by" line may link to:
+ * people one of the event's hosts follows, who approved it, and the hosts
+ * themselves. Checked when the line is saved and each time it's shown, so
+ * someone who removes the host as a follower, or blocks them, takes their
+ * link off the invitation.
+ */
+export async function linkableProfiles(hostIds: string[], publicIds: string[]): Promise<LinkablePerson[]> {
+  if (hostIds.length === 0 || publicIds.length === 0) return [];
+  const { data: profiles } = await supabaseAdmin
+    .from("profiles")
+    .select("id, public_id, full_name, avatar_url")
+    .in("public_id", publicIds);
+  if (!profiles?.length) return [];
+  const { data: follows } = await supabaseAdmin
+    .from("follows")
+    .select("followee_id")
+    .eq("status", "approved")
+    .in("follower_id", hostIds)
+    .in(
+      "followee_id",
+      profiles.map((p) => p.id),
+    );
+  const allowed = new Set([...hostIds, ...(follows ?? []).map((row) => row.followee_id as string)]);
+  return profiles.filter((p) => allowed.has(p.id)).map(asLinkable);
+}
+
+/** A profile as the form's list and the invitation's preview need it. */
+export function asLinkable(profile: {
+  public_id: string;
+  full_name: string | null;
+  avatar_url?: string | null;
+  photoUrl?: string | null;
+}): LinkablePerson {
+  return {
+    publicId: profile.public_id,
+    name: displayName(profile),
+    path: profilePath(profile),
+    photoUrl: profile.photoUrl ?? profilePhotoUrl(profile),
+  };
+}
+
+/**
+ * The invitation's "Hosted by" line with links to the profiles of the people
+ * on it who have one (src/lib/shown-hosts.ts): accounts that still host the
+ * event, and linkableProfiles. Null when nobody links: the invitation shows hosted_by.
  */
 export async function getHostedByPeople(
   event: Pick<EventDetails, "id" | "owner_id" | "hosts_shown">,
 ): Promise<HostedByPerson[] | null> {
   const shown = readShownHosts(event.hosts_shown);
-  if (!shown?.some((h) => h.user_id && h.link !== false)) return null;
+  if (!shown?.some((h) => linkKey(h))) return null;
   const hosts = await getEventHosts(event);
-  return hostedByPeople(shown, new Map(hosts.filter((h) => h.path).map((h) => [h.userId, h.path])));
+  const people = await linkableProfiles(
+    hosts.map((h) => h.userId),
+    linkedProfiles(shown),
+  );
+  return hostedByPeople(shown, linkPaths(hosts, people));
 }
 
 export interface HostInvite {
@@ -1435,33 +1486,28 @@ const REVEALED_GIFT_COLUMNS =
   "id, registry_item_id, cash_fund_id, status, created_at, quantity, amount, reserved_until, event_guest_id, recorded_by";
 
 /**
- * The gifts already revealed to the owner on these items, by item id. Pass
- * items whose gifts are hidden from them (itemsHiddenFromOwner). For pages that
- * show an item once, whichever list hides it: the Saved tab, the owner's guest
- * view and the preview on an invitation. The same rule as the list's own page
- * and its card, and as item_gift_hidden_from_owner in the database. When the
- * gifts or the lists' reveals can't be read, none are revealed.
+ * What decides which gifts on these items are revealed to their owner, across
+ * every list each item is on that hides gifts from them
+ * (revealedThroughAcrossLists in src/lib/reveal.ts). For items whose gifts are
+ * hidden from them (itemsHiddenFromOwner), on a page where no single list
+ * decides: one that shows an item once, or a list that doesn't hide gifts
+ * itself. The same rule as item_gift_hidden_from_owner in the database. When
+ * the lists' reveals can't be read, only gifts the owner recorded are revealed.
  */
-export async function revealedGiftsOnItems(itemIds: string[], ownerId: string): Promise<Map<string, RevealedGift[]>> {
-  const result = new Map<string, RevealedGift[]>();
+export async function loadItemReveals(
+  itemIds: string[],
+  gifts: { event_guest_id?: string | null }[],
+  ownerId: string,
+): Promise<CardReveals> {
   const ids = [...new Set(itemIds)];
-  if (ids.length === 0) return result;
+  if (ids.length === 0 || gifts.length === 0) return { ownerId, throughByItem: new Map(), eventReveals: new Map() };
   try {
-    const { data, error } = await supabaseAdmin
-      .from("purchases")
-      .select(REVEALED_GIFT_COLUMNS)
-      .in("registry_item_id", ids)
-      .neq("status", "cancelled");
-    if (error) throw error;
-    const gifts = (data ?? []) as RevealedGift[];
-    if (gifts.length === 0) return result;
-
-    const listsByItem = await listsForItems(gifts.map((gift) => gift.registry_item_id as string));
-    const { data: registries, error: listsError } = await supabaseAdmin
+    const listsByItem = await listsForItems(ids);
+    const { data: registries, error } = await supabaseAdmin
       .from("registries")
       .select("id, owner_id, settings")
       .in("id", [...new Set([...listsByItem.values()].flat())]);
-    if (listsError) throw listsError;
+    if (error) throw error;
     const hiding = (registries ?? []).filter((list) => reservationsHiddenFrom(list, ownerId));
     const [lists, eventReveals] = await Promise.all([
       Promise.all(
@@ -1481,15 +1527,42 @@ export async function revealedGiftsOnItems(itemIds: string[], ownerId: string): 
         revealedThroughAcrossLists(lists.filter((list) => on.includes(list.id))),
       ]),
     );
-    for (const itemId of listsByItem.keys()) {
-      const own = gifts.filter((gift) => gift.registry_item_id === itemId);
-      result.set(itemId, revealedItemGifts(itemId, own, { ownerId, throughByItem, eventReveals }));
-    }
-    return result;
+    return { ownerId, throughByItem, eventReveals };
   } catch (error) {
-    console.error("[reveal] Failed to load revealed gifts:", error);
-    return new Map();
+    console.error("[reveal] Failed to load what's revealed:", error);
+    return { ownerId, throughByItem: new Map(), eventReveals: new Map() };
   }
+}
+
+/**
+ * The gifts already revealed to the owner on these items, by item id. Pass
+ * items whose gifts are hidden from them (itemsHiddenFromOwner). For pages that
+ * show an item once, whichever list hides it: the Saved tab, the owner's guest
+ * view and the preview on an invitation. The same rule as the list's own page
+ * and its card (loadItemReveals). When the gifts can't be read, none are
+ * revealed.
+ */
+export async function revealedGiftsOnItems(itemIds: string[], ownerId: string): Promise<Map<string, RevealedGift[]>> {
+  const result = new Map<string, RevealedGift[]>();
+  const ids = [...new Set(itemIds)];
+  if (ids.length === 0) return result;
+  const { data, error } = await supabaseAdmin
+    .from("purchases")
+    .select(REVEALED_GIFT_COLUMNS)
+    .in("registry_item_id", ids)
+    .neq("status", "cancelled");
+  if (error) {
+    console.error("[reveal] Failed to load revealed gifts:", error);
+    return result;
+  }
+  const gifts = (data ?? []) as RevealedGift[];
+  const given = [...new Set(gifts.map((gift) => gift.registry_item_id as string))];
+  const reveals = await loadItemReveals(given, gifts, ownerId);
+  for (const itemId of given) {
+    const own = gifts.filter((gift) => gift.registry_item_id === itemId);
+    result.set(itemId, revealedItemGifts(itemId, own, reveals));
+  }
+  return result;
 }
 
 /**

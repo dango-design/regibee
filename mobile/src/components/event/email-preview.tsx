@@ -8,6 +8,8 @@
 //   src/lib/actions/event-sends.ts).
 // - PreviewEmailToggle is a "Preview email" button that shows any other email
 //   under it, from an action in src/lib/actions/email-previews.ts.
+// - ActionEmailPreview is the email alone, for a screen that always shows it,
+//   such as the day-before note (src/app/event-day-before.tsx).
 
 import { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
@@ -16,7 +18,7 @@ import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import type { SendContent, SendKind } from "@shared/event-sends";
 
 import { Button, Text } from "@/components/ui";
-import { runAction } from "@/lib/api";
+import { runAction, UnknownActionError } from "@/lib/api";
 import { errorMessage } from "@/lib/data";
 import { isDemo } from "@/lib/demo";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -45,14 +47,20 @@ export function EmailPreview({
   kind,
   content,
   guestId = null,
+  automatic = false,
+  sendId = null,
 }: {
   eventId: string;
   kind: SendKind;
   content: SendContent;
   /** The guest to draw it for, such as the first one it goes to. Null for a sample guest. */
   guestId?: string | null;
+  /** A reminder Regibee sends by itself, which goes in the owner's name. */
+  automatic?: boolean;
+  /** A send that's saved already, which shows the host who sent it. */
+  sendId?: string | null;
 }) {
-  return <ActionEmailPreview action="eventSends.previewEventSend" args={[eventId, { kind, content, guestId }]} />;
+  return <ActionEmailPreview action="eventSends.previewEventSend" args={[eventId, { kind, content, guestId, automatic, sendId }]} />;
 }
 
 /**
@@ -82,16 +90,20 @@ export function ActionEmailPreview({
   action,
   args,
   showSubject = false,
+  hideIfMissing = false,
 }: {
   action: string;
   args: unknown[];
   /** Puts the subject above the email. The composer shows its own. */
   showSubject?: boolean;
+  /** Shows nothing when the website doesn't have the action yet. An app update can reach phones before the website's. */
+  hideIfMissing?: boolean;
 }) {
   const theme = useTheme();
   const [html, setHtml] = useState<string | null>(null);
   const [subject, setSubject] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
   const [height, setHeight] = useState(480);
   const key = JSON.stringify([action, args]);
 
@@ -105,8 +117,11 @@ export function ActionEmailPreview({
         setHtml(withViewport(result.html));
         setSubject(result.subject);
         setError(null);
+        setMissing(false);
       } catch (e) {
-        if (!stale) setError(errorMessage(e));
+        if (stale) return;
+        setError(errorMessage(e));
+        setMissing(e instanceof UnknownActionError);
       }
     }, 400);
     return () => {
@@ -117,6 +132,7 @@ export function ActionEmailPreview({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
+  if (missing && hideIfMissing) return null;
   if (error && !html) {
     return (
       <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">

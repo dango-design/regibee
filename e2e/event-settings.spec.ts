@@ -56,17 +56,21 @@ test("each row on Settings saves by itself", async ({ page }) => {
   await chooseOption(page, /Who can RSVP/, "Ask to join");
   await expect.poll(async () => (await saved(event.id)).ask_to_join).toBe(true);
 
-  // Who sees the address names the invited guests, who see it before they RSVP.
-  await chooseOption(page, /Who sees the address and video link/, "Invited guests, and others once you approve them");
-  await expect.poll(async () => (await saved(event.id)).hide_address).toBe(true);
+  // Who sees the full address: each choice saves both of its columns.
+  await chooseOption(page, /Who sees the full address/, "Invited guests after they RSVP, and others once you approve them");
+  await expect.poll(async () => (await saved(event.id)).address_after_rsvp).toBe(true);
+  expect((await saved(event.id)).hide_address).toBe(true);
+  await chooseOption(page, /Who sees the full address/, "Invited guests before they RSVP, and others once you approve them");
+  await expect.poll(async () => (await saved(event.id)).address_after_rsvp).toBe(false);
+  expect((await saved(event.id)).hide_address).toBe(true);
 
   // Another host renames the event while this page is open. Saving a row
   // here leaves the new name alone.
   await db.from("events").update({ title: "Max turns thirty", message: "Bring two hats." }).eq("id", event.id);
-  await page.getByRole("button", { name: /^Edit Guest limit/ }).click();
-  await page.getByRole("spinbutton", { name: "Guest limit" }).fill("12");
+  await page.getByRole("button", { name: /^Edit Event guest limit/ }).click();
+  await page.getByRole("spinbutton", { name: "Event guest limit" }).fill("12");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Edit Guest limit: 12" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit Event guest limit: 12" })).toBeVisible();
   expect(await saved(event.id)).toMatchObject({ capacity: 12, title: "Max turns thirty", message: "Bring two hats." });
 
   // Closing RSVPs needs a date, so it goes off with it.
@@ -102,10 +106,10 @@ test("raising the guest limit lets someone in from the waitlist", async ({ page 
   if (error) throw error;
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=settings`);
-  const limit = page.getByRole("button", { name: "Edit Guest limit: 1" });
+  const limit = page.getByRole("button", { name: "Edit Event guest limit: 1" });
   await waitForReact(limit);
   await limit.click();
-  await page.getByRole("spinbutton", { name: "Guest limit" }).fill("2");
+  await page.getByRole("spinbutton", { name: "Event guest limit" }).fill("2");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await waitForEmail(waiting, /You're in/);
 });
@@ -158,6 +162,14 @@ test("the Overview changes the event's details and message in place", async ({ p
   await expect(guest.getByRole("heading", { level: 1, name: "Max turns 31" })).toBeVisible();
   await expect(guest.getByText("Park behind the building.")).toBeVisible();
 
+  // With no video link there's no row for one. It's added with the place, and then has its own row.
+  await expect(page.getByRole("button", { name: "Edit video link" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit place" }).click();
+  await page.getByRole("textbox", { name: "Link to join online (optional)" }).fill("zoom.us/j/123456789");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Edit video link" })).toBeVisible();
+  expect(await saved(event.id)).toMatchObject({ location_name: "The park", video_url: "https://zoom.us/j/123456789" });
+
   // A new time asks whether to tell guests, as the edit page does.
   await page.getByRole("button", { name: "Edit date" }).click();
   await page.getByLabel("Starts").fill("15:30");
@@ -169,6 +181,72 @@ test("the Overview changes the event's details and message in place", async ({ p
   await waitForEmail(guestEmail, "New time: Max turns 31");
   // The place and the rest stayed as they were.
   expect(await saved(event.id)).toMatchObject({ location_name: "The park", time_zone: "America/Los_Angeles", hosted_by: "Hal" });
+});
+
+test("Back asks before it leaves an open editor, but not between the event's tabs", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const event = await createBirthday(host.id);
+  await signIn(page, host);
+  // Open the event from a link: after page.goto, Back would load the whole
+  // page again, and the browser itself asks about that.
+  await page.goto("/dashboard/events");
+  const card = page.locator(`a[href="/dashboard/events/${event.id}"]`).first();
+  await waitForReact(card);
+  await card.click();
+  const overview = new RegExp(`/dashboard/events/${event.id}$`);
+  await page.waitForURL(overview);
+
+  const editMessage = page.getByRole("button", { name: "Edit message" });
+  await waitForReact(editMessage);
+  await editMessage.click();
+  const message = page.getByRole("textbox", { name: "Message on the invitation" });
+  await message.fill("Bring a scarf.");
+  const tabs = page.getByRole("navigation", { name: "Event", exact: true });
+  await tabs.getByRole("link", { name: "Settings" }).click();
+  await page.waitForURL("**?tab=settings");
+
+  // Back to the Overview is still the same page, with the text kept.
+  const leaving = page.getByRole("dialog", { name: "Leave without saving?" });
+  await page.goBack();
+  await page.waitForURL(overview);
+  await expect(message).toHaveValue("Bring a scarf.");
+  await expect(leaving).toBeHidden();
+
+  // The next Back would leave the event, so it asks, every time.
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(() => window.history.back());
+    await leaving.getByRole("button", { name: "Keep editing" }).click();
+    await expect(leaving).toBeHidden();
+    await expect(page).toHaveURL(overview);
+    await expect(message).toHaveValue("Bring a scarf.");
+  }
+
+  // Two steps at once, as from the Back button's menu, return to the tab they left.
+  await page.goForward();
+  await page.waitForURL("**?tab=settings");
+  await page.evaluate(() => window.history.go(-2));
+  await leaving.getByRole("button", { name: "Keep editing" }).click();
+  await expect(page).toHaveURL(/\?tab=settings$/);
+  await expect(tabs.getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
+
+  // Leave goes where Back was going.
+  await page.evaluate(() => window.history.go(-2));
+  await leaving.getByRole("button", { name: "Leave" }).click();
+  await page.waitForURL(/\/dashboard\/events$/);
+  await expect(card).toBeVisible();
+  expect((await saved(event.id)).message).toBe("Bring a hat.");
+
+  // After a save, one Back leaves without asking.
+  await card.click();
+  await page.waitForURL(overview);
+  await editMessage.click();
+  await message.fill("Bring a scarf.");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(message).toHaveCount(0);
+  await page.goBack();
+  await page.waitForURL(/\/dashboard\/events$/);
+  await expect(card).toBeVisible();
+  await expect(leaving).toBeHidden();
 });
 
 test("the note about gifts and hiding gifts change on the Gifts tab", async ({ page }) => {

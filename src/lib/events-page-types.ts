@@ -10,6 +10,7 @@ import type { InvitationSignup } from "./invitation-page-types";
 import type { GuestTag } from "./guest-tags";
 import type { GuestGiftsInfo } from "./guest-gifts";
 import type { GroupEvent, GroupSummary } from "./groups";
+import type { LinkablePerson } from "./shown-hosts";
 import type { PickableList } from "./list-look";
 import type { RsvpQuestion } from "./rsvp-questions";
 import type { HostSignupRow, SignupSheet } from "./signups";
@@ -92,6 +93,8 @@ export interface EventPageHost {
   isOwner: boolean;
   /** "owner", or the co-host's role. Missing from older servers, where every co-host could edit. */
   role?: EventHostRole;
+  /** The id in their profile's link. Missing from older servers. */
+  publicId?: string;
 }
 
 /** A co-host invitation that hasn't expired. */
@@ -209,6 +212,8 @@ export interface EventPageData {
   typeLabel: string;
   /** People the viewer follows, to add to the guest list. Builds before it had it get nothing. */
   followedPeople?: InvitablePerson[];
+  /** Who a name on "Hosted by" can link to besides the hosts. Empty for a co-host who can only view, and missing from older servers. */
+  linkable?: LinkablePerson[];
   /** The invitation's comment wall, for the host to read, post on and tidy. Null with comments off. */
   comments?: InvitationComments | null;
   /**
@@ -232,8 +237,17 @@ export interface SendSetup {
   context: SendContext;
   /** What every email says about the event (eventEmailDetails in src/lib/email.ts). */
   details: EventEmailDetails;
+  /** The same for a guest who hasn't replied, who may not see the full address. Missing from older servers. */
+  detailsBeforeRsvp?: EventEmailDetails;
+  /** The same for a guest who signed up on a meal train, who sees its address. Only a meal train has it. */
+  detailsAfterSignup?: EventEmailDetails;
   /** The name the emails come from. */
   hostName: string;
+  /**
+   * The name the reminders Regibee sends by itself come from: the owner's when
+   * the event names no host, whoever is looking. Missing from older servers.
+   */
+  automaticHostName?: string;
   /** The invitation's design as a picture (src/app/api/event-card). */
   designUrl: string;
   /** The event's gift lists and note. */
@@ -259,6 +273,8 @@ export interface EventFormHost {
   isYou: boolean;
   /** Their profile's path (/u/…), for the invitation's preview. */
   path: string;
+  /** The id in that path. Missing from older servers. */
+  publicId?: string;
 }
 
 export interface EventFormData {
@@ -267,6 +283,11 @@ export interface EventFormData {
    * older servers, where "Hosted by" is only text.
    */
   hosts?: EventFormHost[];
+  /**
+   * Who else a name on "Hosted by" can link to: people the viewer follows,
+   * and anyone already linked. Missing from older servers.
+   */
+  linkable?: LinkablePerson[];
   /** Lists the viewer owns or manages, to link. */
   registries: PickableList[];
   /** The event being edited, or null for a new one. */

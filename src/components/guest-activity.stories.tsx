@@ -23,6 +23,27 @@ type Story = StoryObj<typeof GuestActivity>;
 /** Replies, views, opened emails and comments, newest first. */
 export const Default: Story = {};
 
+/** A host set this RSVP. The line says who did it, and the guest's reply stays. */
+export const ChangedByHost: Story = {
+  args: {
+    activity: guestActivity(
+      sampleGuests.slice(0, 2).map((g, i) =>
+        i === 0
+          ? {
+              ...g,
+              rsvp_status: "no" as const,
+              responded_at: "2026-02-12T17:00:00Z",
+              rsvp_changes: [{ at: "2026-02-12T17:00:00Z", from: "yes", fromAt: g.responded_at, to: "no", you: true, by: "Remi" }],
+            }
+          : g,
+      ),
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("RSVP changed by you")).toBeInTheDocument();
+  },
+};
+
 /** Only the replies. A click on one opens that guest's details. */
 export const Replies: Story = {
   parameters: { storyScreenshot: { skip: true } },

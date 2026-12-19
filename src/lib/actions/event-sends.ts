@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireAccount } from "@/lib/require-account";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { isUuid } from "@/lib/extension";
 import { getEventForManager, getEventGuests, guestsHostCanChange } from "@/lib/events-server";
 import { NOT_YOUR_GUEST_ERROR, canAddGuests, canEditEvent, canManageGuests, roleError } from "@/lib/event-host-roles";
 import { withStopped } from "@/lib/email-bounces";
@@ -14,9 +15,8 @@ import {
   familyEmails,
 } from "@/lib/event-updates";
 import { SUGGESTIONS, isSuggestion } from "@/lib/message-timeline";
-import { eventEmailDetails, sendTestInvitation } from "@/lib/email";
+import { eventEmailDetails, eventForGuest, sendTestInvitation } from "@/lib/email";
 import { eventInvitationHtml } from "@/lib/email-templates";
-import { withAddressFor } from "@/lib/signups";
 import { SEND_UNDO_SECONDS } from "@/lib/send-undo";
 import {
   OLD_UNDO_SECONDS,
@@ -353,7 +353,15 @@ export async function setGuestInviteMethod(eventId: string, guestId: string, met
  */
 export async function previewEventSend(
   eventId: string,
-  input: { kind: SendKind; content: unknown; guestId?: string | null },
+  input: {
+    kind: SendKind;
+    content: unknown;
+    guestId?: string | null;
+    /** A reminder Regibee sends by itself, which goes in the owner's name, whoever is looking. */
+    automatic?: boolean;
+    /** A send that's saved already, which shows the host who sent it, whoever is looking. */
+    sendId?: string | null;
+  },
 ): Promise<Result<{ subject: string; html: string }>> {
   const { user, error } = await requireAccount();
   if (error || !user) return { error: error ?? "You need an account to do this." };
@@ -361,9 +369,11 @@ export async function previewEventSend(
   if (!found) return { error: "That event wasn't found, or you can't manage it." };
   if (!isSendKind(input?.kind)) return { error: "Pick what to send." };
   const { event } = found;
+  const send = typeof input.sendId === "string" && isUuid(input.sendId) ? await getSend(eventId, input.sendId) : null;
+  const sender = send ? send.created_by : input.automatic ? null : user.id;
   const [{ context, gifts, exchange, signupTitle }, hostName, guests] = await Promise.all([
     loadSendContext(event),
-    senderName(event, user.id),
+    senderName(event, sender),
     getEventGuests(eventId),
   ]);
   const guest = guests.find((g) => g.id === input.guestId) ?? null;
@@ -373,7 +383,7 @@ export async function previewEventSend(
   const html = eventInvitationHtml({
     guestName: guest?.name ?? "Guest",
     hostName,
-    event: eventEmailDetails(withAddressFor(event, false), exchange, signupTitle),
+    event: eventEmailDetails(eventForGuest(event, guest ?? { rsvp_status: "pending" }), exchange, signupTitle),
     rsvpUrl: `${site}/e/${event.slug}`,
     giftsUrl: `${site}${sendGiftsPath(event.slug, null, gifts, content.giftsVia)}`,
     send: {
@@ -460,15 +470,20 @@ async function saveEventColumns(event: EventDetails, columns: Record<string, unk
   return { error: null };
 }
 
+/** The guests the host left out of a reminder, without any who aren't on the event. */
+async function cleanSkip(eventId: string, skip: unknown): Promise<string[]> {
+  return (await guestsOnEvent(eventId, skip)).map((g) => g.id);
+}
+
 /**
  * Changes the reminder Regibee sends before the reply-by date: its words, how
- * many days before it goes, or whether it goes at all. Anything left out
- * stays. Null `content` goes back to the usual one, with the latest
+ * many days before it goes, the guests left out of it (`skip`), or whether it
+ * goes at all. Anything left out stays. Null `content` goes back to the usual one, with the latest
  * invitation's look.
  */
 export async function saveReplyReminder(
   eventId: string,
-  input: { on?: boolean; days?: number; content?: unknown },
+  input: { on?: boolean; days?: number; content?: unknown; skip?: string[] },
 ): Promise<Result> {
   const access = await requireEditor(eventId);
   if (access.error !== null) return { error: access.error };
@@ -484,6 +499,7 @@ export async function saveReplyReminder(
     }
     columns.rsvp_reminder_days = days;
   }
+  if (input?.skip !== undefined) columns.rsvp_reminder_skip = await cleanSkip(eventId, input.skip);
   if (input?.content !== undefined) {
     const { context } = await loadSendContext(event);
     columns.rsvp_reminder_content = input.content === null ? null : cleanSendContent(input.content, "reminder", context);
@@ -492,12 +508,16 @@ export async function saveReplyReminder(
   return saveEventColumns(event, columns);
 }
 
-/** Changes the reminder to everyone going the day before: the host's note in it, or whether it goes. */
-export async function saveDayBeforeReminder(eventId: string, input: { on?: boolean; note?: string | null }): Promise<Result> {
+/** Changes the reminder to everyone going the day before: the host's note in it, the guests left out of it, or whether it goes. */
+export async function saveDayBeforeReminder(
+  eventId: string,
+  input: { on?: boolean; note?: string | null; skip?: string[] },
+): Promise<Result> {
   const access = await requireEditor(eventId);
   if (access.error !== null) return { error: access.error };
   const columns: Record<string, unknown> = {};
   if (typeof input?.on === "boolean") columns.remind_day_before = input.on;
+  if (input?.skip !== undefined) columns.day_before_skip = await cleanSkip(eventId, input.skip);
   if (input?.note !== undefined) {
     columns.day_before_note = String(input.note ?? "").trim().slice(0, MAX_DAY_BEFORE_NOTE_LENGTH) || null;
   }

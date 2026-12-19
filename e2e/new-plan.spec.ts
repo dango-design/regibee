@@ -318,7 +318,7 @@ test("a baby registry on its own asks nothing about an event, and its party prom
   await page.getByLabel("Registry name").fill("Maya's Baby Registry");
   await page.getByRole("button", { name: "Create registry" }).click();
   await page.waitForURL(/\/dashboard\/registry\/[0-9a-f-]{36}$/);
-  const registryId = page.url().split("/dashboard/registry/")[1];
+  const registryId = new URL(page.url()).pathname.split("/dashboard/registry/")[1];
   const { data: registry } = await db.from("registries").select("owner_id, registry_type, title").eq("id", registryId).single();
   expect(registry).toEqual({ owner_id: maya.id, registry_type: "baby", title: "Maya's Baby Registry" });
   const { count } = await db.from("events").select("id", { count: "exact", head: true }).eq("owner_id", maya.id);

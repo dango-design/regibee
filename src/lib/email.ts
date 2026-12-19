@@ -73,7 +73,8 @@ import {
   type GiftExchange,
 } from "./events";
 import { hidesAddressUntilSignup, withAddressFor } from "./signups";
-import type { ChangedPart } from "./event-updates";
+import { privateDetailsHidden, seesFullAddress, withPrivateDetailsFor } from "./event-rsvp-rules";
+import { dayBeforeSubject, type ChangedPart } from "./event-updates";
 import { FROM, fromHost, hostReplyTo } from "./email-senders";
 import { defaultSendSubject, greetingName, sendFromName, sendGiftsPath, sendSubject, type SendKind } from "./event-sends";
 import type { EmailAllowance } from "./email-budget";
@@ -1240,9 +1241,21 @@ export function guestRsvpUrl(slug: string, token: string): string {
 }
 
 /**
+ * The event as one guest's email may show it. A meal train's address goes
+ * only to people who signed up (withAddressFor in signups.ts), and the host
+ * can keep the full address from guests who haven't answered
+ * (seesFullAddress in event-rsvp-rules.ts).
+ */
+export function eventForGuest(event: EventDetails, guest: { rsvp_status: string; signedUp?: boolean }): EventDetails {
+  return withPrivateDetailsFor(
+    withAddressFor(event, Boolean(guest.signedUp)),
+    seesFullAddress(event, { isHost: false, guestStatus: guest.rsvp_status }),
+  );
+}
+
+/**
  * What the event emails say about an event. Pass the event as the reader may
- * see it: a meal train's address only goes to people who signed up
- * (withAddressFor in signups.ts).
+ * see it (eventForGuest).
  */
 export function eventEmailDetails(
   event: EventDetails,
@@ -1350,6 +1363,8 @@ async function emailInvitations(opts: {
     name: string;
     email: string;
     token: string;
+    /** Their RSVP, which can decide whether they see the full address. */
+    rsvp_status: string;
     /** The account the guest is linked to, for their push. */
     profile_id: string | null | undefined;
     /** Everyone the email is for, when that's more than the guest, for the greeting (greetingName in src/lib/event-sends.ts). */
@@ -1366,11 +1381,8 @@ async function emailInvitations(opts: {
   send?: Omit<InvitationSend, "greeting"> & { id: string };
 }): Promise<{ sentTokens: string[]; emails: number; error: string | null; unsent: string[] }> {
   // Nobody has signed up from an invitation yet, so a meal train's address stays out.
-  const details = eventEmailDetails(
-    withAddressFor(opts.event, false),
-    opts.exchange,
-    opts.signupTitle ?? null,
-  );
+  const detailsFor = (guest: { rsvp_status: string }) =>
+    eventEmailDetails(eventForGuest(opts.event, guest), opts.exchange, opts.signupTitle ?? null);
   const subject = invitationSubject(opts);
   const sentTokens = new Set<string>();
   let emails = 0;
@@ -1396,7 +1408,7 @@ async function emailInvitations(opts: {
             eventInvitationHtml({
               guestName: guest.name,
               hostName: opts.hostName,
-              event: details,
+              event: detailsFor(guest),
               message: opts.event.message,
               rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
               giftsUrl: `${siteUrl()}${sendGiftsPath(opts.event.slug, guest.token, opts.send?.gifts, opts.send?.content.giftsVia ?? "link")}`,
@@ -1461,7 +1473,8 @@ export async function sendTestInvitation(opts: {
       html: eventInvitationHtml({
         guestName: "Guest",
         hostName,
-        event: eventEmailDetails(withAddressFor(event, false), opts.exchange, opts.signupTitle ?? null),
+        // As a guest who hasn't answered gets it.
+        event: eventEmailDetails(eventForGuest(event, { rsvp_status: "pending" }), opts.exchange, opts.signupTitle ?? null),
         rsvpUrl: `${siteUrl()}/e/${event.slug}`,
         giftsUrl: `${siteUrl()}${sendGiftsPath(event.slug, null, send.gifts, send.content.giftsVia)}`,
         send,
@@ -1939,16 +1952,19 @@ interface EventChange {
  * One guest's email about a change, for sending and for the host's preview.
  * A meal train's address goes only to guests who signed up for a day
  * (withAddressFor in signups.ts), so a place change on a meal train reaches
- * only them: null when nothing this guest can see changed.
+ * only them: null when nothing this guest can see changed. A guest who
+ * can't see the full address yet hears that it changed, not what it is.
  */
 export function eventChangeEmail(
   change: EventChange,
-  guest: { name: string; token: string; signedUp: boolean },
+  guest: { name: string; token: string; rsvp_status: string; signedUp: boolean },
 ): { subject: string; html: string } | null {
   const what = change.parts.map((p) => PART_LABELS[p].toLowerCase());
   const subject = `New ${what.length === 1 ? what[0] : `${what.slice(0, -1).join(", ")} and ${what[what.length - 1]}`}: ${change.after.title}`;
-  const before = withAddressFor(change.before, guest.signedUp);
-  const after = withAddressFor(change.after, guest.signedUp);
+  const before = eventForGuest(change.before, guest);
+  const after = eventForGuest(change.after, guest);
+  const seesAddress = seesFullAddress(change.after, { isHost: false, guestStatus: guest.rsvp_status });
+  const addressWaits = privateDetailsHidden({ ...change.after, video_url: null }, seesAddress);
   // Only the parts this guest can see: a meal train's place is for helpers.
   const parts = change.parts.filter(
     (part) => part !== "place" || guest.signedUp || !hidesAddressUntilSignup(change.after.event_type),
@@ -1964,7 +1980,10 @@ export function eventChangeEmail(
       changes: parts.map((part) => ({
         label: PART_LABELS[part],
         before: describePart(before, part),
-        after: describePart(after, part),
+        after:
+          part === "place" && addressWaits
+            ? [eventLocationText(after), "The full address shows on your invitation once you RSVP."].filter(Boolean).join(". ")
+            : describePart(after, part),
       })),
       rsvpUrl: guestRsvpUrl(change.after.slug, guest.token),
       calendarUrl: newTime ? googleCalendarUrl(after, `${siteUrl()}/e/${change.after.slug}`) : null,
@@ -1977,7 +1996,7 @@ export function eventChangeEmail(
 export async function sendEventChangeEmails(
   opts: EventChange & {
     replyTo: string | null;
-    guests: ({ name: string; token: string; signedUp: boolean } & PushGuest)[];
+    guests: ({ name: string; token: string; rsvp_status: string; signedUp: boolean } & PushGuest)[];
   },
 ): Promise<{ sent: number; emails: number; error: string | null }> {
   const emails = opts.guests.flatMap((guest) => {
@@ -2064,6 +2083,28 @@ export async function sendSignupRemovedEmails(opts: {
   );
 }
 
+/** The day-before reminder as one guest gets it, for the send and the app's preview. */
+export function dayBeforeReminderEmail(
+  event: EventDetails,
+  hostName: string,
+  guest: { name: string; token: string; signups: string[] },
+): { subject: string; html: string } {
+  const shown = withAddressFor(event, guest.signups.length > 0);
+  return {
+    subject: dayBeforeSubject(event.title),
+    html: dayBeforeReminderHtml({
+      guestName: guest.name,
+      hostName,
+      event: eventEmailDetails(shown),
+      rsvpUrl: guestRsvpUrl(event.slug, guest.token),
+      calendarUrl: googleCalendarUrl(shown, `${siteUrl()}/e/${event.slug}`),
+      icsUrl: calendarFileUrl(event.slug, guest.token),
+      signups: guest.signups,
+      note: event.day_before_note,
+    }),
+  };
+}
+
 /**
  * The day before the event, to everyone going. Returns how many were sent,
  * and the addresses whose email certainly didn't go (notTaken).
@@ -2075,26 +2116,12 @@ export async function sendDayBeforeReminders(opts: {
   replyTo: string | null;
   guests: ({ name: string; token: string; signups: string[] } & PushGuest)[];
 }): Promise<{ sent: number; unsent: string[] }> {
-  const eventUrl = `${siteUrl()}/e/${opts.event.slug}`;
   const { sent, unsent } = await sendGuestEmails(
-    opts.guests.map((guest) => {
-      const event = withAddressFor(opts.event, guest.signups.length > 0);
-      return {
-        to: guest.email,
-        profile_id: guest.profile_id,
-        subject: `Tomorrow: ${opts.event.title}`,
-        html: dayBeforeReminderHtml({
-          guestName: guest.name,
-          hostName: opts.hostName,
-          event: eventEmailDetails(event),
-          rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
-          calendarUrl: googleCalendarUrl(event, eventUrl),
-          icsUrl: calendarFileUrl(opts.event.slug, guest.token),
-          signups: guest.signups,
-          note: opts.event.day_before_note,
-        }),
-      };
-    }),
+    opts.guests.map((guest) => ({
+      to: guest.email,
+      profile_id: guest.profile_id,
+      ...dayBeforeReminderEmail(opts.event, opts.hostName, guest),
+    })),
     { ...opts, push: { notice: dayBeforePush(opts.event, formatEventTime(opts.event)), kind: "day_before" } },
   );
   return { sent, unsent };

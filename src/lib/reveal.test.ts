@@ -163,6 +163,23 @@ test("a card with nothing hidden counts every gift, except on items another list
   assert.equal(revealedGifts, 0);
 });
 
+test("a card counts an item another list hides once its gift is revealed", () => {
+  const card = (created_at: string, extra = {}) =>
+    cardGiftCounts([cardItem("mittens", [gift({ created_at })], extra)], {
+      hiddenItemIds: new Set(["mittens"]),
+      hiddenItemReveals: reveals(),
+      now: afterChristmas,
+    });
+  assert.equal(card("2026-12-20T09:00:00Z").progress.gifted, 1);
+  assert.equal(card("2026-12-28T09:00:00Z").progress.gifted, 0);
+  // This list hides nothing itself, so it has no hidden gifts to announce.
+  assert.equal(card("2026-12-20T09:00:00Z").revealedGifts, 0);
+  // An item the owner bought counts as covered only by a revealed gift.
+  const bought = { is_parent_purchased: true };
+  assert.equal(card("2026-12-20T09:00:00Z", bought).progress.covered, 1);
+  assert.equal(card("2026-12-28T09:00:00Z", bought).progress.boughtByYou, 1);
+});
+
 test("reveal dates are formatted in UTC, with the year only when it isn't this one", () => {
   assert.equal(formatRevealDate("2026-12-26", "2026-11-12"), "Dec 26");
   assert.equal(formatRevealDate("2027-01-01", "2026-11-12"), "Jan 1, 2027");

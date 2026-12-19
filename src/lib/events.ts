@@ -11,6 +11,7 @@ import type { GuestHistoryEntry } from "./guest-history";
 import type { GuestGift } from "./guest-gifts";
 import type { AddressAudience } from "./exchange-addresses";
 import type { GuestMessage } from "./guest-messages";
+import type { RsvpChange } from "./rsvp-changes";
 
 /** Every event type: the occasions in src/lib/occasions.ts, in order. */
 export const EVENT_TYPES = OCCASION_IDS;
@@ -77,6 +78,11 @@ export interface EventDetails {
    * who are in (withPrivateDetailsFor in src/lib/event-rsvp-rules.ts).
    */
   hide_address?: boolean;
+  /**
+   * With hide_address on, invited guests see them only once they've answered
+   * (addressViewers in src/lib/event-rsvp-rules.ts).
+   */
+  address_after_rsvp?: boolean;
   email_host_on_rsvp: boolean;
   /**
    * Keep emailing guest addresses that bounced. Off: Regibee stops after
@@ -106,6 +112,9 @@ export interface EventDetails {
   rsvp_reminder_days?: number | null;
   /** The host's own words for that reminder (SendContent), or null for the latest invitation's look. */
   rsvp_reminder_content?: unknown;
+  /** Ids of the guests the host left out of that reminder, and of the day-before one (automaticGuests in src/lib/message-timeline.ts). */
+  rsvp_reminder_skip?: string[] | null;
+  day_before_skip?: string[] | null;
   /** The timeline's suggestions the host turned down (src/lib/message-timeline.ts). */
   dismissed_suggestions?: string[] | null;
   /** The reply-by date that reminder last went out for. */
@@ -206,6 +215,11 @@ export interface EventGuest {
    */
   message?: GuestMessage | null;
   responded_at: string | null;
+  /**
+   * On the host's page only: each time a host set this guest's RSVP, oldest
+   * first (src/lib/rsvp-changes.ts). Missing from older servers.
+   */
+  rsvp_changes?: RsvpChange[];
   invited_at: string | null;
   reminded_at: string | null;
   /** When the guest was last sent a save the date (src/lib/event-sends.ts). Missing from older servers. */

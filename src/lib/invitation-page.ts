@@ -46,6 +46,7 @@ import {
   isRequest,
   joinMode,
   privateDetailsHidden,
+  seesFullAddress,
   rsvpClosedReason,
   spotsLeft,
   withPrivateDetailsFor,
@@ -521,10 +522,13 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
   const signedUp = signupRows.some((row) => row.mine);
   const forSignup = withAddressFor(event, signedUp);
   const addressHidden = forSignup !== event && Boolean(event.location_name || event.location_address);
-  // The host can hide the address and the link for joining online from
-  // anyone who isn't in. They're taken out here, so they never leave the server.
-  const shown = withPrivateDetailsFor(forSignup, viewerIsIn);
-  const detailsHidden = privateDetailsHidden(forSignup, viewerIsIn);
+  // The host can hide the full address and the link for joining online. They're
+  // taken out here, so they never leave the server.
+  const seesAddress = seesFullAddress(event, { isHost: viewerIsHost, guestStatus: linkGuest?.rsvp_status ?? null });
+  const shown = withPrivateDetailsFor(forSignup, seesAddress);
+  const detailsHidden = privateDetailsHidden(forSignup, seesAddress);
+  // Answering is all it takes for an invited guest, or for anyone when the link is open to all.
+  const addressAfterRsvp = linkGuest ? !request : joinMode(event) === "open";
   const mealTrain = hidesAddressUntilSignup(event.event_type);
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
@@ -558,6 +562,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
       : null,
     addressHidden,
     detailsHidden,
+    addressAfterRsvp,
     updates,
     santa:
       giftee && exchange

@@ -260,6 +260,90 @@ test("a gift on two hidden lists waits while the other list has an event coming"
   await db.from("events").delete().in("id", [party.id, next.id]);
 });
 
+test("a list that shows everything shows a gift once the hidden list it's shared with reveals it", async ({ page, request }) => {
+  const maya = await createAccount("Maya Owner");
+  // The scarf and the mittens are on her Christmas list, which hides gifts,
+  // and on her everyday list, which doesn't.
+  const { registry: christmas, item: scarf } = await createWishlist(maya.id, {
+    settings: { gift_visibility: "hidden", hide_reservations: true },
+  });
+  const { registry: everyday, item: lamp } = await createWishlist(maya.id, {
+    settings: { gift_visibility: "full", hide_reservations: false },
+  });
+  const { data: mittens, error: itemError } = await db
+    .from("registry_items")
+    .insert({ registry_id: christmas.id, title: "Mittens", price: 20, quantity_needed: 1 })
+    .select("id")
+    .single();
+  if (itemError) throw itemError;
+  await db.from("registry_items").update({ title: "Reading lamp" }).eq("id", lamp.id);
+  const { error: placeError } = await db.from("registry_item_placements").insert([
+    { item_id: scarf.id, registry_id: everyday.id, added_by: maya.id },
+    { item_id: mittens.id, registry_id: everyday.id, added_by: maya.id },
+  ]);
+  if (placeError) throw placeError;
+
+  const day = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+  const { event: party } = await createExchangeEvent(maya.id, [{ name: "Gus", email: uniqueEmail("gus") }]);
+  const { error: linkError } = await db
+    .from("event_registries")
+    .insert({ event_id: party.id, registry_id: christmas.id, linked_by: maya.id });
+  if (linkError) throw linkError;
+  // The scarf's gift is from before the party, and the mittens' from after it.
+  const { data: gifts, error: giftError } = await db
+    .from("purchases")
+    .insert([
+      { registry_item_id: scarf.id, buyer_name: "Glinda Guest", status: "purchased", quantity: 1, created_at: day(-6) },
+      { registry_item_id: mittens.id, buyer_name: "Newt Newcomer", status: "purchased", quantity: 1, created_at: day(0) },
+    ])
+    .select("id, buyer_name");
+  if (giftError) throw giftError;
+  await db.from("registry_items").update({ quantity_fulfilled: 1 }).in("id", [scarf.id, mittens.id]);
+  const giftFrom = (name: string) => gifts.find((gift) => gift.buyer_name === name)!.id as string;
+
+  // Fixing a gift the way the phone app does.
+  const { apiUrl, anonKey } = localSupabase();
+  const own = createClient(apiUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: session, error: ownError } = await own.auth.signInWithPassword({ email: maya.email, password: maya.password });
+  if (ownError) throw ownError;
+  const fix = async (giftId: string, changes: Record<string, unknown> = {}) => {
+    const response = await request.post("/api/app/action", {
+      headers: { Authorization: `Bearer ${session.session.access_token}` },
+      data: { action: "registry.updateGift", args: [giftId, everyday.id, { name: "Glinda Goode", email: "", note: "", ...changes }] },
+    });
+    return ((await response.json()) as { result: { error?: string; success?: true } }).result;
+  };
+  const gone = "This gift isn't on the list anymore.";
+
+  // Before the party, the everyday list gives nothing away.
+  await signIn(page, maya);
+  await page.goto(`/dashboard/registry/${everyday.id}`);
+  await expect(page.getByRole("heading", { name: scarf.title })).toBeVisible();
+  await expect(page.getByText("Glinda Guest")).toHaveCount(0);
+  await expect(page.getByText("Newt Newcomer")).toHaveCount(0);
+  await page.goto("/dashboard/lists");
+  await expect(page.getByText("0 of 3 gifted")).toBeVisible();
+  expect((await fix(giftFrom("Glinda Guest"))).error).toBe(gone);
+
+  // Once it's over, the scarf's gift shows there too. The mittens' doesn't.
+  await db.from("events").update({ event_date: day(-2).slice(0, 10), created_at: day(-30) }).eq("id", party.id);
+  await page.goto(`/dashboard/registry/${everyday.id}`);
+  await expect(page.getByText("Gifted by Glinda Guest")).toBeVisible();
+  await expect(page.getByText("Newt Newcomer")).toHaveCount(0);
+  await page.goto(`/dashboard/registry/${everyday.id}?tab=purchases`);
+  await expect(page.getByText("Glinda Guest").first()).toBeVisible();
+  await expect(page.getByText("Newt Newcomer")).toHaveCount(0);
+  await page.goto("/dashboard/lists");
+  await expect(page.getByText("1 of 3 gifted")).toBeVisible();
+
+  // She can fix the name on the gift she sees, not its day, and nothing on the other.
+  expect((await fix(giftFrom("Newt Newcomer"))).error).toBe(gone);
+  expect((await fix(giftFrom("Glinda Guest"), { givenAt: day(-10) })).error).toContain("hidden from you");
+  expect((await fix(giftFrom("Glinda Guest"))).success).toBe(true);
+  // The daily job reads every past event, and other tests run it.
+  await db.from("events").delete().eq("id", party.id);
+});
+
 test("a child's list, and a list someone else pasted, keep showing reservations", async ({ browser }) => {
   const parent = await createAccount("Pat Parent");
   const other = await createAccount("Oz Other");

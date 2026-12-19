@@ -32,7 +32,7 @@ test("an owner makes a baby registry, sees it on the dashboard, and adds, change
   await nameField.fill(title);
   await page.getByRole("button", { name: "Create registry" }).click();
   await page.waitForURL(/\/dashboard\/registry\/[0-9a-f-]{36}$/);
-  const registryId = page.url().split("/dashboard/registry/")[1];
+  const registryId = new URL(page.url()).pathname.split("/dashboard/registry/")[1];
   const { data: registry } = await db
     .from("registries")
     .select("owner_id, title, registry_type, is_public, is_private, slug")
@@ -47,7 +47,7 @@ test("an owner makes a baby registry, sees it on the dashboard, and adds, change
   await expect(page.getByText(title)).toBeVisible();
   await expect(page.getByRole("heading", { name: "No gift lists yet" })).toHaveCount(0);
   await page.getByText(title).click();
-  await page.waitForURL(`**/dashboard/registry/${registryId}`);
+  await page.waitForURL((url) => url.pathname === `/dashboard/registry/${registryId}`);
 
   // An item added by hand.
   const addItem = page.getByRole("button", { name: "Add Item" }).first();
@@ -79,7 +79,7 @@ test("an owner makes a baby registry, sees it on the dashboard, and adds, change
   await expect(guestPage.getByRole("link", { name: "Edit list" })).toHaveCount(0);
   await page.goto(`/r/${registry!.slug}`);
   await page.getByRole("link", { name: "Edit list" }).click();
-  await page.waitForURL(`**/dashboard/registry/${registryId}`);
+  await page.waitForURL((url) => url.pathname === `/dashboard/registry/${registryId}`);
   await waitForReact(page.getByRole("button", { name: "Add Item" }).first());
 
   // The owner changes its name and price.

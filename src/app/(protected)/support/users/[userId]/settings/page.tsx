@@ -33,6 +33,7 @@ export default async function SupportAccountSettingsPage({ params }: { params: P
         giftEmails={data.giftEmails ?? "instant"}
         shippingAddress={data.shippingAddress ?? null}
         email={data.email}
+        hasPassword={data.hasPassword}
         readOnly
       />
     </SupportSubpage>

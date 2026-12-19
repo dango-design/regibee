@@ -1,0 +1,21 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["34UW2H8L2S.com.regibee.app"],
+        "components": [
+          { "/": "/e/*/calendar", "exclude": true, "comment": "An event's calendar file, which Safari gives to the Calendar app." },
+          { "/": "/r/*" },
+          { "/": "/e/*" },
+          { "/": "/u/*" },
+          { "/": "/group-gift/*" },
+          { "/": "/invite/*" },
+          { "/": "/host-invite/*" },
+          { "/": "/follow-invite/*" },
+          { "/": "/list-request/*" },
+          { "/": "/address-request/*" }
+        ]
+      }
+    ]
+  }
+}
