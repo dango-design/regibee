@@ -56,6 +56,15 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-19",
+    size: "big",
+    icon: "checklist",
+    title: "Plan your event with your co-hosts",
+    body: "\"Start planning\" on an event's Overview adds a Planning tab only hosts see: a theme, the places you're considering, to-dos, supplies, a schedule and costs.",
+    // The app has no Planning tab yet.
+    app: false,
+  },
+  {
     date: "2026-12-18",
     size: "big",
     icon: "friends",

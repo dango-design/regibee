@@ -207,6 +207,8 @@ function EventHostScreen({
   };
 
   const content: Record<EventTab, ReactNode> = {
+    // The website has a mock of a Planning tab. The app has none yet.
+    planning: null,
     overview: (
       <OverviewPanel
         data={data}

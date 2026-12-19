@@ -13,6 +13,7 @@ import type { GroupEvent, GroupSummary } from "./groups";
 import type { PickableList } from "./list-look";
 import type { RsvpQuestion } from "./rsvp-questions";
 import type { HostSignupRow, SignupSheet } from "./signups";
+import type { EventPlanPage } from "./event-planning";
 import type { CoHostRole, EventHostRole } from "./event-host-roles";
 import type { EmailColors } from "./email-font";
 import type { EventEmailDetails, EventSendSummary, SendContext, SendGifts } from "./event-sends";
@@ -164,6 +165,11 @@ export interface EventPageData {
   /** People asked to make a list for the event who haven't yet. */
   listRequests: PendingListRequest[];
   signupSheet: { sheet: SignupSheet; rows: HostSignupRow[] } | null;
+  /**
+   * The hosts' plan (src/lib/event-planning.ts), or null until a host starts
+   * one. Only hosts ever get it. Missing from older servers.
+   */
+  plan?: EventPlanPage | null;
   /**
    * What the guests' details can say about gifts: whether some are hidden
    * from this host, and whether they see every list (src/lib/guest-gifts.ts).

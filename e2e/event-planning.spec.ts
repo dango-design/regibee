@@ -1,0 +1,204 @@
+// The hosts' Planning tab: starting a plan, what's added is saved, a supply
+// that asks guests gets a row on the sign-up sheet, a picked place goes on
+// the invitation only when the host says so, and a co-host who can only view
+// changes nothing.
+
+import { randomUUID } from "node:crypto";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./test";
+import { createAccount, db, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { waitForEmail } from "./mailbox";
+
+/** A baby shower with one guest who's coming and hasn't been sent the invitation. */
+async function createShower(hostId: string) {
+  const id = uniqueId();
+  const { data: event, error } = await db
+    .from("events")
+    .insert({
+      owner_id: hostId,
+      slug: `e2e-planning-${id}`,
+      title: `Baby shower ${id}`,
+      event_type: "baby_shower",
+      // Next month, so nothing here is about a day that has passed.
+      event_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+      start_time: "14:00",
+      time_zone: "America/Los_Angeles",
+      location_name: "Glinda's house",
+      location_address: "1 Yellow Brick Rd\nSan Jose, CA 95131",
+    })
+    .select("id, slug")
+    .single();
+  if (error) throw error;
+  const email = uniqueEmail("gail");
+  const { data: guest, error: guestError } = await db
+    .from("event_guests")
+    .insert({ event_id: event.id, name: "Gail Guest", email, token: randomUUID().replace(/-/g, ""), rsvp_status: "yes" })
+    .select("id")
+    .single();
+  if (guestError) throw guestError;
+  return { event, guest: { id: guest.id as string, email } };
+}
+
+async function planRows(eventId: string) {
+  const { data } = await db.from("event_plan_rows").select("id, kind, data").eq("event_id", eventId);
+  return (data ?? []) as { id: string; kind: string; data: Record<string, unknown> }[];
+}
+
+/** Opens a part of the Planning tab. */
+async function openPart(page: Page, name: string) {
+  const button = page.getByRole("navigation", { name: "Planning" }).getByRole("button", { name: new RegExp(`^${name}`) });
+  await waitForReact(button);
+  await button.click();
+}
+
+/** Waits until the tab says its last change is saved. */
+const saved = (page: Page) => expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+
+/** Adds a supply under a new section. */
+async function addSupply(page: Page, section: string, name: string) {
+  await openPart(page, "Supplies");
+  await page.getByRole("textbox", { name: "Add a section, like Decorations" }).fill(section);
+  await page.getByRole("button", { name: "Add section" }).click();
+  await page.getByRole("textbox", { name: `Add to ${section}` }).fill(name);
+  await page.getByRole("textbox", { name: `Add to ${section}` }).press("Enter");
+  await expect(page.getByRole("checkbox", { name: `Got ${name}` })).toBeVisible();
+}
+
+test("a host starts a plan, and a supply and its to-do are still there after a reload", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const { event } = await createShower(host.id);
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}`);
+
+  // No plan yet, so no tab. The Overview offers one.
+  await expect(page.getByRole("link", { name: "Planning" })).toHaveCount(0);
+  const start = page.getByRole("button", { name: "Start planning" });
+  await waitForReact(start);
+  await start.click();
+  await expect(page).toHaveURL(/tab=planning/);
+  await expect(page.getByText("Only hosts see this tab.")).toBeVisible();
+
+  await addSupply(page, "Seating", "Folding chairs");
+  await page.getByRole("button", { name: "More actions for Folding chairs" }).click();
+  await page.getByRole("menuitem", { name: "Add a to-do for this" }).click();
+  // The to-do opens to be filled in, already linked to the supply.
+  await page.getByRole("button", { name: "Me", exact: true }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await saved(page);
+
+  const rows = await planRows(event.id);
+  const supply = rows.find((row) => row.kind === "supply")!;
+  const todo = rows.find((row) => row.kind === "todo")!;
+  expect(supply.data).toMatchObject({ label: "Folding chairs", group: "Seating", got: false });
+  expect(todo.data).toMatchObject({ label: "Get the folding chairs", supplyIds: [supply.id], who: [`host:${host.id}`] });
+
+  await page.reload();
+  await openPart(page, "To-dos");
+  const row = page.getByRole("listitem").filter({ hasText: "Get the folding chairs" });
+  await expect(row.getByRole("button", { name: "Folding chairs", exact: true })).toBeVisible();
+  // Ticking it offers to mark the supply as got.
+  await row.getByRole("checkbox", { name: "Get the folding chairs is done" }).click({ force: true });
+  await page.getByRole("button", { name: "Mark as got" }).click();
+  await saved(page);
+  expect((await planRows(event.id)).find((r) => r.kind === "supply")!.data).toMatchObject({ got: true });
+});
+
+test("asking guests for a supply puts it on the sign-up sheet, and taking it back emails whoever signed up", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const { event, guest } = await createShower(host.id);
+  const { error } = await db.from("event_plans").insert({ event_id: event.id });
+  if (error) throw error;
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=planning`);
+
+  await addSupply(page, "Shade", "Pop-up canopy");
+  await page.getByRole("button", { name: "More actions for Pop-up canopy" }).click();
+  await page.getByRole("menuitem", { name: "Ask guests to bring it" }).click();
+  await saved(page);
+
+  // The event gets a sign-up sheet with the supply's row, and its tab.
+  const { data: items } = await db.from("signup_items").select("id, label, needed").eq("event_id", event.id);
+  expect(items).toEqual([{ id: expect.any(String), label: "Pop-up canopy", needed: 1 }]);
+  expect((await planRows(event.id))[0].data).toMatchObject({ askGuests: true, signupItemId: items![0].id });
+  await expect(page.getByRole("link", { name: "Sign-ups" })).toBeVisible();
+  await expect(page.getByText("Guests · 0 of 1")).toBeVisible();
+
+  // A guest takes it. The supply's row then names them.
+  const claimed = await db.from("signup_claims").insert({ item_id: items![0].id, guest_id: guest.id, note: null });
+  expect(claimed.error).toBeNull();
+  await page.reload();
+  await openPart(page, "Supplies");
+  await expect(page.getByText("Gail Guest · 1 of 1")).toBeVisible();
+
+  // Taking it off the sheet asks first, and says who hears about it.
+  await page.getByRole("button", { name: "More actions for Pop-up canopy" }).click();
+  await page.getByRole("menuitem", { name: "Stop asking guests" }).click();
+  const dialog = page.getByRole("dialog", { name: /^Stop asking guests/ });
+  await expect(dialog).toContainText("Gail Guest signed up for it. They'll get an email.");
+  await dialog.getByRole("button", { name: "Stop asking" }).click();
+  await saved(page);
+
+  const { data: left } = await db.from("signup_items").select("id").eq("event_id", event.id);
+  expect(left).toEqual([]);
+  expect((await planRows(event.id))[0].data).toMatchObject({ askGuests: false, signupItemId: null });
+  const email = await waitForEmail(guest.email, /^Change to your sign-up/);
+  expect(email.html).toContain("Pop-up canopy");
+});
+
+test("a picked place goes on the invitation only when the host says so", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const { event } = await createShower(host.id);
+  const { error } = await db.from("event_plans").insert({ event_id: event.id });
+  if (error) throw error;
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=planning`);
+
+  await openPart(page, "Place");
+  await page.getByRole("textbox", { name: "Add a place" }).fill("The community hall");
+  await page.getByRole("textbox", { name: "Add a place" }).press("Enter");
+  await page.getByRole("textbox", { name: "Address" }).fill("200 Poppy Lane, San Jose");
+  await page.getByRole("spinbutton", { name: "Fits about" }).fill("60");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Pick this place" }).click();
+  await saved(page);
+
+  // Picked on the plan. The invitation still has the old place.
+  await expect(page.getByText("The invitation says Glinda's house.")).toBeVisible();
+  const before = await db.from("events").select("location_name").eq("id", event.id).single();
+  expect(before.data?.location_name).toBe("Glinda's house");
+
+  await page.getByRole("button", { name: "Put it on the invitation" }).click();
+  await expect(page.getByText("Picked, and on the invitation")).toBeVisible();
+  const after = await db.from("events").select("location_name, location_address, location_place_id").eq("id", event.id).single();
+  expect(after.data).toEqual({ location_name: "The community hall", location_address: "200 Poppy Lane, San Jose", location_place_id: null });
+});
+
+test("a co-host who can only view sees the plan and can't change it", async ({ page }) => {
+  const owner = await createAccount("Olive Owner");
+  const viewer = await createAccount("Vic Viewer");
+  const { event } = await createShower(owner.id);
+  const supplyId = randomUUID();
+  expect((await db.from("event_plans").insert({ event_id: event.id, supply_groups: ["Seating"] })).error).toBeNull();
+  expect(
+    (
+      await db.from("event_plan_rows").insert([
+        { id: supplyId, event_id: event.id, kind: "supply", position: 0, data: { group: "Seating", label: "Folding chairs", who: `host:${owner.id}` } },
+        { id: randomUUID(), event_id: event.id, kind: "todo", position: 0, data: { label: "Book the rentals", supplyIds: [supplyId], who: [`host:${viewer.id}`] } },
+      ])
+    ).error,
+  ).toBeNull();
+  expect((await db.from("event_hosts").insert({ event_id: event.id, user_id: viewer.id, role: "view" })).error).toBeNull();
+
+  await signIn(page, viewer);
+  await page.goto(`/dashboard/events/${event.id}?tab=planning`);
+  // The summary names what's theirs, and leads to the other parts.
+  await expect(page.getByRole("button", { name: /To do\s*Book the rentals/ })).toBeVisible();
+  await openPart(page, "Supplies");
+  await expect(page.getByText("Folding chairs")).toBeVisible();
+  // Whoever has it shows by name, and nothing there can be used.
+  await expect(page.getByText("Olive Owner", { exact: true })).toBeVisible();
+  // The list is there with nothing in it to click or type in (src/components/read-only.tsx).
+  await expect(page.locator("[inert]").getByRole("checkbox", { name: "Got Folding chairs" })).toBeAttached();
+  await expect(page.locator("[inert]").getByRole("textbox", { name: "Add to Seating" })).toBeAttached();
+  expect(await page.getByRole("checkbox", { name: "Got Folding chairs" }).evaluate((box) => box.closest("[inert]") !== null)).toBe(true);
+});

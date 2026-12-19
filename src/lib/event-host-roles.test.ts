@@ -219,3 +219,13 @@ test("messages and comments take managing the guests, and sign-ups take editing"
   assert.doesNotMatch(comments, /getEventForManager\(/);
   assert.match(comments, /getEventForGuestManager\(/);
 });
+
+test("changing the plan takes editing", () => {
+  const planning = actionSource("event-planning");
+  assert.equal((planning.match(/getEventForManager\(/g) ?? []).length, (planning.match(/!found\.canEdit/g) ?? []).length);
+  // Every action there goes through that one check.
+  const actions = planning.split(/^export async function /m).slice(1);
+  assert.equal(actions.length, 3);
+  for (const action of actions) assert.match(action, /await requireHost\(eventId\)/);
+});
+

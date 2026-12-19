@@ -8,6 +8,7 @@ export type EventTab =
   | "overview"
   | "guests"
   | "messages"
+  | "planning"
   | "signups"
   | "gifts"
   | "exchange"
@@ -18,6 +19,7 @@ export const EVENT_TAB_LABELS: Record<EventTab, string> = {
   overview: "Overview",
   guests: "Guests",
   messages: "Messages",
+  planning: "Planning",
   signups: "Sign-ups",
   gifts: "Gifts",
   exchange: "Gift exchange",
@@ -37,15 +39,18 @@ export interface EventTabContext {
   exchange: boolean;
   /** Comments are on. */
   comments: boolean;
+  /** A host has started the event's plan (src/lib/event-planning.ts). The phone app has no Planning tab yet and sends none. */
+  planning?: boolean;
 }
 
 /**
- * The tabs an event shows, in order. Sign-ups and Gift exchange get a tab once
- * the host adds one. An event without gifts, like a game night, has no Gifts
+ * The tabs an event shows, in order. Planning, Sign-ups and Gift exchange get
+ * a tab once the host adds one. An event without gifts, like a game night, has no Gifts
  * tab until the host adds some: its Overview offers them instead.
  */
 export function eventTabs(context: EventTabContext): EventTab[] {
   const tabs: EventTab[] = ["overview", "guests", "messages"];
+  if (context.planning) tabs.push("planning");
   if (context.signups) tabs.push("signups");
   if (context.gifts) tabs.push("gifts");
   if (context.exchange) tabs.push("exchange");

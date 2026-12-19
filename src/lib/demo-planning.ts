@@ -1,0 +1,168 @@
+// Made-up data for the Planning tab on the demo's baby shower
+// (src/components/event-planning-panel.tsx), for its story. Glinda and
+// Dorothy plan the shower, Remi & Max co-host, and two guests help. The demo
+// names people by their names alone, with no accounts behind them.
+
+import { addDays } from "@/lib/demo-data";
+import { newSupply, newTodo, signupAsk, type EventPlan, type Supply, type Todo } from "@/lib/event-planning";
+import { scenePicture } from "@/lib/event-scenes";
+import type { SignupSheetWithRows } from "@/lib/signups";
+
+const GLINDA = "Glinda Upland";
+const DOROTHY = "Dorothy Gale";
+const ME = "Remi & Max";
+
+/** The place the demo's shower starts at. Picking another one changes the event's. */
+export const DEMO_PLAN_PLACE = "Glinda's house";
+
+/** Who took the rows the plan starts out asking guests for, by the plan row's id: Oz (s2) and Taylor (s4). */
+const TAKEN: Record<string, { guest: string; note: string | null }[]> = {
+  canopy: [{ guest: "s2", note: "The big blue one" }],
+  setup: [{ guest: "s4", note: null }],
+};
+
+/** The sign-up row a demo supply or to-do gets, as the panel names it with no server (withLocalSignups). */
+const signupId = (rowId: string) => `signup-${rowId}`;
+
+/**
+ * The demo's sign-up sheet with a row for each supply and to-do that asks
+ * guests, as the server keeps a real one (applyPlanChanges). Rows the plan
+ * didn't make stay as they are.
+ */
+export function demoPlanSignup(eventId: string, today: string, plan: EventPlan, sheet: SignupSheetWithRows | null): SignupSheetWithRows {
+  const at = `${today}T12:00:00Z`;
+  const base = sheet ?? { sheet: { event_id: eventId, title: "Help out", note: null, created_at: at, updated_at: at }, items: [], claims: [] };
+  const asked = [
+    ...plan.supplies.filter((s) => s.askGuests).map((s) => ({ id: signupId(s.id), ...signupAsk("supply", { ...s }) })),
+    ...plan.todos.filter((t) => t.askGuests).map((t) => ({ id: signupId(t.id), ...signupAsk("todo", { ...t }) })),
+  ];
+  const wanted = new Set(asked.map((row) => row.id));
+  const own = (id: string) => id.startsWith("signup-");
+  const had = new Map(base.items.map((item) => [item.id, item]));
+  const order = base.items.reduce((max, item) => Math.max(max, item.sort_order), -1) + 1;
+  return {
+    sheet: base.sheet,
+    items: [
+      ...base.items.filter((item) => !own(item.id) || wanted.has(item.id)).map((item) => {
+        const row = asked.find((a) => a.id === item.id);
+        return row ? { ...item, label: row.label, needed: row.needed } : item;
+      }),
+      ...asked
+        .filter((row) => !had.has(row.id))
+        .map((row, i) => ({ id: row.id, event_id: eventId, label: row.label, needed: row.needed, slot_date: null, sort_order: order + i, created_at: at })),
+    ],
+    claims: [
+      ...base.claims.filter((claim) => !own(claim.item_id) || wanted.has(claim.item_id)),
+      // The rows the demo starts with come with the guests who took them.
+      ...asked
+        .filter((row) => !had.has(row.id) && !sheet)
+        .flatMap((row) => (TAKEN[row.id.slice("signup-".length)] ?? []).map((claim) => ({ item_id: row.id, guest_id: claim.guest, note: claim.note, created_at: at }))),
+    ],
+  };
+}
+
+export function demoPlan(today: string, eventDate: string | null): EventPlan {
+  const day = eventDate ?? addDays(today, 28);
+  const supply = (id: string, group: string, label: string, more: Partial<Supply> = {}): Supply => ({
+    ...newSupply(group, label, id),
+    ...more,
+    signupItemId: more.askGuests ? signupId(id) : null,
+  });
+  const todo = (id: string, label: string, more: Partial<Todo> = {}): Todo => ({
+    ...newTodo(label, id),
+    ...more,
+    signupItemId: more.askGuests ? signupId(id) : null,
+  });
+  return {
+    theme: {
+      name: "Forest woodland",
+      colors: ["#8fa98f", "#f3ead8", "#c8743c", "#6b4a32"],
+      note: "Foxes, deer and greenery. Sage and cream balloons, wood and wicker.",
+      pictures: [
+        { id: "p1", src: scenePicture("paper-woodland", "wide"), caption: "Paper animals for the cake table", link: null },
+        { id: "p2", src: scenePicture("paper-woodland", "tall"), caption: "Greens and browns", link: null },
+        { id: "p3", src: null, caption: "Balloon arch in sage and cream", link: "https://example.com/balloon-arch" },
+        { id: "p4", src: null, caption: "Fox cookies", link: "https://example.com/fox-cookies" },
+      ],
+    },
+    venues: [
+      {
+        id: "v1",
+        name: DEMO_PLAN_PLACE,
+        address: "",
+        link: null,
+        fits: 30,
+        cost: null,
+        paidBy: null,
+        details: "Backyard and living room. 1 bathroom. Street parking. Needs a canopy if it rains.",
+        comesWith: [],
+      },
+      {
+        id: "v2",
+        name: "The community hall",
+        address: "200 Poppy Lane, Emerald City",
+        link: "https://example.com/community-hall",
+        fits: 60,
+        cost: 150,
+        paidBy: null,
+        details: "2 bathrooms and a kitchen. Food and drinks allowed. 6 hours.",
+        comesWith: ["chairs", "tables"],
+      },
+      {
+        id: "v3",
+        name: "Dorothy's farmhouse",
+        address: "",
+        link: null,
+        fits: 10,
+        cost: null,
+        paidBy: null,
+        details: "Big porch. Parking on the lawn. An hour's drive for most guests.",
+        comesWith: ["tables"],
+      },
+    ],
+    pickedVenue: "v1",
+    todos: [
+      todo("decide", "Decide where to have it", { who: [GLINDA, DOROTHY], due: addDays(today, -2), status: "doing", priority: "high" }),
+      todo("book", "Book the rentals", { who: [GLINDA], due: addDays(day, -14), priority: "high", supplyIds: ["chairs", "tables", "heaters"] }),
+      todo("cake", "Order the cake", { who: [DOROTHY], due: addDays(day, -7), supplyIds: ["cake"], note: "Woodland theme, for 15" }),
+      todo("decor", "Buy the decorations", { who: [DOROTHY], status: "doing", supplyIds: ["balloons", "garland"] }),
+      todo("playlist", "Make a playlist", { who: [ME], due: addDays(day, -3), priority: "low" }),
+      todo("setup", "Set up", { askGuests: true, needed: 3 }),
+      todo("cleanup", "Clean up", { askGuests: true, needed: 3 }),
+      todo("parking", "Send the parking note", { who: [GLINDA], status: "done" }),
+    ],
+    supplies: [
+      supply("chairs", "Place and rentals", "Folding chairs", { quantity: 6, perGuest: true, source: "rent" }),
+      supply("tables", "Place and rentals", "Folding tables", { quantity: 3, source: "rent" }),
+      supply("heaters", "Place and rentals", "Patio heaters", { quantity: 2, source: "rent" }),
+      supply("canopy", "Place and rentals", "Pop-up canopy", { quantity: 2, source: "borrow", askGuests: true }),
+      supply("balloons", "Decorations", "Sage and cream balloons", { quantity: 40, source: "buy", who: DOROTHY }),
+      supply("garland", "Decorations", "Fox garland", { source: "buy", who: DOROTHY, got: true, cost: 14, paidBy: DOROTHY }),
+      supply("cake", "Food and drinks", "Cake", { source: "buy", who: DOROTHY, cost: 85, paidBy: DOROTHY }),
+      supply("drinks", "Food and drinks", "Tea, lemonade and ice", { source: "buy", who: GLINDA }),
+      supply("plates", "Food and drinks", "Plates, cups and napkins", { quantity: 12, perGuest: true, source: "buy" }),
+      supply("prizes", "Games", "Prizes", { quantity: 3, source: "buy", who: DOROTHY, got: true, cost: 36, paidBy: DOROTHY }),
+      supply("speaker", "Music", "Speaker", { source: "have", who: ME }),
+    ],
+    schedule: [
+      { id: "t1", time: "11:30", label: "Rentals arrive", who: GLINDA, supplyIds: ["chairs", "tables", "heaters"] },
+      { id: "t2", time: "12:30", label: "Set up", who: "Dorothy, Taylor", supplyIds: ["balloons", "garland"] },
+      { id: "t3", time: "13:30", label: "Pick up the cake", who: DOROTHY, supplyIds: ["cake"] },
+      { id: "t4", time: "14:00", label: "Tea and snacks", who: null, supplyIds: [] },
+      { id: "t5", time: "14:45", label: "Games", who: DOROTHY, supplyIds: ["prizes"] },
+      { id: "t6", time: "15:30", label: "Cake", who: null, supplyIds: [] },
+      { id: "t7", time: "16:00", label: "Gifts", who: ME, supplyIds: [] },
+      { id: "t8", time: "17:00", label: "Clean up", who: null, supplyIds: [] },
+    ],
+    quotes: [
+      { id: "q1", name: "Mission Party Rentals", link: "https://example.com/mission-rentals", prices: { chairs: 3, tables: 12, heaters: 45 }, delivery: 40 },
+      { id: "q2", name: "Parkside Rentals", link: "https://example.com/parkside-rentals", prices: { chairs: 4, tables: 10 }, delivery: null },
+    ],
+    pickedQuote: null,
+    quotePaidBy: null,
+    otherCosts: [],
+    notes: [{ id: "n1", title: "Parking", body: "Street parking only. Ask next door about their driveway." }],
+    groups: ["Place and rentals", "Decorations", "Food and drinks", "Games", "Music"],
+    splitBetween: null,
+  };
+}

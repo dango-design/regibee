@@ -52,6 +52,7 @@ export function EventOverview({
   viewOnly,
   role,
   signupStarter,
+  planStarter,
   hostChoices,
   registries = [],
   exchange = null,
@@ -76,6 +77,8 @@ export function EventOverview({
   role: EventHostRole;
   /** "Add a sign-up sheet", for an event without one. */
   signupStarter?: ReactNode;
+  /** "Start planning", for an event whose hosts haven't started a plan. */
+  planStarter?: ReactNode;
   /** The event's hosts, for its "Hosted by" line. Without them, as in the demo, it's a text box. */
   hostChoices?: Omit<EventFormHost, "path">[];
   /** For the picture of the invitation. */
@@ -215,7 +218,7 @@ export function EventOverview({
 
         <EventDetailsCard event={event} hosts={hostChoices} mealTrain={mealTrain} />
 
-        {!viewOnly && (!hasGiftsTab || signupStarter) && (
+        {!viewOnly && (!hasGiftsTab || signupStarter || planStarter) && (
           <div className="flex flex-col items-start gap-2">
             {!hasGiftsTab && (
               <Link
@@ -227,6 +230,7 @@ export function EventOverview({
               </Link>
             )}
             {signupStarter}
+            {planStarter}
           </div>
         )}
       </aside>

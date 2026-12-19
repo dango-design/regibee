@@ -59,6 +59,7 @@ import { countsByTag } from "@/lib/guest-tags";
 import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { claimsByGuest, describeClaim, hidesAddressUntilSignup, signupForPreview, signupRowsForHost, withAddressFor } from "@/lib/signups";
 import { claimsThatEmail } from "@/lib/signup-removals";
+import { getSavedPlan, loadEventPlan } from "@/lib/event-planning-server";
 import { canAddGuests, canEditEvent, canManageGuests, changeableGuestIds, type EventHostRole } from "@/lib/event-host-roles";
 import { orderGuests } from "@/lib/guest-order";
 import type { InvitationSignup } from "@/lib/invitation-page-types";
@@ -217,7 +218,7 @@ async function buildEventPage(
   const managesGuests = canManageGuests(role);
   const addsGuests = canAddGuests(role);
 
-  const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, guestTags, requests, guestComments, otherEvents] =
+  const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, guestTags, requests, guestComments, otherEvents, savedPlan] =
     await Promise.all([
       getEventGuests(event.id),
       getEventRegistries(event.id),
@@ -241,6 +242,8 @@ async function buildEventPage(
       // Only events this viewer hosts too, for a guest's details
       // (src/lib/guest-history.ts). A co-host who can only view has no details to open.
       addsGuests ? otherHostedGuests(viewer.id, event.id) : { events: [], rows: [] },
+      // The hosts' plan, when one of them has started it. This page is only built for hosts.
+      getSavedPlan(event.id),
     ]);
   // In the hosts' order, each family together (src/lib/guest-order.ts).
   const allGuests = withTagIds(orderGuests(untaggedGuests, event.guest_order), guestTags.byGuest);
@@ -308,12 +311,13 @@ async function buildEventPage(
     exchange,
   });
   const autoReminder = autoReminderDate(event);
-  const [allSends, hostName, gifts] = await Promise.all([
+  const [allSends, hostName, gifts, plan] = await Promise.all([
     getEventSends(event.id, sendContext, { id: viewer.id, role }),
     senderName(event, viewer.id),
     // What each guest gave, as far as this host may see (src/lib/guest-gifts.ts).
     // A co-host who can only view has no details to open.
     addsGuests ? loadGuestGifts(event, registries.map((r) => r.id), viewer.id) : { byGuest: new Map(), info: null },
+    savedPlan ? loadEventPlan(event.id, savedPlan, { hosts, guests: allGuests, signupSheet }) : null,
   ]);
 
   return {
@@ -369,6 +373,7 @@ async function buildEventPage(
         }
       : null,
     signupsByGuest,
+    plan,
     guestGifts: gifts.info,
     mealTrain: hidesAddressUntilSignup(event.event_type),
     questions: storedQuestions(event.rsvp_questions),

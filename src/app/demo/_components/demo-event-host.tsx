@@ -32,6 +32,10 @@ import { ExchangeManager, type ExchangeActions } from "@/components/exchange-man
 import { MessageGuestsDialog } from "@/components/guest-messages";
 import { MessageTimeline } from "@/components/message-timeline";
 import { SignupSheetManager, SignupSheetStarter, type SignupActions } from "@/components/signup-sheet-manager";
+import { EventPlanningPanel } from "@/components/event-planning-panel";
+import { headcount, type EventPlan } from "@/lib/event-planning";
+import { demoPlan, demoPlanSignup } from "@/lib/demo-planning";
+import { eventDesign, storedDesign, withScene } from "@/lib/event-design";
 import { addDays } from "@/lib/demo-data";
 import { DEMO_ME_ID, demoEvents, findDemoEvent, isDemoHost, type DemoEvent } from "@/lib/demo-events";
 import { DEMO_FOLLOWS, DEMO_ME, findDemoPerson } from "@/lib/demo-people";
@@ -488,15 +492,22 @@ function signupActions(
 }
 
 /** A demo event as its host sees it. Like src/app/(protected)/dashboard/events/[eventId]/page.tsx. */
-export function DemoEventHost({ eventId }: { eventId: string }) {
+export function DemoEventHost({
+  eventId,
+  planning = false,
+}: {
+  eventId: string;
+  /** Adds the Planning tab with a sample plan. Only its story sets this: the demo page has none. */
+  planning?: boolean;
+}) {
   const today = useDemoToday();
   const event = findDemoEvent(today, { id: eventId });
   // Events Remi & Max don't host only have a guest page, like the real site.
   if (!event || !isDemoHost(event)) notFound();
-  return <HostPage key={event.id} event={event} today={today} />;
+  return <HostPage key={event.id} event={event} today={today} planning={planning} />;
 }
 
-function HostPage({ event: saved, today }: { event: DemoEvent; today: string }) {
+function HostPage({ event: saved, today, planning }: { event: DemoEvent; today: string; planning: boolean }) {
   // What was changed on this page. It's gone after a reload, like the rest of the demo.
   const [edits, setEdits] = useState<Partial<DemoEvent>>({});
   const event: DemoEvent = { ...saved, ...edits };
@@ -525,7 +536,9 @@ function HostPage({ event: saved, today }: { event: DemoEvent; today: string }) 
     return ok;
   };
   const [exclusions, setExclusions] = useState(event.exclusions);
-  const [sheet, setSheet] = useState(event.signup);
+  const [plan] = useState(() => demoPlan(today, event.event_date));
+  // The plan's story starts with a sheet, for the things its plan asks guests for.
+  const [sheet, setSheet] = useState(() => (planning ? demoPlanSignup(event.id, today, plan, event.signup) : event.signup));
   const [messages, setMessages] = useState(event.messages);
   const [writing, setWriting] = useState(false);
   const [hosts, setHosts] = useState(event.hosts);
@@ -682,7 +695,10 @@ function HostPage({ event: saved, today }: { event: DemoEvent; today: string }) 
     signups: Boolean(sheet),
     exchange: Boolean(exchange && status),
     comments: false,
+    planning,
   });
+  // A supply or a to-do that asks guests has a row on the sign-up sheet, as the server keeps one.
+  const planChanged = (next: EventPlan) => setSheet((current) => demoPlanSignup(event.id, today, next, current));
   const content: Record<EventTab, ReactNode> = {
     overview: (
       <EventOverview
@@ -768,6 +784,32 @@ function HostPage({ event: saved, today }: { event: DemoEvent; today: string }) 
           actions={messageActions}
         />
       </div>
+    ),
+    planning: planning && (
+      <EventPlanningPanel
+        plan={plan}
+        onChange={planChanged}
+        people={{}}
+        hosts={hosts.map((h) => h.name)}
+        me={DEMO_ME.full_name}
+        guests={guests.map((g) => ({ key: g.name, name: g.name }))}
+        count={headcount(guests)}
+        today={today}
+        startTime={event.start_time ? event.start_time.slice(0, 5) : null}
+        signupRows={(sheet ? signupRowsForHost(sheet, guests) : []).map((row) => ({
+          id: row.id,
+          label: row.label,
+          needed: row.needed,
+          names: row.claims.map((c) => c.name),
+        }))}
+        games
+        eventPlace={{ name: event.location_name, address: event.location_address }}
+        onPutPlace={(venue) => setEdits((current) => ({ ...current, location_name: venue.name, location_address: venue.address || null }))}
+        onUseScene={(scene) => setEdits((current) => ({ ...current, design: storedDesign(withScene(eventDesign(event.design), scene)) }))}
+        sceneInUse={eventDesign(event.design).scene || null}
+        // The demo keeps a picture in the page only.
+        uploadPicture={async (file) => ({ url: URL.createObjectURL(file) })}
+      />
     ),
     signups: sheet && (
       <SignupSheetManager
