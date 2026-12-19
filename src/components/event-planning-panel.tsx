@@ -12,7 +12,6 @@
 // page and a reload starts it over.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Lock } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { ReadOnly } from "@/components/read-only";
@@ -345,13 +344,9 @@ export function EventPlanningPanel({
               );
             })}
           </nav>
-          <p className="flex items-center gap-1.5 text-sm text-tertiary">
-            <Lock aria-hidden="true" className="size-4 shrink-0" />
-            Only hosts see this tab.
-            <span role="status" className="min-w-14">
-              {status === "saving" ? "Saving…" : status === "saved" ? "Saved" : status === "failed" ? "Not saved" : ""}
-            </span>
-          </p>
+          <span role="status" className="min-w-14 text-sm text-tertiary">
+            {status === "saving" ? "Saving…" : status === "saved" ? "Saved" : status === "failed" ? "Not saved" : ""}
+          </span>
         </div>
 
         {/* The summary only leads to the other parts, so it stays live for a host who can't edit. */}

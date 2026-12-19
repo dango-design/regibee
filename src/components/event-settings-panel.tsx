@@ -1,7 +1,7 @@
 "use client";
 
 // The Settings tab of an event's host page: how guests RSVP, what they see,
-// which emails go out and the gift exchange, with the hosts' card beside it.
+// which emails go out, the gift exchange and the Planning tab, with the hosts' card beside it.
 // Each row changes in place (src/components/setting-rows.tsx). A co-host who
 // can only view, and the support team, see the values with nothing to change.
 //
@@ -9,7 +9,7 @@
 // Overview, and its gift settings are on the Gifts tab. The invitation's
 // design has one row here, which opens the designer.
 
-import type { ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   DeadlineEditor,
   DrawDateEditor,
@@ -28,6 +28,8 @@ import {
   useEventSettings,
   type SaveExchangeAction,
 } from "@/components/setting-rows";
+import { answerFrom } from "@/lib/action-answer";
+import { showPlanningTab } from "@/lib/actions/event-planning";
 import { GUEST_LIST_HINT, GUEST_LIST_WHEN, guestListGroups, guestListGroupsLabel } from "@/lib/event-guest-list";
 import {
   ADDRESS_VIEWERS_HINT,
@@ -47,6 +49,7 @@ import { ADDRESS_AUDIENCES, addressAudience } from "@/lib/exchange-addresses";
 import type { SavedExchange } from "@/lib/exchange-settings";
 import { partyLimitChoices, partyLimitText } from "@/lib/party-limits";
 import { storedQuestions } from "@/lib/rsvp-questions";
+import { addSavedEdits, pendingEdits, withSavedEdits, type SavedEdits } from "@/lib/saved-edits";
 
 type SettingsEvent = Pick<
   EventDetails,
@@ -74,6 +77,11 @@ type SettingsEvent = Pick<
   | "retry_bounced_emails"
 >;
 
+/** The event's Planning tab: on the page, hidden with its plan still saved, or never started. */
+export type PlanningTab = "shown" | "hidden" | "none";
+
+export type ShowPlanningAction = (eventId: string, shown: boolean) => Promise<{ error: string | null }>;
+
 function longDate(date: string): string {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
     weekday: "short",
@@ -90,6 +98,8 @@ export function EventSettingsPanel({
   mealTrain,
   exchange,
   saveExchangeAction,
+  planning,
+  showPlanningAction,
   designHref,
   hosts,
 }: {
@@ -101,6 +111,10 @@ export function EventSettingsPanel({
   exchange: SavedExchange | null;
   /** The demo passes its own. */
   saveExchangeAction?: SaveExchangeAction;
+  /** Without it, there's no row for the Planning tab, as on the demo page. */
+  planning?: PlanningTab;
+  /** The demo passes its own. */
+  showPlanningAction?: ShowPlanningAction;
   /** Opens the invitation designer. Null for someone who can't change it. */
   designHref: string | null;
   /** The hosts' card. */
@@ -264,9 +278,51 @@ export function EventSettingsPanel({
             <ExchangeRows exchange={exchange} />
           </ExchangeSettingsProvider>
         )}
+
+        {planning && (
+          <SettingGroup title="Planning">
+            <PlanningRow eventId={event.id} planning={planning} showAction={showPlanningAction} />
+          </SettingGroup>
+        )}
       </div>
       <aside className="flex flex-col gap-4">{hosts}</aside>
     </div>
+  );
+}
+
+const PLANNING_HINTS: Record<PlanningTab, string> = {
+  shown: "Turning it off keeps your plan.",
+  hidden: "Your plan is saved. Turn this on to see it again.",
+  none: "A theme, to-dos, supplies, a schedule and costs.",
+};
+
+/** Shows or hides the Planning tab for every host. It's saved with the plan, not with the event's settings. */
+function PlanningRow({
+  eventId,
+  planning,
+  showAction = showPlanningTab,
+}: {
+  eventId: string;
+  planning: PlanningTab;
+  showAction?: ShowPlanningAction;
+}) {
+  const page = useMemo(() => ({ planning }), [planning]);
+  // What was just saved, until the refreshed page brings it.
+  const [edits, setEdits] = useState<SavedEdits>({});
+  useEffect(() => setEdits((current) => pendingEdits(page, current)), [page]);
+  const shown = withSavedEdits(page, edits).planning;
+  return (
+    <SwitchRow
+      label="Planning tab"
+      hint={PLANNING_HINTS[shown]}
+      value={shown === "shown"}
+      onSave={async (on) => {
+        const result = await answerFrom(showAction(eventId, on));
+        if (result.error) return result.error;
+        setEdits((current) => addSavedEdits(current, page, { planning: on ? "shown" : "hidden" }));
+        return null;
+      }}
+    />
   );
 }
 

@@ -115,6 +115,7 @@ export function EventManageView({
   // it has no Gifts tab, and the Overview offers them with one line.
   const hasGifts = registries.length > 0 || listRequests.length > 0 || Boolean(event.gift_note);
   const usualGifts = usuallyHasGifts(event.event_type);
+  const canStartPlan = !data.plan && !data.planHidden && !viewOnly && !readOnly;
   // A baby shower's plan comes filled in (src/lib/shower-plan.ts). One that has passed has nothing left to plan.
   const hasReadyPlan =
     event.event_type === "baby_shower" && !event.cancelled_at && !eventHasPassed(event, today ?? dateIn(event.time_zone, new Date()));
@@ -174,8 +175,9 @@ export function EventManageView({
         viewOnly={viewOnly}
         role={role}
         signupStarter={!signupSheet && !viewOnly && !readOnly ? <SignupSheetStarter eventId={event.id} /> : undefined}
-        planStarter={!data.plan && !viewOnly && !readOnly && !hasReadyPlan ? <PlanStarter eventId={event.id} /> : undefined}
-        readyPlan={!data.plan && !viewOnly && !readOnly && hasReadyPlan ? <PlanStarter eventId={event.id} ready /> : undefined}
+        // Not while the tab is hidden: Settings brings that plan back.
+        planStarter={canStartPlan && !hasReadyPlan ? <PlanStarter eventId={event.id} /> : undefined}
+        readyPlan={canStartPlan && hasReadyPlan ? <PlanStarter eventId={event.id} ready /> : undefined}
         hostChoices={hosts.map((h) => ({ userId: h.userId, name: h.name, isOwner: h.isOwner, isYou: h.userId === data.viewerId, publicId: h.publicId }))}
         linkable={data.linkable}
         registries={registries}
@@ -312,6 +314,7 @@ export function EventManageView({
         answerCounts={answerCounts(guests.map((g) => g.answers))}
         mealTrain={mealTrain}
         exchange={exchange}
+        planning={data.plan ? "shown" : data.planHidden ? "hidden" : "none"}
         designHref={viewOnly || readOnly ? null : designerHref(editPath, "settings")}
         hosts={
           <ReadOnly on={readOnly}>

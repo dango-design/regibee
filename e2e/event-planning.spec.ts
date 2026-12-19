@@ -1,7 +1,7 @@
 // The hosts' Planning tab: a baby shower's ready-made plan, starting one, what's added is saved, a supply
 // that asks guests gets a row on the sign-up sheet, a picked place goes on
-// the invitation only when the host says so, and a co-host who can only view
-// changes nothing.
+// the invitation only when the host says so, a co-host who can only view
+// changes nothing, and hiding the tab from Settings keeps the plan.
 
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
@@ -76,7 +76,7 @@ test("a host starts a plan, and a supply and its to-do are still there after a r
   await waitForReact(start);
   await start.click();
   await expect(page).toHaveURL(/tab=planning/);
-  await expect(page.getByText("Only hosts see this tab.")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Planning" })).toBeVisible();
 
   // The ready-made plan is on offer, and nothing is saved until a host uses it.
   await page.getByRole("button", { name: "Start from scratch" }).click();
@@ -320,4 +320,43 @@ test("a potluck's dishes go on the sign-up sheet only when the host says so, and
   await saved(page);
   await expect(async () => expect((await planRows(event.id)).some((row) => row.data.key === "food.quiches")).toBe(true)).toPass();
   expect(await sheet()).toEqual(asked);
+});
+
+test("hiding the Planning tab from Settings keeps the plan, and showing it brings everything back", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const { event } = await createShower(host.id);
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=settings`);
+
+  // With no plan yet, the switch starts one.
+  const planningTab = page.getByRole("link", { name: "Planning" });
+  const toggle = page.getByRole("switch", { name: "Planning tab" });
+  await waitForReact(toggle);
+  await expect(toggle).not.toBeChecked();
+  await toggle.click({ force: true });
+  await expect(planningTab).toBeVisible();
+  await planningTab.click();
+  await addSupply(page, "Seating", "Folding chairs");
+
+  // Hidden right after a change, which is still saved.
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await toggle.click({ force: true });
+  await expect(planningTab).toHaveCount(0);
+  await expect(page.getByText("Your plan is saved. Turn this on to see it again.")).toBeVisible();
+  await expect.poll(async () => (await planRows(event.id)).map((row) => row.data.label)).toEqual(["Folding chairs"]);
+  const { data: plan } = await db.from("event_plans").select("hidden").eq("event_id", event.id).single();
+  expect(plan).toEqual({ hidden: true });
+
+  // A link to the tab opens the Overview, which doesn't offer to start over.
+  await page.goto(`/dashboard/events/${event.id}?tab=planning`);
+  await expect(page.getByRole("heading", { name: "RSVPs" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Start planning|See the plan)$/ })).toHaveCount(0);
+
+  await page.goto(`/dashboard/events/${event.id}?tab=settings`);
+  await waitForReact(toggle);
+  await expect(toggle).not.toBeChecked();
+  await toggle.click({ force: true });
+  await planningTab.click();
+  await openPart(page, "Supplies");
+  await expect(page.getByRole("checkbox", { name: "Got Folding chairs" })).toBeAttached();
 });

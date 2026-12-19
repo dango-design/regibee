@@ -39,7 +39,7 @@ export interface EventTabContext {
   exchange: boolean;
   /** Comments are on. */
   comments: boolean;
-  /** A host has started the event's plan (src/lib/event-planning.ts). The phone app has no Planning tab yet and sends none. */
+  /** A host has started the event's plan (src/lib/event-planning.ts) and the tab isn't hidden. The phone app has no Planning tab yet and sends none. */
   planning?: boolean;
 }
 

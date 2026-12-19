@@ -69,7 +69,7 @@ export const UPDATES: Update[] = [
     size: "big",
     icon: "checklist",
     title: "Plan your event with your co-hosts",
-    body: "\"Start planning\" on an event's Overview adds a Planning tab only hosts see: a theme, the places you're considering, to-dos, supplies, a schedule and costs.",
+    body: "\"Start planning\" on an event's Overview adds a Planning tab only hosts see: a theme, the places you're considering, to-dos, supplies, a schedule and costs. You can hide the tab from Settings.",
     // The app has no Planning tab yet.
     app: false,
   },
