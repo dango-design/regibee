@@ -28,6 +28,13 @@ import {
   type ListFilter,
 } from "./shared";
 
+// What the list says when the chosen filter shows no to-dos.
+const EMPTY_TEXT: Record<ListFilter, string> = {
+  all: "No to-dos yet.",
+  mine: "Nothing is yours yet.",
+  open: "Everything has someone.",
+};
+
 export function PlanTodos() {
   const { plan, update, me, signupRows, askRemove, opened, clearOpened } = usePlan();
   const [filter, setFilter] = useState<ListFilter>("all");
@@ -117,7 +124,7 @@ export function PlanTodos() {
           ),
         )}
         {rows.length === 0 && (
-          <li className="p-6 text-center text-sm text-tertiary">{filter === "mine" ? "Nothing is yours yet." : "Everything has someone."}</li>
+          <li className="p-6 text-center text-sm text-tertiary">{EMPTY_TEXT[filter]}</li>
         )}
         {filter === "all" && (
           <li className="p-2">
