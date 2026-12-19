@@ -107,7 +107,8 @@ export function EmailEditor({
             >
               <Resize aria-hidden="true" className="size-4" />
             </Button>
-            <Button variant="ghost" size="icon" className="-mr-2" aria-label="Close" onClick={onClose} disabled={busy}>
+            {/* Not disabled while busy: focus comes back here after "Save this as a draft?", and the browser takes it off a disabled button. */}
+            <Button variant="ghost" size="icon" className="-mr-2" aria-label="Close" onClick={() => !busy && onClose()}>
               <X aria-hidden="true" className="size-5" />
             </Button>
           </header>

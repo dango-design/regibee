@@ -166,7 +166,7 @@ export function DayBeforeDialog({
             <Button variant="outline" onClick={close} disabled={saving}>
               Cancel
             </Button>
-            <Button onClick={submit} disabled={saving}>
+            <Button onClick={submit} loading={saving}>
               {saving ? "Saving…" : "Save"}
             </Button>
           </div>
