@@ -122,7 +122,7 @@ test("summarizeReceipts counts delivered, failed and waiting pushes, and finds g
 });
 
 test("the newest migration of the check allows exactly the kinds the server sends", () => {
-  const sql = readFileSync(new URL("../../supabase/migrations/20261217084404_replies_to_notes_and_comments.sql", import.meta.url), "utf8");
+  const sql = readFileSync(new URL("../../supabase/migrations/20261218225743_push_exchange_and_signups.sql", import.meta.url), "utf8");
   const check = sql.match(/kind in \(([^)]*)\)/);
   assert.ok(check, "the migration has a check on kind");
   const allowed = [...check[1].matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);

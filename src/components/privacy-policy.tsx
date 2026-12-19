@@ -578,7 +578,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
                 invitation or comments on it, gives a gift on your registry, suggests an item for it, or asks for
                 your address, when someone replies to your comment on an invitation or thanks you for a gift, and
                 when a host invites you to an event, reminds you about it, writes to its guests,
-                changes it or cancels it. A notification can include what they wrote. A gift you hid from yourself stays hidden. We send them
+                changes it, cancels it or takes you off its sign-up sheet. In a Secret Santa, we also tell you when
+                names are drawn, when the person you drew adds a wishlist, and before the event, without saying whose
+                name you drew. A notification can include what they wrote. A gift you hid from yourself stays hidden. We send them
                 through Expo, which passes them to Apple or Google to deliver. A notification shows on your lock
                 screen unless you change that in your phone&apos;s settings. Turn them off on the Account tab or in
                 your phone&apos;s settings. Signing out or turning them off deletes the token. For each notification
