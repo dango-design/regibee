@@ -3,20 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { requireAccount } from "@/lib/require-account";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { getEventForManager, getEventGuests, getSignupSheet } from "@/lib/events-server";
+import { getEventForManager, getSignupSheet } from "@/lib/events-server";
 import { roleError } from "@/lib/event-host-roles";
 import { insertSignupSheet } from "@/lib/signups-server";
-import { signupRemovalEmails } from "@/lib/signup-removals";
-import { sendSignupRemovedEmails } from "@/lib/email";
-import { reserveEmails, settleEmails } from "@/lib/email-budget";
-import { withStopped } from "@/lib/email-bounces";
-import { senderName } from "@/lib/event-sends-server";
+import { tellSignupsRemoved } from "@/lib/signup-removals-server";
 import {
   MAX_SIGNUP_NOTE_LENGTH,
   MAX_SIGNUP_ROWS,
   MAX_SIGNUP_TITLE_LENGTH,
   cleanSignupRow,
-  describeClaim,
   isSignupPreset,
   type NewSignupRow,
   type SignupClaim,
@@ -48,39 +43,13 @@ type Host = Extract<Awaited<ReturnType<typeof requireHost>>, { error: null }>;
 /** What a removal answers with: how many of its emails didn't go out (missedEmailsNotice). */
 type Removed = { missed: number };
 
-/**
- * Emails the guests whose sign-ups the host just removed (signupRemovalEmails).
- * Hosts typed these addresses, so they count against the host's daily
- * allowance. Past it the removal still stands, and the host is told how many
- * emails didn't go.
- */
-async function tellRemoved(
-  { user, event }: Host,
+/** Emails the guests whose sign-ups the host just removed (src/lib/signup-removals-server.ts). */
+const tellRemoved = (
+  access: Host,
   sheet: SignupSheetWithRows,
   removed: SignupClaim[],
-  { sheetGone = false }: { sheetGone?: boolean } = {},
-): Promise<Removed> {
-  if (removed.length === 0) return { missed: 0 };
-  const guests = withStopped(await getEventGuests(event.id), event);
-  const emails = signupRemovalEmails(event, sheet, removed, guests, user.email ?? null);
-  if (emails.length === 0) return { missed: 0 };
-  const reservation = await reserveEmails(user.id, "cancellation", emails.length);
-  const { emails: sent } = await sendSignupRemovedEmails({
-    event,
-    hostName: await senderName(event, user.id),
-    replyTo: user.email ?? null,
-    emails: emails.slice(0, reservation.granted).map(({ to, who, claims }) => ({
-      email: to.email,
-      profile_id: to.profile_id,
-      token: to.token,
-      who,
-      claims: claims.map(describeClaim),
-    })),
-    sheetGone,
-  });
-  await settleEmails(reservation, sent);
-  return { missed: emails.length - sent };
-}
+  options?: { sheetGone?: boolean },
+): Promise<Removed> => tellSignupsRemoved(access, sheet, removed, options);
 
 function isId(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value);

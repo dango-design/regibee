@@ -5,8 +5,8 @@
 //
 // The page is the band in the invitation's color (EventHostBand), then tabs
 // (EventTabs, src/lib/event-tabs.ts): Overview, Guests, Messages, Gifts,
-// Comments and Settings, plus Sign-ups and Gift exchange once the host adds
-// one. The event's details change in place on the Overview, its note about
+// Comments and Settings, plus Planning, Sign-ups and Gift exchange once the
+// host adds one. The event's details change in place on the Overview, its note about
 // gifts on Gifts, and how guests RSVP on Settings (EventSettingsProvider,
 // src/components/setting-rows.tsx). The design and the linked lists open their
 // section of the edit page.
@@ -38,6 +38,7 @@ import { EventCoHosts } from "@/components/event-co-hosts";
 import { ExchangeManager } from "@/components/exchange-manager";
 import { EventActionsMenu } from "@/components/event-actions-menu";
 import { SignupSheetManager, SignupSheetStarter } from "@/components/signup-sheet-manager";
+import { EventPlanning, PlanStarter } from "@/components/event-planning";
 import { MessageTimeline } from "@/components/message-timeline";
 import { EventComments } from "@/components/event-comments";
 import { EventCancelledBanner } from "@/components/event-cancelled-banner";
@@ -118,6 +119,7 @@ export function EventManageView({
   const waiting = requests.filter((r) => r.rsvp_status === "requested").length;
   const tabs = eventTabs({
     gifts: hasGifts || usualGifts,
+    planning: Boolean(data.plan),
     signups: Boolean(signupSheet),
     exchange: Boolean(exchange && status),
     comments: Boolean(comments),
@@ -138,6 +140,20 @@ export function EventManageView({
   const guestsOnly = joinMode(event) === "ask" || Boolean(event.hide_address);
 
   const content: Record<EventTab, ReactNode> = {
+    // Every host sees the plan. One who can't edit the event, and the support
+    // team, can look through it and change nothing.
+    planning: data.plan && (
+      <EventPlanning
+        event={event}
+        page={data.plan}
+        hosts={hosts}
+        viewerId={data.viewerId}
+        guests={guests}
+        signupRows={signupSheet?.rows ?? []}
+        canEdit={!viewOnly && !readOnly}
+        today={today}
+      />
+    ),
     overview: (
       <EventOverview
         event={event}
@@ -154,6 +170,7 @@ export function EventManageView({
         viewOnly={viewOnly}
         role={role}
         signupStarter={!signupSheet && !viewOnly && !readOnly ? <SignupSheetStarter eventId={event.id} /> : undefined}
+        planStarter={!data.plan && !viewOnly && !readOnly ? <PlanStarter eventId={event.id} /> : undefined}
         hostChoices={hosts.map((h) => ({ userId: h.userId, name: h.name, isOwner: h.isOwner, isYou: h.userId === data.viewerId, publicId: h.publicId }))}
         linkable={data.linkable}
         registries={registries}

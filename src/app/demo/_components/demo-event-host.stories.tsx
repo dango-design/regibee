@@ -33,3 +33,16 @@ export const SecretSanta: Story = {
   parameters: demoPageParameters("/demo/dashboard/events/secret-santa"),
   args: { eventId: "secret-santa" },
 };
+
+// The hosts' Planning tab with a sample plan: the theme, the places, to-dos,
+// supplies, the schedule and costs. The demo page itself has no plan.
+export const Planning: Story = {
+  parameters: {
+    ...demoPageParameters("/demo/dashboard/events/baby-shower"),
+    nextjs: {
+      appDirectory: true,
+      navigation: { pathname: "/demo/dashboard/events/baby-shower", query: { tab: "planning" } },
+    },
+  },
+  args: { eventId: "baby-shower", planning: true },
+};
