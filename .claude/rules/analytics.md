@@ -55,7 +55,7 @@ paths:
 
 ## Replies to comments
 
-- Since December 2026 a reply to a comment on an invitation sends both a push and an email. `supabase/reports/replies.sql` says how often that happens and how many of each get opened, for guests and for hosts, over the last 30 days. Use it to decide whether both are needed. It only reads and returns only counts, like the growth report. Run it the same way.
+- Since December 2026 a reply to a comment on an invitation sends both a push and an email. `supabase/reports/replies.sql` says how often that happens and how many of each get opened, for guests and for hosts, over the last 30 days. Use it to decide whether both are needed. It only reads and returns only counts, like the growth report. Run it the same way. Its "without team" rows leave out only the support team, so testers count as users there too.
 - Emails are in `comment_reply_emails`, with their delivery (from Resend's webhook) and first open (from an image in the email, as invitations do it, see [event-messages-and-sends.md](event-messages-and-sends.md)). Neither goes to PostHog.
 - Pushes are in `push_sends`. Every kind of push carries a random id (`ref`). When someone taps one, the app sends the id back (`pushes.recordPushOpen`) and `opened_at` is saved, so the same numbers exist for every kind.
 - Read the rates with care. Email opens run high, since Apple Mail loads images by itself. Push opens run low: an app from before this change doesn't report taps, and reading a push on the lock screen isn't a tap. `app_emails_opened` is the useful one: people who had the push and opened the email too.

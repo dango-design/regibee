@@ -11,7 +11,8 @@
 -- pushes goes back 30 days, so this does too, and the oldest week is cut short.
 --
 --   whose            'everyone', or 'without team', which leaves out people on
---                    the support team (support_emails) and testers (star_emails)
+--                    the support team (support_emails). Testers (star_emails)
+--                    count in both, as they do in growth.sql.
 --   replies          replies someone should hear about, not to their own comment
 --   people           different people who got one
 --   emails           emails sent. One can hold several replies, and each person
@@ -28,8 +29,6 @@
 
 with team as (
   select lower(email) as email from public.support_emails
-  union
-  select lower(email) from public.star_emails
 ),
 replies as (
   select
