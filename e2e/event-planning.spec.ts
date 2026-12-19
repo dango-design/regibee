@@ -78,6 +78,10 @@ test("a host starts a plan, and a supply and its to-do are still there after a r
   await expect(page).toHaveURL(/tab=planning/);
   await expect(page.getByText("Only hosts see this tab.")).toBeVisible();
 
+  // A new plan has no to-dos, and the list says so.
+  await openPart(page, "To-dos");
+  await expect(page.getByText("No to-dos yet.")).toBeVisible();
+
   await addSupply(page, "Seating", "Folding chairs");
   await page.getByRole("button", { name: "More actions for Folding chairs" }).click();
   await page.getByRole("menuitem", { name: "Add a to-do for this" }).click();
