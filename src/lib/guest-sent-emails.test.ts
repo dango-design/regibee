@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { emailsToGuest } from "./guest-sent-emails.ts";
+import { emailsToGuest, hadAnswered } from "./guest-sent-emails.ts";
 
 type Args = Parameters<typeof emailsToGuest>;
 const guest = (id: string, more: object = {}) =>
@@ -43,4 +43,16 @@ test("a message to one guest names them by id alone when it's older", () => {
   const note = message("one", { guest_id: "maria", guest_ids: null });
   assert.deepEqual(emailsToGuest(maria, everyone, [], [note]).map((e) => e.id), ["one"]);
   assert.deepEqual(emailsToGuest(boq, everyone, [], [note]), []);
+});
+
+test("a sent email goes by the answer the guest had when it went", () => {
+  const invite = { kind: "invitation", sentAt: "2026-12-02T10:00:00Z" } as const;
+  assert.equal(hadAnswered({ rsvp_status: "pending", responded_at: null }, invite), false);
+  assert.equal(hadAnswered({ rsvp_status: "yes", responded_at: "2026-12-01T10:00:00Z" }, invite), true);
+  // Answered, or changed their answer, after it went.
+  assert.equal(hadAnswered({ rsvp_status: "yes", responded_at: "2026-12-03T10:00:00Z" }, invite), false);
+  assert.equal(hadAnswered({ rsvp_status: "yes", responded_at: null }, invite), false);
+  // One that hasn't gone yet goes by the answer they have now.
+  assert.equal(hadAnswered({ rsvp_status: "yes", responded_at: "2026-12-03T10:00:00Z" }, { ...invite, sentAt: null }), true);
+  assert.equal(hadAnswered({ rsvp_status: "no", responded_at: "2026-12-01T10:00:00Z" }, { ...invite, kind: "reminder" }), false);
 });

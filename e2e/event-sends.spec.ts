@@ -974,4 +974,44 @@ test("the full address waits for the RSVP, on the invitation, in the email and i
   await expect(guestPage.getByText("zoom.us")).toBeVisible();
   const confirmation = await waitForEmail(glinda.email, `You're going to ${event.title}`);
   expect(confirmation.html).toContain(street);
+
+  // Glinda's invitation didn't have it, so the host still sees it that way now
+  // that she's answered. Nessa had answered before hers went, so hers has it.
+  const now = new Date().toISOString();
+  const { data: toNessa } = await db
+    .from("event_sends")
+    .insert({ event_id: event.id, kind: "invitation", status: "sent", content: { details: true }, guest_ids: [nessa.id], created_by: host.id, send_at: now, sent_at: now, sent_count: 1, email_count: 1 })
+    .select("id")
+    .single()
+    .throwOnError();
+  await db.from("event_send_guests").insert({ send_id: toNessa.id, guest_id: nessa.id, event_id: event.id, sent_at: now }).throwOnError();
+  const { data: sends } = await db.from("event_sends").select("id, content, guest_ids").eq("event_id", event.id).eq("status", "sent").throwOnError();
+  const invites = [{ guest: glinda, full: false }, { guest: nessa, full: true }];
+  const { data: session } = await createClient(localSupabase().apiUrl, localSupabase().anonKey, { auth: { persistSession: false } }).auth.signInWithPassword(host);
+  for (const { guest, full } of invites) {
+    const send = sends.find((row) => row.guest_ids.includes(guest.id))!;
+    const res = await page.request.post("/api/app/action", {
+      headers: { authorization: `Bearer ${session.session!.access_token}` },
+      data: { action: "eventSends.previewEventSend", args: [event.id, { kind: "invitation", content: send.content, sendId: send.id, guestId: guest.id }] },
+    });
+    const { html } = (await res.json()).result;
+    expect(html).toContain("Berkeley, CA");
+    expect(html.includes(street)).toBe(full);
+  }
+  await page.goto(`/dashboard/events/${event.id}?tab=messages`);
+  const dialog = page.getByRole("dialog");
+  const shown = dialog.frameLocator('iframe[title="The email"]').locator("body");
+  const rows = page.getByRole("button", { name: /^Emailed 1 guest on/ });
+  await expect(rows).toHaveCount(2);
+  for (const i of [0, 1]) {
+    await expect(async () => {
+      await rows.nth(i).click();
+      await expect(dialog).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    await expect(shown).toContainText("Berkeley, CA");
+    const toGlinda = (await dialog.getByRole("list", { name: "Recipients" }).getByText(glinda.name).count()) > 0;
+    expect((await wordsOf(shown)).includes(street)).toBe(!toGlinda);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  }
 });
