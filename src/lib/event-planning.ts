@@ -187,6 +187,27 @@ export function openTodosFor(supplyId: string, todos: Todo[]): Todo[] {
   return sortTodos(todos.filter((t) => t.status !== "done" && t.supplyIds.includes(supplyId)));
 }
 
+/**
+ * Who a supply is down to: whoever brings it, or whoever has an open to-do
+ * for it. So chairs nobody brings aren't left over while Ana books them.
+ */
+export function suppliedBy(supply: Pick<Supply, "id" | "who">, todos: Todo[]): PersonKey[] {
+  if (supply.who) return [supply.who];
+  return [...new Set(openTodosFor(supply.id, todos).flatMap((todo) => todo.who))];
+}
+
+/** A supply still to get that's down to nobody. Guests asked for it count once enough have signed up. */
+export function supplyNeedsSomeone(supply: Supply, todos: Todo[], signup: PlanSignupRow | undefined): boolean {
+  if (supply.got || supply.source === "place") return false;
+  return signup ? signup.names.length < signup.needed : suppliedBy(supply, todos).length === 0;
+}
+
+/** An open to-do nobody is doing. */
+export function todoNeedsSomeone(todo: Todo, signup: PlanSignupRow | undefined): boolean {
+  if (todo.status === "done") return false;
+  return signup ? signup.names.length < signup.needed : todo.who.length === 0;
+}
+
 export interface TodoGroup<T> {
   id: "late" | "week" | "next" | "later" | "after" | "none" | "done";
   label: string;
@@ -445,7 +466,8 @@ export function daysAfter(date: string, days: number): string {
   return at.toISOString().slice(0, 10);
 }
 
-const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+/** How many days from one date to another. */
+export const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
 /** How long before a party the earliest to-do of a ready-made plan is. */
 export const PLAN_LEAD_DAYS = 56;

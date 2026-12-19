@@ -21,8 +21,11 @@ import {
   signupAsk,
   sortTodos,
   splitCosts,
+  suppliedBy,
   supplyGroups,
+  supplyNeedsSomeone,
   timingLabel,
+  todoNeedsSomeone,
   todosByWhen,
   venueFit,
   type EventPlan,
@@ -310,4 +313,24 @@ test("a guess at a cost counts until there's a real one, and is never split", ()
   ];
   assert.equal(likelyTotal(plan({ supplies })), 105);
   assert.equal(costLines(plan({ supplies })).length, 1);
+});
+
+test("a supply nobody brings is down to whoever has an open to-do for it", () => {
+  const chairs = newSupply("Seating", "Chairs", A);
+  const book = { ...newTodo("Book the rentals", B), supplyIds: [A], who: ["Glinda"] };
+  assert.deepEqual(suppliedBy(chairs, [book]), ["Glinda"]);
+  assert.deepEqual(suppliedBy({ ...chairs, who: "Dorothy" }, [book]), ["Dorothy"]);
+  assert.deepEqual(suppliedBy(chairs, [{ ...book, status: "done" }]), []);
+  assert.equal(supplyNeedsSomeone(chairs, [], undefined), true);
+  assert.equal(supplyNeedsSomeone(chairs, [book], undefined), false);
+  assert.equal(supplyNeedsSomeone({ ...chairs, source: "place" }, [], undefined), false);
+});
+
+test("something guests are asked for needs someone until enough sign up", () => {
+  const row = { id: C, label: "Set up", needed: 2, names: ["Gail"] };
+  const asked = { ...newTodo("Set up", B), askGuests: true, signupItemId: C };
+  assert.equal(todoNeedsSomeone(asked, row), true);
+  assert.equal(todoNeedsSomeone(asked, { ...row, names: ["Gail", "Oz"] }), false);
+  assert.equal(todoNeedsSomeone({ ...asked, status: "done" }, row), false);
+  assert.equal(supplyNeedsSomeone({ ...newSupply("Shade", "Canopy", A), askGuests: true }, [], row), true);
 });

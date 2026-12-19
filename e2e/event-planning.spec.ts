@@ -26,7 +26,7 @@ async function createShower(hostId: string) {
       location_name: "Glinda's house",
       location_address: "1 Yellow Brick Rd\nSan Jose, CA 95131",
     })
-    .select("id, slug")
+    .select("id, slug, event_date")
     .single();
   if (error) throw error;
   const email = uniqueEmail("gail");
@@ -44,7 +44,7 @@ async function planRows(eventId: string) {
   return (data ?? []) as { id: string; kind: string; data: Record<string, unknown> }[];
 }
 
-/** Opens a part of the Planning tab. */
+/** Opens one of the parts in the Planning tab's row. The place and the theme open from the Summary. */
 async function openPart(page: Page, name: string) {
   const button = page.getByRole("navigation", { name: "Planning" }).getByRole("button", { name: new RegExp(`^${name}`) });
   await waitForReact(button);
@@ -58,10 +58,16 @@ const saved = (page: Page) => expect(page.getByRole("status").filter({ hasText: 
 async function addSupply(page: Page, section: string, name: string) {
   await openPart(page, "Supplies");
   await page.getByRole("textbox", { name: "Add a section, like Decorations" }).fill(section);
-  await page.getByRole("button", { name: "Add section" }).click();
+  await page.getByRole("textbox", { name: "Add a section, like Decorations" }).press("Enter");
   await page.getByRole("textbox", { name: `Add to ${section}` }).fill(name);
   await page.getByRole("textbox", { name: `Add to ${section}` }).press("Enter");
   await expect(page.getByRole("checkbox", { name: `Got ${name}` })).toBeVisible();
+}
+
+/** Opens a row to change it. */
+async function openRow(page: Page, name: string) {
+  await page.locator("[data-row]").filter({ hasText: name }).click();
+  return page.getByRole("group", { name, exact: true });
 }
 
 test("a host starts a plan, and a supply and its to-do are still there after a reload", async ({ page }) => {
@@ -78,21 +84,20 @@ test("a host starts a plan, and a supply and its to-do are still there after a r
   await expect(page).toHaveURL(/tab=planning/);
   await expect(page.getByRole("navigation", { name: "Planning" })).toBeVisible();
 
-  // A new plan has no to-dos, and the list says so.
-  await openPart(page, "To-dos");
-  await expect(page.getByText("No to-dos yet.")).toBeVisible();
-
   // The ready-made plan is on offer, and nothing is saved until a host uses it.
   await page.getByRole("button", { name: "Start from scratch" }).click();
   await expect(page.getByText("No to-dos yet.")).toBeVisible();
   expect(await planRows(event.id)).toEqual([]);
 
   await addSupply(page, "Seating", "Folding chairs");
-  await page.getByRole("button", { name: "More actions for Folding chairs" }).click();
+  await (await openRow(page, "Folding chairs")).getByRole("button", { name: "More actions for Folding chairs" }).click();
   await page.getByRole("menuitem", { name: "Add a to-do for this" }).click();
-  // The to-do opens to be filled in, already linked to the supply.
-  await page.getByRole("button", { name: "Me", exact: true }).click();
-  await page.getByRole("button", { name: "Save" }).click();
+  // The to-do opens, already linked to the supply. A person is picked right there, and there's nothing to save.
+  const open = page.getByRole("group", { name: "Get the folding chairs", exact: true });
+  await open.getByRole("button", { name: "Get the folding chairs: who does it" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Me" }).click();
+  await page.keyboard.press("Escape");
+  await open.getByRole("button", { name: "Done" }).click();
   await saved(page);
 
   const rows = await planRows(event.id);
@@ -101,15 +106,56 @@ test("a host starts a plan, and a supply and its to-do are still there after a r
   expect(supply.data).toMatchObject({ label: "Folding chairs", group: "Seating", got: false });
   expect(todo.data).toMatchObject({ label: "Get the folding chairs", supplyIds: [supply.id], who: [`host:${host.id}`] });
 
+  // A reload stays on the part that was open.
   await page.reload();
-  await openPart(page, "To-dos");
   const row = page.getByRole("listitem").filter({ hasText: "Get the folding chairs" });
-  await expect(row.getByRole("button", { name: "Folding chairs", exact: true })).toBeVisible();
-  // Ticking it offers to mark the supply as got.
-  await row.getByRole("checkbox", { name: "Get the folding chairs is done" }).click({ force: true });
+  await expect(row.getByText("1 supply")).toBeVisible();
+  // Ticking it offers to mark the supply as got, and puts it under Done.
+  const tick = row.getByRole("checkbox", { name: "Get the folding chairs is done" });
+  await waitForReact(tick);
+  await tick.click({ force: true });
   await page.getByRole("button", { name: "Mark as got" }).click();
+  await expect(page.getByRole("button", { name: "Done 1" })).toBeVisible();
   await saved(page);
-  expect((await planRows(event.id)).find((r) => r.kind === "supply")!.data).toMatchObject({ got: true });
+  await expect.poll(async () => (await planRows(event.id)).find((r) => r.kind === "supply")!.data.got).toBe(true);
+});
+
+test("a typed line gives a to-do its date and person, a pasted list adds each line, and words save on their own", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const { event } = await createShower(host.id);
+  // With something on the plan, the Summary shows it and not the ready-made one.
+  expect((await db.from("event_plans").insert({ event_id: event.id, supply_groups: ["Seating"] })).error).toBeNull();
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=planning`);
+
+  const add = page.getByRole("textbox", { name: "Add a to-do" });
+  await waitForReact(add);
+  await add.fill("Order the cake the day before @hal");
+  await expect(page.getByText("Me", { exact: true })).toBeVisible();
+  await add.press("Enter");
+  // The cursor stays for the next one.
+  await expect(add).toBeFocused();
+  await expect(add).toHaveValue("");
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "- Buy ice\n- Buy cups");
+    document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator("[data-row]")).toHaveCount(3);
+
+  // The title and the note are kept on leaving them, with no Save button.
+  const open = await openRow(page, "Buy ice");
+  await open.getByRole("textbox", { name: "To-do" }).fill("Buy two bags of ice");
+  await page.getByRole("textbox", { name: "Note", exact: true }).fill("From the corner shop");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-row]").filter({ hasText: "Buy two bags of ice" })).toBeVisible();
+  await saved(page);
+  await expect.poll(async () => (await planRows(event.id)).map((row) => row.data.label).sort()).toEqual(["Buy cups", "Buy two bags of ice", "Order the cake"]);
+
+  const rows = await planRows(event.id);
+  const dayBefore = new Date(Date.parse(`${event.event_date}T00:00:00Z`) - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  expect(rows.find((row) => row.data.label === "Order the cake")!.data).toMatchObject({ due: dayBefore, who: [`host:${host.id}`] });
+  expect(rows.find((row) => row.data.label === "Buy two bags of ice")!.data).toMatchObject({ note: "From the corner shop" });
 });
 
 test("asking guests for a supply puts it on the sign-up sheet, and taking it back emails whoever signed up", async ({ page }) => {
@@ -121,8 +167,10 @@ test("asking guests for a supply puts it on the sign-up sheet, and taking it bac
   await page.goto(`/dashboard/events/${event.id}?tab=planning`);
 
   await addSupply(page, "Shade", "Pop-up canopy");
-  await page.getByRole("button", { name: "More actions for Pop-up canopy" }).click();
-  await page.getByRole("menuitem", { name: "Ask guests to bring it" }).click();
+  const canopy = await openRow(page, "Pop-up canopy");
+  await canopy.getByRole("button", { name: "Pop-up canopy: ask guests to bring it" }).click();
+  await page.getByRole("button", { name: "Ask guests to bring it", exact: true }).click();
+  await canopy.getByRole("button", { name: "Done" }).click();
   await saved(page);
 
   // The event gets a sign-up sheet with the supply's row, and its tab.
@@ -136,12 +184,11 @@ test("asking guests for a supply puts it on the sign-up sheet, and taking it bac
   const claimed = await db.from("signup_claims").insert({ item_id: items![0].id, guest_id: guest.id, note: null });
   expect(claimed.error).toBeNull();
   await page.reload();
-  await openPart(page, "Supplies");
   await expect(page.getByText("Gail Guest · 1 of 1")).toBeVisible();
 
   // Taking it off the sheet asks first, and says who hears about it.
-  await page.getByRole("button", { name: "More actions for Pop-up canopy" }).click();
-  await page.getByRole("menuitem", { name: "Stop asking guests" }).click();
+  await (await openRow(page, "Pop-up canopy")).getByRole("button", { name: "Pop-up canopy: guests are asked. Change" }).click();
+  await page.getByRole("button", { name: "Stop asking guests" }).click();
   const dialog = page.getByRole("dialog", { name: /^Stop asking guests/ });
   await expect(dialog).toContainText("Gail Guest signed up for it. They'll get an email.");
   await dialog.getByRole("button", { name: "Stop asking" }).click();
@@ -157,17 +204,21 @@ test("asking guests for a supply puts it on the sign-up sheet, and taking it bac
 test("a picked place goes on the invitation only when the host says so", async ({ page }) => {
   const host = await createAccount("Hal Host");
   const { event } = await createShower(host.id);
-  const { error } = await db.from("event_plans").insert({ event_id: event.id });
+  // With something on the plan, the Summary shows it and not the ready-made one.
+  const { error } = await db.from("event_plans").insert({ event_id: event.id, supply_groups: ["Seating"] });
   if (error) throw error;
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=planning`);
 
-  await openPart(page, "Place");
+  // The Summary shows the invitation's place, and opens the places to compare.
+  const place = page.getByRole("button", { name: "Glinda's house" });
+  await waitForReact(place);
+  await place.click();
   await page.getByRole("textbox", { name: "Add a place" }).fill("The community hall");
   await page.getByRole("textbox", { name: "Add a place" }).press("Enter");
   await page.getByRole("textbox", { name: "Address" }).fill("200 Poppy Lane, San Jose");
-  await page.getByRole("spinbutton", { name: "Fits about" }).fill("60");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("textbox", { name: "Fits about" }).fill("60");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   await page.getByRole("button", { name: "Pick this place" }).click();
   await saved(page);
 
@@ -200,12 +251,13 @@ test("a co-host who can only view sees the plan and can't change it", async ({ p
 
   await signIn(page, viewer);
   await page.goto(`/dashboard/events/${event.id}?tab=planning`);
-  // The summary names what's theirs, and leads to the other parts.
-  await expect(page.getByRole("button", { name: /To do\s*Book the rentals/ })).toBeVisible();
+  // The summary shows what's next, with nothing in it to click, and leads to the other parts.
+  await expect(page.getByText("Book the rentals")).toBeVisible();
+  await expect(page.locator("[inert]").getByRole("checkbox", { name: "Book the rentals is done" })).toBeAttached();
   await openPart(page, "Supplies");
   await expect(page.getByText("Folding chairs")).toBeVisible();
-  // Whoever has it shows by name, and nothing there can be used.
-  await expect(page.getByText("Olive Owner", { exact: true })).toBeVisible();
+  // Whoever has it shows by their initials, and nothing there can be used.
+  await expect(page.getByTitle("Olive Owner")).toBeVisible();
   // The list is there with nothing in it to click or type in (src/components/read-only.tsx).
   await expect(page.locator("[inert]").getByRole("checkbox", { name: "Got Folding chairs" })).toBeAttached();
   await expect(page.locator("[inert]").getByRole("textbox", { name: "Add to Seating" })).toBeAttached();
@@ -279,6 +331,7 @@ test("a baby shower starts with a ready-made plan that follows its date and keep
 
   // The event has a date, a place and a guest, so nobody has to tick those.
   await openPart(page, "To-dos");
+  await page.getByRole("button", { name: /^Done \d/ }).click();
   await expect(page.getByRole("checkbox", { name: "Pick the date and time is done" })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: "Make the guest list is done" })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: "Send the invitations is done" })).not.toBeChecked();

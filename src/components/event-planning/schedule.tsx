@@ -1,30 +1,37 @@
 "use client";
 
 // The day's schedule on the Planning tab: each time, what happens, who runs
-// it and the supplies it uses. Only hosts see it.
+// it and the supplies it uses, down a line. Only hosts see it.
 
-import { useState } from "react";
-import { Plus, Sparkles, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Clock, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { RowActionsMenu } from "@/components/row-actions-menu";
-import { Input } from "@/components/base/input/input";
+import { cx } from "@/lib/utils/cx";
 import { USUAL_START, formatClock, newTime, sortSchedule, type ScheduleRow } from "@/lib/event-planning";
-import { PeoplePicker, SectionTop, SupplyPicker, newId, usePlan } from "./shared";
+import { TIME_SUGGESTIONS, nextTime, notYet, readTime } from "@/lib/plan-quick-add";
+import { LineField, PersonChip, QuickAdd, Suggestions } from "./controls";
+import { EmptyList, LIST, OpenRow, ROW_OPEN, Row } from "./rows";
+import { SectionTop, newId, usePlan } from "./shared";
+import { SuppliesChip } from "./todos";
 
 export function PlanSchedule() {
-  const { plan, update, label, askRemove, ready, startTime } = usePlan();
-  const [editing, setEditing] = useState<ScheduleRow | null>(null);
+  const { plan, update, askRemove, ready, startTime, opened, clearOpened, canEdit } = usePlan();
+  const [open, setOpen] = useState<string | null>(null);
   const shown = sortSchedule(plan.schedule);
-  const save = (row: ScheduleRow) => {
-    update((p) => ({
-      ...p,
-      schedule: p.schedule.some((r) => r.id === row.id) ? p.schedule.map((r) => (r.id === row.id ? row : r)) : [...p.schedule, row],
-    }));
-    setEditing(null);
+  const patch = (id: string, change: Partial<ScheduleRow>) => update((p) => ({ ...p, schedule: p.schedule.map((r) => (r.id === id ? { ...r, ...change } : r)) }));
+  const read = (text: string) => {
+    const typed = readTime(text, startTime);
+    return { label: typed.label, time: typed.time ?? nextTime(plan.schedule.map((r) => r.time), startTime) };
   };
 
+  useEffect(() => {
+    if (!opened || !plan.schedule.some((r) => r.id === opened)) return;
+    setOpen(opened);
+    clearOpened();
+  }, [opened, plan.schedule, clearOpened]);
+
   return (
-    <section aria-label="Schedule" className="flex max-w-2xl flex-col gap-5">
+    <section aria-label="Schedule" className="flex max-w-3xl flex-col gap-5">
       <SectionTop
         title="Schedule"
         sub={!startTime && plan.schedule.some((r) => r.fromStart !== null) ? `The event has no start time yet, so this starts at ${formatClock(USUAL_START)}.` : undefined}
@@ -39,120 +46,130 @@ export function PlanSchedule() {
         )}
       </SectionTop>
 
-      <ul className="flex flex-col divide-y divide-secondary rounded-xl border border-secondary bg-primary">
-        {shown.map((row) =>
-          editing?.id === row.id ? (
-            <li key={row.id} className="p-3">
-              <TimeEditor
-                row={row}
-                onSave={save}
-                onCancel={() => setEditing(null)}
-                onRemove={() => {
-                  setEditing(null);
-                  askRemove({
-                    title: `Remove "${row.label}"?`,
-                    description: "It comes off the schedule.",
-                    onConfirm: () => update((p) => ({ ...p, schedule: p.schedule.filter((r) => r.id !== row.id) })),
-                  });
-                }}
-              />
-            </li>
+      {shown.length === 0 && (
+        <EmptyList text="Nothing on the schedule yet.">
+          {canEdit && (
+            <Suggestions
+              label="Times to add"
+              items={notYet(TIME_SUGGESTIONS, plan.schedule).map((s) => s.label)}
+              onAdd={(item) => {
+                const { fromStart } = TIME_SUGGESTIONS.find((s) => s.label === item)!;
+                // Its time follows the party's start until a host sets one.
+                update((p) => ({ ...p, schedule: [...p.schedule, { ...newTime(startTime ?? USUAL_START, item, newId()), fromStart }] }));
+              }}
+            />
+          )}
+        </EmptyList>
+      )}
+
+      <ul aria-label="The day" className={cx(LIST, "divide-y-0 py-1")}>
+        {shown.map((row, i) =>
+          open === row.id ? (
+            <OpenTime
+              key={row.id}
+              row={row}
+              onPatch={(change) => patch(row.id, change)}
+              onClose={() => setOpen(null)}
+              onRemove={() =>
+                askRemove({
+                  title: `Remove "${row.label}"?`,
+                  description: "It comes off the schedule.",
+                  onConfirm: () => update((p) => ({ ...p, schedule: p.schedule.filter((r) => r.id !== row.id) })),
+                })
+              }
+            />
           ) : (
-            <li key={row.id}>
-              <button
-                type="button"
-                onClick={() => setEditing(row)}
-                className="flex w-full cursor-pointer items-start gap-3 p-3 text-left hover:bg-secondary"
-              >
-                <span className="w-20 shrink-0 font-medium tabular-nums text-secondary">{formatClock(row.time)}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium text-primary">{row.label}</span>
-                  {row.who && <span className="block text-sm text-tertiary">{label(row.who)}</span>}
-                  {row.supplyIds.length > 0 && (
-                    <span className="block text-sm text-tertiary">
-                      Uses{" "}
-                      {plan.supplies
-                        .filter((s) => row.supplyIds.includes(s.id))
-                        .map((s) => s.label.toLowerCase())
-                        .join(", ")}
-                    </span>
-                  )}
-                </span>
-              </button>
-            </li>
+            <TimeRow key={row.id} row={row} first={i === 0} last={i === shown.length - 1} onPatch={(change) => patch(row.id, change)} onOpen={() => setOpen(row.id)} />
           ),
         )}
-        {editing && !plan.schedule.some((r) => r.id === editing.id) && (
-          <li className="p-3">
-            <TimeEditor row={editing} isNew onSave={save} onCancel={() => setEditing(null)} />
-          </li>
-        )}
-        {shown.length === 0 && !editing && <li className="p-6 text-center text-sm text-tertiary">Nothing here yet.</li>}
+        <li className={cx(shown.length > 0 && "mt-1 border-t border-secondary")}>
+          <QuickAdd
+            label="Add a time"
+            hint="3:30 Cake"
+            read={(text) => [{ key: "time", text: formatClock(read(text).time) }]}
+            onAdd={(text, plain) => {
+              const typed = read(text);
+              update((p) => ({ ...p, schedule: [...p.schedule, newTime(typed.time, plain ? text : typed.label, newId())] }));
+            }}
+          />
+        </li>
       </ul>
-
-      {!editing && (
-        <Button
-          variant="outline"
-          className="self-start"
-          onClick={() => setEditing(newTime("", "", newId()))}
-        >
-          <span className="inline-flex items-center gap-1.5">
-            <Plus className="size-4" />
-            Add a time
-          </span>
-        </Button>
-      )}
     </section>
   );
 }
 
-function TimeEditor({
-  row,
-  isNew = false,
-  onSave,
-  onCancel,
-  onRemove,
-}: {
-  row: ScheduleRow;
-  isNew?: boolean;
-  onSave: (row: ScheduleRow) => void;
-  onCancel: () => void;
-  onRemove?: () => void;
-}) {
-  const [time, setTime] = useState(row.time);
-  const [label, setLabel] = useState(row.label);
-  const [who, setWho] = useState(row.who ? [row.who] : []);
-  const [supplyIds, setSupplyIds] = useState(row.supplyIds);
+function TimeRow({ row, first, last, onPatch, onOpen }: { row: ScheduleRow; first: boolean; last: boolean; onPatch: (change: Partial<ScheduleRow>) => void; onOpen: () => void }) {
+  const { plan, hosts } = usePlan();
+  const supplies = plan.supplies.filter((s) => row.supplyIds.includes(s.id));
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!time || !label.trim()) return;
-        // A time a host sets stays put. Otherwise it follows the party's start.
-        onSave({ ...row, time, fromStart: time === row.time ? row.fromStart : null, label: label.trim(), who: who[0] ?? null, supplyIds });
+    <Row className="py-0">
+      <button type="button" data-row={row.id} onClick={onOpen} className={cx(ROW_OPEN, "flex flex-1 items-stretch gap-3")}>
+        <span className="w-18 shrink-0 py-2.5 text-right text-sm leading-6 text-tertiary tabular-nums">{formatClock(row.time)}</span>
+        {/* The line down the day, and this time's dot on it. */}
+        <span aria-hidden="true" className="relative w-3 shrink-0">
+          <span className={cx("absolute left-1/2 w-px -translate-x-1/2 bg-border-primary", first ? "top-5.5" : "top-0", last ? "h-5.5" : "bottom-0", first && last && "hidden")} />
+          <span className="absolute top-4 left-1/2 size-3 -translate-x-1/2 rounded-full border-2 border-brand bg-primary" />
+        </span>
+        <span className="min-w-0 flex-1 py-2.5">
+          <span className="block leading-6 font-medium text-primary">{row.label}</span>
+          {supplies.length > 0 && <span className="block truncate text-sm text-tertiary">{supplies.map((s) => s.label).join(", ")}</span>}
+        </span>
+      </button>
+      {(row.who || hosts.length > 1) && (
+        <span className="self-center">
+          <PersonChip action="Who runs it" what={row.label} value={row.who ? [row.who] : []} onChange={(who) => onPatch({ who: who[0] ?? null })} compact />
+        </span>
+      )}
+    </Row>
+  );
+}
+
+function OpenTime({ row, onPatch, onClose, onRemove }: { row: ScheduleRow; onPatch: (change: Partial<ScheduleRow>) => void; onClose: () => void; onRemove: () => void }) {
+  // What's in the field while it's typed. The list sorts by time, so it's kept once the host leaves the field.
+  const [time, setTime] = useState(row.time);
+  const keep = () => {
+    // A time a host sets stays put. Otherwise it follows the party's start.
+    if (/^\d{2}:\d{2}$/.test(time) && time !== row.time) onPatch({ time, fromStart: null });
+    else if (!time) setTime(row.time);
+  };
+  return (
+    <OpenRow
+      id={row.id}
+      label={row.label}
+      onClose={() => {
+        keep();
+        onClose();
       }}
-      className="flex flex-col gap-4"
+      menuLabel={`More actions for ${row.label}`}
+      actions={[{ id: "remove", label: "Remove", icon: Trash2, destructive: true }]}
+      onAction={onRemove}
     >
-      <div className="grid grid-cols-[8rem_minmax(0,1fr)] gap-3">
-        <Input label="Time" type="time" value={time} onChange={setTime} isRequired />
-        <Input label="What" value={label} onChange={setLabel} isRequired autoFocus={isNew} />
-      </div>
-      <PeoplePicker label="Who runs it" value={who} onChange={setWho} />
-      <SupplyPicker label="Supplies it uses" value={supplyIds} onChange={setSupplyIds} />
-      <div className="flex items-center gap-2">
-        <Button type="submit">Save</Button>
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
-        {onRemove && (
-          <RowActionsMenu
-            label={`More actions for ${row.label}`}
-            className="ml-auto"
-            actions={[{ id: "remove", label: "Remove", icon: Trash2, destructive: true }]}
-            onAction={onRemove}
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="relative flex items-center">
+          <Clock aria-hidden="true" className="pointer-events-none absolute left-2.5 size-4 text-fg-quaternary" />
+          <input
+            type="time"
+            aria-label="Time"
+            value={time}
+            onChange={(e) => setTime(e.target.value)}
+            onBlur={keep}
+            className="min-h-9 rounded-md border border-primary bg-primary pr-2 pl-8.5 text-md text-primary tabular-nums outline-hidden focus:border-brand max-sm:min-h-11 sm:text-sm dark:scheme-dark [&::-webkit-calendar-picker-indicator]:hidden"
           />
-        )}
+        </span>
+        <LineField
+          label="What happens"
+          value={row.label}
+          onSave={(label) => onPatch({ label })}
+          onEnter={onClose}
+          required
+          maxLength={100}
+          className="min-w-40 flex-1 text-lg font-semibold sm:text-md"
+        />
       </div>
-    </form>
+      <div className="flex flex-wrap gap-2">
+        <PersonChip action="Who runs it" what={row.label} value={row.who ? [row.who] : []} onChange={(who) => onPatch({ who: who[0] ?? null })} />
+        <SuppliesChip what={row.label} value={row.supplyIds} onChange={(supplyIds) => onPatch({ supplyIds })} empty="Supplies it uses" />
+      </div>
+    </OpenRow>
   );
 }

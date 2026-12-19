@@ -143,8 +143,9 @@ export function withReadyPlan(
     fields: supplyFields,
     fieldsBefore: supplyFields,
     touched: (s) => s.who !== null || s.got || s.cost !== null,
-    // Guests see its row on the sign-up sheet, and may have taken it.
-    frozen: (s) => s.askGuests && s.signupItemId !== null,
+    // Guests see its row on the sign-up sheet, and may have taken it. Its signupItemId
+    // reaches the page a moment after a save, so it can't be what decides.
+    frozen: (s) => s.askGuests,
     make: (ready) => ({ ...newSupply(ready.group, ready.label, newId()), ...ready }),
   });
 
@@ -169,7 +170,7 @@ export function withReadyPlan(
     fields: todoFields(idsNow),
     fieldsBefore: todoFields(idsThen),
     touched: (t) => t.who.length > 0 || t.askGuests || t.status !== "todo",
-    frozen: (t) => t.askGuests && t.signupItemId !== null,
+    frozen: (t) => t.askGuests,
     make: (ready) => ({ ...newTodo(ready.label, newId()), ...todoFields(idsNow)(ready), key: ready.key }),
   });
 

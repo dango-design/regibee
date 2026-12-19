@@ -53,3 +53,18 @@ export const ReadyMadePlan: Story = {
   parameters: Planning.parameters,
   args: { eventId: "baby-shower", planning: "empty" },
 };
+
+// The parts hosts work in most, each opened by ?part= in the address.
+const planningPart = (part: string): Story => ({
+  parameters: {
+    ...demoPageParameters("/demo/dashboard/events/baby-shower"),
+    nextjs: {
+      appDirectory: true,
+      navigation: { pathname: "/demo/dashboard/events/baby-shower", query: { tab: "planning", part } },
+    },
+  },
+  args: { eventId: "baby-shower", planning: true },
+});
+export const PlanningToDos: Story = planningPart("todos");
+export const PlanningSupplies: Story = planningPart("supplies");
+export const PlanningSchedule: Story = planningPart("schedule");
