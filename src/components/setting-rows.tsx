@@ -410,17 +410,23 @@ export function SwitchRow({
   locked = false,
   askBeforeOff,
   onChange,
+  onSave,
 }: RowProps & {
   value: boolean;
   /** It can't be switched now. The hint says why. */
   locked?: boolean;
   /** Switching it off loses something, so it asks first. */
   askBeforeOff?: { title: string; description: string; confirmLabel: string };
-  onChange: (on: boolean) => RowSettings;
-}) {
+} & (
+    | { onChange: (on: boolean) => RowSettings; onSave?: never }
+    /** Saves something that isn't one of the event's settings. Returns the error to show, or null. */
+    | { onSave: (on: boolean) => Promise<string | null>; onChange?: never }
+  )) {
   const { canEdit, save } = useEventSettings();
   const hintId = useId();
-  const { shown, change, error, note } = useSavedValue(String(value), (next) => save(onChange(next === "true")));
+  const { shown, change, error, note } = useSavedValue(String(value), (next) =>
+    onSave ? onSave(next === "true") : save(onChange(next === "true")),
+  );
   const [asking, setAsking] = useState(false);
   const on = shown === "true";
   return (

@@ -13,7 +13,7 @@ import { ListChecks } from "lucide-react";
 import { toast } from "sonner";
 import { EventPlanningPanel } from "@/components/event-planning-panel";
 import { useEventSettings } from "@/components/setting-rows";
-import { putSceneOnInvitation, saveEventPlan, startEventPlan } from "@/lib/actions/event-planning";
+import { putSceneOnInvitation, saveEventPlan, showPlanningTab } from "@/lib/actions/event-planning";
 import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import { eventDesign } from "@/lib/event-design";
 import { guestKey, headcount, hostKey, type EventPlanPage, type PlanChange, type VenueOption } from "@/lib/event-planning";
@@ -132,7 +132,7 @@ export function PlanStarter({ eventId }: { eventId: string }) {
   const [busy, setBusy] = useState(false);
   const start = async () => {
     setBusy(true);
-    const result = await answerFrom(startEventPlan(eventId), MAY_HAVE_SAVED);
+    const result = await answerFrom(showPlanningTab(eventId, true), MAY_HAVE_SAVED);
     if (result.error) {
       setBusy(false);
       toast.error(result.error);

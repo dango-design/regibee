@@ -333,7 +333,7 @@ async function buildEventPage(
     // What each guest gave, as far as this host may see (src/lib/guest-gifts.ts).
     // A co-host who can only view has no details to open.
     addsGuests ? loadGuestGifts(event, registries.map((r) => r.id), viewer.id) : { byGuest: new Map(), info: null },
-    savedPlan ? loadEventPlan(event.id, savedPlan, { hosts, guests: allGuests, signupSheet }) : null,
+    savedPlan && !savedPlan.hidden ? loadEventPlan(event.id, savedPlan, { hosts, guests: allGuests, signupSheet }) : null,
   ]);
 
   return {
@@ -391,6 +391,7 @@ async function buildEventPage(
       : null,
     signupsByGuest,
     plan,
+    planHidden: savedPlan?.hidden ?? false,
     guestGifts: gifts.info,
     mealTrain: hidesAddressUntilSignup(event.event_type),
     questions: storedQuestions(event.rsvp_questions),

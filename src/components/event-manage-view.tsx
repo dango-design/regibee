@@ -170,7 +170,8 @@ export function EventManageView({
         viewOnly={viewOnly}
         role={role}
         signupStarter={!signupSheet && !viewOnly && !readOnly ? <SignupSheetStarter eventId={event.id} /> : undefined}
-        planStarter={!data.plan && !viewOnly && !readOnly ? <PlanStarter eventId={event.id} /> : undefined}
+        // Not while the tab is hidden: Settings brings that plan back.
+        planStarter={!data.plan && !data.planHidden && !viewOnly && !readOnly ? <PlanStarter eventId={event.id} /> : undefined}
         hostChoices={hosts.map((h) => ({ userId: h.userId, name: h.name, isOwner: h.isOwner, isYou: h.userId === data.viewerId, publicId: h.publicId }))}
         linkable={data.linkable}
         registries={registries}
@@ -307,6 +308,7 @@ export function EventManageView({
         answerCounts={answerCounts(guests.map((g) => g.answers))}
         mealTrain={mealTrain}
         exchange={exchange}
+        planning={data.plan ? "shown" : data.planHidden ? "hidden" : "none"}
         designHref={viewOnly || readOnly ? null : designerHref(editPath, "settings")}
         hosts={
           <ReadOnly on={readOnly}>

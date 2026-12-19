@@ -122,6 +122,14 @@ test("tabs follow what the event has", () => {
   ]);
 });
 
+test("the Planning tab shows only when the event has a plan that isn't hidden", () => {
+  const event = { gifts: false, signups: true, exchange: false, comments: false };
+  assert.deepEqual(eventTabs({ ...event, planning: true }), ["overview", "guests", "messages", "planning", "signups", "settings"]);
+  assert.ok(!eventTabs({ ...event, planning: false }).includes("planning"));
+  // A link to the hidden tab opens Overview.
+  assert.equal(readEventTab("planning", eventTabs({ ...event, planning: false })), "overview");
+});
+
 test("a tab the event doesn't have opens Overview", () => {
   const tabs = eventTabs({ gifts: true, signups: false, exchange: false, comments: true });
   assert.equal(readEventTab("guests", tabs), "guests");

@@ -7,7 +7,7 @@ import { getEventForManager, getEventHosts, getSignupSheet } from "@/lib/events-
 import { roleError } from "@/lib/event-host-roles";
 import { eventDesign, storedDesign, withScene } from "@/lib/event-design";
 import { eventScene } from "@/lib/event-scenes";
-import { applyPlanChanges, startPlan } from "@/lib/event-planning-server";
+import { applyPlanChanges, setPlanShown } from "@/lib/event-planning-server";
 
 // The hosts' changes to an event's plan (src/lib/event-planning.ts). Every
 // host sees the Planning tab. Changing it takes a host who can edit the
@@ -30,12 +30,15 @@ function revalidate(event: { id: string; slug: string }) {
   revalidatePath(`/e/${event.slug}`);
 }
 
-/** Starts the event's plan, which gives its page a Planning tab. */
-export async function startEventPlan(eventId: string): Promise<Result> {
+/**
+ * Shows the event's Planning tab, starting a plan when there is none, or hides
+ * it. A hidden plan stays saved and comes back with the tab.
+ */
+export async function showPlanningTab(eventId: string, shown: boolean): Promise<Result> {
   const access = await requireHost(eventId);
   if (access.error !== null) return { error: access.error };
-  const started = await startPlan(eventId);
-  if (started.error) return { error: started.error };
+  const saved = await setPlanShown(eventId, shown === true);
+  if (saved.error) return { error: saved.error };
   revalidate(access.event);
   return { error: null };
 }
