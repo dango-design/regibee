@@ -38,6 +38,7 @@ export interface SentEmailContext {
   /** What the composer needs. The demo has none, so its sends can't be drawn. */
   setup?: SendSetup;
   details?: EventEmailDetails;
+  /** The viewer's name for the event's emails, for one whose sender isn't known. */
   hostName: string;
   tags: GuestTag[];
   signedUp: ReadonlySet<string>;
@@ -139,6 +140,8 @@ export function emailFromSend(
 ): SentEmail | null {
   const { event, guests, setup, details, tags, signedUp } = context;
   if (!setup) return null;
+  // In the name of the host who sent it, not whoever is looking.
+  const sender = send.senderName ?? ((send.automatic && setup.automaticHostName) || setup.hostName);
   const group = send.to && send.status !== "sent" ? guestsInGroup(send.to, guests, signedUp) : null;
   const everyone = group
     ? group.map((g) => ({ id: g.id, name: g.name, result: null, bad: false }))
@@ -149,7 +152,7 @@ export function emailFromSend(
   return {
     subject: send.content.subject || defaultSendSubject(send.kind, details?.title ?? event.title),
     kind: sendKindLabel(send.kind),
-    from: `${sendFromName(send.content, setup.hostName)} via Regibee`,
+    from: `${sendFromName(send.content, sender)} via Regibee`,
     when:
       send.status === "scheduled" && send.sendAt
         ? `Goes ${formatSendTime(send.sendAt)}`
@@ -171,13 +174,15 @@ export function emailFromSend(
       (!only && send.error) || "",
     ].filter(Boolean),
     // Each guest's email has their own name. For everyone's, this shows the first one's.
-    html: sendHtml(setup, send, only ? greetingFor(send, only, guests) : greetingName(recipients[0]?.name ?? "Alex")),
+    html: sendHtml({ ...setup, hostName: sender }, send, only ? greetingFor(send, only, guests) : greetingName(recipients[0]?.name ?? "Alex")),
   };
 }
 
 /** A change notice, a day-before reminder, or a message that isn't a send. With `only`, just that guest's copy. */
 export function emailFromMessage(context: SentEmailContext, message: EventMessage, only: EventGuest | null = null): SentEmail {
-  const { event, guests, details, hostName } = context;
+  const { event, guests, setup, details } = context;
+  // Regibee's own go in the owner's name. The rest go in the name of the host who sent them.
+  const hostName = message.sender_name ?? ((!message.sent_by && setup?.automaticHostName) || context.hostName);
   const ids = message.guest_ids ?? (message.guest_id ? [message.guest_id] : []);
   const recipients = (only ? [only] : guests.filter((g) => ids.includes(g.id))).map((g) => ({ id: g.id, name: g.name }));
   const audience = messageAudience(message);

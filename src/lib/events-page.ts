@@ -7,7 +7,7 @@
 
 import { designCardUrl } from "@/lib/share-links-server";
 import { eventEmailColors } from "@/lib/event-email-colors";
-import { getEventSends, senderName, sendContextFor, sendGifts } from "@/lib/event-sends-server";
+import { getEventSends, senderName, senderNames, sendContextFor, sendGifts } from "@/lib/event-sends-server";
 import { eventEmailDetails, eventForGuest } from "@/lib/email";
 import { emailStopped, withStopped } from "@/lib/email-bounces";
 import { supabaseAdmin } from "@/lib/supabase-admin";
@@ -321,9 +321,12 @@ async function buildEventPage(
     exchange,
   });
   const autoReminder = autoReminderDate(event);
-  const [allSends, hostName, gifts] = await Promise.all([
-    getEventSends(event.id, sendContext, { id: viewer.id, role }),
+  const signupTitle = signupSheet?.sheet.title ?? null;
+  const [allSends, hostName, automaticHostName, messageSender, gifts] = await Promise.all([
+    getEventSends(event, sendContext, { id: viewer.id, role }),
     senderName(event, viewer.id),
+    senderName(event, null),
+    senderNames(event, messages.map((m) => m.sent_by)),
     // What each guest gave, as far as this host may see (src/lib/guest-gifts.ts).
     // A co-host who can only view has no details to open.
     addsGuests ? loadGuestGifts(event, registries.map((r) => r.id), viewer.id) : { byGuest: new Map(), info: null },
@@ -391,9 +394,11 @@ async function buildEventPage(
     audienceStopped,
     tags: guestTags.tags,
     tagAudienceCounts,
-    messages: messages.map((m) =>
-      m.audience === "guest" ? { ...m, guest_name: (m.guest_id && guestNames.get(m.guest_id)) || null } : m,
-    ),
+    messages: messages.map((m) => ({
+      ...m,
+      sender_name: messageSender(m.sent_by),
+      ...(m.audience === "guest" && { guest_name: (m.guest_id && guestNames.get(m.guest_id)) || null }),
+    })),
     time: formatEventTime(event),
     typeLabel: eventTypeLabel(event.event_type),
     comments,
@@ -402,13 +407,17 @@ async function buildEventPage(
     sendSetup: {
       context: sendContext,
       // Nobody has signed up from an invitation yet, so a meal train's address stays out.
-      details: eventEmailDetails(withAddressFor(event, false), exchange, signupSheet?.sheet.title ?? null),
+      details: eventEmailDetails(withAddressFor(event, false), exchange, signupTitle),
       detailsBeforeRsvp: eventEmailDetails(
         eventForGuest(event, { rsvp_status: "pending" }),
         exchange,
-        signupSheet?.sheet.title ?? null,
+        signupTitle,
       ),
+      ...(hidesAddressUntilSignup(event.event_type) && {
+        detailsAfterSignup: eventEmailDetails(event, exchange, signupTitle),
+      }),
       hostName,
+      automaticHostName,
       designUrl: designCardUrl(event),
       gifts: sendGifts(event, registries),
       colors: eventEmailColors(event),

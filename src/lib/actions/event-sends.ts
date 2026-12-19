@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireAccount } from "@/lib/require-account";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { isUuid } from "@/lib/extension";
 import { getEventForManager, getEventGuests, guestsHostCanChange } from "@/lib/events-server";
 import { NOT_YOUR_GUEST_ERROR, canAddGuests, canEditEvent, canManageGuests, roleError } from "@/lib/event-host-roles";
 import { withStopped } from "@/lib/email-bounces";
@@ -352,7 +353,15 @@ export async function setGuestInviteMethod(eventId: string, guestId: string, met
  */
 export async function previewEventSend(
   eventId: string,
-  input: { kind: SendKind; content: unknown; guestId?: string | null },
+  input: {
+    kind: SendKind;
+    content: unknown;
+    guestId?: string | null;
+    /** A reminder Regibee sends by itself, which goes in the owner's name, whoever is looking. */
+    automatic?: boolean;
+    /** A send that's saved already, which shows the host who sent it, whoever is looking. */
+    sendId?: string | null;
+  },
 ): Promise<Result<{ subject: string; html: string }>> {
   const { user, error } = await requireAccount();
   if (error || !user) return { error: error ?? "You need an account to do this." };
@@ -360,9 +369,11 @@ export async function previewEventSend(
   if (!found) return { error: "That event wasn't found, or you can't manage it." };
   if (!isSendKind(input?.kind)) return { error: "Pick what to send." };
   const { event } = found;
+  const send = typeof input.sendId === "string" && isUuid(input.sendId) ? await getSend(eventId, input.sendId) : null;
+  const sender = send ? send.created_by : input.automatic ? null : user.id;
   const [{ context, gifts, exchange, signupTitle }, hostName, guests] = await Promise.all([
     loadSendContext(event),
-    senderName(event, user.id),
+    senderName(event, sender),
     getEventGuests(eventId),
   ]);
   const guest = guests.find((g) => g.id === input.guestId) ?? null;

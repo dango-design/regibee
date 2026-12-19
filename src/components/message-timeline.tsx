@@ -224,6 +224,9 @@ export function MessageTimeline({
   const router = useRouter();
   const actions = { ...DEFAULT_ACTIONS, ...overrides };
   const hostName = setup?.hostName ?? (givenName?.trim() || "Your host");
+  // Regibee's own reminders go out in the event's or the owner's name, not the viewer's.
+  const automaticHostName = setup?.automaticHostName ?? hostName;
+  const automaticSetup = setup && { ...setup, hostName: automaticHostName };
   const [composing, setComposing] = useState<ComposerStart | null>(null);
   const [viewing, setViewing] = useState<SentEmail | null>(null);
   // The day-before reminder, with the day it goes.
@@ -358,25 +361,26 @@ export function MessageTimeline({
       setViewing({
         ...about,
         subject: dayBeforeSubject(event.title),
-        from: `${hostName} via Regibee`,
+        from: `${automaticHostName} via Regibee`,
         recipientsNote: "Everyone going, as of now",
         html: dayBeforePreview({
           details,
-          hostName,
+          detailsAfterSignup: setup?.detailsAfterSignup,
+          hostName: automaticHostName,
           note: event.day_before_note,
           signups: getting[0]?.covers.flatMap((guest) => signupsByGuest[guest] ?? []),
         }),
       });
-    } else if (setup) {
+    } else if (automaticSetup) {
       const content = event.rsvp_reminder_content
-        ? openSendContent(event.rsvp_reminder_content, "reminder", setup.context)
-        : usualReminder(sends, setup.context);
+        ? openSendContent(event.rsvp_reminder_content, "reminder", automaticSetup.context)
+        : usualReminder(sends, automaticSetup.context);
       setViewing({
         ...about,
-        subject: content.subject || defaultSendSubject("reminder", setup.details.title),
-        from: `${sendFromName(content, setup.hostName)} via Regibee`,
+        subject: content.subject || defaultSendSubject("reminder", automaticSetup.details.title),
+        from: `${sendFromName(content, automaticSetup.hostName)} via Regibee`,
         recipientsNote: "Guests who haven't replied, as of now",
-        html: sendHtml(setup, { kind: "reminder", content }, greetingName(getting[0]?.name ?? "Alex"), true),
+        html: sendHtml(automaticSetup, { kind: "reminder", content }, greetingName(getting[0]?.name ?? "Alex"), true),
       });
     }
   };
@@ -733,7 +737,7 @@ export function MessageTimeline({
           eventId={eventId}
           guests={yours}
           role={role}
-          setup={setup}
+          setup={composing.automatic && automaticSetup ? automaticSetup : setup}
           start={composing}
           sends={sends}
           messages={messages}
@@ -753,8 +757,9 @@ export function MessageTimeline({
           date={editingDayBefore}
           guests={guests}
           signupsByGuest={signupsByGuest}
-          hostName={hostName}
+          hostName={automaticHostName}
           details={details}
+          detailsAfterSignup={setup?.detailsAfterSignup}
           save={actions.dayBefore}
         />
       )}

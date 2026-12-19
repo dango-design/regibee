@@ -258,6 +258,8 @@ export interface EventMessage {
   id: string;
   event_id: string;
   sent_by: string | null;
+  /** The name it went out in, from the host's loader: "Hosted by", or the host who sent it. Missing from older servers. */
+  sender_name?: string;
   kind: "message" | "change" | "reminder";
   audience: StoredAudience;
   /** For a message to one guest: who. */

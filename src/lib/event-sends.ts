@@ -1117,6 +1117,8 @@ export interface EventSendSummary {
   error: string | null;
   /** Regibee sent it on its own, like the reminder before the reply-by date. */
   automatic: boolean;
+  /** The name it goes out in: "Hosted by", or the host who sent it, whoever is looking. Older servers leave it out. */
+  senderName?: string;
   /** Of the guests it reached: delivered, opened (or viewed their link) and bounced. */
   delivered: number;
   opened: number;

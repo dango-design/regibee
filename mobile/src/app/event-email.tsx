@@ -86,11 +86,12 @@ function SendEmail({ data, send, only }: { data: EventPageData; send: EventSendS
   const gone = !only && send.status === "sent" && everyone.length > 0 ? send.sentCount - reached : 0;
   // A message a host wrote also shows on the invitation.
   const message = data.messages.find((m) => m.send_id === send.id);
+  const sender = send.senderName ?? data.sendSetup?.hostName;
   return (
     <Details
       subject={send.content.subject || defaultSendSubject(send.kind, data.event.title)}
       line={`${sendKindLabel(send.kind)} · ${sendWhen(send, true)}`}
-      from={data.sendSetup ? `${sendFromName(send.content, data.sendSetup.hostName)} via Regibee` : null}
+      from={sender ? `${sendFromName(send.content, sender)} via Regibee` : null}
       to={only ? null : send.to ? groupLabel(send.to, data) : recipients.length === 0 ? recipientsLine([], send.sentCount) : null}
       recipients={recipients}
       notes={[
@@ -100,7 +101,7 @@ function SendEmail({ data, send, only }: { data: EventPageData; send: EventSendS
         (!only && send.error) || "",
       ].filter(Boolean)}
     >
-      <EmailPreview eventId={data.event.id} kind={send.kind} content={send.content} guestId={recipients[0]?.id ?? null} />
+      <EmailPreview eventId={data.event.id} kind={send.kind} content={send.content} guestId={recipients[0]?.id ?? null} sendId={send.id} />
     </Details>
   );
 }
@@ -112,11 +113,12 @@ function MessageEmail({ data, message, only }: { data: EventPageData; message: E
     .filter((g) => (only ? g.id === only : ids.includes(g.id)))
     .map((g) => ({ id: g.id, name: g.name, result: null, bad: false }));
   const audience = audienceLabel(message);
+  const sender = message.sender_name ?? data.sendSetup?.hostName;
   return (
     <Details
       subject={message.subject}
       line={`${MESSAGE_KIND_LABELS[message.kind]} · Sent ${formatDay(message.created_at)}`}
-      from={data.sendSetup ? `${data.sendSetup.hostName} via Regibee` : null}
+      from={sender ? `${sender} via Regibee` : null}
       to={
         only
           ? null
@@ -136,7 +138,7 @@ function MessageEmail({ data, message, only }: { data: EventPageData; message: E
       {message.kind === "message" && canManageGuests(pageRole(data)) ? (
         <ActionEmailPreview
           action="emailPreviews.previewEventMessage"
-          args={[event.id, { subject: message.subject, body: message.body ?? "" }]}
+          args={[event.id, { subject: message.subject, body: message.body ?? "", messageId: message.id }]}
         />
       ) : message.body?.trim() ? (
         <Card>
