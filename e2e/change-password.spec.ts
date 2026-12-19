@@ -109,3 +109,13 @@ test("only the website's server can ask whether an account has a password", asyn
   const { error } = await signedIn.rpc("account_has_password", { p_user_id: account.id });
   expect(error?.code).toBe("42501");
 });
+
+test("Supabase itself refuses a change without the current password", async () => {
+  // As someone who has the account's session, but not its password, would try.
+  const account = await createAccount("Dee Direct");
+  const client = appClient();
+  await client.auth.signInWithPassword(account);
+  const { error } = await client.auth.updateUser({ password: "brand-new-password" });
+  expect(error?.code).toBe("current_password_required");
+  expect(await signsIn(account.email, account.password)).toBe("signed in");
+});

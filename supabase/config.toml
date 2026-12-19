@@ -240,6 +240,9 @@ double_confirm_changes = false
 enable_confirmations = true
 # If enabled, users will need to reauthenticate or have logged in recently to change their password.
 secure_password_change = false
+# If enabled, changing a password needs the current one. A password reset link doesn't.
+# On, as on production. See "Changing a password" in .claude/rules/sign-in.md.
+require_current_password = true
 # Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
 max_frequency = "1s"
 # Number of characters used in the email OTP.
