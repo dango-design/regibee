@@ -81,7 +81,7 @@ import { INVITE_METHODS, readInviteMethod, type EventSendSummary } from "@/lib/e
 import type { EventMessage } from "@/lib/event-updates";
 import { emailsToGuest } from "@/lib/guest-sent-emails";
 import { replacedReply, setByHost, setByText } from "@/lib/rsvp-changes";
-import { smsLink, smsPlatform, textInviteMessage } from "@/lib/text-invites";
+import { editedPhone, formatPhone, smsLink, smsPlatform, textInviteMessage } from "@/lib/text-invites";
 import { RSVP_STATUS_STYLES } from "@/lib/rsvp-status-styles";
 import { initialsFor } from "@/lib/initials";
 import type { RsvpQuestion } from "@/lib/rsvp-questions";
@@ -940,7 +940,7 @@ function GuestEditForm(props: GuestDetailsDialogProps & { family: EventGuest[]; 
   const { guest, family, askKids, eventId, maxPartySize, actions, tags, signups, onClose, onSaved, onBack } = props;
   const [name, setName] = useState(guest.name);
   const [email, setEmail] = useState(guest.email ?? "");
-  const [phone, setPhone] = useState(guest.phone ?? "");
+  const [phone, setPhone] = useState(guest.phone ? formatPhone(guest.phone) : "");
   const [child, setChild] = useState(Boolean(guest.is_kid));
   const [rsvpOpen, setRsvpOpen] = useState(false);
   const [status, setStatus] = useState<RsvpStatus>(guest.rsvp_status);
@@ -961,7 +961,7 @@ function GuestEditForm(props: GuestDetailsDialogProps & { family: EventGuest[]; 
   const detailsChanged =
     name.trim() !== guest.name ||
     (!guest.from_account && (email.trim().toLowerCase() || null) !== guest.email) ||
-    (phone.trim() || null) !== (guest.phone ?? null) ||
+    editedPhone(phone, guest.phone) !== (guest.phone ?? null) ||
     (onTheirOwn && ownLimit !== (guest.max_party_size ?? null)) ||
     child !== Boolean(guest.is_kid);
   const rsvpChanged = rsvpOpen && status !== guest.rsvp_status;
@@ -983,7 +983,7 @@ function GuestEditForm(props: GuestDetailsDialogProps & { family: EventGuest[]; 
       const result = await answerFrom(actions.updateGuest(eventId, guest.id, {
         name,
         email: email.trim() || null,
-        phone: phone.trim() || null,
+        phone: editedPhone(phone, guest.phone),
         ...(onTheirOwn ? { maxPartySize: ownLimit } : { maxPartySize: guest.max_party_size ?? null }),
         kid: child,
       }));
