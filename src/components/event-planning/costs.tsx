@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Input } from "@/components/base/input/input";
 import { cx } from "@/lib/utils/cx";
-import { costLines, formatDollars, splitCosts, type CostLine } from "@/lib/event-planning";
+import { costLines, formatDollars, likelyTotal, splitCosts, type CostLine } from "@/lib/event-planning";
 import { Card, SectionTop, chipClass, newId, usePlan, type PlanSection } from "./shared";
 
 const FROM: Record<CostLine["from"], { label: string; section: PlanSection | null }> = {
@@ -20,6 +20,9 @@ const FROM: Record<CostLine["from"], { label: string; section: PlanSection | nul
   other: { label: "Other", section: null },
 };
 
+/** A guess, to the nearest ten dollars. */
+export const roughly = (amount: number) => Math.round(amount / 10) * 10;
+
 export function PlanCosts() {
   const { plan, update, hosts, label, go, askRemove } = usePlan();
   // Every host splits the costs until someone picks who does.
@@ -28,6 +31,7 @@ export function PlanCosts() {
   const choices = [...new Set([...hosts, ...splitters])];
   const lines = costLines(plan);
   const { total, each, shares } = splitCosts(lines, splitters);
+  const likely = likelyTotal(plan);
 
   return (
     <section aria-label="Costs" className="flex flex-col gap-5">
@@ -37,7 +41,10 @@ export function PlanCosts() {
           total > 0 ? (
             <>
               <span className="text-2xl font-semibold text-primary">{formatDollars(total)}</span> so far
+              {likely > total && ` · about ${formatDollars(roughly(likely))} in all`}
             </>
+          ) : likely > 0 ? (
+            `About ${formatDollars(roughly(likely))} in all. It's a rough guess until you add what things cost.`
           ) : (
             "Nothing yet."
           )

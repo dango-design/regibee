@@ -14,6 +14,10 @@
 // changed (planChanges) and the server cleans and saves only that
 // (src/lib/event-planning-server.ts).
 //
+// A ready-made plan fills all of it in at once (src/lib/shower-plan.ts). Its
+// to-dos and times are counted from the party's date and start, and worked out
+// when the plan is shown (planOnDay), so they move when the party does.
+//
 // This file has no imports, so the browser, the server and tests can all use it.
 
 // ── People ───────────────────────────────────────────────────
@@ -66,12 +70,16 @@ export interface Supply {
   got: boolean;
   /** In dollars. Regibee only adds these up. */
   cost: number | null;
+  /** A rough guess at the cost, from a ready-made plan. It's never split, and `cost` replaces it. */
+  estimate: number | null;
   paidBy: PersonKey | null;
   note: string | null;
   /** It's on the sign-up sheet too, where guests can take it. */
   askGuests: boolean;
   /** Its row on the sign-up sheet. The server sets this, never the page. */
   signupItemId: string | null;
+  /** The ready-made plan's name for it (src/lib/shower-plan.ts), or null for one a host added. */
+  key: string | null;
 }
 
 export function newSupply(group: string, label: string, id: string): Supply {
@@ -85,10 +93,12 @@ export function newSupply(group: string, label: string, id: string): Supply {
     who: null,
     got: false,
     cost: null,
+    estimate: null,
     paidBy: null,
     note: null,
     askGuests: false,
     signupItemId: null,
+    key: null,
   };
 }
 
@@ -109,14 +119,24 @@ export const TODO_PRIORITIES: { value: TodoPriority; label: string }[] = [
   { value: "low", label: "Low" },
 ];
 
+/** A due date that follows the party's date. */
+export interface TodoTiming {
+  /** Days before the party. Below zero is after it. */
+  daysBefore: number;
+  /** YYYY-MM-DD, the day it went on the plan. A party that's soon squeezes the dates in after it. */
+  since: string;
+}
+
 /** Work someone does before the day. */
 export interface Todo {
   id: string;
   label: string;
   /** The people doing it. Empty while nobody is. */
   who: PersonKey[];
-  /** YYYY-MM-DD. */
+  /** YYYY-MM-DD. With `timing`, it's worked out from the party's date (planOnDay). */
   due: string | null;
+  /** When it's due, counted from the party. Null once a host picks a date of their own. */
+  timing: TodoTiming | null;
   status: TodoStatus;
   priority: TodoPriority;
   note: string | null;
@@ -128,6 +148,8 @@ export interface Todo {
   needed: number;
   /** Its row on the sign-up sheet. The server sets this, never the page. */
   signupItemId: string | null;
+  /** The ready-made plan's name for it, or null for one a host added. */
+  key: string | null;
 }
 
 export function newTodo(label: string, id: string): Todo {
@@ -136,6 +158,7 @@ export function newTodo(label: string, id: string): Todo {
     label,
     who: [],
     due: null,
+    timing: null,
     status: "todo",
     priority: "medium",
     note: null,
@@ -143,6 +166,7 @@ export function newTodo(label: string, id: string): Todo {
     askGuests: false,
     needed: 1,
     signupItemId: null,
+    key: null,
   };
 }
 
@@ -163,18 +187,64 @@ export function openTodosFor(supplyId: string, todos: Todo[]): Todo[] {
   return sortTodos(todos.filter((t) => t.status !== "done" && t.supplyIds.includes(supplyId)));
 }
 
+export interface TodoGroup<T> {
+  id: "late" | "week" | "next" | "later" | "after" | "none" | "done";
+  label: string;
+  todos: T[];
+}
+
+/** The to-dos by when they're due: what's late first, then this week's. Done ones last. */
+export function todosByWhen<T extends Pick<Todo, "status" | "priority" | "due">>(todos: T[], today: string, eventDate: string | null): TodoGroup<T>[] {
+  const groups: TodoGroup<T>[] = [
+    { id: "late", label: "Past due", todos: [] },
+    { id: "week", label: "This week", todos: [] },
+    { id: "next", label: "Next week", todos: [] },
+    { id: "later", label: "Later", todos: [] },
+    { id: "after", label: "After the party", todos: [] },
+    { id: "none", label: "No date", todos: [] },
+    { id: "done", label: "Done", todos: [] },
+  ];
+  const into = (todo: T): TodoGroup<T>["id"] => {
+    if (todo.status === "done") return "done";
+    if (!todo.due) return "none";
+    if (todo.due < today) return "late";
+    if (eventDate && todo.due > eventDate) return "after";
+    if (todo.due < daysAfter(today, 7)) return "week";
+    return todo.due < daysAfter(today, 14) ? "next" : "later";
+  };
+  for (const todo of todos) groups.find((group) => group.id === into(todo))!.todos.push(todo);
+  for (const group of groups) group.todos = sortByDue(group.todos);
+  return groups.filter((group) => group.todos.length > 0);
+}
+
+/** By date, then priority. Ones with no date last. */
+export function sortByDue<T extends Pick<Todo, "priority" | "due">>(todos: T[]): T[] {
+  return [...todos].sort(
+    (a, b) => (a.due ?? "9999-99-99").localeCompare(b.due ?? "9999-99-99") || PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority],
+  );
+}
+
 // ── The schedule ─────────────────────────────────────────────
 
 /** One line of the day's schedule. */
 export interface ScheduleRow {
   id: string;
-  /** HH:MM, on a 24-hour clock. */
+  /** HH:MM, on a 24-hour clock. With `fromStart`, it's worked out from the party's start (planOnDay). */
   time: string;
+  /** Minutes after the party starts, below zero for before it. Null once a host picks a time of their own. */
+  fromStart: number | null;
   label: string;
   /** Who runs it. */
   who: PersonKey | null;
   /** The supplies it uses, like a game's. */
   supplyIds: string[];
+  /** The ready-made plan's name for it, or null for one a host added. */
+  key: string | null;
+}
+
+/** A line of the schedule a host is adding. */
+export function newTime(time: string, label: string, id: string): ScheduleRow {
+  return { id, time, fromStart: null, label, who: null, supplyIds: [], key: null };
 }
 
 // ── Theme, places and rental quotes ──────────────────────────
@@ -258,6 +328,8 @@ export interface PlanNote {
   id: string;
   title: string;
   body: string;
+  /** The ready-made plan's name for it, or null for one a host added. */
+  key: string | null;
 }
 
 export interface EventPlan {
@@ -276,7 +348,12 @@ export interface EventPlan {
   groups: string[];
   /** Who splits the costs. Null is every host. */
   splitBetween: PersonKey[] | null;
+  /** What a host chose for the ready-made plan (src/lib/shower-plan.ts), or null when they didn't use one. */
+  starter: PlanStarterChoices | null;
 }
+
+/** Saved as it's sent, as long as it's small and flat. The ready-made plan's own file reads it. */
+export type PlanStarterChoices = Record<string, string | number | boolean | string[]>;
 
 export function emptyPlan(): EventPlan {
   return {
@@ -293,7 +370,13 @@ export function emptyPlan(): EventPlan {
     notes: [],
     groups: [],
     splitBetween: null,
+    starter: null,
   };
+}
+
+/** Nothing is on the plan yet. */
+export function isEmptyPlan(plan: EventPlan): boolean {
+  return planRows(plan).length === 0 && !plan.starter && !plan.theme.name && plan.groups.length === 0;
 }
 
 /** The plan as the event's page gets it. */
@@ -355,6 +438,57 @@ export function formatPlanDate(date: string): string {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
+/** The date `days` after this one, YYYY-MM-DD. */
+export function daysAfter(date: string, days: number): string {
+  const at = new Date(`${date}T00:00:00Z`);
+  at.setUTCDate(at.getUTCDate() + days);
+  return at.toISOString().slice(0, 10);
+}
+
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+
+/** How long before a party the earliest to-do of a ready-made plan is. */
+export const PLAN_LEAD_DAYS = 56;
+
+/**
+ * The date a to-do is due. A plan made well ahead gets each date as it is.
+ * One made later squeezes the early to-dos into the time left, and keeps the
+ * last week's where they are when there's room for it. So nothing starts out late.
+ */
+export function dueDate(timing: TodoTiming, eventDate: string): string {
+  const { daysBefore, since } = timing;
+  const left = Math.max(daysBetween(since, eventDate), 0);
+  if (daysBefore <= 0 || left >= PLAN_LEAD_DAYS) return daysAfter(eventDate, -daysBefore);
+  // The days at the end kept for the last week's to-dos.
+  const last = Math.min(7, Math.floor(left / 2));
+  const before =
+    daysBefore <= 7 ? (daysBefore * last) / 7 : last + ((Math.min(daysBefore, PLAN_LEAD_DAYS) - 7) * (left - last)) / (PLAN_LEAD_DAYS - 7);
+  return daysAfter(eventDate, -Math.round(before));
+}
+
+/** "6 weeks before", for a to-do whose party has no date yet. */
+export function timingLabel(daysBefore: number): string {
+  if (daysBefore === 0) return "On the day";
+  const days = Math.abs(daysBefore);
+  const span = days % 7 === 0 ? `${days / 7} ${days === 7 ? "week" : "weeks"}` : `${days} ${days === 1 ? "day" : "days"}`;
+  return `${span} ${daysBefore > 0 ? "before" : "after"}`;
+}
+
+/** When a party with no start time yet is taken to start. */
+export const USUAL_START = "14:00";
+
+/**
+ * The plan with each due date and time worked out from the party's own. They
+ * aren't saved, so they move when the party does.
+ */
+export function planOnDay(plan: EventPlan, eventDate: string | null, startTime: string | null): EventPlan {
+  return {
+    ...plan,
+    todos: plan.todos.map((t) => (t.timing ? { ...t, due: eventDate ? dueDate(t.timing, eventDate) : null } : t)),
+    schedule: plan.schedule.map((r) => (r.fromStart === null ? r : { ...r, time: addMinutes(startTime ?? USUAL_START, r.fromStart) })),
+  };
+}
+
 /** "2:30 PM" for 14:30. */
 export function formatClock(time: string): string {
   const [hours, minutes] = time.split(":").map(Number);
@@ -363,10 +497,10 @@ export function formatClock(time: string): string {
   return `${hour}:${String(minutes).padStart(2, "0")} ${hours < 12 ? "AM" : "PM"}`;
 }
 
-/** HH:MM, `minutes` later. */
+/** HH:MM, `minutes` later, within the same day. */
 export function addMinutes(time: string, minutes: number): string {
   const [h, m] = time.split(":").map(Number);
-  const total = Math.min(h * 60 + m + minutes, 23 * 60 + 59);
+  const total = Math.max(Math.min(h * 60 + m + minutes, 23 * 60 + 59), 0);
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
@@ -416,6 +550,20 @@ export function costLines(plan: EventPlan): CostLine[] {
   return lines;
 }
 
+/**
+ * What the whole plan may come to: the costs so far, and a ready-made plan's
+ * guess for each supply that has none yet. A guess is never split between hosts.
+ */
+export function likelyTotal(plan: EventPlan): number {
+  const quote = plan.quotes.find((q) => q.id === plan.pickedQuote);
+  const costs = costLines(plan).reduce((sum, line) => sum + line.amount, 0);
+  return plan.supplies.reduce((sum, s) => {
+    const priced = quote && s.source === "rent" && quote.prices[s.id] !== undefined;
+    const free = s.source === "have" || s.source === "borrow" || s.source === "place" || s.askGuests;
+    return s.cost || priced || free ? sum : sum + (s.estimate ?? 0);
+  }, costs);
+}
+
 export interface CostShare {
   name: string;
   paid: number;
@@ -445,68 +593,6 @@ export function splitCosts(
   }));
   return { total, each, shares };
 }
-
-// ── Game ideas ───────────────────────────────────────────────
-
-export interface GameIdea {
-  id: string;
-  name: string;
-  minutes: number;
-  about: string;
-  /** What it takes for this many people. */
-  needs: (coming: number) => { label: string; quantity: number }[];
-}
-
-const teams = (coming: number) => Math.max(2, Math.ceil(coming / 4));
-
-/** Games many baby showers play, with what each takes. */
-export const BABY_SHOWER_GAMES: GameIdea[] = [
-  {
-    id: "clothespins",
-    name: "Don't say \"baby\"",
-    minutes: 0,
-    about: "Everyone gets a clothespin. Say \"baby\" and whoever hears it takes yours. Runs the whole party.",
-    needs: (coming) => [{ label: "Clothespins", quantity: coming }],
-  },
-  {
-    id: "baby-food",
-    name: "Guess the baby food",
-    minutes: 15,
-    about: "Taste from unlabeled jars and write down each flavor.",
-    needs: (coming) => [
-      { label: "Jars of baby food", quantity: 6 },
-      { label: "Tasting spoons", quantity: coming * 2 },
-      { label: "Answer cards and pens", quantity: coming },
-    ],
-  },
-  {
-    id: "bottle-race",
-    name: "Bottle race",
-    minutes: 10,
-    about: "One person from each team drinks juice from a baby bottle. First to finish wins.",
-    needs: (coming) => [
-      { label: "Baby bottles", quantity: teams(coming) },
-      { label: "Juice", quantity: 1 },
-    ],
-  },
-  {
-    id: "diaper-notes",
-    name: "Late-night diaper notes",
-    minutes: 15,
-    about: "Guests write a note on a diaper for the parents to read at 3 AM.",
-    needs: (coming) => [
-      { label: "Diapers", quantity: coming },
-      { label: "Markers", quantity: teams(coming) },
-    ],
-  },
-  {
-    id: "bingo",
-    name: "Gift bingo",
-    minutes: 0,
-    about: "Guests fill a card with gifts they expect, and mark them off as the gifts are opened.",
-    needs: (coming) => [{ label: "Bingo cards and pens", quantity: coming }],
-  },
-];
 
 // ── Saving ───────────────────────────────────────────────────
 
@@ -554,9 +640,10 @@ export interface PlanFields {
   quotePaidBy: PersonKey | null;
   splitBetween: PersonKey[] | null;
   groups: string[];
+  starter: PlanStarterChoices | null;
 }
 
-export const PLAN_FIELDS = ["theme", "pickedVenue", "pickedQuote", "quotePaidBy", "splitBetween", "groups"] as const;
+export const PLAN_FIELDS = ["theme", "pickedVenue", "pickedQuote", "quotePaidBy", "splitBetween", "groups", "starter"] as const;
 
 /** One change to save: a row to add or replace, a row to remove, or some of the plan's own fields. */
 export type PlanChange =
@@ -593,6 +680,7 @@ export function planFields(plan: EventPlan): PlanFields {
     quotePaidBy: plan.quotePaidBy,
     splitBetween: plan.splitBetween,
     groups: plan.groups,
+    starter: plan.starter,
   };
 }
 
@@ -665,6 +753,38 @@ function link(value: unknown): string | null {
   return /^https?:\/\/\S+$/i.test(address) ? address : null;
 }
 
+/** A ready-made plan's name for a row, like "food.cake". */
+function rowKey(value: unknown): string | null {
+  return typeof value === "string" && /^[a-z0-9][a-z0-9.-]{0,59}$/.test(value) ? value : null;
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const isDate = (value: unknown): value is string => typeof value === "string" && DATE.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+
+/** A whole number within `most` of zero, either side, or null. */
+function within(value: unknown, most: number): number | null {
+  return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= most ? Math.round(value) : null;
+}
+
+function todoTiming(value: unknown): TodoTiming | null {
+  const from = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const daysBefore = within(from.daysBefore, 366);
+  return daysBefore === null || !isDate(from.since) ? null : { daysBefore, since: from.since };
+}
+
+/** A ready-made plan's choices: short texts, numbers, yes or no, and lists of short texts. Null for none. */
+function starterChoices(value: unknown): PlanStarterChoices | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const choices: PlanStarterChoices = {};
+  for (const [name, choice] of Object.entries(value).slice(0, 30)) {
+    if (!/^[a-zA-Z]{1,30}$/.test(name)) continue;
+    if (typeof choice === "boolean" || (typeof choice === "number" && Number.isFinite(choice))) choices[name] = choice;
+    else if (typeof choice === "string") choices[name] = choice.slice(0, 60);
+    else if (Array.isArray(choice)) choices[name] = choice.filter((c): c is string => typeof c === "string").slice(0, 40).map((c) => c.slice(0, 60));
+  }
+  return Object.keys(choices).length > 0 ? choices : null;
+}
+
 function person(value: unknown, cleaning: PlanCleaning): PersonKey | null {
   const key = text(value, 80);
   if (!key) return null;
@@ -714,10 +834,12 @@ export function cleanPlanRow(kind: PlanRowKind, raw: unknown, cleaning: PlanClea
         who: askGuests ? null : person(from.who, cleaning),
         got: from.got === true,
         cost,
+        estimate: money(from.estimate),
         paidBy: cost === null ? null : person(from.paidBy, cleaning),
         note: textOrNull(from.note, 500),
         askGuests,
         signupItemId,
+        key: rowKey(from.key),
       };
       return supply;
     }
@@ -728,7 +850,8 @@ export function cleanPlanRow(kind: PlanRowKind, raw: unknown, cleaning: PlanClea
       const todo: Omit<Todo, "id"> = {
         label,
         who: askGuests ? [] : people(from.who, 12, cleaning),
-        due: typeof from.due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(from.due) ? from.due : null,
+        due: isDate(from.due) ? from.due : null,
+        timing: todoTiming(from.timing),
         status: oneOf(from.status, STATUSES, "todo"),
         priority: oneOf(from.priority, PRIORITIES, "medium"),
         note: textOrNull(from.note, 500),
@@ -736,6 +859,7 @@ export function cleanPlanRow(kind: PlanRowKind, raw: unknown, cleaning: PlanClea
         askGuests,
         needed: whole(from.needed, MAX_NEEDED) ?? 1,
         signupItemId,
+        key: rowKey(from.key),
       };
       return todo;
     }
@@ -743,7 +867,14 @@ export function cleanPlanRow(kind: PlanRowKind, raw: unknown, cleaning: PlanClea
       const label = text(from.label, 100);
       const time = typeof from.time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(from.time) ? from.time : null;
       if (!label || !time) return null;
-      const row: Omit<ScheduleRow, "id"> = { time, label, who: person(from.who, cleaning), supplyIds: ids(from.supplyIds, 60) };
+      const row: Omit<ScheduleRow, "id"> = {
+        time,
+        fromStart: within(from.fromStart, 24 * 60),
+        label,
+        who: person(from.who, cleaning),
+        supplyIds: ids(from.supplyIds, 60),
+        key: rowKey(from.key),
+      };
       return row;
     }
     case "venue": {
@@ -784,7 +915,7 @@ export function cleanPlanRow(kind: PlanRowKind, raw: unknown, cleaning: PlanClea
     case "note": {
       const title = text(from.title, 100);
       if (!title) return null;
-      const note: Omit<PlanNote, "id"> = { title, body: text(from.body, 4000) };
+      const note: Omit<PlanNote, "id"> = { title, body: text(from.body, 4000), key: rowKey(from.key) };
       return note;
     }
     case "picture": {
@@ -815,6 +946,7 @@ export function cleanPlanFields(raw: unknown, cleaning: PlanCleaning = {}): Part
     const names = Array.isArray(from.groups) ? from.groups.map((g) => text(g, 60)).filter(Boolean) : [];
     fields.groups = [...new Set(names)].slice(0, 30);
   }
+  if ("starter" in from) fields.starter = starterChoices(from.starter);
   return fields;
 }
 
@@ -831,7 +963,7 @@ export function planFromSaved(
 ): EventPlan {
   const plan = emptyPlan();
   const saved = cleanPlanFields(
-    { theme: null, pickedVenue: null, pickedQuote: null, quotePaidBy: null, splitBetween: null, groups: null, ...(fields as object) },
+    { theme: null, pickedVenue: null, pickedQuote: null, quotePaidBy: null, splitBetween: null, groups: null, starter: null, ...(fields as object) },
     cleaning,
   ) as PlanFields;
   const lists: Record<PlanRowKind, { id: string }[]> = {
@@ -869,12 +1001,22 @@ export function planFromSaved(
     quotePaidBy: saved.quotePaidBy,
     splitBetween: saved.splitBetween,
     groups: saved.groups,
+    starter: saved.starter,
   };
 }
 
-/** What a supply or a to-do asks guests for on the sign-up sheet. */
+/** More of a supply than this is one guest's to bring, not one for each guest who signs up. */
+const MOST_HANDED_OUT = 10;
+
+/**
+ * What a supply or a to-do asks guests for on the sign-up sheet. Two canopies
+ * ask for two guests. Forty quiches, or a plate for everyone, ask for one
+ * guest, and the row's name says how many to bring.
+ */
 export function signupAsk(kind: "supply" | "todo", data: Record<string, unknown>): { label: string; needed: number } {
   const label = String(data.label ?? "").slice(0, 100);
-  const count = kind === "supply" ? (data.quantity as number | null) : (data.needed as number);
-  return { label, needed: Math.min(Math.max(count ?? 1, 1), MAX_NEEDED) };
+  if (kind === "todo") return { label, needed: Math.min(Math.max((data.needed as number) ?? 1, 1), MAX_NEEDED) };
+  const quantity = (data.quantity as number | null) ?? 1;
+  if (data.perGuest === true || quantity > MOST_HANDED_OUT) return { label: `${label.slice(0, 90)} (${quantity})`, needed: 1 };
+  return { label, needed: Math.max(quantity, 1) };
 }

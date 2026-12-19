@@ -8,11 +8,11 @@ import { Plus, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Input } from "@/components/base/input/input";
-import { formatClock, sortSchedule, type ScheduleRow } from "@/lib/event-planning";
+import { USUAL_START, formatClock, newTime, sortSchedule, type ScheduleRow } from "@/lib/event-planning";
 import { PeoplePicker, SectionTop, SupplyPicker, newId, usePlan } from "./shared";
 
 export function PlanSchedule() {
-  const { plan, update, label, askRemove, openGames } = usePlan();
+  const { plan, update, label, askRemove, ready, startTime } = usePlan();
   const [editing, setEditing] = useState<ScheduleRow | null>(null);
   const shown = sortSchedule(plan.schedule);
   const save = (row: ScheduleRow) => {
@@ -25,12 +25,15 @@ export function PlanSchedule() {
 
   return (
     <section aria-label="Schedule" className="flex max-w-2xl flex-col gap-5">
-      <SectionTop title="Schedule">
-        {openGames && (
-          <Button variant="outline" onClick={openGames}>
+      <SectionTop
+        title="Schedule"
+        sub={!startTime && plan.schedule.some((r) => r.fromStart !== null) ? `The event has no start time yet, so this starts at ${formatClock(USUAL_START)}.` : undefined}
+      >
+        {ready && (
+          <Button variant="outline" onClick={ready.openActivities}>
             <span className="inline-flex items-center gap-1.5">
               <Sparkles className="size-4" />
-              Game ideas
+              Activity ideas
             </span>
           </Button>
         )}
@@ -91,7 +94,7 @@ export function PlanSchedule() {
         <Button
           variant="outline"
           className="self-start"
-          onClick={() => setEditing({ id: newId(), time: "", label: "", who: null, supplyIds: [] })}
+          onClick={() => setEditing(newTime("", "", newId()))}
         >
           <span className="inline-flex items-center gap-1.5">
             <Plus className="size-4" />
@@ -125,7 +128,8 @@ function TimeEditor({
       onSubmit={(e) => {
         e.preventDefault();
         if (!time || !label.trim()) return;
-        onSave({ ...row, time, label: label.trim(), who: who[0] ?? null, supplyIds });
+        // A time a host sets stays put. Otherwise it follows the party's start.
+        onSave({ ...row, time, fromStart: time === row.time ? row.fromStart : null, label: label.trim(), who: who[0] ?? null, supplyIds });
       }}
       className="flex flex-col gap-4"
     >

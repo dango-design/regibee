@@ -29,7 +29,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { cancellationRecipients, skippedForBounces } from "@/lib/event-updates";
+import { cancellationRecipients, dateIn, skippedForBounces } from "@/lib/event-updates";
 import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyLinkButton } from "@/components/copy-link-button";
@@ -49,7 +49,7 @@ import { EventGiftsPanel } from "@/components/event-gifts-panel";
 import { EventSettingsPanel } from "@/components/event-settings-panel";
 import { EventSettingsProvider } from "@/components/setting-rows";
 import { joinMode, spotsLeft } from "@/lib/event-rsvp-rules";
-import { exchangeKind } from "@/lib/events";
+import { eventHasPassed, exchangeKind } from "@/lib/events";
 import { offersHidingGifts } from "@/lib/gifts";
 import { designerHref, editSectionHref } from "@/lib/edit-event-sections";
 import { giftsTabLabel } from "@/lib/event-gifts";
@@ -115,6 +115,9 @@ export function EventManageView({
   // it has no Gifts tab, and the Overview offers them with one line.
   const hasGifts = registries.length > 0 || listRequests.length > 0 || Boolean(event.gift_note);
   const usualGifts = usuallyHasGifts(event.event_type);
+  // A baby shower's plan comes filled in (src/lib/shower-plan.ts). One that has passed has nothing left to plan.
+  const hasReadyPlan =
+    event.event_type === "baby_shower" && !event.cancelled_at && !eventHasPassed(event, today ?? dateIn(event.time_zone, new Date()));
   const requests = data.requests ?? [];
   const waiting = requests.filter((r) => r.rsvp_status === "requested").length;
   const tabs = eventTabs({
@@ -150,6 +153,7 @@ export function EventManageView({
         viewerId={data.viewerId}
         guests={guests}
         signupRows={signupSheet?.rows ?? []}
+        hasRegistry={registries.length > 0}
         canEdit={!viewOnly && !readOnly}
         today={today}
       />
@@ -170,7 +174,8 @@ export function EventManageView({
         viewOnly={viewOnly}
         role={role}
         signupStarter={!signupSheet && !viewOnly && !readOnly ? <SignupSheetStarter eventId={event.id} /> : undefined}
-        planStarter={!data.plan && !viewOnly && !readOnly ? <PlanStarter eventId={event.id} /> : undefined}
+        planStarter={!data.plan && !viewOnly && !readOnly && !hasReadyPlan ? <PlanStarter eventId={event.id} /> : undefined}
+        readyPlan={!data.plan && !viewOnly && !readOnly && hasReadyPlan ? <PlanStarter eventId={event.id} ready /> : undefined}
         hostChoices={hosts.map((h) => ({ userId: h.userId, name: h.name, isOwner: h.isOwner, isYou: h.userId === data.viewerId, publicId: h.publicId }))}
         linkable={data.linkable}
         registries={registries}

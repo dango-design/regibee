@@ -61,6 +61,7 @@ export async function getSavedPlan(eventId: string): Promise<SavedPlan | null> {
       quotePaidBy: plan.quote_paid_by,
       splitBetween: plan.split_between,
       groups: plan.supply_groups,
+      starter: plan.starter,
     },
     rows: (rows || []) as SavedRow[],
   };
@@ -327,6 +328,7 @@ export async function applyPlanChanges(
     quotePaidBy: "quote_paid_by",
     splitBetween: "split_between",
     groups: "supply_groups",
+    starter: "starter",
   };
   for (const [name, value] of Object.entries(fields)) columns[column[name as keyof PlanFields]] = value;
   if (Object.keys(columns).length > 0) {

@@ -61,6 +61,7 @@ export function EventOverview({
   role,
   signupStarter,
   planStarter,
+  readyPlan,
   hostChoices,
   linkable,
   registries = [],
@@ -88,6 +89,8 @@ export function EventOverview({
   signupStarter?: ReactNode;
   /** "Start planning", for an event whose hosts haven't started a plan. */
   planStarter?: ReactNode;
+  /** The card for a ready-made plan, for a baby shower without a plan. */
+  readyPlan?: ReactNode;
   /** The event's hosts, for its "Hosted by" line. Without them, as in the demo, it's a text box. */
   hostChoices?: Omit<EventFormHost, "path">[];
   /** Who else a name on that line can link to. */
@@ -173,6 +176,8 @@ export function EventOverview({
             )}
           </CardContent>
         </Card>
+
+        {readyPlan}
 
         {replies.length > 0 && (
           <Card className="clickable-card gap-0 py-0">

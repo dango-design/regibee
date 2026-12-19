@@ -31,6 +31,7 @@ import {
   AddLine,
   Card,
   GuestsBadge,
+  HeadcountNotice,
   HostPicker,
   LIST_FILTERS,
   PeoplePicker,
@@ -44,7 +45,7 @@ import {
 } from "./shared";
 
 export function PlanSupplies() {
-  const { plan, update, me, signupRows, askRemove, openGames, go, opened, clearOpened } = usePlan();
+  const { plan, update, me, signupRows, askRemove, ready, go, opened, clearOpened } = usePlan();
   const [filter, setFilter] = useState<ListFilter>("all");
   const [editing, setEditing] = useState<string | null>(null);
   const allGroups = supplyGroups(plan);
@@ -94,15 +95,16 @@ export function PlanSupplies() {
     <section aria-label="Supplies" className="flex flex-col gap-5">
       <SectionTop title="Supplies" sub={`${got} of ${plan.supplies.length} got`}>
         <SegmentedControl label="Show" hideLabel className="w-full sm:w-80" options={LIST_FILTERS} value={filter} onChange={setFilter} />
-        {openGames && (
-          <Button variant="outline" onClick={openGames}>
+        {ready && (
+          <Button variant="outline" onClick={ready.openActivities}>
             <span className="inline-flex items-center gap-1.5">
               <Sparkles className="size-4" />
-              Game ideas
+              Activity ideas
             </span>
           </Button>
         )}
       </SectionTop>
+      <HeadcountNotice />
 
       <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="flex min-w-0 flex-col gap-5">
@@ -233,6 +235,8 @@ function SupplyRow({
         {supply.paidBy && `, ${supply.paidBy === me ? "you" : label(supply.paidBy).split(" ")[0]} paid`}
       </span>,
     );
+  } else if (supply.estimate && !supply.askGuests && (supply.source === "buy" || supply.source === "rent" || supply.source === null)) {
+    details.push(<span key="cost">about {formatDollars(supply.estimate)}</span>);
   }
   if (supply.note) details.push(<span key="note">{supply.note}</span>);
 
@@ -341,7 +345,7 @@ function SupplyEditor({ supply, onSave, onCancel }: { supply: Supply; onSave: (s
       <Input label="What" value={label} onChange={setLabel} isRequired autoFocus />
       <div className="grid gap-4 sm:grid-cols-2">
         <Input label="How many" type="number" inputMode="numeric" value={quantity} onChange={setQuantity} />
-        <Input label="Cost" inputMode="decimal" placeholder="$" value={cost} onChange={setCost} />
+        <Input label="Cost" inputMode="decimal" placeholder={supply.estimate ? `About ${formatDollars(supply.estimate)}` : "$"} value={cost} onChange={setCost} />
       </div>
       {quantity.trim() !== "" && <Checkbox label="One for each person coming" isSelected={perGuest} onChange={setPerGuest} />}
       {cost.trim() !== "" && <HostPicker title="Who paid" value={paidBy} onChange={setPaidBy} />}
