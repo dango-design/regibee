@@ -67,6 +67,12 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-18",
     size: "small",
+    title: "The phone app now notifies you when Secret Santa names are drawn, without showing whose name you drew",
+    app: { title: "Get a notification when Secret Santa names are drawn. It never shows whose name you drew" },
+  },
+  {
+    date: "2026-12-18",
+    size: "small",
     title: "Change your password on your Account page",
     app: { title: "Change your password from your Account screen" },
   },

@@ -13,7 +13,7 @@
 // (supabase/migrations/20261207081433_push_sends.sql).
 //
 // A new kind also needs a migration that adds it to the table's check, like
-// 20261217084404_replies_to_notes_and_comments.sql. Until that runs, the push still goes but leaves no row.
+// 20261218225743_push_exchange_and_signups.sql. Until that runs, the push still goes but leaves no row.
 
 import type { ExpoPushMessage, ExpoPushTicket } from "./push";
 
@@ -37,6 +37,10 @@ export const PUSH_KINDS = [
   "event_message",
   "event_change",
   "event_cancelled",
+  "exchange_draw",
+  "exchange_reminder",
+  "exchange_wishlist",
+  "signup_removed",
   // To whoever wrote the comment someone replied to, and whoever gave a gift.
   "comment_reply",
   "gift_thanks",

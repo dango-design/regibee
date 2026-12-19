@@ -3815,10 +3815,10 @@ export async function drawExchangeNames(
   const live = withStopped(guests, access.event);
   const sendTo = participants.flatMap((giver) => {
     const self = live.find((g) => g.id === giver.id);
-    if (self?.email && !self.email_stopped) return [{ giver, email: self.email }];
+    if (self?.email && !self.email_stopped) return [{ giver, email: self.email, toFamily: false }];
     return familyOf(giver, live)
       .filter((g) => g.id !== giver.id && g.email && !g.email_stopped)
-      .map((g) => ({ giver, email: g.email as string }));
+      .map((g) => ({ giver, email: g.email as string, toFamily: true }));
   });
   const withEmail = sendTo.length;
   const reservation = await reserveEmails(access.user.id, "exchange", withEmail, { allOrNothing: true });
@@ -3861,8 +3861,9 @@ export async function drawExchangeNames(
   }
 
   const byId = new Map(participants.map((g) => [g.id, g]));
-  const recipients = sendTo.map(({ giver, email }) => ({
+  const recipients = sendTo.map(({ giver, email, toFamily }) => ({
     giver: { ...giver, email },
+    toFamily,
     giftee: byId.get(result.matches.get(giver.id)!)!,
   }));
   const reached = new Set(sendTo.map((r) => r.giver.id));
