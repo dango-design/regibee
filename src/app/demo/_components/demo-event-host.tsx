@@ -541,7 +541,8 @@ function HostPage({ event: saved, today, planning }: { event: DemoEvent; today: 
     return ok;
   };
   const [exclusions, setExclusions] = useState(event.exclusions);
-  const [plan] = useState(() => demoPlan(today, event.event_date));
+  const [planShown, setPlanShown] = useState(planning);
+  const [plan, setPlan] = useState(() => demoPlan(today, event.event_date));
   // The plan's story starts with a sheet, for the things its plan asks guests for.
   const [sheet, setSheet] = useState(() => (planning ? demoPlanSignup(event.id, today, plan, event.signup) : event.signup));
   const [messages, setMessages] = useState(event.messages);
@@ -700,10 +701,13 @@ function HostPage({ event: saved, today, planning }: { event: DemoEvent; today: 
     signups: Boolean(sheet),
     exchange: Boolean(exchange && status),
     comments: false,
-    planning,
+    planning: planShown,
   });
   // A supply or a to-do that asks guests has a row on the sign-up sheet, as the server keeps one.
-  const planChanged = (next: EventPlan) => setSheet((current) => demoPlanSignup(event.id, today, next, current));
+  const planChanged = (next: EventPlan) => {
+    setPlan(next);
+    setSheet((current) => demoPlanSignup(event.id, today, next, current));
+  };
   const content: Record<EventTab, ReactNode> = {
     overview: (
       <EventOverview
@@ -790,7 +794,7 @@ function HostPage({ event: saved, today, planning }: { event: DemoEvent; today: 
         />
       </div>
     ),
-    planning: planning && (
+    planning: planShown && (
       <EventPlanningPanel
         plan={plan}
         onChange={planChanged}
@@ -867,6 +871,11 @@ function HostPage({ event: saved, today, planning }: { event: DemoEvent; today: 
         mealTrain={hidesAddressUntilSignup(event.event_type)}
         exchange={exchange}
         saveExchangeAction={saveExchange}
+        planning={planning ? (planShown ? "shown" : "hidden") : undefined}
+        showPlanningAction={async (_eventId, shown) => {
+          setPlanShown(shown);
+          return ok;
+        }}
         designHref={designerHref(editPath, "settings")}
         hosts={
           <EventCoHosts eventId={event.id} hosts={hosts} invites={invites} viewerId={DEMO_ME_ID} emailAbout={emailAbout} actions={coHostActions} />
