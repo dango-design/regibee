@@ -357,6 +357,8 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
         guestStatus: guest?.rsvp_status ?? null,
         hostId: host && viewer ? viewer.id : null,
         readOnly: Boolean(host && !canManageGuests(host.role)),
+        accountId: viewer?.id ?? null,
+        guest: guest ? { email: guest.email ?? null, profile_id: guest.profile_id ?? null } : null,
       }),
     ),
   ]);

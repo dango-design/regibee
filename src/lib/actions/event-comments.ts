@@ -11,6 +11,8 @@ import { tellAboutReply } from "@/lib/comment-replies-server";
 import { commentPush } from "@/lib/push";
 import { sendPush } from "@/lib/push-server";
 import { loadCommentReactions } from "@/lib/event-comments-server";
+import { blockHides } from "@/lib/comment-blocks";
+import { guestAccounts, hiddenWriters, loadViewerBlocks, type ViewerBlocks } from "@/lib/comment-blocks-server";
 import {
   MAX_COMMENTS_PER_GUEST_PER_DAY,
   cleanComment,
@@ -26,7 +28,10 @@ import type { EventDetails } from "@/lib/events";
 // included, with an emoji, and reply to it. A guest's comment sends the hosts
 // a push on phones with notifications on. A reply also tells whoever wrote the
 // comment it answers (src/lib/comment-replies-server.ts). A reaction tells
-// nobody.
+// nobody. Nobody can reply or react to a comment a block hides from them, and
+// nobody hears about a comment or reply a block hides from them
+// (src/lib/comment-blocks.ts). Each gets the same answer as a comment that's
+// gone, so a block never shows.
 
 const COMMENT_ID = /^[0-9a-f-]{36}$/i;
 
@@ -39,7 +44,14 @@ export interface EventCommentInput {
 }
 
 type Poster =
-  | { kind: "guest"; event: EventDetails; guestId: string; accountId: string | null; name: string }
+  | {
+      kind: "guest";
+      event: EventDetails;
+      guestId: string;
+      accountId: string | null;
+      email: string | null;
+      name: string;
+    }
   | { kind: "host"; event: EventDetails; userId: string; name: string };
 
 /** Who's posting: the guest with this token, or a signed-in host. */
@@ -51,7 +63,7 @@ async function findPoster(input: EventCommentInput): Promise<Poster | { error: s
   if (input.token) {
     const { data: guest } = await supabaseAdmin
       .from("event_guests")
-      .select("id, name, rsvp_status, profile_id")
+      .select("id, name, email, rsvp_status, profile_id")
       .eq("event_id", event.id)
       .eq("token", input.token)
       .maybeSingle();
@@ -65,6 +77,7 @@ async function findPoster(input: EventCommentInput): Promise<Poster | { error: s
       event,
       guestId: guest.id as string,
       accountId: (guest.profile_id as string | null) ?? null,
+      email: (guest.email as string | null) ?? null,
       name: guest.name as string,
     };
   }
@@ -76,6 +89,20 @@ async function findPoster(input: EventCommentInput): Promise<Poster | { error: s
   const { data: profile } = await supabaseAdmin.from("profiles").select("full_name").eq("id", user.id).maybeSingle();
   const name = (profile?.full_name as string | null)?.trim() || event.hosted_by || "Host";
   return { kind: "host", event, userId: user.id, name: name.slice(0, 100) };
+}
+
+/**
+ * The blocks touching whoever's posting or reacting: a guest's link account
+ * and the account they're signed in with, or a host's account.
+ */
+async function posterBlocks(poster: Poster): Promise<ViewerBlocks> {
+  if (poster.kind === "host") return loadViewerBlocks({ accountId: poster.userId, hostsEvent: true });
+  const user = await getSessionUser();
+  return loadViewerBlocks({
+    accountId: user?.id ?? null,
+    guest: { email: poster.email, profile_id: poster.accountId },
+    hostsEvent: false,
+  });
 }
 
 function revalidate(event: Pick<EventDetails, "id" | "slug">) {
@@ -119,6 +146,40 @@ export async function postEventComment(
     answered !== null &&
     (poster.kind === "guest" ? answered.guest_id === poster.guestId : answered.author_id === poster.userId);
 
+  // Blocks: a comment hidden from the poster can't be replied to, and nobody
+  // hears about a comment or reply hidden from them.
+  let blocks: ViewerBlocks;
+  try {
+    blocks = await posterBlocks(poster);
+  } catch (err) {
+    console.error("[event comments] Failed to load blocks:", err);
+    return { error: "Your comment wasn't posted. Try again." };
+  }
+  // The account the new comment counts as written by, and the one it answers.
+  let writerAccount: string | null = poster.kind === "host" ? poster.userId : null;
+  let answeredAccount: string | null = answered?.author_id ?? null;
+  if (blocks.blocks.length > 0) {
+    try {
+      const accounts = await guestAccounts(
+        [poster.kind === "guest" ? poster.guestId : null, answered?.guest_id ?? null].filter((id): id is string => Boolean(id)),
+      );
+      if (poster.kind === "guest") writerAccount = accounts.get(poster.guestId) ?? null;
+      if (answered?.guest_id) answeredAccount = accounts.get(answered.guest_id) ?? null;
+    } catch (err) {
+      console.error("[event comments] Failed to read who wrote a comment:", err);
+      return { error: "Your comment wasn't posted. Try again." };
+    }
+    const hidden =
+      answered !== null &&
+      blockHides({ viewer: blocks.accounts, writer: answeredAccount, blocks: blocks.blocks, hostsEvent: blocks.hostsEvent });
+    if (hidden) return { error: "That comment isn't here anymore." };
+  }
+  /** Whether someone with this account, and a host or not, sees what the poster writes. */
+  const sees = (account: string | null, isHost: boolean) =>
+    !blockHides({ viewer: [account], writer: writerAccount, blocks: blocks.blocks, hostsEvent: isHost });
+  // A host can see a reply to a guest who blocked them, and that guest isn't told.
+  const answeredSees = answered === null || sees(answeredAccount, Boolean(answered.author_id));
+
   // A guest can post a few times a day, so nobody floods the wall.
   if (poster.kind === "guest") {
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -145,7 +206,7 @@ export async function postEventComment(
             // A reply to a reply joins the same thread.
             thread_id: answered.thread_id ?? answered.id,
             answers_id: answered.id,
-            reply_notice: (answered.guest_id || answered.author_id) && !ownComment ? "waiting" : null,
+            reply_notice: (answered.guest_id || answered.author_id) && !ownComment && answeredSees ? "waiting" : null,
           }
         : {}),
     })
@@ -160,7 +221,7 @@ export async function postEventComment(
     poster.kind === "host" ? { userId: poster.userId } : { guest: true },
     { from_host: poster.kind === "host", is_reply: answered !== null },
   );
-  const replyTo = ownComment ? null : answered;
+  const replyTo = ownComment || !answeredSees ? null : answered;
   if (replyTo || poster.kind === "guest") {
     after(async () => {
       const told = replyTo
@@ -173,7 +234,10 @@ export async function postEventComment(
       if (poster.kind !== "guest") return;
       // A host who's on the guest list too doesn't hear about their own
       // comment, and one who was replied to has heard.
-      const hostIds = (await eventHostIds(poster.event)).filter((id) => id !== poster.accountId && !told.includes(id));
+      // Nor does a host who blocked the guest.
+      const hostIds = (await eventHostIds(poster.event)).filter(
+        (id) => id !== poster.accountId && !told.includes(id) && sees(id, true),
+      );
       await sendPush(hostIds, commentPush(poster.event, poster.name, cleaned.body), "comment");
     });
   }
@@ -245,6 +309,15 @@ export async function toggleCommentReaction(
     .eq("event_id", poster.event.id)
     .maybeSingle();
   if (!comment) return { error: "That comment wasn't found." };
+  // A comment a block hides from the poster can't be reacted to.
+  let blocks: ViewerBlocks;
+  try {
+    blocks = await posterBlocks(poster);
+    if ((await hiddenWriters(blocks, [comment]))(comment)) return { error: "That comment wasn't found." };
+  } catch (err) {
+    console.error("[event comments] Failed to load blocks:", err);
+    return { error: "Your reaction wasn't saved. Try again." };
+  }
 
   const who =
     poster.kind === "guest"
@@ -285,7 +358,7 @@ export async function toggleCommentReaction(
 
   const viewer =
     poster.kind === "guest" ? { guestId: poster.guestId, hostId: null } : { guestId: null, hostId: poster.userId };
-  const reactions = await loadCommentReactions([comment.id], viewer);
+  const reactions = await loadCommentReactions([comment.id], viewer, blocks);
   revalidate(poster.event);
   return { error: null, reactions: reactions?.get(comment.id) ?? [] };
 }
