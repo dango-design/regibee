@@ -67,6 +67,8 @@ function closeForGood() {
 
 export interface AccountPromptProps {
   context: AccountPromptContext;
+  /** How many gifts the guest has on the page, for a gift's title. One when left out. */
+  giftCount?: number;
   /** The page the guest is on, as a website path such as "/e/<slug>?g=<token>". Logging in comes back to it. */
   returnTo: string;
   /** The email the guest gave, filled in on the sign-up screen. */
@@ -82,7 +84,7 @@ export interface AccountPromptProps {
 }
 
 /** Shows only to someone signed out, and not in the demo. */
-export function AccountPrompt({ context, returnTo, email, name, variant = "card", style }: AccountPromptProps) {
+export function AccountPrompt({ context, giftCount, returnTo, email, name, variant = "card", style }: AccountPromptProps) {
   const theme = useTheme();
   const { session, demo } = useSession();
   const isClosed = useClosed();
@@ -94,7 +96,7 @@ export function AccountPrompt({ context, returnTo, email, name, variant = "card"
   if (hidden) return null;
 
   const compact = variant === "compact";
-  const offer = accountOffer(context);
+  const offer = accountOffer(context, giftCount);
   const hint = accountPromptEmailHint(context, email);
   const trimmedEmail = email?.trim() || "";
   const trimmedName = name?.trim() || "";

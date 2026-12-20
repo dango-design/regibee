@@ -1,7 +1,8 @@
 // The offer of a free account, for a guest who has just RSVP'd or given a gift:
 // a card on the page (src/components/account-prompt.tsx) and a line in the
-// confirmation email (accountOfferFor in src/lib/email.ts). It leads with
-// something to make, not with keeping track: a guest has the email for that.
+// confirmation email (accountOfferFor in src/lib/email.ts). After an RSVP it
+// leads with something to make. After a gift it starts from the gift they just
+// gave, since they aren't thinking about a wishlist of their own yet.
 //
 // It names only what an account made with the same email gets today:
 // - their own invitations and wishlists, from the New page
@@ -9,7 +10,11 @@
 //   by the account's confirmed email (src/lib/events-server.ts)
 // - their gifts on Saved → Given: loadGiftsGiven matches gifts the same way
 //   (src/lib/gifts-given-server.ts)
-// - following people, with birthday reminders (src/lib/birthdays-server.ts)
+//   A reservation shows there too, with the day it's held until, and so does
+//   the owners' thank-you (src/components/gifts-given.tsx)
+// - following people: what they add to their lists, on the Friends tab
+//   (src/lib/friends-feed.ts), and birthday reminders
+//   (src/lib/birthdays-server.ts)
 //
 // Only a type is imported, so the phone app can share it.
 
@@ -36,8 +41,8 @@ export interface AccountOffer {
   benefits: string[];
   /** The main button. It opens sign-up. */
   action: string;
-  /** What the confirmation email says after its "Sign up free" link. Null leaves the line out. */
-  emailLine: string | null;
+  /** What the confirmation email says around its "Sign up free" link. Null leaves the line out. */
+  emailLine: { before?: string; after: string } | null;
   /** Where signing up leads: the New page, or null for the page the guest is on. */
   startAt: string | null;
 }
@@ -51,7 +56,7 @@ const OFFERS: Record<AccountPromptContext, AccountOffer> = {
       "Follow friends and family, with birthday reminders",
     ],
     action: "Make your own invitation",
-    emailLine: "to make your own invitation.",
+    emailLine: { before: "Planning something too?", after: "to make your own invitation." },
     startAt: "/dashboard/new?first=events",
   },
   quiet: {
@@ -66,20 +71,23 @@ const OFFERS: Record<AccountPromptContext, AccountOffer> = {
     startAt: null,
   },
   gift: {
-    title: "Want a wishlist of your own?",
+    title: "Keep track of this gift and start your own wishlist",
     benefits: [
-      "Add things from any store and share one link, free",
-      "See every gift you've given in one place",
-      "Follow friends and family, with birthday reminders",
+      "See your reservations, gifts and thank-yous in one place",
+      "See what friends and family add to their lists, with birthday reminders",
+      "Add things from any store and share your list with one link",
     ],
-    action: "Make your own wishlist",
-    emailLine: "to make your own wishlist.",
+    action: "Create a free account",
+    emailLine: { after: "to keep track of this gift and start your own wishlist." },
     startAt: "/dashboard/new",
   },
 };
 
-export function accountOffer(context: AccountPromptContext): AccountOffer {
-  return OFFERS[context];
+/** `giftCount` is how many gifts the guest has on the page: the title says "these gifts" for more than one. */
+export function accountOffer(context: AccountPromptContext, giftCount = 1): AccountOffer {
+  const offer = OFFERS[context];
+  if (context !== "gift" || giftCount < 2) return offer;
+  return { ...offer, title: "Keep track of these gifts and start your own wishlist" };
 }
 
 /**

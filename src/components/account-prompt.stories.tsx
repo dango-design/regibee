@@ -46,6 +46,12 @@ export const AfterGift: Story = {
   args: { context: "gift", returnTo: "/r/remi-and-max-abc123", email: null },
 };
 
+/** With more than one gift on the list. */
+export const AfterSeveralGifts: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: { ...AfterGift.args, giftCount: 2 },
+};
+
 /** In a gift's thank-you step, under Done. It has no X: Done closes the dialog. */
 export const InThankYou: Story = {
   args: { context: "gift", variant: "compact", returnTo: "/r/remi-and-max-abc123", email: "alex@example.com" },
