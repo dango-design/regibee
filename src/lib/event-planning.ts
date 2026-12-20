@@ -1,6 +1,7 @@
 // The hosts' Planning tab on an event: the theme, the places being considered,
-// to-dos, supplies, games and activities, the day's schedule, rental quotes
-// and costs. Only the event's hosts ever see any of it.
+// to-dos, supplies, games and activities, the day's schedule, a map of the
+// place, rental quotes and costs. Only the event's hosts ever see any of it.
+// What the map does is in src/lib/event-planning-map.ts.
 //
 // To-dos and supplies are separate lists that link to each other. A supply is
 // a thing the party needs, and it's needed or got. A to-do is work someone
@@ -13,7 +14,8 @@
 // nothing is written down twice.
 //
 // The plan is saved one row per thing (event_plan_rows): a to-do, a supply, a
-// time, an activity, a place, a rental company, a cost, a note or a picture. So two hosts
+// time, an activity, a place, a rental company, a cost, a note, a picture, or an
+// area of the map or a thing on it. So two hosts
 // changing different things don't undo each other. The page works out what
 // changed (planChanges) and the server cleans and saves only that
 // (src/lib/event-planning-server.ts).
@@ -275,13 +277,92 @@ export interface ScheduleRow {
    * or HH:MM. Null for anything that isn't left out.
    */
   until: string | null;
+  /** The area of the map it happens in. */
+  areaId: string | null;
   /** The ready-made plan's name for it, or null for one a host added. */
   key: string | null;
 }
 
 /** A line of the schedule a host is adding. */
 export function newTime(time: string, label: string, id: string): ScheduleRow {
-  return { id, time, fromStart: null, label, who: null, supplyIds: [], activityIds: [], until: null, key: null };
+  return { id, time, fromStart: null, label, who: null, supplyIds: [], activityIds: [], until: null, areaId: null, key: null };
+}
+
+// ── The map ──────────────────────────────────────────────────
+
+/** How wide and how tall the map is, in its own units. They're about a foot, but the page never says so: nothing here is measured. */
+export const MAP_SIZE = { w: 48, h: 32 };
+
+export type AreaKind = "in" | "out" | "paved";
+
+export const AREA_KINDS: { value: AreaKind; label: string }[] = [
+  { value: "in", label: "Indoors" },
+  { value: "out", label: "Outdoors" },
+  { value: "paved", label: "Paved" },
+];
+
+/** A room, a yard or a driveway, as a rectangle on the map. */
+export interface MapArea {
+  id: string;
+  name: string;
+  kind: AreaKind;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export type MapTurn = 0 | 90 | 180 | 270;
+
+/** How a group of chairs stands: in a row, around a table, or stacked up. */
+export type ChairSet = "row" | "table" | "stack";
+
+/** Where a thing is from one time on, until its next stop. */
+export interface MapStop {
+  /** A time on the schedule, by id. Null is from before the first one. */
+  at: string | null;
+  /** Its middle. */
+  x: number;
+  y: number;
+  turn: MapTurn;
+  /** For chairs. */
+  set: ChairSet | null;
+  /** It's put away from this time on. */
+  away: boolean;
+}
+
+/** Something on the map: one or more of a supply, or a spot with a name of its own, like "Gift table". */
+export interface MapThing {
+  id: string;
+  /** The supply it shows. Its name comes from there. */
+  supplyId: string | null;
+  /** Its name when it isn't a supply. */
+  label: string;
+  /** How many of the supply are here, or null for all of them. */
+  count: number | null;
+  /** In the schedule's order. */
+  stops: MapStop[];
+}
+
+/**
+ * The plan with the map's links to things that are gone taken out. A thing
+ * goes with its supply. A stop goes with its time, and the thing stays where
+ * it was before. One that was only brought out at that time is out all day.
+ */
+export function tidyMap(plan: EventPlan): EventPlan {
+  const supplies = new Set(plan.supplies.map((s) => s.id));
+  const times = new Set(plan.schedule.map((r) => r.id));
+  const areas = new Set(plan.areas.map((a) => a.id));
+  const things = plan.things
+    .filter((thing) => thing.supplyId === null || supplies.has(thing.supplyId))
+    .map((thing) => {
+      const stops = thing.stops.filter((stop) => stop.at === null || times.has(stop.at));
+      if (stops.length === thing.stops.length) return thing;
+      const first = thing.stops.find((stop) => !stop.away);
+      return { ...thing, stops: stops.some((stop) => !stop.away) || !first ? stops : [{ ...first, at: null }, ...stops] };
+    });
+  const schedule = plan.schedule.map((row) => (row.areaId !== null && !areas.has(row.areaId) ? { ...row, areaId: null } : row));
+  return { ...plan, things, schedule };
 }
 
 // ── Games and activities ─────────────────────────────────────
@@ -489,6 +570,9 @@ export interface EventPlan {
   supplies: Supply[];
   activities: Activity[];
   schedule: ScheduleRow[];
+  /** The map's areas, the ones drawn on top last. */
+  areas: MapArea[];
+  things: MapThing[];
   quotes: RentalQuote[];
   pickedQuote: string | null;
   quotePaidBy: PersonKey | null;
@@ -514,6 +598,8 @@ export function emptyPlan(): EventPlan {
     supplies: [],
     activities: [],
     schedule: [],
+    areas: [],
+    things: [],
     quotes: [],
     pickedQuote: null,
     quotePaidBy: null,
@@ -797,11 +883,11 @@ export function splitCosts(
 // ── Saving ───────────────────────────────────────────────────
 
 /** What one saved row holds (event_plan_rows.kind). */
-export type PlanRowKind = "todo" | "supply" | "time" | "activity" | "venue" | "quote" | "cost" | "note" | "picture";
+export type PlanRowKind = "todo" | "supply" | "time" | "activity" | "venue" | "quote" | "cost" | "note" | "picture" | "area" | "thing";
 
-export const PLAN_ROW_KINDS: PlanRowKind[] = ["todo", "supply", "time", "activity", "venue", "quote", "cost", "note", "picture"];
+export const PLAN_ROW_KINDS: PlanRowKind[] = ["todo", "supply", "time", "activity", "venue", "quote", "cost", "note", "picture", "area", "thing"];
 
-/** The most rows of each kind one event's plan can hold. */
+/** The most rows of each kind one event's plan can hold. All together they stay under 1,000, the most the database's API returns at once. */
 export const PLAN_ROW_LIMITS: Record<PlanRowKind, number> = {
   todo: 200,
   supply: 300,
@@ -812,6 +898,8 @@ export const PLAN_ROW_LIMITS: Record<PlanRowKind, number> = {
   cost: 100,
   note: 50,
   picture: 40,
+  area: 20,
+  thing: 90,
 };
 
 /** What the server says when a list is full. */
@@ -825,6 +913,8 @@ export const PLAN_ROW_FULL: Record<PlanRowKind, string> = {
   cost: `A plan can have up to ${PLAN_ROW_LIMITS.cost} other costs.`,
   note: `A plan can have up to ${PLAN_ROW_LIMITS.note} notes.`,
   picture: `A board can have up to ${PLAN_ROW_LIMITS.picture} pictures and links.`,
+  area: `A map can have up to ${PLAN_ROW_LIMITS.area} areas.`,
+  thing: `A map can have up to ${PLAN_ROW_LIMITS.thing} things on it.`,
 };
 
 /** A saved row: one thing on the plan, without its id. */
@@ -872,6 +962,8 @@ export function planRows(plan: EventPlan): PlanRow[] {
     ...rowsOf("cost", plan.otherCosts),
     ...rowsOf("note", plan.notes),
     ...rowsOf("picture", plan.theme.pictures),
+    ...rowsOf("area", plan.areas),
+    ...rowsOf("thing", plan.things),
   ];
 }
 
@@ -1010,6 +1102,26 @@ function oneOf<T extends string>(value: unknown, choices: readonly T[], otherwis
   return choices.includes(value as T) ? (value as T) : otherwise;
 }
 
+/** A place on the map, to half a unit, or null for what isn't one. */
+function onMap(value: unknown, from: number, to: number): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? Math.min(Math.max(Math.round(value * 2) / 2, from), to) : null;
+}
+
+function mapStops(value: unknown): MapStop[] {
+  if (!Array.isArray(value)) return [];
+  const stops = new Map<string | null, MapStop>();
+  for (const raw of value.slice(0, PLAN_ROW_LIMITS.time + 1)) {
+    const from = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+    const at = from.at === null ? null : isPlanId(from.at) ? from.at : undefined;
+    const [x, y] = [onMap(from.x, 0, MAP_SIZE.w), onMap(from.y, 0, MAP_SIZE.h)];
+    if (at === undefined || x === null || y === null) continue;
+    stops.set(at, { at, x, y, turn: TURNS.includes(from.turn as MapTurn) ? (from.turn as MapTurn) : 0, set: oneOf(from.set, CHAIR_SETS, null), away: from.away === true });
+  }
+  return [...stops.values()];
+}
+
+const TURNS: MapTurn[] = [0, 90, 180, 270];
+const CHAIR_SETS: ChairSet[] = ["row", "table", "stack"];
 const SOURCES: SupplySource[] = ["have", "borrow", "buy", "rent", "place"];
 const STATUSES: TodoStatus[] = ["todo", "doing", "done"];
 const PRIORITIES: TodoPriority[] = ["high", "medium", "low"];
@@ -1081,6 +1193,7 @@ export function cleanPlanRow(kind: PlanRowKind, raw: unknown, cleaning: PlanClea
         supplyIds: ids(from.supplyIds, 60),
         activityIds: ids(from.activityIds, 30),
         until: from.until === "end" ? "end" : clock(from.until),
+        areaId: isPlanId(from.areaId) ? from.areaId : null,
         key: rowKey(from.key),
       };
       return row;
@@ -1148,6 +1261,28 @@ export function cleanPlanRow(kind: PlanRowKind, raw: unknown, cleaning: PlanClea
       const picture: Omit<ThemePicture, "id"> = { src: shown, caption: text(from.caption, 120), link: to };
       return picture;
     }
+    case "area": {
+      const name = text(from.name, 40);
+      const [x, y, w, h] = [onMap(from.x, 0, MAP_SIZE.w - 2), onMap(from.y, 0, MAP_SIZE.h - 2), onMap(from.w, 2, MAP_SIZE.w), onMap(from.h, 2, MAP_SIZE.h)];
+      if (!name || x === null || y === null || w === null || h === null) return null;
+      const area: Omit<MapArea, "id"> = {
+        name,
+        kind: oneOf(from.kind, AREA_KINDS.map((k) => k.value), "in"),
+        x,
+        y,
+        w: Math.min(w, MAP_SIZE.w - x),
+        h: Math.min(h, MAP_SIZE.h - y),
+      };
+      return area;
+    }
+    case "thing": {
+      const supplyId = isPlanId(from.supplyId) ? from.supplyId : null;
+      const label = supplyId ? "" : text(from.label, 60);
+      const stops = mapStops(from.stops);
+      if ((!supplyId && !label) || stops.length === 0) return null;
+      const thing: Omit<MapThing, "id"> = { supplyId, label, count: whole(from.count, 9999), stops };
+      return thing;
+    }
   }
 }
 
@@ -1198,6 +1333,8 @@ export function planFromSaved(
     cost: plan.otherCosts,
     note: plan.notes,
     picture: plan.theme.pictures,
+    area: plan.areas,
+    thing: plan.things,
   };
   for (const row of rows) {
     if (!PLAN_ROW_KINDS.includes(row.kind as PlanRowKind)) continue;
@@ -1212,7 +1349,7 @@ export function planFromSaved(
     row.askGuests && row.signupItemId && (!signupItems || signupItems.has(row.signupItemId))
       ? row
       : { ...row, askGuests: false, signupItemId: null };
-  return {
+  return tidyMap({
     ...plan,
     theme: { ...saved.theme, pictures: plan.theme.pictures },
     supplies: plan.supplies.map(asked),
@@ -1227,7 +1364,7 @@ export function planFromSaved(
     splitBetween: saved.splitBetween,
     groups: saved.groups,
     starter: saved.starter,
-  };
+  });
 }
 
 /** More of a supply than this is one guest's to bring, not one for each guest who signs up. */

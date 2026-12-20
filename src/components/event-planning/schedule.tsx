@@ -5,11 +5,11 @@
 // its own supplies and person, so a time doesn't say them again. Something
 // that stays out, like a photo corner, is one row like any other, at the time
 // it's put out. Then a green line runs down the side until it's put away.
-// Only hosts see it.
+// Only hosts see it. The same day on a map is in map.tsx.
 
 import { useState } from "react";
-import { Clock, Printer, Timer, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Clock, Map as MapIcon, MapPin, Timer, Trash2 } from "lucide-react";
+import { ReadOnly } from "@/components/read-only";
 import { cx } from "@/lib/utils/cx";
 import {
   USUAL_START,
@@ -32,7 +32,8 @@ import { ActivitiesChip } from "./activities";
 import { ChipPopover, LineField, LinkedChip, Option, PersonChip, QuickAdd, Suggestions, chip } from "./controls";
 import { IconTile, Things, activityIcon, supplyIcon, timeIcon } from "./icons";
 import { EmptyList, LIST, OpenRow, ROW_OPEN, Row, useOpenFromLink } from "./rows";
-import { SectionTop, WhoseFilter, filterPerson, newId, shownBy, useEmptyText, usePlan } from "./shared";
+import { AreaChip, ScheduleTop } from "./schedule-top";
+import { WhoseFilter, filterPerson, newId, shownBy, useEmptyText, usePlan } from "./shared";
 import { SuppliesChip } from "./todos";
 
 const PARTS: { id: DayRow<ScheduleRow>["part"]; label: string }[] = [
@@ -42,7 +43,7 @@ const PARTS: { id: DayRow<ScheduleRow>["part"]; label: string }[] = [
 ];
 
 export function PlanSchedule() {
-  const { plan, update, askRemove, startTime, endTime, canEdit, go, filter } = usePlan();
+  const { plan, update, askRemove, startTime, endTime, canEdit, filter } = usePlan();
   const emptyText = useEmptyText("Nothing on the schedule yet.");
   const [open, setOpen] = useState<string | null>(null);
   const runs = (row: ScheduleRow) => runsTime(row, plan);
@@ -59,114 +60,104 @@ export function PlanSchedule() {
 
   return (
     <section aria-label="Schedule" className="flex max-w-3xl flex-col gap-5">
-      <SectionTop
-        title="Schedule"
-        sub={!startTime && plan.schedule.some((r) => r.fromStart !== null) ? `The event has no start time yet, so this starts at ${formatClock(USUAL_START)}.` : undefined}
-      >
-        {plan.schedule.length > 0 && (
-          <Button variant="outline" onClick={() => go("sheet")}>
-            <span className="inline-flex items-center gap-1.5">
-              <Printer className="size-4" />
-              Day-of sheet
-            </span>
-          </Button>
+      <ScheduleTop view="schedule" />
+      <ReadOnly on={!canEdit} className="flex flex-col gap-5">
+        {plan.schedule.length > 0 && <WhoseFilter />}
+
+        {shown.length === 0 && (
+          <EmptyList text={emptyText}>
+            {canEdit && plan.schedule.length === 0 && (
+              <Suggestions
+                kind="time"
+                label="Times to add"
+                items={notYet(TIME_SUGGESTIONS, plan.schedule).map((s) => s.label)}
+                onAdd={(item) => {
+                  const { fromStart } = TIME_SUGGESTIONS.find((s) => s.label === item)!;
+                  // Its time follows the party's start until a host sets one.
+                  update((p) => ({ ...p, schedule: [...p.schedule, { ...newTime(startTime ?? USUAL_START, item, newId()), fromStart }] }));
+                }}
+              />
+            )}
+          </EmptyList>
         )}
-      </SectionTop>
-      {plan.schedule.length > 0 && <WhoseFilter />}
 
-      {shown.length === 0 && (
-        <EmptyList text={emptyText}>
-          {canEdit && plan.schedule.length === 0 && (
-            <Suggestions
-              kind="time"
-              label="Times to add"
-              items={notYet(TIME_SUGGESTIONS, plan.schedule).map((s) => s.label)}
-              onAdd={(item) => {
-                const { fromStart } = TIME_SUGGESTIONS.find((s) => s.label === item)!;
-                // Its time follows the party's start until a host sets one.
-                update((p) => ({ ...p, schedule: [...p.schedule, { ...newTime(startTime ?? USUAL_START, item, newId()), fromStart }] }));
-              }}
-            />
-          )}
-        </EmptyList>
-      )}
+        {PARTS.map(({ id: part, label }) => {
+          const rows = day.filter((item) => item.part === part);
+          if (rows.length === 0) return null;
+          return (
+            <div key={part} className="flex flex-col gap-2">
+              {/* With no start time, the day has no parts. */}
+              {startTime && <h3 className="text-sm font-semibold text-secondary">{label}</h3>}
+              <ul aria-label={startTime ? label : "The day"} className={cx(LIST, "divide-y-0")}>
+                {rows.map((item, i) =>
+                  open === item.row.id ? (
+                    <OpenTime
+                      key={item.row.id}
+                      row={item.row}
+                      onPatch={(change) => patch(item.row.id, change)}
+                      onClose={() => setOpen(null)}
+                      onRemove={() =>
+                        askRemove({
+                          title: `Remove "${item.row.label}"?`,
+                          description: "It comes off the schedule.",
+                          onConfirm: () => update((p) => ({ ...p, schedule: p.schedule.filter((r) => r.id !== item.row.id) })),
+                        })
+                      }
+                    />
+                  ) : (
+                    <TimeRow
+                      key={item.row.id}
+                      item={item}
+                      first={i === 0}
+                      last={i === rows.length - 1}
+                      // Things put out together say the time once.
+                      again={i > 0 && rows[i - 1].row.time === item.row.time && open !== rows[i - 1].row.id}
+                      onPatch={(change) => patch(item.row.id, change)}
+                      onOpen={() => setOpen(item.row.id)}
+                    />
+                  ),
+                )}
+              </ul>
+            </div>
+          );
+        })}
 
-      {PARTS.map(({ id: part, label }) => {
-        const rows = day.filter((item) => item.part === part);
-        if (rows.length === 0) return null;
-        return (
-          <div key={part} className="flex flex-col gap-2">
-            {/* With no start time, the day has no parts. */}
-            {startTime && <h3 className="text-sm font-semibold text-secondary">{label}</h3>}
-            <ul aria-label={startTime ? label : "The day"} className={cx(LIST, "divide-y-0")}>
-              {rows.map((item, i) =>
-                open === item.row.id ? (
-                  <OpenTime
-                    key={item.row.id}
-                    row={item.row}
-                    onPatch={(change) => patch(item.row.id, change)}
-                    onClose={() => setOpen(null)}
-                    onRemove={() =>
-                      askRemove({
-                        title: `Remove "${item.row.label}"?`,
-                        description: "It comes off the schedule.",
-                        onConfirm: () => update((p) => ({ ...p, schedule: p.schedule.filter((r) => r.id !== item.row.id) })),
-                      })
-                    }
-                  />
-                ) : (
-                  <TimeRow
-                    key={item.row.id}
-                    item={item}
-                    first={i === 0}
-                    last={i === rows.length - 1}
-                    // Things put out together say the time once.
-                    again={i > 0 && rows[i - 1].row.time === item.row.time && open !== rows[i - 1].row.id}
-                    onPatch={(change) => patch(item.row.id, change)}
-                    onOpen={() => setOpen(item.row.id)}
-                  />
-                ),
-              )}
-            </ul>
-          </div>
-        );
-      })}
-
-      <div className="rounded-xl border border-secondary bg-primary transition-shadow focus-within:border-brand focus-within:shadow-sm">
-        <QuickAdd
-          label="Add a time"
-          hint="3:30 Cake"
-          read={(text) => [{ key: "time", text: formatClock(read(text).time) }]}
-          onAdd={(text, plain) => {
-            const typed = read(text);
-            const label = plain ? text : typed.label;
-            // Typing an activity's name puts that activity on the schedule.
-            const activity = plan.activities.find((a) => a.label.toLowerCase() === label.toLowerCase());
-            const row = activity ? timeForActivity(activity, typed.time, newId()) : newTime(typed.time, label, newId());
-            update((p) => ({ ...p, schedule: [...p.schedule, { ...row, who: filterPerson(filter) }] }));
-          }}
-        />
-      </div>
-
-      {canEdit && waiting.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold text-secondary">Not on the schedule</h3>
-          <Suggestions
-            kind="activity"
-            label="Activities to add"
-            items={waiting.map((a) => a.label)}
-            onAdd={(item) => {
-              const activity = waiting.find((a) => a.label === item)!;
-              const id = newId();
-              // One that runs all party is put out as guests arrive.
-              const time = activity.minutes === 0 ? (startTime ?? USUAL_START) : nextTime(plan.schedule.map((r) => r.time), startTime);
-              update((p) => ({ ...p, schedule: [...p.schedule, timeForActivity(activity, time, id)] }));
-              // Its time is a guess, so it opens to be set.
-              setOpen(id);
+        <div className="rounded-xl border border-secondary bg-primary transition-shadow focus-within:border-brand focus-within:shadow-sm">
+          <QuickAdd
+            label="Add a time"
+            hint="3:30 Cake"
+            read={(text) => [{ key: "time", text: formatClock(read(text).time) }]}
+            onAdd={(text, plain) => {
+              const typed = read(text);
+              const label = plain ? text : typed.label;
+              // Typing an activity's name puts that activity on the schedule.
+              const activity = plan.activities.find((a) => a.label.toLowerCase() === label.toLowerCase());
+              const row = activity ? timeForActivity(activity, typed.time, newId()) : newTime(typed.time, label, newId());
+              update((p) => ({ ...p, schedule: [...p.schedule, { ...row, who: filterPerson(filter) }] }));
             }}
           />
         </div>
-      )}
+
+        {canEdit && waiting.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <h3 className="text-sm font-semibold text-secondary">Not on the schedule</h3>
+            <Suggestions
+              kind="activity"
+              label="Activities to add"
+              items={waiting.map((a) => a.label)}
+              onAdd={(item) => {
+                const activity = waiting.find((a) => a.label === item)!;
+                const id = newId();
+                // One that runs all party is put out as guests arrive.
+                const time = activity.minutes === 0 ? (startTime ?? USUAL_START) : nextTime(plan.schedule.map((r) => r.time), startTime);
+                update((p) => ({ ...p, schedule: [...p.schedule, timeForActivity(activity, time, id)] }));
+                // Its time is a guess, so it opens to be set.
+                setOpen(id);
+              }}
+            />
+          </div>
+        )}
+      </ReadOnly>
     </section>
   );
 }
@@ -194,6 +185,7 @@ function TimeRow({ item, first, last, again, onPatch, onOpen }: { item: DayRow<S
   const minutes = activities.reduce((sum, a) => sum + (a.minutes ?? 0), 0);
   const length = untilLabel(row, endTime) ?? (minutes > 0 ? lengthLabel(minutes) : null);
   const uses = [...others.map((a) => ({ id: a.id, label: a.label, icon: activityIcon(a) })), ...suppliesAt(row, plan).filter(unsaid).map((s) => ({ id: s.id, label: s.label, icon: supplyIcon(s) }))];
+  const where = plan.areas.find((a) => a.id === row.areaId);
   const putAway = away.map((out) => ({ id: out.id, label: out.label, icon: timeIcon(out, plan) }));
   // A picked person, or whoever runs its one activity.
   const runner = runsTime(row, plan);
@@ -217,12 +209,18 @@ function TimeRow({ item, first, last, again, onPatch, onOpen }: { item: DayRow<S
           <span className="sr-only">{formatClock(row.time)} </span>
           {row.label}
         </button>
-        {(length || uses.length > 0 || putAway.length > 0) && (
+        {(length || where || uses.length > 0 || putAway.length > 0) && (
           <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
             {length && (
               <span className="inline-flex items-center gap-1 text-sm text-tertiary">
                 <Clock aria-hidden="true" className="size-3.5" />
                 {length}
+              </span>
+            )}
+            {where && (
+              <span className="inline-flex min-w-0 items-center gap-1 text-sm text-tertiary">
+                <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
+                <span className="truncate">{where.name}</span>
               </span>
             )}
             <Things label="Uses" things={uses} />
@@ -303,7 +301,7 @@ function UntilChip({ row, onChange }: { row: ScheduleRow; onChange: (until: stri
 function OpenTime({ row, onPatch, onClose, onRemove }: { row: ScheduleRow; onPatch: (change: Partial<ScheduleRow>) => void; onClose: () => void; onRemove: () => void }) {
   // What's in the field while it's typed. The list sorts by time, so it's kept once the host leaves the field.
   const [time, setTime] = useState(row.time);
-  const { plan } = usePlan();
+  const { plan, go } = usePlan();
   const here = { section: "schedule" as const, id: row.id, label: row.label };
   const activities = activitiesAt(row, plan);
   const supplies = suppliesAt(row, plan);
@@ -321,8 +319,11 @@ function OpenTime({ row, onPatch, onClose, onRemove }: { row: ScheduleRow; onPat
         onClose();
       }}
       menuLabel={`More actions for ${row.label}`}
-      actions={[{ id: "remove", label: "Remove", icon: Trash2, destructive: true }]}
-      onAction={onRemove}
+      actions={[
+        { id: "map", label: "Show on the map", icon: MapIcon },
+        { id: "remove", label: "Remove", icon: Trash2, destructive: true },
+      ]}
+      onAction={(id) => (id === "map" ? go("map", row.id) : onRemove())}
     >
       <div className="flex flex-wrap items-center gap-3">
         <IconTile icon={timeIcon(row, plan)} className="rounded-full" />
@@ -352,6 +353,7 @@ function OpenTime({ row, onPatch, onClose, onRemove }: { row: ScheduleRow; onPat
         <UntilChip row={row} onChange={(until) => onPatch({ until })} />
         <ActivitiesChip what={row.label} value={row.activityIds} onChange={(activityIds) => onPatch({ activityIds })} />
         <SuppliesChip what={row.label} value={row.supplyIds} onChange={(supplyIds) => onPatch({ supplyIds })} />
+        {plan.areas.length > 0 && <AreaChip what={row.label} value={row.areaId} onChange={(areaId) => onPatch({ areaId })} />}
       </div>
       {activities.length + supplies.length > 0 && (
         <ul aria-label="What it uses" className="flex flex-wrap gap-2">

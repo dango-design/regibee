@@ -13,7 +13,7 @@ import { initialsFor } from "@/lib/initials";
 import type { ReadyChoices, ReadyPlanKind } from "@/lib/ready-plan";
 import type { PhotoUploadResult } from "@/lib/upload-registry-photo";
 
-export type PlanSection = "setup" | "summary" | "theme" | "place" | "todos" | "supplies" | "activities" | "schedule" | "sheet" | "costs";
+export type PlanSection = "setup" | "summary" | "theme" | "place" | "todos" | "supplies" | "activities" | "schedule" | "map" | "sheet" | "costs";
 
 /** A row on one of the parts, like a to-do, for a link back to it. */
 export interface PlanSpot {

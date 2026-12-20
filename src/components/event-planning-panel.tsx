@@ -4,7 +4,7 @@
 // src/components/event-planning: a summary to work from, to-dos, supplies with
 // rental quotes, games and activities, the schedule and costs. The theme and
 // the places being considered open from the summary, and the day-of sheet from
-// the schedule. The open part is in the address as ?part=. A baby shower and a
+// the schedule, which also shows the day on a map. The open part is in the address as ?part=. A baby shower and a
 // birthday start with a ready-made plan (src/lib/ready-plans.ts): while nothing
 // is on the plan, the Summary shows it, filled in, to use or change.
 //
@@ -26,6 +26,7 @@ import {
   isEmptyPlan,
   planChanges,
   planOnDay,
+  tidyMap,
   type EventPlan,
   type Headcount,
   type PersonKey,
@@ -39,6 +40,7 @@ import type { PhotoUploadResult } from "@/lib/upload-registry-photo";
 import { ActivitiesDialog, PlanActivities } from "./event-planning/activities";
 import { PlanCosts } from "./event-planning/costs";
 import { PlanDaySheet } from "./event-planning/day-sheet";
+import { PlanMap } from "./event-planning/map";
 import { PlanPlace } from "./event-planning/place";
 import { ReadyPlanSetup } from "./event-planning/ready-plan";
 import { PlanSchedule } from "./event-planning/schedule";
@@ -115,9 +117,10 @@ const SECTIONS: { id: PlanSection; label: string }[] = [
 
 /**
  * The parts that open from another one, and which. The place and the theme are
- * each decided once, so they open from the Summary.
+ * each decided once, so they open from the Summary. The map is the Schedule
+ * shown another way.
  */
-const OPENS_FROM: Partial<Record<PlanSection, PlanSection>> = { place: "summary", theme: "summary", sheet: "schedule" };
+const OPENS_FROM: Partial<Record<PlanSection, PlanSection>> = { place: "summary", theme: "summary", map: "schedule", sheet: "schedule" };
 
 /** The part named in the address as ?part=, so a reload keeps it and Back returns to the one before. */
 function readPart(value: string | null | undefined): PlanSection {
@@ -247,7 +250,8 @@ export function EventPlanningPanel({
   const update = useCallback(
     (change: (plan: EventPlan) => EventPlan) => {
       if (!canEdit) return;
-      const changed = change(shown.current);
+      // What's on the map goes with its supply and its time.
+      const changed = tidyMap(change(shown.current));
       const next = saveRef.current ? changed : withLocalSignups(changed);
       shown.current = next;
       setPlan(next);
@@ -415,7 +419,8 @@ export function EventPlanningPanel({
           </span>
         </div>
 
-        {from && (
+        {/* The Schedule's own switch goes between its list and the map. */}
+        {from && section !== "map" && (
           <button type="button" onClick={() => go(from.id)} className={cx(TEXT_BUTTON, "-mb-2 inline-flex items-center gap-1.5 self-start text-tertiary")}>
             <ArrowLeft aria-hidden="true" className="size-4" />
             {from.label}
@@ -424,7 +429,9 @@ export function EventPlanningPanel({
         {/* The Summary's links to the other parts stay live for a host who can't edit. It shuts off the rest itself. */}
         {section === "summary" && !(starting && canEdit) && <PlanSummary />}
         {ready && canEdit && (section === "setup" || (section === "summary" && starting)) && <ReadyPlanSetup ready={ready} />}
-        {/* A host who can't edit the plan can still print it. The sheet shuts off the rest itself. */}
+        {/* A host who can't edit the plan can still go through the day on the map, and print the sheet. These shut off the rest themselves. */}
+        {section === "schedule" && <PlanSchedule />}
+        {section === "map" && <PlanMap />}
         {section === "sheet" && <PlanDaySheet />}
         <ReadOnly on={!canEdit}>
           {section === "theme" && <PlanTheme />}
@@ -432,7 +439,6 @@ export function EventPlanningPanel({
           {section === "todos" && <PlanTodos />}
           {section === "supplies" && <PlanSupplies />}
           {section === "activities" && <PlanActivities />}
-          {section === "schedule" && <PlanSchedule />}
           {section === "costs" && <PlanCosts />}
         </ReadOnly>
       </div>

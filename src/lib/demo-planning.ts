@@ -4,7 +4,23 @@
 // names people by their names alone, with no accounts behind them.
 
 import { addDays } from "@/lib/demo-data";
-import { newActivity, newSupply, newTime, newTodo, signupAsk, type Activity, type EventPlan, type ScheduleRow, type Supply, type Todo } from "@/lib/event-planning";
+import {
+  newActivity,
+  newSupply,
+  newTime,
+  newTodo,
+  signupAsk,
+  type Activity,
+  type ChairSet,
+  type EventPlan,
+  type MapStop,
+  type MapThing,
+  type MapTurn,
+  type ScheduleRow,
+  type Supply,
+  type Todo,
+} from "@/lib/event-planning";
+import { VENUE_SHAPES } from "@/lib/event-planning-map";
 import { scenePicture } from "@/lib/event-scenes";
 import type { SignupSheetWithRows } from "@/lib/signups";
 
@@ -174,6 +190,8 @@ export function demoPlan(today: string, eventDate: string | null): EventPlan {
       time("t7", "16:00", "Gifts", ME),
       time("t8", "17:00", "Clean up", null),
     ],
+    areas: [],
+    things: [],
     quotes: [
       { id: "q1", name: "Mission Party Rentals", link: "https://example.com/mission-rentals", prices: { chairs: 3, tables: 12, heaters: 45 }, delivery: 40 },
       { id: "q2", name: "Parkside Rentals", link: "https://example.com/parkside-rentals", prices: { chairs: 4, tables: 10 }, delivery: null },
@@ -188,5 +206,44 @@ export function demoPlan(today: string, eventDate: string | null): EventPlan {
     groups: ["Place and rentals", "Decorations", "Food and drinks", "Games", "Music"],
     splitBetween: null,
     starter: null,
+  };
+}
+
+/** The area each time of the demo's day happens in. */
+const DEMO_PLACES: Record<string, string> = { t1: "Driveway", t2: "Yard", t3: "Kitchen", t4: "Yard", t5: "Yard", t6: "Yard", t7: "Living room", t8: "Driveway" };
+
+/** The demo's plan with its map: rentals wait on the driveway, chairs move for the games and the gifts, and it all goes back. */
+export function demoPlanWithMap(today: string, eventDate: string | null): EventPlan {
+  const plan = demoPlan(today, eventDate);
+  const house = VENUE_SHAPES.find((shape) => shape.id === "house")!;
+  const at = (time: string | null, x: number, y: number, more: { turn?: MapTurn; set?: ChairSet } = {}): MapStop => ({ at: time, x, y, turn: 0, set: null, away: false, ...more });
+  const away = (time: string): MapStop => ({ ...at(time, 0, 0), away: true });
+  const supply = (id: string, supplyId: string, count: number | null, ...stops: MapStop[]): MapThing => ({ id, supplyId, label: "", count, stops });
+  const spot = (id: string, label: string, ...stops: MapStop[]): MapThing => ({ id, supplyId: null, label, count: null, stops });
+  return {
+    ...plan,
+    supplies: plan.supplies.map((s) => (s.id === "chairs" ? { ...s, quantity: 18 } : s)),
+    schedule: plan.schedule.map((row) => ({ ...row, areaId: DEMO_PLACES[row.id] ?? null })),
+    areas: house.areas.map((area) => ({ id: area.name, ...area })),
+    things: [
+      supply("m-canopy-1", "canopy", 1, at("t2", 29, 7.5), away("t8")),
+      supply("m-canopy-2", "canopy", 1, at("t2", 29, 18), away("t8")),
+      supply("m-table-1", "tables", 1, at(null, 10, 29.5), at("t2", 29, 7.5), at("t8", 10, 29.5)),
+      supply("m-table-2", "tables", 1, at(null, 17, 29.5), at("t2", 29, 18), at("t8", 17, 29.5)),
+      supply("m-table-3", "tables", 1, at(null, 24, 29.5), at("t2", 41, 20), at("t8", 24, 29.5)),
+      supply("m-chairs-1", "chairs", 6, at(null, 30, 29.5, { set: "stack" }), at("t2", 29, 7.5, { set: "table" }), at("t5", 40, 5.5, { set: "row", turn: 180 }), at("t6", 29, 7.5, { set: "table" }), at("t7", 10.5, 17, { set: "row" }), at("t8", 30, 29.5, { set: "stack" })),
+      supply("m-chairs-2", "chairs", 6, at(null, 33, 29.5, { set: "stack" }), at("t2", 29, 18, { set: "table" }), at("t7", 10.5, 20, { set: "row" }), at("t8", 33, 29.5, { set: "stack" })),
+      supply("m-chairs-3", "chairs", 6, at(null, 36, 29.5, { set: "stack" }), at("t2", 41, 20, { set: "table" }), at("t7", 10.5, 23, { set: "row" }), at("t8", 36, 29.5, { set: "stack" })),
+      supply("m-heater-1", "heaters", 1, at(null, 40, 29.5), at("t2", 22.8, 13), at("t8", 40, 29.5)),
+      supply("m-heater-2", "heaters", 1, at(null, 43, 29.5), at("t2", 35.5, 13), at("t8", 43, 29.5)),
+      supply("m-balloons", "balloons", null, at("t2", 40, 2.5)),
+      supply("m-speaker", "speaker", null, at("t2", 22.8, 8)),
+      supply("m-cake", "cake", null, at("t3", 4, 5), at("t6", 35, 23.5), away("t8")),
+      supply("m-drinks", "drinks", null, at("t4", 25.5, 24.3), away("t8")),
+      spot("m-games", "Games", at("t5", 41, 11.5), away("t6")),
+      spot("m-food", "Food table", at("t2", 8, 9.5)),
+      spot("m-gifts", "Gift table", at(null, 17.8, 19, { turn: 90 })),
+      spot("m-coats", "Coats", at(null, 17, 5)),
+    ],
   };
 }

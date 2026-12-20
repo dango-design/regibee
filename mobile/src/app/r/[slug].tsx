@@ -44,6 +44,7 @@ import { DesignedPublicListHero, PublicListHero } from "@/components/public-list
 import { GuestItemCard, type GuestItemActions } from "@/components/public-list/item-card";
 import { ListFilterButtons, ListFilterSheet, type FilterKind } from "@/components/public-list/list-filters";
 import { SuggestSheet } from "@/components/public-list/suggest-sheet";
+import { TakenSheet } from "@/components/public-list/taken-sheet";
 import { Button, Card, EmptyState, Field, IconButton, LoadingState, ProgressBar, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { formatDollars, formatPrice } from "@/lib/format";
@@ -56,7 +57,7 @@ import { openSite, openWebView } from "@/lib/web";
 import { column, Grid, pageContent, WIDE_PAGE_WIDTH } from "@/lib/layout";
 
 /** The sheets besides the gift sheet: a gift fund, covering an item the owners bought, a new group gift, a suggestion. */
-type OtherSheet = { kind: "fund"; fundId: string; again?: boolean } | { kind: "cover" | "groupGift"; itemId: string } | { kind: "suggest" };
+type OtherSheet = { kind: "fund"; fundId: string; again?: boolean } | { kind: "cover" | "groupGift" | "details"; itemId: string } | { kind: "suggest" };
 
 const PART_LABEL = { host: "You're hosting", yes: "You're going", maybe: "You said maybe", pending: "You haven't replied" } as const;
 
@@ -178,6 +179,7 @@ export default function PublicListScreen() {
   const actions: GuestItemActions = {
     openGift: (item, step) => setSheet({ itemId: item.id, step }),
     cover: (item) => setOther({ kind: "cover", itemId: item.id }),
+    details: (item) => setOther({ kind: "details", itemId: item.id }),
     openGroupGift: (token) => openSite(groupGiftPath(token)),
     // A private list's link opens only for its managers, so its items get no
     // links. An older website doesn't say, and gets none either.
@@ -504,9 +506,13 @@ function otherSheet(
   const item = data.items.find((i) => i.id === other.itemId);
   if (!item) return null;
   if (other.kind === "groupGift") return <GroupGiftSheet item={item} page={data} link={link} onClose={onClose} />;
+  if (other.kind === "details") {
+    const { tag } = guestItemStatus(item, { reservedQty: data.reservedCounts[item.id] ?? 0, coveredQty: data.coverCounts[item.id] ?? 0 });
+    return <TakenSheet item={item} shop={shopFor(item, data)} tagKind={tag?.kind} parentName={data.parentName} onClose={onClose} />;
+  }
   const gift = data.myItemGifts[item.id] ?? null;
   const { availableToGift } = guestItemStatus(item, { gift, coveredQty: data.coverCounts[item.id] ?? 0 });
-  return <CoverSheet key={item.id} item={item} page={data} gift={gift} availableToGift={availableToGift} link={link} onClose={onClose} />;
+  return <CoverSheet key={item.id} item={item} page={data} shop={shopFor(item, data)} gift={gift} availableToGift={availableToGift} link={link} onClose={onClose} />;
 }
 
 /** Tells the list's owner that what's been reserved is hidden from them. */

@@ -32,6 +32,7 @@ import { useGiftSight } from "@/components/gift-sight-context";
 import { useGuestPrefill } from "@/components/guest-prefill-context";
 import { AccountPrompt, useAccountOffer } from "@/components/account-prompt";
 import { ItemPhotoPanel } from "@/components/item-image";
+import { storeLinkRow } from "@/components/see-at-store-link";
 import type { PaymentMethods } from "@/lib/types";
 import { formatPrice } from "@/lib/money";
 import { LIST_OWNER, midSentence } from "@/lib/registry-copy";
@@ -59,6 +60,7 @@ interface CoverItemDialogProps {
     title: string;
     price: number | null;
     quantity_needed: number;
+    external_url?: string | null;
     image_url?: string | null;
   };
   /** How many are left for guests to give. */
@@ -272,7 +274,10 @@ export function CoverItemDialog({
             {coverFlavor || `${parentName} already bought this one.`} {coverAction}
           </DialogDescription>
         </DialogHeader>
-        <ItemPhotoPanel imageUrl={item.image_url} title={item.title} />
+        <ItemPhotoPanel imageUrl={item.image_url} title={item.title}>
+          {/* The price is just below, in what to send. */}
+          {storeLinkRow({ ...item, price: null })}
+        </ItemPhotoPanel>
 
         <section className="space-y-3" aria-labelledby="cover-pay-heading">
           <div className="rounded-lg bg-secondary px-4 py-3">
@@ -376,7 +381,9 @@ export function CoverItemDialog({
             {gift && gift.quantity > 1 ? ` (×${gift.quantity})` : ""}. {sight}
           </DialogDescription>
         </DialogHeader>
-        <ItemPhotoPanel imageUrl={item.image_url} title={item.title} />
+        <ItemPhotoPanel imageUrl={item.image_url} title={item.title}>
+          {storeLinkRow(item)}
+        </ItemPhotoPanel>
         <div className="flex items-center justify-between gap-2">
           <button type="button" className={dangerTextButton} onClick={goToRelease}>
             Undo this gift

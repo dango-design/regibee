@@ -65,6 +65,15 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-20",
     size: "big",
+    icon: "event",
+    title: "Map where everything goes",
+    body: "Your event's schedule now has a map. Start from a shape like a house and yard, place tables, chairs and food, then pick a time and move them. It lists what to move, and when.",
+    // The app has no Planning tab yet.
+    app: false,
+  },
+  {
+    date: "2026-12-20",
+    size: "big",
     icon: "checklist",
     title: "Make the ready-made plan yours",
     body: "The plan for a baby shower or a birthday now goes a step at a time, with pictures. Pick any invitation design as the look, see how each game goes, and move things around on the day's timeline.",
@@ -79,6 +88,12 @@ export const UPDATES: Update[] = [
     body: "A birthday's Overview now has a full plan ready, for an adult or a kid: to-dos with dates, a schedule, food, games and supplies. A kid's plan goes by their age.",
     // The app has no Planning tab yet.
     app: false,
+  },
+  {
+    date: "2026-12-20",
+    size: "small",
+    title: "Click something on a list to see its details and its store, even after it's been bought",
+    app: { title: "Tap something on a list to see its details and its store, even after it's been bought" },
   },
   {
     date: "2026-12-19",

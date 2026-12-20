@@ -4,7 +4,7 @@
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "./test";
-import { createAccount, createWishlist, db, signIn, waitForReact } from "./fixtures";
+import { createAccount, createWishlist, db, signIn, uniqueEmail, waitForReact } from "./fixtures";
 import { localSupabase } from "./local-supabase";
 
 async function asGuest(): Promise<SupabaseClient> {
@@ -108,4 +108,41 @@ test("marking a bought item as gifted covers it and stops covers, and unmarking 
   await page.getByRole("menuitem", { name: "Mark as unpurchased" }).click();
   await expect(page.getByRole("button", { name: "Gifted by Aunt Jo" })).toBeVisible();
   expect(await choicesOf(item.id)).toMatchObject({ is_parent_purchased: false, guests_can_cover: true, marked_gifted: false });
+});
+
+test("a guest can still see an item and its store after it's bought", async ({ page, browser }) => {
+  const owner = await createAccount("Remi Owner");
+  const { registry, item } = await createWishlist(owner.id);
+  const url = "https://www.target.com/p/reading-lamp/-/A-00000001";
+  await db.from("registry_items").update({ external_url: url }).eq("id", item.id);
+  const { data: list } = await db.from("registries").select("slug").eq("id", registry.id).single();
+
+  // The guest says they bought it. Their gift's details have the link.
+  await page.goto(`/r/${list!.slug}`);
+  const giftThis = page.getByRole("button", { name: "Gift this" });
+  await waitForReact(giftThis);
+  await expect(page.getByRole("link", { name: /^See it at Target/ })).toHaveCount(0);
+  await giftThis.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "I already bought this" }).click();
+  await dialog.getByLabel("Your Name").fill("Glinda Guest");
+  await dialog.getByLabel("Your Email").fill(uniqueEmail("guest"));
+  await dialog.getByRole("button", { name: "Mark as bought" }).click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "View your gift" }).click();
+  await expect(dialog.getByRole("link", { name: /^See it at Target/ })).toHaveAttribute("href", url);
+
+  // For anyone else it's gifted. A click on the card opens its details, with
+  // the store link.
+  const visitor = await browser.newContext();
+  const otherGuest = await visitor.newPage();
+  await otherGuest.goto(`/r/${list!.slug}`);
+  await expect(otherGuest.getByText("Gifted", { exact: true })).toBeVisible();
+  const title = (await otherGuest.getByRole("button", { name: item.title, exact: true }).boundingBox())!;
+  // Above the title is the photo, so this click is on the card and not the button.
+  await otherGuest.mouse.click(title.x + 40, title.y - 60);
+  const details = otherGuest.getByRole("dialog", { name: item.title });
+  await expect(details.getByText("Someone already gave this one.")).toBeVisible();
+  await expect(details.getByRole("link", { name: "See it at Target" })).toHaveAttribute("href", url);
+  await visitor.close();
 });
