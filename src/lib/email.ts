@@ -404,8 +404,7 @@ async function accountOfferFor(
   const { data: accountId, error } = await supabaseAdmin.rpc("account_id_for_email", { p_email: email });
   if (error || accountId) return null;
   return {
-    question: offer.title,
-    rest: offer.emailLine,
+    ...offer.emailLine,
     signupUrl: `${siteUrl()}${accountSignupHref(offer.startAt, context === "gift" ? "email_gift" : "email_rsvp", email, name)}`,
   };
 }

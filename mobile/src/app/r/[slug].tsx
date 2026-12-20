@@ -210,9 +210,9 @@ export default function PublicListScreen() {
   // Signed out, with a gift on this list: the account offer (AccountPrompt
   // shows only then). A secret giver's gifts are saved without their email,
   // so no account finds them.
-  const hasGivenHere =
-    !data.guestPrefill?.secretGiver &&
-    (Object.keys(data.myItemGifts).length > 0 || Object.keys(data.myGifts.funds ?? {}).length > 0);
+  const giftsGivenHere = data.guestPrefill?.secretGiver
+    ? 0
+    : Object.keys(data.myItemGifts).length + Object.keys(data.myGifts.funds ?? {}).length;
 
   // Reservations this guest hasn't confirmed yet, for the banner.
   const openReservations = data.items.filter((i) => !i.is_parent_purchased && data.myItemGifts[i.id]?.status === "reserved");
@@ -328,7 +328,15 @@ export default function PublicListScreen() {
       ))}
 
       {/* Once a signed-out guest has given on this list, the card stays until they close it. */}
-      {hasGivenHere ? <AccountPrompt context="gift" returnTo={`/r/${data.registry.slug}`} email={data.guestPrefill?.email} name={data.guestPrefill?.name} /> : null}
+      {giftsGivenHere > 0 ? (
+        <AccountPrompt
+          context="gift"
+          giftCount={giftsGivenHere}
+          returnTo={`/r/${data.registry.slug}`}
+          email={data.guestPrefill?.email}
+          name={data.guestPrefill?.name}
+        />
+      ) : null}
 
       {/* From an item's link: that item first, with the same card as in its category. */}
       {shared === "missing" ? <Notice icon="gift" tone="neutral" title={SHARED_ITEM_MISSING} /> : null}

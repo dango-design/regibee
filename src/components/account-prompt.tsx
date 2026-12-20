@@ -61,6 +61,8 @@ function useClosed(): boolean {
 
 export interface AccountPromptProps {
   context: AccountPromptContext;
+  /** How many gifts the guest has on the page, for a gift's title. One when left out. */
+  giftCount?: number;
   /** The page the guest is on, as a path on the website. Logging in comes back to it. */
   returnTo: string;
   /** The email the guest gave, filled in on the sign-up page. */
@@ -98,14 +100,14 @@ function useCountSeen(context: AccountPromptContext, hidden: boolean) {
   return ref;
 }
 
-export function AccountPrompt({ context, returnTo, email, name, variant = "card", className }: AccountPromptProps) {
+export function AccountPrompt({ context, giftCount, returnTo, email, name, variant = "card", className }: AccountPromptProps) {
   const closed = useClosed();
   const ref = useCountSeen(context, closed);
   if (closed) return null;
 
   const source = offerSource(context);
   const compact = variant === "compact";
-  const offer = accountOffer(context);
+  const offer = accountOffer(context, giftCount);
   const hint = accountPromptEmailHint(context, email);
 
   return (

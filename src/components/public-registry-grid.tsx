@@ -326,9 +326,9 @@ export function PublicRegistryGrid({
 
   // Signed out, with a gift on this list: the account card (account-prompt.tsx).
   // A secret giver's gifts are saved without their email, so no account finds them.
-  const hasGivenHere =
-    !prefill?.secretGiver &&
-    (Object.keys(myItemGifts).length > 0 || Object.keys(myGifts.funds ?? {}).length > 0);
+  const giftsGivenHere = prefill?.secretGiver
+    ? 0
+    : Object.keys(myItemGifts).length + Object.keys(myGifts.funds ?? {}).length;
 
   // Reservations this visitor hasn't confirmed yet, for the banner.
   const openReservations: ReservationBannerEntry[] = items
@@ -360,8 +360,14 @@ export function PublicRegistryGrid({
 
         {/* Once a signed-out guest has given on this list, the card stays
             on the page until they close it. */}
-        {accountOffer && hasGivenHere && (
-          <AccountPrompt context="gift" returnTo={accountOffer.returnTo} email={prefill?.email} name={prefill?.name} />
+        {accountOffer && giftsGivenHere > 0 && (
+          <AccountPrompt
+            context="gift"
+            giftCount={giftsGivenHere}
+            returnTo={accountOffer.returnTo}
+            email={prefill?.email}
+            name={prefill?.name}
+          />
         )}
 
         {/* From an item's link: that item first, with the same card and

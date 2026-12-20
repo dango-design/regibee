@@ -95,16 +95,16 @@ function addressBlock(shippingAddress?: string): string {
 
 /** The offer of an account in a guest's confirmation email (src/lib/account-prompt.ts). Null leaves it out. */
 export interface EmailAccountOffer {
-  /** "Planning something too?" */
-  question: string;
+  /** "Planning something too?", before the link. Left out when the line starts with the link. */
+  before?: string;
   /** "to make your own invitation.", after the link. */
-  rest: string;
+  after: string;
   signupUrl: string;
 }
 
 function accountOfferLine(offer: EmailAccountOffer | null | undefined): string {
   if (!offer) return "";
-  return `<p>${escapeHtml(offer.question)} ${emailLink(offer.signupUrl, "Sign up free")} ${escapeHtml(offer.rest)}</p>`;
+  return `<p>${offer.before ? `${escapeHtml(offer.before)} ` : ""}${emailLink(offer.signupUrl, "Sign up free")} ${escapeHtml(offer.after)}</p>`;
 }
 
 // ── Buyer Confirmations ──────────────────────────────────────
