@@ -901,7 +901,7 @@ function starterChoices(value: unknown): PlanStarterChoices | null {
     if (!/^[a-zA-Z]{1,30}$/.test(name)) continue;
     if (typeof choice === "boolean" || (typeof choice === "number" && Number.isFinite(choice))) choices[name] = choice;
     else if (typeof choice === "string") choices[name] = choice.slice(0, 60);
-    else if (Array.isArray(choice)) choices[name] = choice.filter((c): c is string => typeof c === "string").slice(0, 40).map((c) => c.slice(0, 60));
+    else if (Array.isArray(choice)) choices[name] = choice.filter((c): c is string => typeof c === "string").slice(0, 150).map((c) => c.slice(0, 60));
   }
   return Object.keys(choices).length > 0 ? choices : null;
 }

@@ -63,8 +63,12 @@ async function openMap(page: Page, eventId: string) {
   return page.getByRole("region", { name: "Map" });
 }
 
+/** Scrolls the map to just under the site's header, which would cover its top. The map is almost as tall as the window. */
+const showMap = (page: Page) => page.locator("[data-venue-map]").evaluate((el) => window.scrollBy({ top: el.getBoundingClientRect().top - 80, behavior: "instant" }));
+
 /** Drags from the middle of something by the mouse, to a place on the map in its own units (48 by 32). */
 async function dragTo(page: Page, from: Locator, x: number, y: number) {
+  await showMap(page);
   await from.scrollIntoViewIfNeeded();
   const start = (await from.boundingBox())!;
   const board = (await page.locator("[data-venue-map]").boundingBox())!;
@@ -188,12 +192,16 @@ test("areas are renamed and moved, and starting over from another shape asks fir
   await saved(page);
   await expect.poll(cakeAt).toBeDefined();
   const x = (await cakeAt())!;
+  await showMap(page);
   const area = map.getByRole("button", { name: "Ballroom", exact: true });
   const box = (await area.boundingBox())!;
   const board = (await page.locator("[data-venue-map]").boundingBox())!;
-  await page.mouse.move(box.x + 8, box.y + box.height / 2);
+  const grab = { x: box.x + box.width - 8, y: box.y + box.height / 2 };
+  await page.mouse.move(grab.x, grab.y);
+  // The mouse is on the area's name, with nothing over it.
+  expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.textContent, grab)).toBe("Ballroom");
   await page.mouse.down();
-  await page.mouse.move(box.x + 8 + (5 / 48) * board.width, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.move(grab.x + (5 / 48) * board.width, grab.y, { steps: 5 });
   await page.mouse.up();
   await expect.poll(cakeAt).toBe(x + 5);
 
@@ -273,7 +281,7 @@ test("a finger drags things on a phone, and a swipe on the map scrolls it", asyn
     }
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   };
-  await page.locator("[data-venue-map]").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await showMap(page);
   const board = (await page.locator("[data-venue-map]").boundingBox())!;
   const unit = board.width / 48;
   const box = (await cake.boundingBox())!;
