@@ -27,6 +27,12 @@ export default defineConfig({
   // worker busy while the other sat idle: rsvp-and-messages.spec.ts alone
   // takes almost 5 minutes.
   fullyParallel: true,
+  // Two on a Mac, as on GitHub's machines, where Playwright picks two itself.
+  // More doesn't help: the site's dev server is what's busy. On a 10-core M5,
+  // 22 tests took 75 seconds with 2 workers, 72 with 3 and 99 with 4. With 5,
+  // the dashboard took over a minute to answer and most tests timed out. Two
+  // also kept passing while other programs were busy, when 3 and 4 lost a test.
+  workers: onCI ? undefined : 2,
   timeout: 60_000,
   expect: { timeout: 15_000 },
   // On CI a test that fails once gets one more try. Playwright reports a
