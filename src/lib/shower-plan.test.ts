@@ -159,6 +159,17 @@ test("something guests were asked for is never changed or taken away", () => {
   assert.deepEqual(next.supplies.filter((s) => s.askGuests), dishes);
 });
 
+test("a change made before the sign-up rows' ids reach the page keeps what guests were asked for", () => {
+  // Just used: the server has put the dishes on the sheet, and the page doesn't know their rows yet.
+  const first = use(emptyPlan(), { ...usual, cooking: "potluck", dishSignup: true });
+  const asked: EventPlan = { ...first, todos: first.todos.map((t) => (t.key === "todo.potluck" ? { ...t, askGuests: true } : t)) };
+  const dishes = asked.supplies.filter((s) => s.askGuests);
+  assert.ok(dishes.length >= 3 && dishes.every((s) => s.signupItemId === null));
+  const next = use(asked, { ...usual, people: 60, cooking: "order" });
+  assert.deepEqual(next.supplies.filter((s) => s.askGuests), dishes);
+  assert.deepEqual(byKey(next.todos, "todo.potluck"), byKey(asked.todos, "todo.potluck"));
+});
+
 test("using it again with the same choices changes nothing", () => {
   const plan = use(emptyPlan(), usual);
   assert.deepEqual(planChanges(plan, use(plan, usual)), []);

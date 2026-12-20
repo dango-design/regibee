@@ -9,7 +9,7 @@
 // has. What the hosts changed or finished since then stays (src/lib/ready-plan.ts).
 
 import { useMemo, useState, type ReactNode } from "react";
-import { CalendarCheck, Check, Clock, PartyPopper, ShoppingBasket, Utensils } from "lucide-react";
+import { CalendarCheck, Clock, PartyPopper, ShoppingBasket, Utensils } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { Input } from "@/components/base/input/input";
@@ -187,10 +187,7 @@ function Choices({ choices, set, over }: { choices: ShowerChoices; set: (change:
                     ))}
                   </span>
                 )}
-                <span className={cx("flex items-center gap-1 px-2.5 py-2 text-sm", on ? "font-semibold text-brand-secondary" : "text-secondary")}>
-                  <span className="min-w-0 flex-1 truncate">{theme.name}</span>
-                  {on && <Check aria-hidden="true" className="size-4 shrink-0 max-sm:hidden" />}
-                </span>
+                <span className={cx("truncate px-2.5 py-2 text-sm", on ? "font-semibold text-brand-secondary" : "text-secondary")}>{theme.name}</span>
               </button>
             );
           })}

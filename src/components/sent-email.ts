@@ -26,6 +26,7 @@ import {
 import type { EventGuest } from "@/lib/events";
 import type { SendSetup } from "@/lib/events-page-types";
 import { canEmail } from "@/lib/guest-emails";
+import { hadAnswered } from "@/lib/guest-sent-emails";
 import type { GuestTag } from "@/lib/guest-tags";
 import { familyOf, reachGreeting } from "@/lib/households";
 import { sendToLabel } from "@/lib/message-timeline";
@@ -88,26 +89,27 @@ function messageNotes(message: EventMessage, { guests, guestsOnly }: SentEmailCo
 }
 
 /**
- * How the email that reached `guest` greets its reader. Someone with no
- * address of their own got it through a family member, whose email names both
- * (reachFamilies in src/lib/households.ts).
+ * Whose address the email that reached `guest` went to, and how it greets
+ * them. Someone with no address of their own got it through a family member,
+ * whose email names both (reachFamilies in src/lib/households.ts).
  */
-function greetingFor(send: EventSendSummary, guest: EventGuest, everyone: readonly EventGuest[]): string {
+function readerOf(send: EventSendSummary, guest: EventGuest, everyone: readonly EventGuest[]): { to: EventGuest; greeting: string } {
   const family = familyOf(guest, everyone).filter((g) => send.results?.[g.id]);
   const to = canEmail(guest) ? guest : (family.find((g) => canEmail(g)) ?? guest);
   const covers = [to, ...family.filter((g) => g.id !== to.id && !canEmail(g))];
-  return greetingName(
+  const greeting = greetingName(
     reachGreeting({ to, covers }),
     covers.map((g) => ({ name: g.name, kid: g.is_kid })),
   );
+  return { to, greeting };
 }
 
-/** A composer email, greeting one guest. `beforeRsvp` draws it as a guest who hasn't replied gets it. */
+/** A composer email, greeting one guest. `beforeRsvp` draws it as a guest who hasn't replied gets it, who may not see the full address. */
 export function sendHtml(
   from: SendSetup,
   send: Pick<EventSendSummary, "kind" | "content">,
   greeting: string,
-  beforeRsvp = false,
+  beforeRsvp: boolean,
 ): string {
   return eventInvitationHtml({
     guestName: "Guest",
@@ -148,6 +150,12 @@ export function emailFromSend(
     : sendRecipients(send, guests);
   const recipients = only ? everyone.filter((r) => r.id === only.id) : everyone;
   const reached = everyone.filter((r) => r.result !== "Skipped").length;
+  // Each guest's email has their own name. For everyone's, this shows the first one's who got it.
+  const firstId = recipients.find((r) => r.result !== "Skipped")?.id;
+  const shown = only ?? guests.find((g) => g.id === firstId);
+  const reader = shown && readerOf(send, shown, guests);
+  const sentAt = send.status === "sent" ? (send.sentAt ?? send.createdAt) : null;
+  const beforeRsvp = !reader || !hadAnswered(reader.to, { kind: send.kind, sentAt });
   const gone = !only && send.status === "sent" && everyone.length > 0 ? send.sentCount - reached : 0;
   return {
     subject: send.content.subject || defaultSendSubject(send.kind, details?.title ?? event.title),
@@ -173,8 +181,7 @@ export function emailFromSend(
       ...(message ? messageNotes(message, context) : []),
       (!only && send.error) || "",
     ].filter(Boolean),
-    // Each guest's email has their own name. For everyone's, this shows the first one's.
-    html: sendHtml({ ...setup, hostName: sender }, send, only ? greetingFor(send, only, guests) : greetingName(recipients[0]?.name ?? "Alex")),
+    html: sendHtml({ ...setup, hostName: sender }, send, reader?.greeting ?? "Alex", beforeRsvp),
   };
 }
 

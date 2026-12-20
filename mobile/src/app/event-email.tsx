@@ -101,7 +101,7 @@ function SendEmail({ data, send, only }: { data: EventPageData; send: EventSendS
         (!only && send.error) || "",
       ].filter(Boolean)}
     >
-      <EmailPreview eventId={data.event.id} kind={send.kind} content={send.content} guestId={recipients[0]?.id ?? null} sendId={send.id} />
+      <EmailPreview eventId={data.event.id} kind={send.kind} content={send.content} guestId={recipients.find((r) => r.result !== "Skipped")?.id ?? null} sendId={send.id} />
     </Details>
   );
 }

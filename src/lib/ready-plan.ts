@@ -143,8 +143,8 @@ export function withReadyPlan(
     fields: supplyFields,
     fieldsBefore: supplyFields,
     touched: (s) => s.who !== null || s.got || s.cost !== null,
-    // Guests see its row on the sign-up sheet, and may have taken it. Its signupItemId
-    // reaches the page a moment after a save, so it can't be what decides.
+    // Guests see its row on the sign-up sheet, and may have taken it. The row's
+    // id reaches the page a moment after the save, so don't wait for it here.
     frozen: (s) => s.askGuests,
     make: (ready) => ({ ...newSupply(ready.group, ready.label, newId()), ...ready }),
   });
