@@ -4,10 +4,10 @@
 // the people it can name, and a few small pieces. See
 // src/components/event-planning-panel.tsx.
 
-import { createContext, useContext, useState, type ReactNode } from "react";
-import { Plus, Users } from "lucide-react";
+import { createContext, useContext, type ReactNode } from "react";
+import { Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/base/input/input";
+import { SegmentedControl } from "@/components/segmented-control";
 import { cx } from "@/lib/utils/cx";
 import type { EventPlan, Headcount, PersonKey, PlanSignupRow, Supply, Todo, VenueOption } from "@/lib/event-planning";
 import type { ReadyChoices, ReadyPlanKind } from "@/lib/ready-plan";
@@ -24,6 +24,8 @@ export interface PlanContextValue {
   hosts: PersonKey[];
   /** The viewer, one of `hosts`. */
   me: PersonKey;
+  /** False for a host who can't edit the event, and for the support team. */
+  canEdit: boolean;
   /** The guests, for giving something to one of them. */
   guests: { key: PersonKey; name: string }[];
   /** A person's name, or what was typed for someone who's neither a host nor a guest. */
@@ -43,6 +45,9 @@ export interface PlanContextValue {
   /** The row `go` asked for. Its list opens it, then calls `clearOpened`. */
   opened: string | null;
   clearOpened: () => void;
+  /** Whose things the lists show. It's kept while moving between parts. */
+  filter: ListFilter;
+  setFilter: (filter: ListFilter) => void;
   /** Asks before removing something. */
   askRemove: (ask: { title: string; description: string; confirmLabel?: string; onConfirm: () => void }) => void;
   /** The ready-made plan, for the kinds of event that have one, or null. */
@@ -115,41 +120,6 @@ export function chipClass(selected: boolean) {
   );
 }
 
-/** A small round letter and a name, for whoever has something. */
-export function Person({ who }: { who: PersonKey }) {
-  const { nameOf, label } = usePlan();
-  return (
-    <span className="inline-flex max-w-40 items-center gap-1.5 rounded-full bg-secondary py-0.5 pr-2.5 pl-0.5 text-sm text-secondary">
-      <span
-        aria-hidden="true"
-        className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-secondary text-xs font-semibold text-brand-secondary"
-      >
-        {nameOf(who).trim().charAt(0).toUpperCase()}
-      </span>
-      <span className="truncate">{label(who)}</span>
-    </span>
-  );
-}
-
-/** Hosts to pick one of, for who paid. A second click clears it. */
-export function HostPicker({ title, value, onChange }: { title: string; value: PersonKey | null; onChange: (key: PersonKey | null) => void }) {
-  const { hosts, label } = usePlan();
-  // Someone who paid and no longer hosts stays a choice.
-  const choices = value && !hosts.includes(value) ? [...hosts, value] : hosts;
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-sm font-medium text-secondary">{title}</span>
-      <div role="group" aria-label={title} className="flex flex-wrap gap-2">
-        {choices.map((key) => (
-          <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(value === key ? null : key)} className={chipClass(value === key)}>
-            {label(key)}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 /** What guests took of a row on the sign-up sheet. */
 export function GuestsBadge({ row }: { row: PlanSignupRow }) {
   return (
@@ -157,134 +127,6 @@ export function GuestsBadge({ row }: { row: PlanSignupRow }) {
       {row.names.length > 0 ? `${row.names.join(", ")} · ` : "Guests · "}
       {row.names.length} of {row.needed}
     </span>
-  );
-}
-
-/**
- * A row of names to pick from, and a field for anyone else. With `many`, it
- * picks any number of people. Otherwise one, and a second click clears it.
- * Typing shows the guests whose name matches. A name that matches none is
- * kept as typed.
- */
-export function PeoplePicker({
-  label: title,
-  value,
-  onChange,
-  many = false,
-}: {
-  label: string;
-  value: PersonKey[];
-  onChange: (keys: PersonKey[]) => void;
-  many?: boolean;
-}) {
-  const { hosts, guests, label } = usePlan();
-  const [typed, setTyped] = useState("");
-  const others = value.filter((key) => !hosts.includes(key));
-  const matches =
-    typed.trim().length > 0
-      ? guests.filter((guest) => !value.includes(guest.key) && guest.name.toLowerCase().includes(typed.trim().toLowerCase())).slice(0, 4)
-      : [];
-  const toggle = (key: PersonKey) => {
-    if (value.includes(key)) onChange(value.filter((k) => k !== key));
-    else onChange(many ? [...value, key] : [key]);
-  };
-  const add = (key: PersonKey) => {
-    const clean = key.trim();
-    if (!clean) return;
-    if (!value.includes(clean)) onChange(many ? [...value, clean] : [clean]);
-    setTyped("");
-  };
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-sm font-medium text-secondary">{title}</span>
-      <div role="group" aria-label={title} className="flex flex-wrap items-center gap-2">
-        {[...hosts, ...others].map((key) => (
-          <button key={key} type="button" aria-pressed={value.includes(key)} onClick={() => toggle(key)} className={chipClass(value.includes(key))}>
-            {label(key)}
-          </button>
-        ))}
-        <span className="flex items-center gap-1">
-          <Input
-            aria-label={`${title}: someone else`}
-            placeholder="A guest or anyone else"
-            value={typed}
-            onChange={setTyped}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter") return;
-              e.preventDefault();
-              // A typed name can't look like a host's or a guest's key.
-              add(typed.replace(/^(host|guest):/i, ""));
-            }}
-            className="w-52"
-          />
-          {typed.trim() && (
-            <Button type="button" variant="ghost" onClick={() => add(typed.replace(/^(host|guest):/i, ""))}>
-              Add
-            </Button>
-          )}
-        </span>
-      </div>
-      {matches.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {matches.map((guest) => (
-            <button key={guest.key} type="button" onClick={() => add(guest.key)} className={chipClass(false)}>
-              {guest.name}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Supplies to tick, for linking them to a to-do, a place or a time. */
-export function SupplyPicker({ label, value, onChange }: { label: string; value: string[]; onChange: (ids: string[]) => void }) {
-  const { plan } = usePlan();
-  if (plan.supplies.length === 0) return null;
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-sm font-medium text-secondary">{label}</span>
-      <div role="group" aria-label={label} className="flex flex-wrap gap-2">
-        {plan.supplies.map((supply) => {
-          const on = value.includes(supply.id);
-          return (
-            <button
-              key={supply.id}
-              type="button"
-              aria-pressed={on}
-              onClick={() => onChange(on ? value.filter((id) => id !== supply.id) : [...value, supply.id])}
-              className={chipClass(on)}
-            >
-              {supply.label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-/** One field and a button, for adding to a list by name. */
-export function AddLine({ placeholder, button = "Add", onAdd }: { placeholder: string; button?: string; onAdd: (text: string) => void }) {
-  const [text, setText] = useState("");
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!text.trim()) return;
-        onAdd(text.trim());
-        setText("");
-      }}
-      className="flex items-center gap-2"
-    >
-      <Input aria-label={placeholder} placeholder={placeholder} value={text} onChange={setText} className="flex-1" />
-      <Button type="submit" variant="ghost" disabled={!text.trim()}>
-        <span className="inline-flex items-center gap-1">
-          <Plus className="size-4" />
-          {button}
-        </span>
-      </Button>
-    </form>
   );
 }
 
@@ -348,8 +190,19 @@ export function HeadcountNotice() {
 
 export type ListFilter = "all" | "mine" | "open";
 
-export const LIST_FILTERS: { value: ListFilter; label: string }[] = [
+const LIST_FILTERS: { value: ListFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "mine", label: "Mine" },
   { value: "open", label: "No one yet" },
 ];
+
+/** Whose things a list shows. A host planning alone has no use for it. */
+export function WhoseFilter() {
+  const { hosts, filter, setFilter } = usePlan();
+  if (hosts.length < 2) return null;
+  return <SegmentedControl label="Show" hideLabel className="w-full sm:w-72" options={LIST_FILTERS} value={filter} onChange={setFilter} />;
+}
+
+/** A small text button in a list or a card, like "See all". */
+export const TEXT_BUTTON =
+  "cursor-pointer rounded-sm text-sm font-medium text-brand-tertiary outline-focus-ring hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 max-sm:min-h-11";

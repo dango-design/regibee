@@ -1,8 +1,9 @@
 "use client";
 
 // The hosts' Planning tab (src/lib/event-planning.ts). Its parts are in
-// src/components/event-planning: a summary, the theme, the places being
-// considered, to-dos, supplies with rental quotes, the schedule and costs.
+// src/components/event-planning: a summary to work from, to-dos, supplies with
+// rental quotes, the schedule and costs. The theme and the places being
+// considered open from the summary. The open part is in the address as ?part=.
 // A baby shower and a birthday start with a ready-made plan
 // (src/lib/ready-plans.ts): while nothing is on the plan, the Summary shows it,
 // filled in, to use or change.
@@ -13,6 +14,8 @@
 // page and a reload starts it over.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
 import { ReadOnly } from "@/components/read-only";
@@ -38,7 +41,7 @@ import { PlanCosts } from "./event-planning/costs";
 import { PlanPlace } from "./event-planning/place";
 import { ReadyPlanSetup } from "./event-planning/ready-plan";
 import { PlanSchedule } from "./event-planning/schedule";
-import { PlanContext, newId, type PlanContextValue, type PlanSection, type ReadyPlanContext } from "./event-planning/shared";
+import { PlanContext, TEXT_BUTTON, newId, type ListFilter, type PlanContextValue, type PlanSection, type ReadyPlanContext } from "./event-planning/shared";
 import { PlanSummary } from "./event-planning/summary";
 import { PlanSupplies } from "./event-planning/supplies";
 import { PlanTheme } from "./event-planning/theme";
@@ -92,15 +95,21 @@ export interface EventPlanningPanelProps {
   onChange?: (plan: EventPlan) => void;
 }
 
+/** The parts in the row at the top. The place and the theme are each decided once, so they open from the Summary. */
 const SECTIONS: { id: PlanSection; label: string }[] = [
   { id: "summary", label: "Summary" },
-  { id: "theme", label: "Theme" },
-  { id: "place", label: "Place" },
   { id: "todos", label: "To-dos" },
   { id: "supplies", label: "Supplies" },
   { id: "schedule", label: "Schedule" },
   { id: "costs", label: "Costs" },
 ];
+
+const FROM_SUMMARY: PlanSection[] = ["place", "theme"];
+
+/** The part named in the address as ?part=, so a reload keeps it and Back returns to the one before. */
+function readPart(value: string | null | undefined): PlanSection {
+  return [...SECTIONS.map((s) => s.id), ...FROM_SUMMARY].find((id) => id === value) ?? "summary";
+}
 
 /** How long the tab waits after the last change before it saves, so typing a price is one save. */
 const SAVE_AFTER_MS = 700;
@@ -142,7 +151,15 @@ export function EventPlanningPanel({
   onChange,
 }: EventPlanningPanelProps) {
   const [stored, setPlan] = useState(fromServer);
-  const [section, setSection] = useState<PlanSection>("summary");
+  const fromAddress = readPart(useSearchParams()?.get("part"));
+  const [section, setSection] = useState<PlanSection>(fromAddress);
+  // Back and Forward change the address without a click here, so follow it.
+  const [address, setAddress] = useState(fromAddress);
+  if (address !== fromAddress) {
+    setAddress(fromAddress);
+    setSection(fromAddress);
+  }
+  const [filter, setFilter] = useState<ListFilter>("all");
   const [opened, setOpened] = useState<string | null>(null);
   const [removing, setRemoving] = useState<{ title: string; description: string; confirmLabel?: string; onConfirm: () => void } | null>(null);
   const [activitiesOpen, setActivitiesOpen] = useState(false);
@@ -237,11 +254,23 @@ export function EventPlanningPanel({
   }, [flush]);
 
   // ── Moving around ──
+  // On a phone the row of parts scrolls sideways, and a link can open one that's out of sight.
+  const partsRow = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const part = partsRow.current?.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+    const box = partsRow.current?.getBoundingClientRect();
+    if (!partsRow.current || !part || !box || (part.left >= box.left && part.right <= box.right)) return;
+    partsRow.current.scrollBy({ left: part.left < box.left ? part.left - box.left - 16 : part.right - box.right + 16 });
+  }, [section]);
   const clearOpened = useCallback(() => setOpened(null), []);
   const top = useRef<HTMLDivElement>(null);
   const go = useCallback((next: PlanSection, rowId?: string) => {
     setSection(next);
     setOpened(rowId ?? null);
+    const url = new URL(window.location.href);
+    if (next === "summary" || next === "setup") url.searchParams.delete("part");
+    else url.searchParams.set("part", next);
+    if (url.href !== window.location.href) window.history.pushState(null, "", url);
     // From a link low on the page, start the next part at its top.
     requestAnimationFrame(() => {
       if (top.current && top.current.getBoundingClientRect().top < 0) top.current.scrollIntoView();
@@ -281,6 +310,9 @@ export function EventPlanningPanel({
       update,
       hosts,
       me,
+      canEdit,
+      filter,
+      setFilter,
       guests,
       nameOf,
       label: (key) => (key === me ? "Me" : nameOf(key)),
@@ -300,7 +332,7 @@ export function EventPlanningPanel({
       applyScene: onUseScene,
       uploadPicture,
     };
-  }, [plan, update, people, hosts, me, guests, count, today, eventDate, startTime, signupRows, go, opened, clearOpened, ready, eventPlace, onPutPlace, sceneInUse, onUseScene, uploadPicture]);
+  }, [plan, update, people, hosts, me, canEdit, filter, guests, count, today, eventDate, startTime, signupRows, go, opened, clearOpened, ready, eventPlace, onPutPlace, sceneInUse, onUseScene, uploadPicture]);
 
   // An activity adds what it takes to the supplies, a time to the schedule and
   // a to-do. On a ready-made plan, the cake and the gifts move to make room.
@@ -321,11 +353,12 @@ export function EventPlanningPanel({
 
   return (
     <PlanContext.Provider value={value}>
-      <div ref={top} className="flex scroll-mt-20 flex-col gap-6">
+      {/* A short part is as tall as the window, so moving to it doesn't scroll the page. */}
+      <div ref={top} className="flex min-h-[calc(100dvh-4rem)] scroll-mt-20 flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-          <nav aria-label="Planning" className="scrollbar-hide -mx-4 flex max-w-[100vw] gap-1 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <nav ref={partsRow} aria-label="Planning" className="scrollbar-hide -mx-4 flex max-w-[100vw] gap-1 overflow-x-auto px-4 sm:mx-0 sm:px-0">
             {SECTIONS.map((item) => {
-              const on = item.id === (section === "setup" ? "summary" : section);
+              const on = item.id === (SECTIONS.some((s) => s.id === section) ? section : "summary");
               return (
                 <button
                   key={item.id}
@@ -333,25 +366,33 @@ export function EventPlanningPanel({
                   aria-current={on ? "page" : undefined}
                   onClick={() => go(item.id)}
                   className={cx(
-                    "inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-sm whitespace-nowrap max-sm:min-h-11",
-                    on ? "bg-brand-solid font-semibold text-primary_on-brand" : "font-medium text-secondary hover:bg-secondary",
+                    "inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-sm font-medium whitespace-nowrap outline-focus-ring transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 max-sm:min-h-11",
+                    // Quieter than the event's own tabs right above.
+                    on ? "bg-tertiary text-primary" : "text-tertiary hover:bg-secondary hover:text-secondary",
                   )}
                 >
                   {item.label}
-                  {counts[item.id] !== undefined && (
-                    <span className={cx("rounded-full px-1.5 text-xs", on ? "bg-primary/20" : "bg-secondary text-tertiary")}>{counts[item.id]}</span>
+                  {Boolean(counts[item.id]) && (
+                    <span className="text-xs font-normal text-tertiary tabular-nums">{counts[item.id]}</span>
                   )}
                 </button>
               );
             })}
           </nav>
-          <span role="status" className="min-w-14 text-sm text-tertiary">
+          {/* A phone has no room beside the row, and a toast says when a save fails. */}
+          <span role="status" className="min-w-14 text-right text-sm text-tertiary max-sm:sr-only">
             {status === "saving" ? "Saving…" : status === "saved" ? "Saved" : status === "failed" ? "Not saved" : ""}
           </span>
         </div>
 
-        {/* The summary only leads to the other parts, so it stays live for a host who can't edit. */}
-        {section === "summary" && !(starting && canEdit) && <PlanSummary canEdit={canEdit} />}
+        {FROM_SUMMARY.includes(section) && (
+          <button type="button" onClick={() => go("summary")} className={cx(TEXT_BUTTON, "-mb-2 inline-flex items-center gap-1.5 self-start text-tertiary")}>
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            Summary
+          </button>
+        )}
+        {/* The Summary's links to the other parts stay live for a host who can't edit. It shuts off the rest itself. */}
+        {section === "summary" && !(starting && canEdit) && <PlanSummary />}
         {ready && canEdit && (section === "setup" || (section === "summary" && starting)) && <ReadyPlanSetup ready={ready} />}
         <ReadOnly on={!canEdit}>
           {section === "theme" && <PlanTheme />}

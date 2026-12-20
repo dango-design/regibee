@@ -1,300 +1,283 @@
 "use client";
 
-// The first thing on the Planning tab: the theme, the place, who's
-// coming, and how far the to-dos, supplies and costs are. Then what's next,
-// what's yours, and the hosts' notes.
+// The first thing on the Planning tab: what to do next and what's left to
+// get, ready to tick, date and hand out right here. Beside them, the place,
+// the theme, who's coming and the costs, then the hosts' notes.
 
 import { useState, type ReactNode } from "react";
-import { NotebookPen, Pencil, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ChevronRight, DollarSign, MapPin, NotebookPen, Palette, SlidersHorizontal, Trash2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EventTabLink } from "@/components/event-tabs";
 import { ReadOnly } from "@/components/read-only";
 import { RowActionsMenu } from "@/components/row-actions-menu";
-import { Input } from "@/components/base/input/input";
-import { TextArea } from "@/components/base/textarea/textarea";
 import { cx } from "@/lib/utils/cx";
 import {
   costLines,
+  daysBetween,
   formatClock,
   formatDollars,
-  formatPlanDate,
   likelyTotal,
+  shortName,
   sortByDue,
   sortSchedule,
-  sortTodos,
   splitCosts,
   venueFit,
   type PlanNote,
 } from "@/lib/event-planning";
+import { LineField, NoteField, QuickAdd } from "./controls";
 import { roughly } from "./costs";
-import { Card, HeadcountNotice, newId, signupFor, usePlan, type PlanSection } from "./shared";
-import { ThemeColors, ThemeTile } from "./theme";
+import { EmptyList, LIST } from "./rows";
+import { Card, HeadcountNotice, TEXT_BUTTON, WhoseFilter, newId, usePlan, type PlanSection } from "./shared";
+import { SupplyRow, useShownSupplies, useSupplies } from "./supplies";
+import { ThemeColors } from "./theme";
+import { TodoList, TodoSuggestions, useAddTodo, useShownTodos, useTodos } from "./todos";
 
-const TILE = "flex h-full w-full cursor-pointer flex-col gap-1 rounded-2xl border border-secondary bg-primary p-4 text-left hover:border-primary";
+/** How many to-dos and supplies show before "See all". */
+const FEW = 5;
 
-function Tile({ label, to, children }: { label: string; to: PlanSection; children: ReactNode }) {
-  const { go } = usePlan();
-  return (
-    <button type="button" onClick={() => go(to)} className={TILE}>
-      <span className="text-sm font-medium text-tertiary">{label}</span>
-      {children}
-    </button>
-  );
-}
-
-const BIG = "font-display text-xl font-semibold text-primary";
-const SMALL = "text-sm text-secondary";
-
-export function PlanSummary({ canEdit }: { canEdit: boolean }) {
-  const { plan, count, me, hosts, today, signupRows, go, ready, eventPlace } = usePlan();
-  const place = plan.venues.find((v) => v.id === plan.pickedVenue);
-  const fit = place ? venueFit(place.fits, count) : null;
-
-  const open = sortTodos(plan.todos.filter((t) => t.status !== "done"));
-  const late = open.filter((t) => t.due && t.due < today).length;
-  const next = sortByDue(open.filter((t) => t.due && t.due >= today))[0];
-  const soon = sortByDue(open.filter((t) => t.due)).slice(0, 4);
-
-  const got = plan.supplies.filter((s) => s.got).length;
-  const noOne = plan.supplies.filter((s) => {
-    if (s.got || s.source === "place") return false;
-    const row = signupFor(s, signupRows);
-    return row ? row.names.length < row.needed : !s.who;
-  }).length;
-
-  const splitters = plan.splitBetween ?? hosts;
-  const { total, each } = splitCosts(costLines(plan), splitters);
-  const likely = likelyTotal(plan);
-
-  const myTodos = open.filter((t) => t.who.includes(me));
-  const mySupplies = plan.supplies.filter((s) => s.who === me && !s.got);
-  const myTimes = sortSchedule(plan.schedule).filter((r) => r.who === me);
+export function PlanSummary() {
+  const { plan, canEdit, go, ready, eventDate, today, hosts } = usePlan();
+  const done = plan.todos.filter((t) => t.status === "done").length;
+  const days = eventDate ? daysBetween(today, eventDate) : null;
+  const share = plan.todos.length > 0 ? done / plan.todos.length : 0;
 
   return (
     <div className="flex flex-col gap-6">
-      {canEdit && ready && (
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <p className="text-sm text-secondary">{ready.choices ? ready.kind.line(ready.choices) : "Want to-dos, a schedule and a menu filled in for you?"}</p>
-          <Button variant="outline" onClick={() => go("setup")}>
-            <span className="inline-flex items-center gap-1.5">
-              <SlidersHorizontal className="size-4" />
-              {ready.choices ? "Change the plan" : "See the ready-made plan"}
-            </span>
-          </Button>
+      {((days !== null && days >= 0) || plan.todos.length > 0 || hosts.length > 1 || (canEdit && ready)) && (
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <div className="flex-1">
+            {days !== null && days >= 0 && (
+              <p className="font-display text-xl font-semibold whitespace-nowrap text-primary sm:text-2xl">{days === 0 ? "It's today" : days === 1 ? "1 day to go" : `${days} days to go`}</p>
+            )}
+            {plan.todos.length > 0 && (
+              <p className="flex flex-wrap items-center gap-x-2.5 text-sm text-tertiary max-sm:gap-y-1">
+                <span aria-hidden="true" className="h-1.5 w-28 overflow-hidden rounded-full bg-tertiary">
+                  <span className="block h-full rounded-full bg-mint-500 transition-[width] duration-500 ease-out motion-reduce:transition-none" style={{ width: `${share * 100}%` }} />
+                </span>
+                {done === plan.todos.length ? "Every to-do is done" : `${done} of ${plan.todos.length} to-dos done`}
+              </p>
+            )}
+            {ready?.choices && <p className="mt-1 text-sm text-tertiary">{ready.kind.line(ready.choices)}</p>}
+          </div>
+          {/* On a phone, the button stays beside the days left and the filter goes under both. */}
+          <div className="contents sm:flex sm:flex-row-reverse sm:items-center sm:gap-2">
+            {canEdit && ready && (
+              <Button variant="outline" onClick={() => go("setup")}>
+                <span className="inline-flex items-center gap-1.5">
+                  <SlidersHorizontal className="size-4" />
+                  {ready.choices ? "Change the plan" : "Ready-made plan"}
+                </span>
+              </Button>
+            )}
+            <WhoseFilter />
+          </div>
         </div>
       )}
       {canEdit && <HeadcountNotice />}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Tile label="Theme" to="theme">
-          <span className={BIG}>{plan.theme.name || "No theme yet"}</span>
-          <ThemeColors colors={plan.theme.colors} size="size-5" />
-          {plan.theme.pictures.length > 0 && (
-            <span className="mt-1 flex gap-1.5">
-              {plan.theme.pictures.slice(0, 4).map((picture, i) => (
-                <ThemeTile
-                  key={picture.id}
-                  picture={picture}
-                  color={plan.theme.colors[i % Math.max(plan.theme.colors.length, 1)] ?? "#e6dccf"}
-                  className="h-12 w-16 rounded-lg border border-secondary"
-                />
-              ))}
-            </span>
-          )}
-        </Tile>
 
-        <Tile label="Place" to="place">
-          <span className={BIG}>{place?.name ?? ((plan.venues.length === 0 && eventPlace.name) || "Not decided")}</span>
-          <span className={SMALL}>
-            {place ? place.fits && `Fits about ${place.fits}` : plan.venues.length > 0 && `${plan.venues.length} to choose from`}
-            {fit === "tight" && " · tight if everyone comes"}
-            {fit === "small" && " · too small"}
-          </span>
-          {place && plan.venues.length > 1 && <span className="text-sm text-tertiary">{plan.venues.length - 1} more considered</span>}
-        </Tile>
-
-        <EventTabLink tab="guests" className={TILE}>
-          <span className="text-sm font-medium text-tertiary">Guests</span>
-          <span className={BIG}>{count.coming} coming</span>
-          <span className={SMALL}>
-            {count.coming - count.kids} adults · {count.kids} kids
-          </span>
-          {count.waiting > 0 && <span className="text-sm text-tertiary">{count.waiting} haven't said yes or no</span>}
-        </EventTabLink>
-
-        <Tile label="To-dos" to="todos">
-          <span className={BIG}>{open.length} open</span>
-          {late > 0 && <span className="text-sm font-medium text-error-primary">{late} past due</span>}
-          {next && (
-            <span className={SMALL}>
-              Next: {next.label}, by {formatPlanDate(next.due!)}
-            </span>
-          )}
-        </Tile>
-
-        <Tile label="Supplies" to="supplies">
-          <span className={BIG}>
-            {got} of {plan.supplies.length} got
-          </span>
-          <span aria-hidden="true" className="my-1 h-1.5 w-full overflow-hidden rounded-full bg-tertiary">
-            <span className="block h-full rounded-full bg-brand-solid" style={{ width: `${plan.supplies.length ? (got / plan.supplies.length) * 100 : 0}%` }} />
-          </span>
-          {noOne > 0 && hosts.length > 1 && <span className={SMALL}>{noOne} with no one yet</span>}
-        </Tile>
-
-        <Tile label="Costs" to="costs">
-          <span className={BIG}>{total === 0 && likely > 0 ? `About ${formatDollars(roughly(likely))}` : formatDollars(total)}</span>
-          {total > 0 && likely > total && <span className={SMALL}>About {formatDollars(roughly(likely))} in all</span>}
-          {total > 0 && splitters.length > 1 && <span className={SMALL}>{formatDollars(each)} each</span>}
-        </Tile>
-      </div>
-
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <div className="flex flex-col gap-6">
-          {soon.length > 0 && (
-            <Card
-              title="Up next"
-              action={
-                <button type="button" onClick={() => go("todos")} className="cursor-pointer text-sm font-medium text-brand-tertiary hover:underline max-sm:min-h-11">
-                  See all
-                </button>
-              }
-            >
-              <ul className="flex flex-col divide-y divide-secondary">
-                {soon.map((todo) => (
-                  <Mine key={todo.id} kind={formatPlanDate(todo.due!)} late={todo.due! < today} onOpen={() => go("todos", todo.id)}>
-                    {todo.label}
-                  </Mine>
-                ))}
-              </ul>
-            </Card>
-          )}
-          {/* With one host, everything is theirs. It's only worth a card once something has their name on it. */}
-          {(hosts.length > 1 || myTodos.length + mySupplies.length + myTimes.length > 0 || soon.length === 0) && (
-            <Card title="Yours">
-              {myTodos.length + mySupplies.length + myTimes.length === 0 ? (
-                <p className="text-sm text-tertiary">Nothing is yours yet.</p>
-              ) : (
-                <ul className="flex flex-col divide-y divide-secondary">
-                  {myTodos.map((todo) => (
-                    <Mine key={todo.id} kind="To do" onOpen={() => go("todos", todo.id)}>
-                      {todo.label}
-                      {todo.due && <span className={cx("text-tertiary", todo.due < today && "text-error-primary")}> · by {formatPlanDate(todo.due)}</span>}
-                    </Mine>
-                  ))}
-                  {mySupplies.map((supply) => (
-                    <Mine key={supply.id} kind="Bring" onOpen={() => go("supplies", supply.id)}>
-                      {supply.label}
-                      {supply.quantity !== null && <span className="text-tertiary"> × {supply.quantity}</span>}
-                    </Mine>
-                  ))}
-                  {myTimes.map((row) => (
-                    <Mine key={row.id} kind={formatClock(row.time)} onOpen={() => go("schedule")}>
-                      {row.label}
-                    </Mine>
-                  ))}
-                </ul>
-              )}
-            </Card>
-          )}
+      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="flex min-w-0 flex-col gap-8">
+          <NextUp />
+          <StillToGet />
+          <TheDay />
         </div>
-
-        <ReadOnly on={!canEdit}>
-          <Notes />
-        </ReadOnly>
+        <div className="flex min-w-0 flex-col gap-6">
+          <Glance />
+          <ReadOnly on={!canEdit}>
+            <Notes />
+          </ReadOnly>
+        </div>
       </div>
     </div>
   );
 }
 
-function Mine({ kind, late = false, onOpen, children }: { kind: string; late?: boolean; onOpen: () => void; children: ReactNode }) {
+/** A heading with a link to the whole list. The link stays live for a host who can't edit. */
+function Block({ title, all, to, children }: { title: string; all?: string; to: PlanSection; children: ReactNode }) {
+  const { go, canEdit } = usePlan();
   return (
-    <li>
-      <button type="button" onClick={onOpen} className="flex w-full cursor-pointer items-baseline gap-3 py-2 text-left text-sm hover:bg-secondary">
-        <span className={cx("w-16 shrink-0 tabular-nums", late ? "font-medium text-error-primary" : "text-tertiary")}>
-          {kind}
-          {late && <span className="sr-only">, past due</span>}
-        </span>
-        <span className="min-w-0 text-primary">{children}</span>
-      </button>
-    </li>
+    <section aria-label={title} className="flex flex-col gap-2">
+      <div className="flex min-h-6 items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold text-primary">{title}</h2>
+        {all && (
+          <button type="button" onClick={() => go(to)} className={TEXT_BUTTON}>
+            {all}
+          </button>
+        )}
+      </div>
+      <ReadOnly on={!canEdit}>{children}</ReadOnly>
+    </section>
   );
 }
 
+function NextUp() {
+  const { plan, filter } = usePlan();
+  const actions = useTodos();
+  const { add, parts } = useAddTodo();
+  const [open, setOpen] = useState<string | null>(null);
+  // One that was just ticked stays for a moment, then the next one takes its place.
+  const left = sortByDue(useShownTodos().filter((todo) => todo.status !== "done" || actions.settling[todo.id]));
+  const few = left.filter((todo, i) => i < FEW || todo.id === open);
+  return (
+    <Block title="Next up" to="todos" all={plan.todos.length > 0 ? (left.length > few.length ? `See all ${left.length}` : "See all") : undefined}>
+      <div className="flex flex-col gap-2">
+        {few.length > 0 ? (
+          <TodoList label="Next up" todos={few} actions={actions} open={open} setOpen={setOpen} />
+        ) : plan.todos.length === 0 ? (
+          <EmptyList text="What has to happen before the party?">
+            <TodoSuggestions />
+          </EmptyList>
+        ) : (
+          <EmptyList text={filter === "all" ? "Every to-do is done." : filter === "mine" ? "Nothing is yours right now." : "Everything has someone."} />
+        )}
+        <div className="rounded-xl border border-secondary bg-primary transition-shadow focus-within:border-brand focus-within:shadow-sm">
+          <QuickAdd label="Add a to-do" hint="Order the cake friday @name" read={parts} onAdd={add} />
+        </div>
+      </div>
+    </Block>
+  );
+}
+
+function StillToGet() {
+  const { plan, go } = usePlan();
+  const actions = useSupplies();
+  // Ones ticked here stay until the host leaves, so the list doesn't move under the pointer.
+  const [gotBefore] = useState(() => new Set(plan.supplies.filter((s) => s.got).map((s) => s.id)));
+  const left = useShownSupplies().filter((supply) => !gotBefore.has(supply.id) && (!supply.got || supply.source !== "place"));
+  if (left.length === 0) return null;
+  return (
+    <Block title="Still to get" to="supplies" all={left.length > FEW ? `See all ${left.length}` : "See all"}>
+      <ul aria-label="Still to get" className={LIST}>
+        {left.slice(0, FEW).map((supply) => (
+          <SupplyRow key={supply.id} supply={supply} actions={actions} onOpen={() => go("supplies", supply.id)} />
+        ))}
+      </ul>
+    </Block>
+  );
+}
+
+function TheDay() {
+  const { plan, me, filter, label } = usePlan();
+  const rows = sortSchedule(plan.schedule).filter((row) => (filter === "mine" ? row.who === me : filter === "open" ? !row.who : true));
+  if (rows.length === 0) return null;
+  return (
+    <Block title="The day" to="schedule" all="See all">
+      <ul aria-label="The day" className="flex flex-col gap-1.5 rounded-xl border border-secondary bg-primary px-4 py-3 text-sm">
+        {rows.map((row) => (
+          <li key={row.id} className="flex items-baseline gap-3">
+            <span className="w-18 shrink-0 text-right text-tertiary tabular-nums">{formatClock(row.time)}</span>
+            <span className="min-w-0 flex-1 text-primary">{row.label}</span>
+            {row.who && <span className="max-w-2/5 shrink-0 truncate text-tertiary">{shortName(row.who, label(row.who))}</span>}
+          </li>
+        ))}
+      </ul>
+    </Block>
+  );
+}
+
+// ── At a glance ──────────────────────────────────────────────
+
+const GLANCE = "group flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-3 text-left outline-focus-ring transition-colors hover:bg-primary_hover focus-visible:outline-2 focus-visible:-outline-offset-2";
+
+function GlanceFace({ icon, title, children, set = true }: { icon: ReactNode; title: string; children?: ReactNode; /** False when it's still to decide. */ set?: boolean }) {
+  return (
+    <>
+      <span aria-hidden="true" className={cx("flex size-9 shrink-0 items-center justify-center rounded-full", set ? "bg-brand-primary text-brand-secondary" : "border border-dashed border-primary text-fg-quaternary")}>
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={cx("block truncate font-medium", set ? "text-primary" : "text-secondary")}>{title}</span>
+        {children && <span className="block text-sm text-tertiary">{children}</span>}
+      </span>
+      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-fg-quaternary transition-transform group-hover:translate-x-0.5" />
+    </>
+  );
+}
+
+/** The place, the theme, the guests and the costs, each a step from its own page. */
+function Glance() {
+  const { plan, count, hosts, go, eventPlace } = usePlan();
+  const place = plan.venues.find((v) => v.id === plan.pickedVenue);
+  const fit = place ? venueFit(place.fits, count) : null;
+  // With nothing picked here, the place on the invitation is the one.
+  const placeName = place?.name ?? (plan.venues.length === 0 ? eventPlace.name : null);
+  const splitters = plan.splitBetween ?? hosts;
+  const { total, each } = splitCosts(costLines(plan), splitters);
+  const likely = likelyTotal(plan);
+  const { theme } = plan;
+  return (
+    <div className="flex flex-col divide-y divide-secondary overflow-hidden rounded-2xl border border-secondary bg-primary">
+      <button type="button" onClick={() => go("place")} className={GLANCE}>
+        <GlanceFace icon={<MapPin className="size-4.5" />} title={placeName ?? "Pick a place"} set={placeName !== null}>
+          {place
+            ? [place.fits && `Fits about ${place.fits}`, fit === "tight" && "tight if everyone comes", fit === "small" && "too small"].filter(Boolean).join(" · ")
+            : plan.venues.length > 0 && `${plan.venues.length} to choose from`}
+        </GlanceFace>
+      </button>
+      <button type="button" onClick={() => go("theme")} className={GLANCE}>
+        <GlanceFace icon={<Palette className="size-4.5" />} title={theme.name || "Choose a theme"} set={theme.name !== ""}>
+          {theme.colors.length > 0 && (
+            <span className="mt-1 block">
+              <ThemeColors colors={theme.colors} size="size-4" />
+            </span>
+          )}
+        </GlanceFace>
+      </button>
+      <EventTabLink tab="guests" className={GLANCE}>
+        <GlanceFace icon={<Users className="size-4.5" />} title={`${count.coming} coming`}>
+          {[count.kids > 0 && `${count.coming - count.kids} adults, ${count.kids} ${count.kids === 1 ? "kid" : "kids"}`, count.waiting > 0 && `${count.waiting} haven't answered`]
+            .filter(Boolean)
+            .join(" · ")}
+        </GlanceFace>
+      </EventTabLink>
+      <button type="button" onClick={() => go("costs")} className={GLANCE}>
+        <GlanceFace icon={<DollarSign className="size-4.5" />} title={total > 0 ? `${formatDollars(total)} so far` : likely > 0 ? `About ${formatDollars(roughly(likely))}` : "No costs yet"} set={total > 0 || likely > 0}>
+          {[total > 0 && likely > total && `About ${formatDollars(roughly(likely))} in all`, total > 0 && splitters.length > 1 && `${formatDollars(each)} each`].filter(Boolean).join(" · ")}
+        </GlanceFace>
+      </button>
+    </div>
+  );
+}
+
+// ── Notes ────────────────────────────────────────────────────
+
 function Notes() {
   const { plan, update, askRemove } = usePlan();
-  const [editing, setEditing] = useState<PlanNote | null>(null);
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
-  const edit = (note: PlanNote) => {
-    setTitle(note.title);
-    setBody(note.body);
-    setEditing(note);
-  };
-  const form = editing && (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!title.trim()) return;
-        const saved = { ...editing, title: title.trim(), body: body.trim() };
-        update((p) => ({
-          ...p,
-          notes: p.notes.some((n) => n.id === saved.id) ? p.notes.map((n) => (n.id === saved.id ? saved : n)) : [...p.notes, saved],
-        }));
-        setEditing(null);
-      }}
-      className="flex flex-col gap-3 rounded-xl bg-secondary p-3"
-    >
-      <Input label="Title" value={title} onChange={setTitle} isRequired />
-      <TextArea label="Note" value={body} onChange={setBody} rows={4} />
-      <div className="flex items-center gap-2">
-        <Button type="submit">Save</Button>
-        <Button type="button" variant="outline" onClick={() => setEditing(null)}>
-          Cancel
-        </Button>
-      </div>
-    </form>
-  );
+  const set = (id: string, change: Partial<PlanNote>) => update((p) => ({ ...p, notes: p.notes.map((n) => (n.id === id ? { ...n, ...change } : n)) }));
   return (
     <Card icon={<NotebookPen aria-hidden="true" className="size-4.5 text-tertiary" />} title="Notes">
-      <ul className="flex flex-col gap-3">
-        {plan.notes.map((note) =>
-          editing?.id === note.id ? (
-            <li key={note.id}>{form}</li>
-          ) : (
-            <li key={note.id} className="flex items-start gap-2">
-              <div className="min-w-0 flex-1">
-                <h4 className="text-sm font-semibold text-primary">{note.title}</h4>
-                <p className="text-sm break-words whitespace-pre-line text-secondary">{note.body}</p>
-              </div>
-              <RowActionsMenu
-                label={`More actions for ${note.title}`}
-                actions={[
-                  { id: "edit", label: "Edit", icon: Pencil },
-                  { id: "remove", label: "Remove", icon: Trash2, destructive: true },
-                ]}
-                onAction={(id) =>
-                  id === "edit"
-                    ? edit(note)
-                    : askRemove({
-                        title: `Remove "${note.title}"?`,
-                        description: "The note is deleted.",
-                        onConfirm: () => update((p) => ({ ...p, notes: p.notes.filter((n) => n.id !== note.id) })),
-                      })
-                }
-              />
-            </li>
-          ),
-        )}
-        {editing && !plan.notes.some((n) => n.id === editing.id) && <li>{form}</li>}
+      <ul className="flex flex-col gap-3 empty:hidden">
+        {plan.notes.map((note) => (
+          <li key={note.id} className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <LineField label="Title" value={note.title} onSave={(title) => set(note.id, { title })} required maxLength={100} className="text-md font-semibold sm:text-sm" />
+              <NoteField label={`${note.title}: note`} value={note.body} onSave={(body) => set(note.id, { body })} placeholder="Write more" maxLength={4000} className="text-secondary" />
+            </div>
+            <RowActionsMenu
+              label={`More actions for ${note.title}`}
+              actions={[{ id: "remove", label: "Remove", icon: Trash2, destructive: true }]}
+              onAction={() =>
+                askRemove({
+                  title: `Remove "${note.title}"?`,
+                  description: "The note is deleted.",
+                  onConfirm: () => update((p) => ({ ...p, notes: p.notes.filter((n) => n.id !== note.id) })),
+                })
+              }
+            />
+          </li>
+        ))}
       </ul>
-      {!editing && (
-        <Button variant="outline" className="self-start" onClick={() => edit({ id: newId(), title: "", body: "", key: null })}>
-          <span className="inline-flex items-center gap-1.5">
-            <Plus className="size-4" />
-            Add a note
-          </span>
-        </Button>
-      )}
+      <QuickAdd
+        label="Add a note"
+        className="-mx-4 -mb-4 border-t border-secondary"
+        onAdd={(text) =>
+          update((p) => ({
+            ...p,
+            // A long one keeps all its words: the title only holds 100.
+            notes: [...p.notes, { id: newId(), title: text.slice(0, 100), body: text.length > 100 ? text : "", key: null }],
+          }))
+        }
+      />
     </Card>
   );
 }
