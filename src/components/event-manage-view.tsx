@@ -156,6 +156,7 @@ export function EventManageView({
         signupRows={signupSheet?.rows ?? []}
         hasRegistry={registries.length > 0}
         canEdit={!viewOnly && !readOnly}
+        canShare={!readOnly}
         today={today}
       />
     ),

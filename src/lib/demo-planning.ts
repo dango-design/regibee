@@ -162,7 +162,10 @@ export function demoPlan(today: string, eventDate: string | null): EventPlan {
     pickedQuote: null,
     quotePaidBy: null,
     otherCosts: [],
-    notes: [{ id: "n1", title: "Parking", body: "Street parking only. Ask next door about their driveway.", key: null }],
+    notes: [
+      { id: "n1", title: "Parking", body: "Street parking only. Ask next door about their driveway.", onSheet: true, key: null },
+      { id: "n2", title: "Gift ideas for the parents", body: "A spa day, or a week of dinners.", onSheet: false, key: null },
+    ],
     groups: ["Place and rentals", "Decorations", "Food and drinks", "Games", "Music"],
     splitBetween: null,
     starter: null,

@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { DemoEventHost } from "./demo-event-host";
 import { demoPageParameters, withDemoToday } from "../story-today";
+import { PHONE_MODES } from "@/stories/viewports";
 
 const meta: Meta<typeof DemoEventHost> = {
   title: "Pages/Event Guests & RSVPs",
@@ -68,3 +69,10 @@ const planningPart = (part: string): Story => ({
 export const PlanningToDos: Story = planningPart("todos");
 export const PlanningSupplies: Story = planningPart("supplies");
 export const PlanningSchedule: Story = planningPart("schedule");
+// The sheet for whoever helps on the day, to print or copy.
+export const PlanningDaySheet: Story = planningPart("sheet");
+export const PlanningDaySheetOnAPhone: Story = {
+  ...PlanningDaySheet,
+  globals: { viewport: { value: "mobile1" } },
+  parameters: { ...PlanningDaySheet.parameters, chromatic: { modes: PHONE_MODES } },
+};

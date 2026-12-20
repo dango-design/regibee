@@ -57,6 +57,13 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-19",
+    size: "small",
+    title: "Print or share a one-page sheet for whoever helps on the day, from your event's Planning tab",
+    // The app has no Planning tab yet.
+    app: false,
+  },
+  {
+    date: "2026-12-19",
     size: "big",
     icon: "checklist",
     title: "Your baby shower, already planned",

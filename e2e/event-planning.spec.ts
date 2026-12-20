@@ -1,7 +1,8 @@
 // The hosts' Planning tab: a baby shower's ready-made plan, starting one, what's added is saved, a supply
 // that asks guests gets a row on the sign-up sheet, a picked place goes on
 // the invitation only when the host says so, a co-host who can only view
-// changes nothing, and hiding the tab from Settings keeps the plan.
+// changes nothing, hiding the tab from Settings keeps the plan, and the day-of
+// sheet prints on one page.
 
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
@@ -416,4 +417,84 @@ test("hiding the Planning tab from Settings keeps the plan, and showing it bring
   await planningTab.click();
   await openPart(page, "Supplies");
   await expect(page.getByRole("checkbox", { name: "Got Folding chairs" })).toBeAttached();
+});
+
+test("the day-of sheet prints on one page, copies as text, and keeps costs and unpicked notes off", async ({ page, context }) => {
+  const host = await createAccount("Hal Host");
+  const viewer = await createAccount("Vic Viewer");
+  const { event, guest } = await createShower(host.id);
+  expect((await db.from("event_plans").insert({ event_id: event.id, supply_groups: ["Food"] })).error).toBeNull();
+  const row = (kind: string, position: number, data: object) => ({ id: randomUUID(), event_id: event.id, kind, position, data });
+  const { error } = await db.from("event_plan_rows").insert([
+    // Fifteen times, from an hour before the party. They follow its 2:00 start.
+    ...Array.from({ length: 15 }, (_, i) => row("time", i, { label: `Step ${i + 1}`, time: "00:00", fromStart: (i - 4) * 15, who: i % 2 ? `host:${host.id}` : null })),
+    row("supply", 15, { label: "Cake", group: "Food", who: `guest:${guest.id}`, cost: 8512, paidBy: `host:${host.id}`, note: "Paid 8512" }),
+    row("supply", 16, { label: "Ice", group: "Food" }),
+    row("note", 17, { title: "Where to park", body: "Use the school lot." }),
+    row("note", 18, { title: "The surprise", body: "Keep it quiet." }),
+  ]);
+  expect(error).toBeNull();
+  expect((await db.from("event_hosts").insert({ event_id: event.id, user_id: viewer.id, role: "view" })).error).toBeNull();
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=planning&part=schedule`);
+  const open = page.getByRole("button", { name: "Day-of sheet" });
+  await waitForReact(open);
+  await open.click();
+  await expect(page).toHaveURL(/part=sheet/);
+  const sheet = page.getByRole("article", { name: /^Day-of sheet for/ });
+  await expect(sheet).toContainText("1 Yellow Brick Rd, San Jose, CA 95131");
+  await expect(sheet.getByRole("region", { name: "Schedule" }).getByRole("listitem")).toHaveCount(15);
+  await expect(sheet.getByRole("listitem").filter({ hasText: "Step 5" })).toContainText("2:00 PM");
+  // The host reading it is named, since someone else reads the paper.
+  await expect(sheet.getByRole("listitem").filter({ hasText: "Step 2" })).toContainText("Hal Host");
+  await expect(sheet.getByText("Brings: Cake")).toBeVisible();
+  await expect(page.getByText("1 supply has no one yet, so it isn't here.")).toBeVisible();
+
+  await expect(sheet).not.toContainText("Use the school lot.");
+  await page.getByRole("button", { name: "Where to park" }).click();
+  await expect(sheet).toContainText("Use the school lot.");
+  await saved(page);
+
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "Copy as text" }).click();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text).toContain("2:00 PM: Step 5");
+  expect(text).toContain("Gail Guest\nBrings: Cake");
+  expect(text).toContain("Where to park\nUse the school lot.");
+  expect(text).not.toMatch(/8512|Ice|surprise|https?:/);
+  await expect(sheet).not.toContainText(/8512|Ice|surprise/);
+
+  for (const format of ["Letter", "A4"]) {
+    const pdf = (await page.pdf({ format })).toString("latin1");
+    expect(pdf.match(/\/Type\s*\/Page\b/g), format).toHaveLength(1);
+  }
+  // Paper gets the sheet and nothing else on the page.
+  await page.emulateMedia({ media: "print" });
+  await expect(sheet).toBeVisible();
+  await expect(page.getByRole("button", { name: "Print" })).toBeHidden();
+  await expect(page.getByRole("link", { name: "Settings", exact: true })).toBeHidden();
+  await page.emulateMedia({ media: null });
+
+  // A co-host who can only view prints the same sheet, and can't pick the notes.
+  await context.clearCookies();
+  await signIn(page, viewer);
+  await page.goto(`/dashboard/events/${event.id}?tab=planning`);
+  const link = page.getByRole("button", { name: "Day-of sheet" });
+  await waitForReact(link);
+  await link.click();
+  await expect(sheet).toContainText("Use the school lot.");
+  await expect(page.getByRole("button", { name: "Where to park" })).toHaveCount(0);
+  await page.evaluate(() => {
+    window.print = () => document.body.setAttribute("data-printed", "");
+  });
+  await page.getByRole("button", { name: "Print" }).click();
+  await expect(page.locator("body[data-printed]")).toBeAttached();
+
+  // Guests see none of it.
+  await context.clearCookies();
+  await page.goto(`/e/${event.slug}`);
+  await expect(page.getByRole("heading", { name: /^Baby shower/ }).first()).toBeVisible();
+  expect(await page.content()).not.toMatch(/Step 5|school lot|Day-of sheet/);
 });
