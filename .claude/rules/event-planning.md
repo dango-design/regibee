@@ -13,6 +13,7 @@ paths:
   - "src/components/event-planning/**"
   - "supabase/migrations/*event_plan*"
   - "e2e/event-planning*"
+  - "e2e/birthday-planning*"
 ---
 
 # Planning an event
