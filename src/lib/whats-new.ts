@@ -58,6 +58,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-20",
     size: "small",
+    title: "Say thanks for a gift you marked as gifted, when you added the giver's email",
+  },
+  {
+    date: "2026-12-20",
+    size: "small",
     title: "Report a profile, a comment, an invitation or a list to our team, and block someone from their profile",
   },
   {

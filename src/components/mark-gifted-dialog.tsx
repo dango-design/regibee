@@ -107,7 +107,7 @@ export function MarkGiftedDialog({ open, onOpenChange, item, registryId, left, a
             enterKeyHint="next"
             icon={Mail01}
             maxLength={RECORDED_GIFT_LIMITS.email}
-            hint="Regibee won't email them."
+            hint="Only emailed if you say thanks."
           />
           {left > 1 && (
             <QuantityField

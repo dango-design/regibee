@@ -399,7 +399,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             where everyone gives everyone, that event&apos;s other guests then see your name on what you
             reserved from the lists on its invitation. The owner or anyone helping them can send you a
             thank-you for the gift, which we email to you. You and the people who manage the registry can see
-            it. We keep it until the gift or the account of whoever sent it is deleted.
+            it. We keep it until the gift or the account of whoever sent it is deleted. Someone who manages a
+            registry can also add a gift you gave them another way, with your name and, if they choose, your
+            email address. We email you about that gift only if they send you a thank-you.
           </li>
           <li>
             <strong className="font-semibold text-primary">Asking for an address.</strong> If a registry has no

@@ -911,6 +911,7 @@ export function giftThanksParts(gift: GiftToThank): Omit<Parameters<typeof giftT
     quantity: gift.quantity,
     giftMessage: gift.giftMessage,
     list: gift.list ? { title: gift.list.title, url: `${siteUrl()}/r/${gift.list.slug}` } : null,
+    recorded: gift.recorded,
   };
 }
 

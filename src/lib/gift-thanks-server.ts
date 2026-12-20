@@ -58,6 +58,8 @@ export interface GiftToThank {
   list: { title: string; slug: string } | null;
   /** Who the email is from. */
   senderName: string;
+  /** A manager marked the gift: the giver didn't give it through Regibee. */
+  recorded: boolean;
 }
 
 /**
@@ -78,7 +80,8 @@ export async function giftToThank(
     )
     .eq("id", purchaseId)
     .maybeSingle();
-  if (!gift || !canThankGift({ ...gift, recorded: Boolean(gift.recorded_by) })) return null;
+  if (!gift || !canThankGift(gift)) return null;
+  const recorded = Boolean(gift.recorded_by);
 
   const itemId = gift.registry_item_id as string | null;
   const [{ data: item }, { data: fund }, lists, { data: registry }, { data: profile }] = await Promise.all([
@@ -115,8 +118,10 @@ export async function giftToThank(
     giftTitle: (item?.title ?? fund?.title) as string,
     imageUrl: absoluteUrl(item?.image_url as string | null | undefined),
     quantity: (gift.quantity as number | null) ?? 1,
-    giftMessage: (gift.message as string | null)?.trim() || null,
+    // A marked gift's message is the manager's own note, not the giver's words.
+    giftMessage: recorded ? null : (gift.message as string | null)?.trim() || null,
     list: list && !list.is_private ? { title: list.title as string, slug: list.slug as string } : null,
     senderName: ((profile?.full_name as string | null)?.trim() || midSentence(honoreeDisplayName(registry))).slice(0, 100),
+    recorded,
   };
 }
