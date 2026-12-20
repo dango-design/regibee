@@ -135,7 +135,7 @@ export default function SignUpScreen() {
       ) : null}
       <Button title="Create account" onPress={submit} loading={loading} />
       <Text variant="footnote" tone="secondary" style={{ textAlign: "center" }}>
-        Our{" "}
+        View our{" "}
         <Text
           variant="footnote"
           tone="tint"
@@ -143,8 +143,7 @@ export default function SignUpScreen() {
           onPress={() => WebBrowser.openBrowserAsync(`${SITE_URL}/privacy`)}
         >
           privacy policy
-        </Text>{" "}
-        says what we keep and how to delete it.
+        </Text>
       </Text>
     </KeyboardScrollView>
   );

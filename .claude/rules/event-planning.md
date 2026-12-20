@@ -79,7 +79,7 @@ paths:
 - The server cleans every row on the way in and on the way out (`cleanPlanRow`, `cleanPlanFields`, `planFromSaved`), as it does for RSVP questions. A new field goes in the type and in the cleaner, or it's dropped. An id from another event's plan is refused (`applyPlanChanges`).
 - Rows link by id inside `data`: a to-do names the supplies it covers, a place the supplies it comes with, a time the supplies it uses. A link to a row that's gone is dropped when the plan is read, so removing a supply needs no other row changed.
 - A person on a row is a key: `host:<account id>`, `guest:<guest id>`, or a name someone typed. The page gets a name for each key (`EventPlanPage.people`). A save may only name the event's hosts and guests, or someone the plan names already. A guest taken off the event comes off the plan. Someone who stopped hosting keeps their name on what they paid for.
-- Costs are only added up and split evenly (`costLines`, `splitCosts`). Regibee never handles the money, and the Costs part says so.
+- Costs are only added up and split evenly (`costLines`, `splitCosts`). Regibee doesn't handle the money, and the Costs part says so.
 
 ## What a plan changes elsewhere
 

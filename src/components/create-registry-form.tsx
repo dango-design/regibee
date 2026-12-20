@@ -385,7 +385,7 @@ export function CreateRegistryForm({
 
           <StepSection title="Payments and sales tax" {...sectionProps("payments", summaries.payments)}>
             <p className="mb-3 text-sm text-tertiary">
-              Gift givers pay you directly. Regibee never handles money.
+              Gift givers pay you directly. Regibee doesn&apos;t handle the money.
             </p>
             <div className="space-y-4">
               <Input

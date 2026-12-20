@@ -118,7 +118,7 @@ Keep text on screens short. People learn the app by using it, not by reading it.
   - who can see something, when that isn't obvious ("Only you see gift ideas.")
   - what a delete or a link change breaks for other people
   - when an email goes out to someone
-  - money: Regibee never handles it
+  - money: Regibee doesn't handle it (write "doesn't", not "never")
 - Say it once. If a page's title or a field's label already makes a point, the hint doesn't repeat it.
 - Don't name the code, the demo's internals or how the server works.
 - The privacy policy and the emails are the exceptions. They can be as long as they need to be.
@@ -127,6 +127,11 @@ Keep text on screens short. People learn the app by using it, not by reading it.
 
 - `/privacy` is the privacy policy. The App Store, Google Play and the Chrome Web Store link to it. Its text is in `src/components/privacy-policy.tsx`.
 - When a change collects something new, sends data to a new service, keeps something new on a phone or in the browser, or changes what the extension reads, update that page in the same PR and change its effective date.
+
+## Terms of use
+
+- `/terms` is the terms of use: what people may not post or do, what happens if they do, and what Regibee is responsible for. Its text is in `src/components/terms-of-use.tsx`. It shares its layout with the privacy policy (`src/components/policy-page.tsx`).
+- When a change makes a line there untrue, such as how gifts, payments, blocking or reporting work, update that page in the same PR and change its effective date.
 
 ## What's new
 

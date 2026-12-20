@@ -83,7 +83,7 @@ export default async function GroupGiftRoute({
           <a href="/" className="font-medium text-brand-tertiary hover:underline">
             Regibee
           </a>
-          . Regibee never holds the money: everyone pays the organizer back directly.
+          . Regibee doesn&apos;t handle the money: everyone pays the organizer back directly.
         </div>
       </footer>
     </div>

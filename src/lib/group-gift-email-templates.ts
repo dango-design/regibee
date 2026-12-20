@@ -63,7 +63,7 @@ export function groupGiftPledgedHtml(opts: {
       ${paybackBox(opts.organizerName, opts.paybackNote)}
       ${emailButton(opts.pledgeUrl, "See the group gift")}
       <p style="${EMAIL_SMALL_STYLE}">Use that link to change your amount or take it back. It's yours, so don't forward this email.</p>`,
-    footer: "You're getting this because you chipped in on a Regibee group gift. Regibee never handles the money.",
+    footer: "You're getting this because you chipped in on a Regibee group gift. Regibee doesn't handle the money.",
   });
 }
 
@@ -170,6 +170,6 @@ export function groupGiftBoughtHtml(opts: {
           : `<p>If you haven't yet, send ${escapeHtml(opts.organizerName)} your ${escapeHtml(opts.amount)}.</p>${paybackBox(opts.organizerName, opts.paybackNote)}`
       }
       ${emailButton(opts.pledgeUrl, "See the group gift")}`,
-    footer: "You're getting this because you chipped in on a Regibee group gift. Regibee never handles the money.",
+    footer: "You're getting this because you chipped in on a Regibee group gift. Regibee doesn't handle the money.",
   });
 }

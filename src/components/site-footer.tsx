@@ -5,8 +5,8 @@ import { cx } from "@/lib/utils/cx";
 const linkClass = "font-medium text-brand-tertiary hover:underline";
 
 /**
- * The footer on the home page, the occasion pages and the privacy policy. Its
- * links to the occasion pages help search engines find them.
+ * The footer on the home page, the occasion pages, the privacy policy and the
+ * terms. Its links to the occasion pages help search engines find them.
  */
 export function SiteFooter() {
   return (
@@ -23,6 +23,11 @@ export function SiteFooter() {
           <li>
             <Link href="/privacy" className={linkClass}>
               Privacy policy
+            </Link>
+          </li>
+          <li>
+            <Link href="/terms" className={linkClass}>
+              Terms of use
             </Link>
           </li>
         </ul>

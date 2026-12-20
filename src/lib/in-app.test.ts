@@ -15,6 +15,7 @@ test("isWebViewPath names the pages guests and followers use", () => {
   assert.equal(isWebViewPath("/r/a-list"), true);
   assert.equal(isWebViewPath("/e/a-party"), true);
   assert.equal(isWebViewPath("/group-gift/token"), true);
+  assert.equal(isWebViewPath("/terms"), true);
   assert.equal(isWebViewPath("/dashboard"), false);
   assert.equal(isWebViewPath("/support"), false);
 });

@@ -5,7 +5,7 @@
 // until they buy it (GROUP_GIFT_HOLD_DAYS in src/lib/gifts.ts), so nobody
 // else buys it. They share a private link, /group-gift/<token>, and others
 // chip in from it, with or without an account. Everyone pays the organizer
-// back with Venmo, PayPal or Zelle: Regibee never holds the money.
+// back with Venmo, PayPal or Zelle: Regibee doesn't handle the money.
 //
 // The list's owner only ever sees the ordinary reservation. The pledges live
 // in tables only the server reads. See

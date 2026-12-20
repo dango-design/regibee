@@ -160,7 +160,7 @@ export function AddCashFundDialog({
             </div>
             {editingMethods ? (
               <>
-                <p className="text-sm text-tertiary">Guests pay you directly. Regibee never handles money.</p>
+                <p className="text-sm text-tertiary">Guests pay you directly. Regibee doesn&apos;t handle the money.</p>
                 {METHODS.map((method) => (
                   <Input
                     key={method.name}

@@ -370,7 +370,7 @@ function GroupGift({ view, viewer }: { view: GroupGiftView; viewer: GroupGiftVie
         onConfirm={finishIt}
       />
       <Text variant="caption" tone="tertiary" style={{ textAlign: "center" }}>
-        Regibee never holds the money: everyone pays the organizer back directly.
+        Regibee doesn&apos;t handle the money: everyone pays the organizer back directly.
       </Text>
     </>
   );
