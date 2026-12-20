@@ -20,9 +20,31 @@
 //
 // Only shared files here.
 
-import type { EventPlan, PlanStarterChoices, SupplySource, TodoPriority } from "./event-planning.ts";
-import type { EventTab } from "./event-tabs.ts";
-import type { ReadyNote, ReadyPlan, ReadySupply, ReadyTime, ReadyTodo } from "./ready-plan.ts";
+import type { PlanStarterChoices, TodoPriority } from "./event-planning.ts";
+import {
+  ACTIVITIES,
+  DAY_BOX,
+  DECOR,
+  FOOD,
+  SEATING,
+  TABLEWARE,
+  dollars,
+  fives,
+  labelOf,
+  people,
+  pickOption,
+  type Option,
+  type ReadyActivity,
+  type ReadyChoices,
+  type ReadyNote,
+  type ReadyPlan,
+  type ReadyPlanKind,
+  type ReadyStart,
+  type ReadySupply,
+  type ReadyTheme,
+  type ReadyTime,
+  type ReadyTodo,
+} from "./ready-plan.ts";
 
 export const FOOD_SAFETY_CHECKED = "2026-12-19";
 
@@ -34,7 +56,7 @@ export type ShowerMenu = "bites" | "brunch" | "meal" | "dessert";
 export type ShowerCooking = "make" | "order" | "potluck";
 export type ShowerGifts = "open" | "later" | "none";
 
-export interface ShowerChoices {
+export interface ShowerChoices extends ReadyChoices {
   /** Everyone there, the hosts and the guest of honor included. */
   people: number;
   hours: 2 | 3 | 4;
@@ -51,8 +73,6 @@ export interface ShowerChoices {
   /** A theme's id, from SHOWER_THEMES. */
   theme: string;
 }
-
-type Option<T> = { value: T; label: string };
 
 export const PLANNER_OPTIONS: Option<ShowerPlanner>[] = [
   { value: "others", label: "Friends or family" },
@@ -87,8 +107,6 @@ export const GIFTS_OPTIONS: Option<ShowerGifts>[] = [
   { value: "none", label: "No gifts" },
 ];
 
-const labelOf = <T,>(options: Option<T>[], value: T) => options.find((o) => o.value === value)?.label ?? "";
-
 /** "20 people · At home · Light bites · 3 hours" */
 export function choicesLine(choices: ShowerChoices): string {
   return [
@@ -103,22 +121,7 @@ export function choicesLine(choices: ShowerChoices): string {
 
 // ── Themes ───────────────────────────────────────────────────
 
-export interface ShowerTheme {
-  id: string;
-  /** An invitation scene's name, so the Theme part offers that scene (sceneForTheme). */
-  name: string;
-  /** The scene whose picture shows it (src/lib/event-scenes.ts), or null. */
-  scene: string | null;
-  colors: string[];
-  /** The colors in words, for balloons and table covers. */
-  shades: string;
-  note: string;
-  table: { label: string; estimate: number };
-  wall: { label: string; estimate: number };
-  cake: string;
-}
-
-export const SHOWER_THEMES: ShowerTheme[] = [
+export const SHOWER_THEMES: ReadyTheme[] = [
   {
     id: "woodland",
     name: "Woodland friends",
@@ -211,34 +214,9 @@ export const SHOWER_THEMES: ShowerTheme[] = [
 
 // ── Activities ───────────────────────────────────────────────
 
-interface ActivityNeed {
-  label: string;
-  quantity: number | null;
-  perGuest?: boolean;
-  source?: SupplySource;
-  estimate?: number;
-}
-
-export interface ShowerActivity {
-  id: string;
-  name: string;
-  kind: "easy" | "game";
-  /** 0 for one that runs all party. */
-  minutes: number;
-  about: string;
-  /** Takes a pen for everyone. */
-  pens?: boolean;
-  /** Ends with a winner. */
-  prize?: boolean;
-  /** Only works while gifts are opened at the party. */
-  withGifts?: boolean;
-  needs: (people: number) => ActivityNeed[];
-  todo?: { label: string; daysBefore: number; note?: string };
-}
-
 const teams = (people: number) => Math.max(2, Math.ceil(people / 4));
 
-export const SHOWER_ACTIVITIES: ShowerActivity[] = [
+export const SHOWER_ACTIVITIES: ReadyActivity[] = [
   {
     id: "wishes",
     name: "Wishes for the baby",
@@ -465,21 +443,8 @@ export const usualActivities = (hours: ShowerChoices["hours"]): string[] => USUA
 
 // ── Starting choices and saved ones ──────────────────────────
 
-const people = (count: number) => Math.min(Math.max(Math.round(count), 2), 200);
-
 /** Everything picked already, from what the event knows, so a host can use the plan as it is. */
-export function startingChoices({
-  expected,
-  minutes,
-  scene,
-}: {
-  /** Guests coming or still to answer. 0 for none yet. */
-  expected: number;
-  /** How long the party is, when it has an end time. */
-  minutes: number | null;
-  /** The invitation's scene. */
-  scene: string | null;
-}): ShowerChoices {
+export function startingChoices({ expected, minutes, scene }: ReadyStart): ShowerChoices {
   const hours = minutes === null ? 3 : minutes <= 150 ? 2 : minutes <= 210 ? 3 : 4;
   return {
     people: expected >= 5 ? people(expected) : 20,
@@ -505,16 +470,15 @@ export function storeChoices(choices: ShowerChoices): PlanStarterChoices {
 export function readChoices(saved: PlanStarterChoices | null): ShowerChoices | null {
   if (!saved || saved.kind !== "baby_shower") return null;
   const usual = startingChoices({ expected: 0, minutes: null, scene: null });
-  const pick = <T,>(value: unknown, options: Option<T>[], otherwise: T): T => options.find((o) => o.value === value)?.value ?? otherwise;
   return {
     people: typeof saved.people === "number" ? people(saved.people) : usual.people,
     hours: saved.hours === 2 || saved.hours === 4 ? saved.hours : 3,
-    planner: pick(saved.planner, PLANNER_OPTIONS, usual.planner),
-    place: pick(saved.place, PLACE_OPTIONS, usual.place),
-    menu: pick(saved.menu, MENU_OPTIONS, usual.menu),
-    cooking: pick(saved.cooking, COOKING_OPTIONS, usual.cooking),
+    planner: pickOption(saved.planner, PLANNER_OPTIONS, usual.planner),
+    place: pickOption(saved.place, PLACE_OPTIONS, usual.place),
+    menu: pickOption(saved.menu, MENU_OPTIONS, usual.menu),
+    cooking: pickOption(saved.cooking, COOKING_OPTIONS, usual.cooking),
     dishSignup: saved.dishSignup === true,
-    gifts: pick(saved.gifts, GIFTS_OPTIONS, usual.gifts),
+    gifts: pickOption(saved.gifts, GIFTS_OPTIONS, usual.gifts),
     activities: Array.isArray(saved.activities) ? saved.activities.filter((id) => activityFor(id)) : [],
     favors: saved.favors === true,
     theme: SHOWER_THEMES.some((theme) => theme.id === saved.theme) ? String(saved.theme) : usual.theme,
@@ -529,57 +493,7 @@ export function peopleToPlanFor(choices: ShowerChoices, count: { coming: number;
   return null;
 }
 
-// ── To-dos Regibee knows about ───────────────────────────────
-
-/** What the event has already. */
-export interface ShowerFacts {
-  date: boolean;
-  place: boolean;
-  guests: boolean;
-  /** Someone was sent the invitation. */
-  invited: boolean;
-  /** A registry or a gift note. */
-  gifts: boolean;
-  /** The RSVP asks about allergies. */
-  diet: boolean;
-}
-
-/** The to-dos that are done once the event has something, so nobody has to tick them. */
-const DONE_BY: Record<string, keyof ShowerFacts> = {
-  "todo.date": "date",
-  "todo.place.home": "place",
-  "todo.guests": "guests",
-  "todo.invite": "invited",
-  "todo.registry": "gifts",
-  "todo.no-gifts": "gifts",
-  "todo.diet": "diet",
-};
-
-export const isDoneAlready = (key: string | null, facts: ShowerFacts): boolean => key !== null && Object.hasOwn(DONE_BY, key) && facts[DONE_BY[key]];
-
-/** Where on the event's page a to-do is done. */
-export const TODO_TABS: Record<string, { tab: EventTab; label: string }> = {
-  "todo.date": { tab: "overview", label: "Open Overview" },
-  "todo.guests": { tab: "guests", label: "Open Guests" },
-  "todo.invite": { tab: "guests", label: "Open Guests" },
-  "todo.registry": { tab: "gifts", label: "Open Gifts" },
-  "todo.no-gifts": { tab: "gifts", label: "Open Gifts" },
-  "todo.diet": { tab: "settings", label: "Open Settings" },
-  "todo.replies": { tab: "messages", label: "Open Messages" },
-  "todo.count": { tab: "guests", label: "Open Guests" },
-};
-
 // ── Making the plan ──────────────────────────────────────────
-
-const FOOD = "Food and drinks";
-const TABLEWARE = "Plates and cups";
-const SEATING = "Tables and chairs";
-const DECOR = "Decorations";
-const ACTIVITIES = "Activities";
-const DAY_BOX = "For the day";
-
-const dollars = (amount: number) => Math.max(1, Math.round(amount));
-const fives = (minutes: number) => Math.round(minutes / 5) * 5;
 
 interface Dish {
   key: string;
@@ -904,43 +818,59 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
   };
 }
 
-/** One activity on its own, for a plan that wasn't made from choices. */
-export function activityPlan(id: string, count: number, startsAt: number): ReadyPlan {
-  const activity = activityFor(id);
-  const none: ReadyPlan = { theme: { name: "", colors: [], note: "" }, groups: [], supplies: [], todos: [], schedule: [], notes: [] };
-  if (!activity) return none;
-  const supplies = activity.needs(people(count)).map((need, i) => ({
-    key: `activity.${id}.${i + 1}`,
-    group: ACTIVITIES,
-    label: need.label,
-    quantity: need.quantity,
-    perGuest: false,
-    source: need.source ?? ("buy" as const),
-    estimate: need.estimate === undefined ? null : dollars(need.estimate),
-    note: `For ${activity.name}`,
-    askGuests: false,
-  }));
-  const keys = supplies.map((s) => s.key);
-  return {
-    ...none,
-    groups: [ACTIVITIES],
-    supplies,
-    todos: [{ key: `todo.activity.${id}`, label: `Get what "${activity.name}" needs`, daysBefore: 12, priority: "medium", note: activity.todo ? `${activity.todo.label}.` : null, supplies: keys }],
-    schedule: activity.minutes > 0 ? [{ key: `time.activity.${id}`, fromStart: startsAt, label: activity.name, supplies: keys }] : [],
-  };
-}
+// ── For the Planning tab ─────────────────────────────────────
 
-/** The activities on a plan, by what's left of each. */
-export function activitiesOn(plan: EventPlan): string[] {
-  return SHOWER_ACTIVITIES.filter(
-    (a) =>
-      plan.supplies.some((s) => s.key?.startsWith(`activity.${a.id}.`) || (s.key === null && s.note === a.name)) ||
-      plan.schedule.some((r) => r.key === `time.activity.${a.id}`),
-  ).map((a) => a.id);
-}
+const activitiesFor = (choices: ShowerChoices) => SHOWER_ACTIVITIES.filter((a) => !a.withGifts || choices.gifts === "open");
 
-/** The plan's own likely cost, before it's on the event. */
-export function planEstimate(plan: ReadyPlan): number {
-  const total = plan.supplies.reduce((sum, s) => (s.source === "have" || s.source === "borrow" || s.askGuests ? sum : sum + (s.estimate ?? 0)), 0);
-  return Math.round(total / 10) * 10;
-}
+export const SHOWER: ReadyPlanKind<ShowerChoices> = {
+  id: "baby_shower",
+  title: "Your shower, already planned",
+  favorsLabel: "Favors for guests to take home",
+  themes: SHOWER_THEMES,
+  activities: SHOWER_ACTIVITIES,
+  activitiesFor,
+  start: startingChoices,
+  read: readChoices,
+  store: storeChoices,
+  plan: showerPlan,
+  line: choicesLine,
+  players: (choices) => choices.people,
+  resize: (choices, count) => {
+    const next = peopleToPlanFor(choices, count);
+    return next === null ? null : { choices: { ...choices, people: next }, coming: String(count.coming), planned: String(choices.people) };
+  },
+  fields: (choices) => [
+    { look: "number", label: "How many people", value: choices.people, min: 2, max: 200, set: (people) => ({ people }) },
+    { look: "chips", label: "Who's planning it", options: PLANNER_OPTIONS, value: choices.planner, set: (value) => ({ planner: value as ShowerPlanner }) },
+    { look: "chips", label: "Where", options: PLACE_OPTIONS, value: choices.place, set: (value) => ({ place: value as ShowerPlace }) },
+    {
+      look: "segments",
+      label: "How long",
+      options: HOURS_OPTIONS,
+      value: String(choices.hours),
+      // A longer or shorter party gets the usual activities for it, until a host picks their own.
+      set: (value) => {
+        const hours = Number(value) as ShowerChoices["hours"];
+        const usual = JSON.stringify(choices.activities) === JSON.stringify(usualActivities(choices.hours));
+        return { hours, ...(usual && { activities: usualActivities(hours) }) };
+      },
+    },
+    { look: "chips", label: "Food", options: MENU_OPTIONS, value: choices.menu, set: (value) => ({ menu: value as ShowerMenu }) },
+    ...(choices.place === "restaurant"
+      ? []
+      : [
+          {
+            look: "segments" as const,
+            label: "Who makes it",
+            options: COOKING_OPTIONS,
+            value: choices.cooking,
+            set: (value: string) => ({ cooking: value as ShowerCooking }),
+            check:
+              choices.cooking === "potluck"
+                ? { label: "Put the dishes on the sign-up sheet", hint: "Guests see it on the invitation.", on: choices.dishSignup, set: (dishSignup: boolean) => ({ dishSignup }) }
+                : undefined,
+          },
+        ]),
+    { look: "segments", label: "Opening gifts", options: GIFTS_OPTIONS, value: choices.gifts, set: (value) => ({ gifts: value as ShowerGifts }) },
+  ],
+};

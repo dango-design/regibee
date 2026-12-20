@@ -13,7 +13,7 @@ import {
 } from "./event-planning.ts";
 import { sceneForTheme } from "./event-plan-scene.ts";
 import { eventScene } from "./event-scenes.ts";
-import { withReadyPlan } from "./ready-plan.ts";
+import { TODO_TABS, activitiesOn, activityPlan, isDoneAlready, withReadyPlan } from "./ready-plan.ts";
 import {
   COOKING_OPTIONS,
   GIFTS_OPTIONS,
@@ -22,10 +22,6 @@ import {
   PLANNER_OPTIONS,
   SHOWER_ACTIVITIES,
   SHOWER_THEMES,
-  TODO_TABS,
-  activitiesOn,
-  activityPlan,
-  isDoneAlready,
   peopleToPlanFor,
   readChoices,
   showerPlan,
@@ -200,8 +196,8 @@ test("each theme with a scene is the one the Theme part offers", () => {
 });
 
 test("one activity goes on a plan that wasn't made from choices", () => {
-  const plan = withReadyPlan(emptyPlan(), activityPlan("baby-food", 12, 45), null, { newId, today: TODAY, starter: null });
-  assert.deepEqual(activitiesOn(plan), ["baby-food"]);
+  const plan = withReadyPlan(emptyPlan(), activityPlan(SHOWER_ACTIVITIES.find((a) => a.id === "baby-food"), 12, 45), null, { newId, today: TODAY, starter: null });
+  assert.deepEqual(activitiesOn(plan, SHOWER_ACTIVITIES), ["baby-food"]);
   assert.equal(plan.starter, null);
   assert.equal(plan.schedule[0].fromStart, 45);
   assert.equal(plan.todos[0].supplyIds.length, 3);

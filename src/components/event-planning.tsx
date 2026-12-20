@@ -13,31 +13,33 @@ import { ArrowRight, ListChecks } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { EventPlanningPanel } from "@/components/event-planning-panel";
+import { EventPlanningPanel, type ReadySetup } from "@/components/event-planning-panel";
 import { useEventSettings } from "@/components/setting-rows";
 import { putSceneOnInvitation, saveEventPlan, showPlanningTab } from "@/lib/actions/event-planning";
 import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import { eventDesign } from "@/lib/event-design";
 import { guestKey, headcount, hostKey, type EventPlanPage, type PlanChange, type VenueOption } from "@/lib/event-planning";
 import type { EventDetails, EventGuest } from "@/lib/events";
+import { readyPlanFor } from "@/lib/ready-plans";
 import { storedQuestions } from "@/lib/rsvp-questions";
-import type { ShowerFacts } from "@/lib/shower-plan";
 import { removalNotice, type HostSignupRow } from "@/lib/signups";
 import { uploadEventImage } from "@/lib/upload-event-image";
 
 /** Today's date where the host is, YYYY-MM-DD. */
 const localToday = () => new Date().toLocaleDateString("en-CA");
 
-/** A baby shower's answer to what its ready-made plan goes by, or null for another kind of event. */
-export function showerSetup(
-  event: Pick<EventDetails, "event_type" | "event_date" | "start_time" | "end_time" | "location_name" | "gift_note" | "rsvp_questions">,
+/** What the event's ready-made plan goes by, or null for a kind of event without one. */
+export function readyPlanSetup(
+  event: Pick<EventDetails, "event_type" | "title" | "event_date" | "start_time" | "end_time" | "location_name" | "gift_note" | "rsvp_questions">,
   guests: Pick<EventGuest, "invited_at">[],
   hasRegistry: boolean,
-): { facts: ShowerFacts; minutes: number | null } | null {
-  if (event.event_type !== "baby_shower") return null;
+): ReadySetup | null {
+  if (!readyPlanFor(event.event_type)) return null;
   const at = (time: string | null) => (time ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) : null);
   const [from, to] = [at(event.start_time), at(event.end_time)];
   return {
+    eventType: event.event_type,
+    title: event.title,
     facts: {
       date: Boolean(event.event_date),
       place: Boolean(event.location_name),
@@ -130,7 +132,7 @@ export function EventPlanning({
     [shownEvent.location_name, shownEvent.location_address],
   );
 
-  const shower = useMemo(() => showerSetup(shownEvent, guests, hasRegistry), [shownEvent, guests, hasRegistry]);
+  const readySetup = useMemo(() => readyPlanSetup(shownEvent, guests, hasRegistry), [shownEvent, guests, hasRegistry]);
 
   return (
     <EventPlanningPanel
@@ -147,7 +149,7 @@ export function EventPlanning({
       eventDate={shownEvent.event_date}
       startTime={shownEvent.start_time ? shownEvent.start_time.slice(0, 5) : null}
       signupRows={rows}
-      shower={shower}
+      readySetup={readySetup}
       eventPlace={eventPlace}
       onPutPlace={putPlace}
       sceneInUse={eventDesign(event.design).scene || null}
@@ -159,10 +161,10 @@ export function EventPlanning({
 
 /**
  * "Start planning" on the Overview, for an event with no plan yet. It gives
- * the page its Planning tab. A baby shower has a ready-made plan, so its
- * starter is a card that says so (`ready`).
+ * the page its Planning tab. For an event with a ready-made plan, the starter
+ * is a card with that plan's title (`readyTitle`).
  */
-export function PlanStarter({ eventId, ready = false }: { eventId: string; ready?: boolean }) {
+export function PlanStarter({ eventId, readyTitle }: { eventId: string; readyTitle?: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const [busy, setBusy] = useState(false);
@@ -176,7 +178,7 @@ export function PlanStarter({ eventId, ready = false }: { eventId: string; ready
     }
     router.push(`${pathname}?tab=planning`);
   };
-  if (ready) return <ReadyPlanCard busy={busy} onStart={start} />;
+  if (readyTitle) return <ReadyPlanCard title={readyTitle} busy={busy} onStart={start} />;
   // A small link, like the others beside it: many events need no plan.
   return (
     <button
@@ -191,13 +193,13 @@ export function PlanStarter({ eventId, ready = false }: { eventId: string; ready
   );
 }
 
-/** The Overview's card for a baby shower's ready-made plan. */
-export function ReadyPlanCard({ busy = false, onStart }: { busy?: boolean; onStart: () => void }) {
+/** The Overview's card for a ready-made plan. */
+export function ReadyPlanCard({ title, busy = false, onStart }: { title: string; busy?: boolean; onStart: () => void }) {
   return (
     <Card className="gap-0 py-0">
       <CardContent className="flex flex-col items-start gap-3 p-5">
         <div>
-          <h2 className="font-display text-lg font-semibold text-primary">Your shower, already planned</h2>
+          <h2 className="font-display text-lg font-semibold text-primary">{title}</h2>
           <p className="text-sm text-secondary">To-dos with dates, the day&apos;s schedule, a menu, activities and a shopping list. Change what you like.</p>
         </div>
         <Button disabled={busy} onClick={onStart}>

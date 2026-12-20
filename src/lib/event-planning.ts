@@ -14,7 +14,7 @@
 // changed (planChanges) and the server cleans and saves only that
 // (src/lib/event-planning-server.ts).
 //
-// A ready-made plan fills all of it in at once (src/lib/shower-plan.ts). Its
+// A ready-made plan fills all of it in at once (src/lib/ready-plans.ts). Its
 // to-dos and times are counted from the party's date and start, and worked out
 // when the plan is shown (planOnDay), so they move when the party does.
 //
@@ -78,7 +78,7 @@ export interface Supply {
   askGuests: boolean;
   /** Its row on the sign-up sheet. The server sets this, never the page. */
   signupItemId: string | null;
-  /** The ready-made plan's name for it (src/lib/shower-plan.ts), or null for one a host added. */
+  /** The ready-made plan's name for it (src/lib/ready-plan.ts), or null for one a host added. */
   key: string | null;
 }
 
@@ -348,7 +348,7 @@ export interface EventPlan {
   groups: string[];
   /** Who splits the costs. Null is every host. */
   splitBetween: PersonKey[] | null;
-  /** What a host chose for the ready-made plan (src/lib/shower-plan.ts), or null when they didn't use one. */
+  /** What a host chose for the ready-made plan (src/lib/ready-plans.ts), or null when they didn't use one. */
   starter: PlanStarterChoices | null;
 }
 

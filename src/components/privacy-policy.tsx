@@ -12,7 +12,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 19, 2026",
+  effectiveDate: "December 20, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -286,7 +286,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               and each copy goes on its own, so nobody in the family sees another&apos;s address. You and your co-hosts
               can also plan the event on its Planning tab: a theme with pictures you upload and links, the places
               you&apos;re considering, to-dos, supplies, a schedule, rental prices, costs with who paid, and notes. If you use a
-              ready-made plan, we keep what you picked for it, such as how many people and what kind of food.
+              ready-made plan, we keep what you picked for it, such as how many people, what kind of food and, for a kid&apos;s party, their age group.
               Only the event&apos;s hosts and our support team see the plan. Guests don&apos;t, except for a supply
               or a to-do you put on the sign-up sheet. We only add the costs up and never handle the money. We keep a copy of the messages you send guests, with who each one was emailed to, so
               you can see what you sent and who got it. We show the messages on the event&apos;s page, with a line when its date, time or place changes, so

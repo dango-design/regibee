@@ -1,5 +1,7 @@
 // Putting a ready-made plan on an event's plan (src/lib/event-planning.ts),
-// and changing it later. What's in a baby shower's is in src/lib/shower-plan.ts.
+// and changing it later. What's in a baby shower's is in src/lib/shower-plan.ts,
+// and what's in a birthday's is in src/lib/birthday-plan.ts. src/lib/ready-plans.ts
+// says which kind of event gets which.
 //
 // Each thing a ready-made plan adds has a key of its own, like "food.cake",
 // and the row keeps it. When a host changes a choice, such as 20 people to 30,
@@ -19,6 +21,7 @@ import {
   newTodo,
   supplyGroups,
   type EventPlan,
+  type Headcount,
   type PlanStarterChoices,
   type ScheduleRow,
   type Supply,
@@ -26,6 +29,7 @@ import {
   type Todo,
   type TodoPriority,
 } from "./event-planning.ts";
+import type { EventTab } from "./event-tabs.ts";
 
 export interface ReadySupply {
   key: string;
@@ -73,6 +77,226 @@ export interface ReadyPlan {
   schedule: ReadyTime[];
   notes: ReadyNote[];
 }
+
+// ── What every kind of ready-made plan has ───────────────────
+
+export type Option<T> = { value: T; label: string };
+
+/** The choices every kind has. Each kind adds its own. */
+export interface ReadyChoices {
+  hours: number;
+  /** "open" when gifts are opened at the party. */
+  gifts: string;
+  /** Activity ids. */
+  activities: string[];
+  favors: boolean;
+  /** A theme's id. */
+  theme: string;
+}
+
+/** One choice on the setup screen. `set` gives what it changes. */
+export type ChoiceField<C> =
+  | { look: "number"; label: string; value: number; min: number; max: number; set: (value: number) => Partial<C> }
+  | {
+      /** A row of chips, or one segmented control for a few short options. */
+      look: "chips" | "segments";
+      label: string;
+      options: Option<string>[];
+      value: string;
+      set: (value: string) => Partial<C>;
+      /** A checkbox under it, for an answer that brings up another question. */
+      check?: { label: string; hint: string; on: boolean; set: (on: boolean) => Partial<C> };
+    };
+
+export interface ReadyTheme {
+  id: string;
+  /** An invitation scene's name, so the Theme part offers that scene (sceneForTheme). */
+  name: string;
+  /** The scene whose picture shows it (src/lib/event-scenes.ts), or null. */
+  scene: string | null;
+  colors: string[];
+  /** The colors in words, for balloons and table covers. */
+  shades: string;
+  note: string;
+  table: { label: string; estimate: number };
+  wall: { label: string; estimate: number };
+  cake: string;
+}
+
+export interface ActivityNeed {
+  label: string;
+  quantity: number | null;
+  perGuest?: boolean;
+  source?: SupplySource;
+  estimate?: number;
+}
+
+export interface ReadyActivity {
+  id: string;
+  name: string;
+  kind: "easy" | "game";
+  /** 0 for one that runs all party. */
+  minutes: number;
+  about: string;
+  /** Takes a pen for everyone. */
+  pens?: boolean;
+  /** Ends with a winner. */
+  prize?: boolean;
+  /** Only works while gifts are opened at the party. */
+  withGifts?: boolean;
+  needs: (people: number) => ActivityNeed[];
+  todo?: { label: string; daysBefore: number; note?: string };
+}
+
+/** What a ready-made plan is filled in from, as far as the event knows. */
+export interface ReadyStart {
+  /** Guests coming or still to answer. 0 for none yet. */
+  expected: number;
+  /** Who's coming so far, children apart. */
+  count?: Headcount;
+  /** How long the party is, when it has an end time. */
+  minutes: number | null;
+  /** The invitation's scene. */
+  scene: string | null;
+  /** The event's title, which often says the age, like "Max Turns 30". */
+  title?: string;
+}
+
+/**
+ * A kind of event's ready-made plan: its choices and what they make. The
+ * Planning tab and its setup screen work from this, so they know nothing about
+ * showers or birthdays. These are written as methods so that a kind with
+ * choices of its own still fits where any kind is taken.
+ */
+export interface ReadyPlanKind<C extends ReadyChoices = ReadyChoices> {
+  /** The event's type, saved with its choices (EventPlan.starter). */
+  id: string;
+  /** The heading on the setup screen and the Overview's card. */
+  title: string;
+  favorsLabel: string;
+  themes: ReadyTheme[];
+  /** Every activity there is, for the ideas list and for reading a plan. */
+  activities: ReadyActivity[];
+  /** The activities that suit these choices, for the setup screen. */
+  activitiesFor(choices: C): ReadyActivity[];
+  start(from: ReadyStart): C;
+  /** Saved choices, with anything missing or unknown set to the usual. Null when they aren't for this kind. */
+  read(saved: PlanStarterChoices | null): C | null;
+  store(choices: C): PlanStarterChoices;
+  fields(choices: C): ChoiceField<C>[];
+  /** The plan, and how many minutes its schedule runs past the end, or 0. */
+  plan(choices: C): ReadyPlan & { over: number };
+  /** "20 people · At home · Light bites · 3 hours" */
+  line(choices: C): string;
+  /** How many an activity's amounts are for. */
+  players(choices: C): number;
+  /** New choices when the count no longer fits the plan, and both counts in words. Null when it's close enough. */
+  resize(choices: C, count: Headcount): { choices: C; coming: string; planned: string } | null;
+}
+
+/** The headings every kind sorts its supplies under. */
+export const FOOD = "Food and drinks";
+export const TABLEWARE = "Plates and cups";
+export const SEATING = "Tables and chairs";
+export const DECOR = "Decorations";
+export const ACTIVITIES = "Activities";
+export const DAY_BOX = "For the day";
+
+export const labelOf = <T,>(options: Option<T>[], value: T) => options.find((o) => o.value === value)?.label ?? "";
+/** `value` when it's one of the options, or `otherwise`. */
+export const pickOption = <T,>(value: unknown, options: Option<T>[], otherwise: T): T => options.find((o) => o.value === value)?.value ?? otherwise;
+export const dollars = (amount: number) => Math.max(1, Math.round(amount));
+export const fives = (minutes: number) => Math.round(minutes / 5) * 5;
+/** A count of people a plan can be made for. */
+export const people = (count: number) => Math.min(Math.max(Math.round(count), 2), 200);
+
+// ── To-dos Regibee knows about ───────────────────────────────
+// Every kind uses the same key for the same to-do, so these work for all.
+
+/** What the event has already. */
+export interface ReadyFacts {
+  date: boolean;
+  place: boolean;
+  guests: boolean;
+  /** Someone was sent the invitation. */
+  invited: boolean;
+  /** A registry or a gift note. */
+  gifts: boolean;
+  /** The RSVP asks about allergies. */
+  diet: boolean;
+}
+
+/** The to-dos that are done once the event has something, so nobody has to tick them. */
+const DONE_BY: Record<string, keyof ReadyFacts> = {
+  "todo.date": "date",
+  "todo.place.home": "place",
+  "todo.guests": "guests",
+  "todo.invite": "invited",
+  "todo.registry": "gifts",
+  "todo.no-gifts": "gifts",
+  "todo.diet": "diet",
+};
+
+export const isDoneAlready = (key: string | null, facts: ReadyFacts): boolean => key !== null && Object.hasOwn(DONE_BY, key) && facts[DONE_BY[key]];
+
+/** Where on the event's page a to-do is done. */
+export const TODO_TABS: Record<string, { tab: EventTab; label: string }> = {
+  "todo.date": { tab: "overview", label: "Open Overview" },
+  "todo.guests": { tab: "guests", label: "Open Guests" },
+  "todo.invite": { tab: "guests", label: "Open Guests" },
+  "todo.registry": { tab: "gifts", label: "Open Gifts" },
+  "todo.no-gifts": { tab: "gifts", label: "Open Gifts" },
+  "todo.diet": { tab: "settings", label: "Open Settings" },
+  "todo.replies": { tab: "messages", label: "Open Messages" },
+  "todo.count": { tab: "guests", label: "Open Guests" },
+};
+
+// ── One activity ─────────────────────────────────────────────
+
+/** One activity on its own, for a plan that wasn't made from choices. */
+export function activityPlan(activity: ReadyActivity | undefined, count: number, startsAt: number): ReadyPlan {
+  const none: ReadyPlan = { theme: { name: "", colors: [], note: "" }, groups: [], supplies: [], todos: [], schedule: [], notes: [] };
+  if (!activity) return none;
+  const { id } = activity;
+  const supplies = activity.needs(people(count)).map((need, i) => ({
+    key: `activity.${id}.${i + 1}`,
+    group: ACTIVITIES,
+    label: need.label,
+    quantity: need.quantity,
+    perGuest: false,
+    source: need.source ?? ("buy" as const),
+    estimate: need.estimate === undefined ? null : dollars(need.estimate),
+    note: `For ${activity.name}`,
+    askGuests: false,
+  }));
+  const keys = supplies.map((s) => s.key);
+  return {
+    ...none,
+    groups: supplies.length > 0 ? [ACTIVITIES] : [],
+    supplies,
+    // Some take nothing, like Simon Says.
+    todos:
+      keys.length > 0
+        ? [{ key: `todo.activity.${id}`, label: `Get what "${activity.name}" needs`, daysBefore: 12, priority: "medium", note: activity.todo ? `${activity.todo.label}.` : null, supplies: keys }]
+        : activity.todo
+          ? [{ key: `todo.activity.${id}`, label: activity.todo.label, daysBefore: activity.todo.daysBefore, priority: "medium", note: activity.todo.note ?? null, supplies: [] }]
+          : [],
+    schedule: activity.minutes > 0 ? [{ key: `time.activity.${id}`, fromStart: startsAt, label: activity.name, supplies: keys }] : [],
+  };
+}
+
+/** Which of these activities are on a plan, by what's left of each. */
+export function activitiesOn(plan: EventPlan, activities: ReadyActivity[]): string[] {
+  return activities
+    .filter(
+      (a) =>
+        plan.supplies.some((s) => s.key?.startsWith(`activity.${a.id}.`) || (s.key === null && s.note === a.name)) ||
+        plan.schedule.some((r) => r.key === `time.activity.${a.id}`),
+    )
+    .map((a) => a.id);
+}
+
+// ── Putting it on the event's plan ───────────────────────────
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 

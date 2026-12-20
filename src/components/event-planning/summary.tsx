@@ -26,7 +26,6 @@ import {
   venueFit,
   type PlanNote,
 } from "@/lib/event-planning";
-import { choicesLine } from "@/lib/shower-plan";
 import { roughly } from "./costs";
 import { Card, HeadcountNotice, newId, signupFor, usePlan, type PlanSection } from "./shared";
 import { ThemeColors, ThemeTile } from "./theme";
@@ -75,7 +74,7 @@ export function PlanSummary({ canEdit }: { canEdit: boolean }) {
     <div className="flex flex-col gap-6">
       {canEdit && ready && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <p className="text-sm text-secondary">{ready.choices ? choicesLine(ready.choices) : "Want to-dos, a schedule and a menu filled in for you?"}</p>
+          <p className="text-sm text-secondary">{ready.choices ? ready.kind.line(ready.choices) : "Want to-dos, a schedule and a menu filled in for you?"}</p>
           <Button variant="outline" onClick={() => go("setup")}>
             <span className="inline-flex items-center gap-1.5">
               <SlidersHorizontal className="size-4" />

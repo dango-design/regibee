@@ -14,7 +14,7 @@ import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { cx } from "@/lib/utils/cx";
 import { TODO_PRIORITIES, TODO_STATUSES, formatPlanDate, newTodo, timingLabel, todosByWhen, type Todo } from "@/lib/event-planning";
-import { TODO_TABS } from "@/lib/shower-plan";
+import { TODO_TABS } from "@/lib/ready-plan";
 import {
   AddLine,
   GuestsBadge,

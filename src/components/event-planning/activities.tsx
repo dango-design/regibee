@@ -1,28 +1,31 @@
 "use client";
 
-// Activity and game ideas for a baby shower, opened from the Schedule and
-// Supplies parts of the Planning tab. Adding one puts what it takes on the plan.
+// Activity and game ideas for an event with a ready-made plan, opened from the
+// Schedule and Supplies parts of the Planning tab. Adding one puts what it takes
+// on the plan.
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { SHOWER_ACTIVITIES, type ShowerActivity } from "@/lib/shower-plan";
+import type { ReadyActivity } from "@/lib/ready-plan";
 
-export const ACTIVITY_KINDS: { kind: ShowerActivity["kind"]; label: string }[] = [
+export const ACTIVITY_KINDS: { kind: ReadyActivity["kind"]; label: string }[] = [
   { kind: "easy", label: "Easygoing" },
   { kind: "game", label: "Games" },
 ];
 
-export const activityLength = (activity: ShowerActivity) => (activity.minutes > 0 ? `${activity.minutes} min` : "all party");
+export const activityLength = (activity: ReadyActivity) => (activity.minutes > 0 ? `${activity.minutes} min` : "all party");
 
 export function ActivitiesDialog({
   open,
   onOpenChange,
+  activities,
   people,
   added,
   onAdd,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  activities: ReadyActivity[];
   people: number;
   added: string[];
   onAdd: (id: string) => void;
@@ -40,7 +43,7 @@ export function ActivitiesDialog({
           <section key={kind} aria-label={label}>
             <h3 className="text-sm font-semibold text-secondary">{label}</h3>
             <ul className="flex flex-col divide-y divide-secondary">
-              {SHOWER_ACTIVITIES.filter((activity) => activity.kind === kind).map((activity) => {
+              {activities.filter((activity) => activity.kind === kind).map((activity) => {
                 const isAdded = added.includes(activity.id);
                 return (
                   <li key={activity.id} className="flex items-start gap-3 py-3">
