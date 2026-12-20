@@ -36,6 +36,7 @@ const sections = [
   { id: "extension", title: "The browser extension" },
   { id: "emails", title: "Emails" },
   { id: "cookies", title: "Cookies and what's stored on your device" },
+  { id: "reports", title: "Reporting something" },
   { id: "use", title: "How we use it" },
   { id: "sharing", title: "Who else handles it" },
   { id: "your-choices", title: "See, change or delete your information" },
@@ -762,13 +763,25 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
         </P>
       </Section>
 
+      <Section id="reports">
+        <P>
+          Anyone can report a profile, a comment on an invitation, an invitation or a list. A report keeps the
+          reason you picked, your note, when you sent it and a copy of what you reported as you saw it, such as
+          the comment&apos;s words or the list&apos;s title, and the account it belongs to. We email it to our
+          support team. If you&apos;re signed in, the report keeps your account, and our team can reply to your
+          account&apos;s email address. If you aren&apos;t, we keep a scrambled form of your internet address for a
+          day, only to limit how many reports one person can send, then delete it. The person you report
+          isn&apos;t told, and never learns who reported them.
+        </P>
+      </Section>
+
       <Section id="use">
         <P>We use your information only to run Regibee:</P>
         <List>
           <li>to show your registries, events and profile to the people you share them with;</li>
           <li>to record gifts and RSVPs, and tell the right people about them;</li>
           <li>to send the emails above;</li>
-          <li>to keep accounts secure, stop abuse such as mass searches for people, and fix problems;</li>
+          <li>to keep accounts secure, look into reports, stop abuse such as mass searches for people, and fix problems;</li>
           <li>to see which parts of Regibee people use and where they get stuck, so we can improve it.</li>
         </List>
         <P>We don&apos;t use it to build advertising profiles, and we don&apos;t sell it.</P>
@@ -911,7 +924,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           or the person who started it deletes their account, and so does its reservation of the item, even if
           the owner deletes the item. We keep a note of
           each birthday email we send for 60 days, so the same one is never sent twice, and the record of each
-          notification we send, and of each email about replies to your comments, for 30 days. Deleted information stays in our own encrypted backups until
+          notification we send, and of each email about replies to your comments, for 30 days. We delete each report a
+          year after it&apos;s sent. Deleted information stays in our own encrypted backups until
           they expire: we keep each night&apos;s copy for 30 days, and one copy a month for a year. It can also
           stay in our
           providers&apos; backups, and records of emails already sent can stay in our email service&apos;s logs,
@@ -925,7 +939,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
         <P>
           Every connection to Regibee is encrypted. Access rules in the database let each person reach only what
           they&apos;re allowed to. Guest lists, gift exchanges, groups, group gifts, follows, blocks, the
-          notes of birthday emails sent and the records of notifications and reply emails sent can be read only by our server. Our support team can access the
+          notes of birthday emails sent, the records of notifications and reply emails sent, and reports can be read only by our server. Our support team can access the
           information in your account, including private registries and gift ideas, when they need to help with
           a problem. No system
           is perfectly secure, so if you find a problem, please email us at <ContactEmail />.

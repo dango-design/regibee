@@ -64,6 +64,7 @@ const ICONS = {
   undo: { ios: "arrow.uturn.backward", android: "undo" },
   hand: { ios: "hand.raised", android: "back_hand" },
   block: { ios: "nosign", android: "block" },
+  flag: { ios: "flag", android: "flag" },
   bell: { ios: "bell", android: "notifications" },
   bellOff: { ios: "bell.slash", android: "notifications_off" },
   notYet: { ios: "circle.dashed", android: "radio_button_unchecked" },

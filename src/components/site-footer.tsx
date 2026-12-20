@@ -43,7 +43,14 @@ export function SiteFooter() {
  * policy too. `solid` gives it a background of its own, to read over a
  * picture behind the page.
  */
-export function PoweredByFooter({ solid = false }: { solid?: boolean }) {
+export function PoweredByFooter({
+  solid = false,
+  report,
+}: {
+  solid?: boolean;
+  /** "Report", in quiet gray, for an invitation or a list (ReportLink). */
+  report?: React.ReactNode;
+}) {
   return (
     <footer className={cx("mt-8 border-t py-6", solid && "border-secondary bg-primary/90")}>
       <div className="container mx-auto px-4 text-center text-sm text-tertiary">
@@ -55,6 +62,12 @@ export function PoweredByFooter({ solid = false }: { solid?: boolean }) {
         <Link href="/privacy" className={linkClass}>
           Privacy
         </Link>
+        {report && (
+          <>
+            <span aria-hidden="true"> · </span>
+            {report}
+          </>
+        )}
       </div>
     </footer>
   );

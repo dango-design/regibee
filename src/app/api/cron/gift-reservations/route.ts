@@ -3,6 +3,7 @@ import { processGiftReservations } from "@/lib/gift-reservations-server";
 import { processGiftDigests, processThanksReminders } from "@/lib/gift-digest-server";
 import { clearOldAddressHashes } from "@/lib/email-budget";
 import { processEventHolds } from "@/lib/event-holds-server";
+import { clearOldReports } from "@/lib/reports-server";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,9 @@ export const dynamic = "force-dynamic";
 // reminders (src/lib/gift-digest-server.ts). It also holds lists for events
 // that hide gifts, reveals gifts the day after an event and ends the holds
 // (src/lib/event-holds-server.ts), and clears the address hashes that limit
-// visitors' emails (src/lib/email-budget.ts). The hourly /api/cron/gift-holds releases
+// visitors' emails (src/lib/email-budget.ts). It forgets signed-out
+// reporters' addresses after a day and deletes reports after a year
+// (src/lib/reports-server.ts). The hourly /api/cron/gift-holds releases
 // reservations and runs the holds too, so those two only matter here if that
 // job isn't set up. Vercel sends the CRON_SECRET env var as a bearer token, so
 // without it nothing runs.
@@ -40,6 +43,7 @@ export async function GET(request: NextRequest) {
       return null;
     }),
     clearOldAddressHashes(),
+    clearOldReports(),
   ]);
   return NextResponse.json({ ...reservations, ...digests, ...thanks, holds });
 }

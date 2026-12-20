@@ -8,6 +8,8 @@ import { SupportAccountView } from "./support-account";
 import { SupportEventView } from "./support-event";
 import { SupportListView } from "./support-list";
 import { SupportSearch } from "./support-search";
+import { SupportReports } from "./support-reports";
+import type { SupportReport } from "@/lib/reports-server";
 import { SupportSubpage } from "./support-subpage";
 import { RegistrySettingsView } from "@/components/registry-settings-view";
 import { AccountSettings } from "@/components/account-settings";
@@ -548,4 +550,58 @@ export const Home: Story = {
       <DashboardHome {...({ ...HomeStories.args, ...BusyHome.args } as DashboardHomeProps)} supportUserId={OWNER_ID} />
     </SupportSubpage>
   ),
+};
+
+const reports: SupportReport[] = [
+  {
+    id: "r1",
+    createdAt: "2026-12-20T22:31:00Z",
+    kind: "comment",
+    reason: "harassment",
+    note: "This keeps happening.",
+    copy: { text: "A comment someone shouldn't have posted.", name: "Theo Marsh", title: "Backyard movie night" },
+    href: "/support/events/00000000-0000-4000-8000-000000000005",
+    reporter: { id: OWNER_ID, name: "Priya Nair" },
+  },
+  {
+    id: "r2",
+    createdAt: "2026-12-20T17:05:00Z",
+    kind: "profile",
+    reason: "other",
+    note: "Pretending to be someone I know.",
+    copy: { name: "Dana Whitfield" },
+    href: `/support/users/${OWNER_ID}`,
+    reporter: null,
+  },
+  {
+    id: "r3",
+    createdAt: "2026-12-19T04:47:00Z",
+    kind: "list",
+    reason: "scam",
+    note: null,
+    copy: { title: "Help us win a free phone", name: "Jo Lindgren" },
+    href: `/support/lists/${LIST_ID}`,
+    reporter: { id: OWNER_ID, name: null },
+  },
+  {
+    id: "r4",
+    createdAt: "2026-12-03T00:12:00Z",
+    kind: "event",
+    reason: "sexual",
+    note: "The photo.",
+    copy: { title: "Backyard movie night", name: "Theo Marsh" },
+    href: null,
+    reporter: null,
+  },
+];
+
+/** The reports people sent, newest first. Each opens the support page of what was reported. */
+export const Reports: Story = {
+  render: () => <SupportReports reports={reports} />,
+};
+
+/** No reports yet. */
+export const NoReports: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  render: () => <SupportReports reports={[]} />,
 };

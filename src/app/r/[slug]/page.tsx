@@ -9,6 +9,7 @@ import { listForOldLink } from "@/lib/list-links";
 import type { Metadata } from "next";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { PoweredByFooter } from "@/components/site-footer";
+import { ReportLink } from "@/components/report-dialog";
 import { SuggestItemDialog } from "@/components/suggest-item-dialog";
 import { PublicRegistryGrid } from "@/components/public-registry-grid";
 import { GuestListLayout } from "@/components/guest-list-layout";
@@ -341,7 +342,7 @@ export default async function PublicRegistryPage({
         </GuestListLayout>
       </div>
 
-      <PoweredByFooter />
+      <PoweredByFooter report={page.viewerManages ? null : <ReportLink target={{ kind: "list", slug: registry.slug }} />} />
 
       <ScrollToTop />
     </div>

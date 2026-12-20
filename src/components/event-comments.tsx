@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarCheck, Loader2, MessageCircle, Reply, SmilePlus, Trash2 } from "lucide-react";
+import { CalendarCheck, Flag, Loader2, MessageCircle, Reply, SmilePlus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { RowActionsMenu } from "@/components/row-actions-menu";
+import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
+import { ON_HOVER } from "@/components/detail-row";
+import { ReportDialog } from "@/components/report-dialog";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { SITE_UPDATED_COPY, answerFrom } from "@/lib/action-answer";
 import { deleteEventComment, postEventComment, toggleCommentReaction } from "@/lib/actions/event-comments";
+import { sendReport } from "@/lib/actions/reports";
 import {
   COMMENT_REACTIONS,
   MAX_COMMENT_LENGTH,
@@ -38,6 +41,8 @@ export interface EventCommentsProps {
   postAction?: typeof postEventComment;
   deleteAction?: typeof deleteEventComment;
   reactAction?: typeof toggleCommentReaction;
+  /** Stands in for sending a report, for stories and the demo. */
+  reportAction?: typeof sendReport;
 }
 
 /** "Mar 5, 2:14 PM", or "Mar 5" with `dayOnly`, where the event is. */
@@ -157,7 +162,7 @@ function CommentReactions({
             aria-label="Add a reaction"
             title="Add a reaction"
             onClick={() => setPicking(true)}
-            className={cx(chip, "cursor-pointer border-transparent text-tertiary hover:border-secondary hover:text-secondary")}
+            className={cx(chip, "cursor-pointer border-transparent text-tertiary hover:border-secondary hover:text-secondary", ON_HOVER)}
           >
             <SmilePlus aria-hidden="true" className="size-4" />
           </button>
@@ -248,6 +253,7 @@ export function EventComments({
   postAction = postEventComment,
   deleteAction = deleteEventComment,
   reactAction = toggleCommentReaction,
+  reportAction = sendReport,
 }: EventCommentsProps) {
   const router = useRouter();
   const [body, setBody] = useState("");
@@ -258,6 +264,7 @@ export function EventComments({
   const [deleted, setDeleted] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState<string | null>(null);
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
+  const [reporting, setReporting] = useState<InvitationComment | null>(null);
   // Reactions changed here, by comment, shown until the refreshed page brings them back.
   const [reacted, setReacted] = useState<Record<string, CommentReaction[]>>({});
   const [reactedFor, setReactedFor] = useState(wall);
@@ -360,9 +367,19 @@ export function EventComments({
     setReacted((current) => ({ ...current, [comment.id]: result.reactions }));
   };
 
+  const commentActions = (comment: InvitationComment): RowAction[] => [
+    ...(comment.mine ? [] : [{ id: "report", label: "Report comment", icon: Flag }]),
+    ...(comment.mine || wall.canModerate
+      ? [{ id: "delete", label: "Delete comment", icon: Trash2, destructive: true }]
+      : []),
+  ];
+
   /** One comment or reply, without the replies under it. */
   const renderComment = (comment: InvitationComment) => (
-    <div className="flex gap-3">
+    // Reply, a reaction and the "…" show while the pointer or the keyboard
+    // is on the comment, and always on a touch screen (ON_HOVER), so a long
+    // wall reads as comments, not buttons.
+    <div className="group/row flex gap-3">
       <Avatar name={comment.mine ? "You" : comment.name} host={comment.fromHost} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -397,7 +414,10 @@ export function EventComments({
               type="button"
               aria-label={`Reply to ${comment.mine ? "your comment" : comment.name}`}
               onClick={() => setReplyingTo(comment.id)}
-              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2 text-sm font-medium text-tertiary hover:text-secondary max-sm:h-9"
+              className={cx(
+                "inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2 text-sm font-medium text-tertiary hover:text-secondary max-sm:h-9",
+                ON_HOVER,
+              )}
             >
               <Reply aria-hidden="true" className="size-4" />
               Reply
@@ -433,15 +453,14 @@ export function EventComments({
           ) : null)}
       </div>
       {/* Delete is in a "…" menu, so it isn't one stray click away.
-          It still asks first, in the comment. */}
-      {(comment.mine || wall.canModerate) && (
-        <RowActionsMenu
-          label={`More actions for the comment from ${comment.mine ? "you" : comment.name}`}
-          className="-mt-1 shrink-0"
-          actions={[{ id: "delete", label: "Delete comment", icon: Trash2, destructive: true }]}
-          onAction={() => setConfirming(comment.id)}
-        />
-      )}
+          It still asks first, in the comment. Everyone else's comments can
+          be reported from the same menu. */}
+      <RowActionsMenu
+        label={`More actions for the comment from ${comment.mine ? "you" : comment.name}`}
+        className={cx("-mt-1 shrink-0 aria-expanded:opacity-100", ON_HOVER)}
+        actions={commentActions(comment)}
+        onAction={(id) => (id === "report" ? setReporting(comment) : setConfirming(comment.id))}
+      />
     </div>
   );
 
@@ -529,6 +548,15 @@ export function EventComments({
         </ol>
       )}
       {!hasComments && <p className="text-sm text-tertiary">No comments yet.</p>}
+      {reporting && (
+        <ReportDialog
+          open
+          onOpenChange={(open) => !open && setReporting(null)}
+          target={{ kind: "comment", slug, token, commentId: reporting.id }}
+          name={reporting.name}
+          sendAction={reportAction}
+        />
+      )}
     </section>
   );
 }

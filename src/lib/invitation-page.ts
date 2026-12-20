@@ -553,6 +553,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
     wishLists: showGuestLists ? { lists: wishLists, waitingCount: waiting } : null,
     guestToken: linkGuest?.token ?? null,
     staleToken: Boolean(token) && !linkGuest,
+    viewerIsHost,
     // A guest's own calendar file has what they may see, like a hidden address.
     calendar: google
       ? { google, ics: `/e/${event.slug}/calendar${guest ? `?g=${encodeURIComponent(guest.token)}` : ""}` }

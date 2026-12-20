@@ -127,6 +127,7 @@ export function PublicProfile({
   sharePath,
   canSeeMore = false,
   followAction,
+  moreAction,
   publicNote = null,
   giftProfile = {},
   showBirthday = false,
@@ -161,6 +162,11 @@ export function PublicProfile({
    */
   canSeeMore?: boolean;
   followAction?: React.ReactNode;
+  /**
+   * The "…" at the top right of the band on someone else's profile, with
+   * Report and Block (ProfileActionsMenu).
+   */
+  moreAction?: React.ReactNode;
   /** What the person wrote for everyone who opens their profile. */
   publicNote?: string | null;
   /**
@@ -185,10 +191,12 @@ export function PublicProfile({
   return (
     <div style={listHeaderVars(header)}>
       <div className={cx(HEADER_BAND, "h-32 sm:h-44")}>
-        {isOwnProfile && (
+        {isOwnProfile ? (
           <div className="container mx-auto flex max-w-5xl justify-end px-4 pt-3">
             <ProfileHeaderPicker title={displayName} header={header} saveAction={saveHeaderAction} />
           </div>
+        ) : (
+          moreAction && <div className="container mx-auto flex max-w-5xl justify-end px-4 pt-2">{moreAction}</div>
         )}
       </div>
 

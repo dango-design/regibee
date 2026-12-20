@@ -6,6 +6,7 @@ import { EventInvitation, InvitationBackdrop } from "@/components/event-invitati
 import { SaveTheDateNotice } from "@/components/save-the-date-notice";
 import { RsvpForm } from "@/components/rsvp-form";
 import { PoweredByFooter } from "@/components/site-footer";
+import { ReportLink } from "@/components/report-dialog";
 import { SecretSantaCard } from "@/components/secret-santa-card";
 import { EventGroupGifts } from "@/components/event-group-gifts";
 import { EventComments } from "@/components/event-comments";
@@ -145,7 +146,10 @@ export default async function PublicEventPage({
         </EventInvitation>
       </main>
 
-      <PoweredByFooter solid={hasPictureBehind(eventDesign(page.event.design), page.event.image_url)} />
+      <PoweredByFooter
+        solid={hasPictureBehind(eventDesign(page.event.design), page.event.image_url)}
+        report={page.viewerIsHost ? null : <ReportLink target={{ kind: "event", slug: page.slug }} />}
+      />
     </InvitationBackdrop>
   );
 }

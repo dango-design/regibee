@@ -33,6 +33,7 @@ import { findSharedItem, itemShareMessage, itemSharePath, SHARED_ITEM_HEADING, S
 
 import { AccountPrompt } from "@/components/account-prompt";
 import { DesignedListGifts, ListAccentColors, ListPictureBehind, useListBackdrop, useListGround } from "@/components/designed-list";
+import { HeaderMenu } from "@/components/header-menu";
 import { Icon } from "@/components/icon";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { Notice } from "@/components/notice";
@@ -44,6 +45,7 @@ import { DesignedPublicListHero, PublicListHero } from "@/components/public-list
 import { GuestItemCard, type GuestItemActions } from "@/components/public-list/item-card";
 import { ListFilterButtons, ListFilterSheet, type FilterKind } from "@/components/public-list/list-filters";
 import { SuggestSheet } from "@/components/public-list/suggest-sheet";
+import { ReportSheet } from "@/components/report-sheet";
 import { TakenSheet } from "@/components/public-list/taken-sheet";
 import { Button, Card, EmptyState, Field, IconButton, LoadingState, ProgressBar, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
@@ -132,6 +134,7 @@ export default function PublicListScreen() {
   const [filterKind, setFilterKind] = useState<FilterKind>("price");
   const [choosingFilter, setChoosingFilter] = useState(false);
   const [bannerError, setBannerError] = useState<{ itemId: string; message: string } | null>(null);
+  const [reporting, setReporting] = useState(false);
 
   // The website's page for this list. From an invitation, the gift link, so
   // the web view knows who the guest is too.
@@ -419,9 +422,25 @@ export default function PublicListScreen() {
         options={{
           title: data.registry.title,
           ...updatingHeader(update, theme.textSecondary),
-          headerRight: () => <IconButton icon="share" accessibilityLabel="Share the list's link" onPress={share} />,
+          headerRight: () => (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <IconButton icon="share" accessibilityLabel="Share the list's link" onPress={share} />
+              {/* Report, rarely used, in a quiet "…" (the website's is in the footer). */}
+              {!data.viewerManages ? (
+                <HeaderMenu
+                  accessibilityLabel="More actions for this list"
+                  title={data.registry.title}
+                  color={theme.textTertiary}
+                  choices={[{ label: "Report", icon: "flag", onPress: () => setReporting(true) }]}
+                />
+              ) : null}
+            </View>
+          ),
         }}
       />
+      {!data.viewerManages ? (
+        <ReportSheet visible={reporting} onClose={() => setReporting(false)} target={{ kind: "list", slug: data.registry.slug }} />
+      ) : null}
       {/* A designed list's scene or photo. The scroll view is transparent then. */}
       <ListPictureBehind look={look} photoUrl={data.registry.photo_url} />
       <KeyboardScrollView

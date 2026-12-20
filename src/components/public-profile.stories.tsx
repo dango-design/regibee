@@ -2,11 +2,19 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, userEvent, within } from "storybook/test";
 import { FollowButton } from "./follow-button";
 import { PublicProfile } from "./public-profile";
+import { ProfileActionsMenu } from "./report-dialog";
+import { waitForAnimations } from "@/stories/settle";
 import { listHeader } from "@/lib/list-headers";
 import { PHONE_MODES } from "@/stories/viewports";
 import { leadsTo } from "@/stories/flows/flow-edges";
 
 const mockFollow = async () => ({ success: true });
+const mockReport = async () => ({ error: null });
+
+/** The "…" at the top right of someone else's profile, as the page passes it. */
+const moreAction = (canBlock: boolean) => (
+  <ProfileActionsMenu publicId="k7m2p9qx4t" name="Remi & Max" canBlock={canBlock} sendAction={mockReport} blockAction={mockFollow} />
+);
 
 const meta: Meta<typeof PublicProfile> = {
   title: "Components/PublicProfile",
@@ -63,6 +71,7 @@ type Story = StoryObj<typeof PublicProfile>;
 // carry a badge.
 export const WithRegistries: Story = {
   args: {
+    moreAction: moreAction(true),
     followAction: <FollowButton
         publicId="k7m2p9qx4t"
         name="Remi & Max"
@@ -182,6 +191,7 @@ export const VisitorNotFollowing: Story = {
   args: {
     registries: [],
     canSeeMore: true,
+    moreAction: moreAction(true),
     followAction: (
       <FollowButton
         publicId="k7m2p9qx4t"
@@ -248,4 +258,18 @@ export const FriendWithGiftProfile: Story = {
   },
   parameters: { chromatic: { modes: PHONE_MODES } },
   globals: { viewport: { value: "mobile1" } },
+};
+
+// The quiet "…" at the top right of the band holds Report, and Block for a
+// signed-in visitor.
+export const ReportAndBlockMenu: Story = {
+  args: { moreAction: moreAction(true) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "More actions for Remi & Max" }));
+    const body = within(canvasElement.ownerDocument.body);
+    await expect(await body.findByRole("menuitem", { name: "Report" })).toBeVisible();
+    await expect(body.getByRole("menuitem", { name: "Block" })).toBeVisible();
+    await waitForAnimations();
+  },
 };

@@ -10,7 +10,7 @@ Each file is in `.claude/rules/`. "Rules by area" in `CLAUDE.md` lists the secti
 
 - **Events:** `event-hosting.md`, `event-rsvps.md`, `event-guest-list.md`, `event-families-and-groups.md`, `event-messages-and-sends.md`, `event-sent-emails.md`, `event-invitation-design.md`, `event-planning.md`
 - **Lists and gifts:** `lists.md`, `gifts.md`, `gift-ideas.md`, `products.md`
-- **People and accounts:** `home-and-profiles.md`, `sign-in.md`, `emails.md`, `support-view.md`
+- **People and accounts:** `home-and-profiles.md`, `sign-in.md`, `emails.md`, `support-view.md`, `reports.md`
 - **Website:** `website-ui.md`, `search-engines.md`, `analytics.md`
 - **Phone app and extension:** `mobile-app.md`, `browser-extension.md`
 - **Tests:** `visual-tests.md`, `end-to-end-tests.md`
