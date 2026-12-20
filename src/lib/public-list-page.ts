@@ -29,6 +29,7 @@ import {
 } from "@/lib/events-server";
 import { exchangeKind } from "@/lib/events";
 import { isUuid } from "@/lib/extension";
+import { loadListSights, loadMyGiftSights } from "@/lib/gift-sight-server";
 import { verifyBuyerLink } from "@/lib/buyer-link";
 import { renamedList } from "@/lib/list-links";
 import type { PaymentMethods, RegistrySettings, RegistryType } from "@/lib/types";
@@ -196,10 +197,12 @@ async function loadGuestPrefill(
   eventTitle: string | null;
   /** The guest, when this list is part of their event. */
   guest: EventGuestContext | null;
+  /** Their row on the event's guest list, which a gift they give here is saved with. */
+  guestId: string | null;
   /** The guest's own invitation, to link back to. */
   fromEvent: { title: string; href: string } | null;
 }> {
-  const none = { prefill: null, santaFor: null, eventTitle: null, guest: null, fromEvent: null };
+  const none = { prefill: null, santaFor: null, eventTitle: null, guest: null, guestId: null, fromEvent: null };
   try {
     const guest = eventLink
       ? await eventGuestFromToken(eventLink.event, eventLink.token, [registry.id])
@@ -246,6 +249,7 @@ async function loadGuestPrefill(
       santaFor: isSanta ? guest.santa?.gifteeName || null : null,
       eventTitle,
       guest: isSanta ? null : guest,
+      guestId: guest.guestId,
       fromEvent,
     };
   } catch (err) {
@@ -384,7 +388,7 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     { data: categories },
     { data: items },
     { data: cashFunds },
-    { prefill: guestPrefill, santaFor, eventTitle: guestEventTitle, guest: eventGuest, fromEvent },
+    { prefill: guestPrefill, santaFor, eventTitle: guestEventTitle, guest: eventGuest, guestId: eventGuestId, fromEvent },
     viewerManages,
     giftProfile,
     listEvents,
@@ -598,6 +602,7 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     { data: buyerFundPurchases },
     { data: openReservations },
     fellowGuests,
+    sights,
   ] = await Promise.all([
     // How many times each parent-purchased item has been covered
     parentPurchasedIds.length > 0
@@ -626,6 +631,12 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
           .not("reserved_until", "is", null)
       : noRows,
     loadFellowGuestClaims(registry, eventGuest, viewer?.id ?? null, allItems.map((i) => i.id)),
+    loadListSights({
+      list: registry,
+      itemIds: allItems.map((i) => i.id),
+      eventGuestId,
+      secret: Boolean(guestPrefill?.secretGiver),
+    }),
   ]);
 
   const coverCounts: Record<string, number> = {};
@@ -695,6 +706,11 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     const open = revealed.filter((p) => isOpenReservation(p));
     if (open.length > 0) reservedCounts[item.id] = coveredQuantity(open);
   }
+  // What the owner sees of the guest's own gifts, which may have been revealed
+  // since.
+  const myGiftSights = await loadMyGiftSights(
+    Object.fromEntries(Object.entries(myItemGifts).map(([itemId, gift]) => [itemId, gift.purchaseId])),
+  );
   const giftsRevealed = [...revealedOnItems.values(), ...revealedOnFunds.values()].some((gifts) => gifts.length > 0);
 
   const savedDesign = listDesign(registry.settings);
@@ -738,6 +754,8 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     hiddenByExchange: hiddenByRegibee(registry.settings) === "exchange",
     hiddenByEvent: hiddenByRegibee(registry.settings) === "event",
     giftVisibility: giftVisibility(registry.settings),
+    giftSight: sights.list,
+    itemSights: { ...sights.items, ...myGiftSights },
     giftsRevealed: hideStatus && giftsRevealed,
     categories: allCategories,
     items: shownItems,

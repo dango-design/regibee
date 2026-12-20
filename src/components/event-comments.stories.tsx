@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent, within } from "storybook/test";
 import { EventComments } from "./event-comments";
+import { waitForAnimations } from "@/stories/settle";
 import { buildFeed, toggleReaction, type InvitationComment, type InvitationComments } from "@/lib/event-guest-list";
 
 const comments: InvitationComment[] = [
@@ -101,7 +102,9 @@ export const AddAReaction: Story = {
     // Their own comment takes reactions too.
     const ownComment = canvas.getByText("I'll bring the cake!").parentElement!;
     await expect(within(ownComment).getByRole("button", { name: "Nessa reacted with 😂" })).toBeVisible();
-    await expect(within(ownComment).getByRole("button", { name: "Add a reaction" })).toBeVisible();
+    // It shows while the pointer or the keyboard is on the comment, so it's
+    // there but see-through until then.
+    await expect(within(ownComment).getByRole("button", { name: "Add a reaction" })).toBeInTheDocument();
   },
 };
 
@@ -172,5 +175,22 @@ export const Replying: Story = {
     const replies = await canvas.findByRole("list", { name: "Replies to Elphaba" });
     await expect(within(replies).getByText("I have room for two.")).toBeVisible();
     await expect(canvas.queryByRole("textbox", { name: "Reply to Elphaba" })).toBeNull();
+  },
+};
+
+/** Everyone else's comments have Report comment in their "…" menu. It opens the report form. */
+export const ReportComment: Story = {
+  args: {
+    reportAction: fn(async () => ({ error: null })),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "More actions for the comment from Elphaba" }));
+    const body = within(canvasElement.ownerDocument.body);
+    await body.findByRole("menuitem", { name: "Report comment" });
+    await waitForAnimations();
+    await userEvent.click(body.getByRole("menuitem", { name: "Report comment" }));
+    await expect(await body.findByRole("dialog", { name: "Report comment" })).toBeVisible();
+    await expect(body.getByText("Elphaba won't be told.")).toBeVisible();
   },
 };

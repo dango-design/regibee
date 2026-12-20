@@ -100,6 +100,11 @@ export function linkIn(email: ReceivedEmail, pattern: RegExp): string {
   return found[0];
 }
 
+/** The email's words, without its tags. */
+export function wordsOf(email: ReceivedEmail): string {
+  return decodeEntities(email.html.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+}
+
 /**
  * Where the link with these words goes. A test that follows an email uses
  * this instead of linkIn when it can: linkIn finds the address it expects

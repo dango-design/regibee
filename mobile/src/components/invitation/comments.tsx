@@ -7,7 +7,9 @@
 //
 // It sends the website's own server actions, eventComments.postEventComment
 // (with `replyTo` for a reply), deleteEventComment and toggleCommentReaction. A guest passes their token. A
-// host passes none and is found by their account.
+// host passes none and is found by their account. Everyone else's comments
+// can be reported from their "…" menu (ReportSheet). A phone has no pointer
+// to hover with, so the menu and Reply always show, in gray.
 
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -28,6 +30,7 @@ import {
 } from "@shared/event-guest-list";
 
 import { HeaderMenu } from "@/components/header-menu";
+import { ReportSheet } from "@/components/report-sheet";
 import { Icon } from "@/components/icon";
 import { Button, Field, haptic, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
@@ -75,6 +78,7 @@ export function CommentWall({
   const [deleted, setDeleted] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState<string | null>(null);
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
+  const [reporting, setReporting] = useState<InvitationComment | null>(null);
   // Reactions changed here, by comment, shown until the reloaded page brings them back.
   const [reacted, setReacted] = useState<Record<string, CommentReaction[]>>({});
   const [reactedFor, setReactedFor] = useState(wall);
@@ -275,15 +279,20 @@ export function CommentWall({
           ) : null}
         </View>
         {/* Delete is in a "…" menu, as on the website, so it isn't one
-            stray tap away. It still asks first, in the comment. */}
-        {comment.mine || wall.canModerate ? (
-          <HeaderMenu
-            size="small"
-            accessibilityLabel={`More actions for the comment from ${comment.mine ? "you" : name}`}
-            title="Comment"
-            choices={[{ label: "Delete comment", icon: "trash", destructive: true, onPress: () => setConfirming(comment.id) }]}
-          />
-        ) : null}
+            stray tap away. It still asks first, in the comment. Everyone
+            else's comments can be reported from it. */}
+        <HeaderMenu
+          size="small"
+          color={theme.textTertiary}
+          accessibilityLabel={`More actions for the comment from ${comment.mine ? "you" : name}`}
+          title="Comment"
+          choices={[
+            ...(comment.mine ? [] : [{ label: "Report comment", icon: "flag" as const, onPress: () => setReporting(comment) }]),
+            ...(comment.mine || wall.canModerate
+              ? [{ label: "Delete comment", icon: "trash" as const, destructive: true, onPress: () => setConfirming(comment.id) }]
+              : []),
+          ]}
+        />
       </View>
     );
   };
@@ -360,6 +369,14 @@ export function CommentWall({
         <Text variant="footnote" tone="tertiary">
           No comments yet.
         </Text>
+      ) : null}
+      {reporting ? (
+        <ReportSheet
+          visible
+          onClose={() => setReporting(null)}
+          target={{ kind: "comment", slug, token, commentId: reporting.id }}
+          name={reporting.name}
+        />
       ) : null}
     </View>
   );

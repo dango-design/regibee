@@ -20,7 +20,8 @@ import { Modal, Platform, Pressable, StatusBar, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NO_CONFIRMATION_EMAIL } from "@shared/account-levels";
-import { DEFAULT_GIFT_HOLD_HOURS, SECRET_GIVER_NAME, formatReservedUntil, holdLength, type MyItemGift } from "@shared/gifts";
+import { giftSightText } from "@shared/gift-sight";
+import { DEFAULT_GIFT_HOLD_HOURS, formatReservedUntil, holdLength, type MyItemGift } from "@shared/gifts";
 import { ADDRESS_REQUEST_WORDS } from "@shared/address-requests";
 import type { PublicListItem, PublicListPageData } from "@shared/public-list-page-types";
 
@@ -123,8 +124,10 @@ export function GiftSheet({
   const canAsk = Boolean(page.canAskForAddress) && !prefill?.secretGiver;
 
   const parentName = page.parentName;
-  // Who the owners see the gift is from.
-  const fromWhom = prefill?.secretGiver ? SECRET_GIVER_NAME : "you";
+  // What the owner sees of the gift, and who it's from.
+  // An older server doesn't say, so the sheet leaves the sentence out.
+  const giftSight = page.itemSights?.[item.id] ?? page.giftSight;
+  const sight = giftSight ? giftSightText(parentName, giftSight) : null;
   const remaining = item.quantity_needed - item.quantity_fulfilled;
   const { shopName, registryStoreName } = shop;
   const holdTime = holdLength(page.giftHoldHours ?? DEFAULT_GIFT_HOLD_HOURS);
@@ -391,8 +394,8 @@ export function GiftSheet({
       <>
         <Text variant="callout" tone="secondary">
           {item.external_url
-            ? `Buy it at the store, then come back to let ${midSentence(parentName)} know.`
-            : `Buy it anywhere you like, then let ${midSentence(parentName)} know it's from ${fromWhom}.`}
+            ? "Buy it at the store, then come back to let us know."
+            : "Buy it anywhere you like, then let us know."}
         </Text>
         <ItemPanel item={item} shop={shop} showShop />
         {renderShippingBlock(true)}
@@ -464,7 +467,7 @@ export function GiftSheet({
     content = (
       <>
         <Text variant="callout" tone="secondary">
-          Let {midSentence(parentName)} know so nobody else buys a duplicate.
+          Let us know so nobody else buys a duplicate.
         </Text>
         <CompactItemStrip item={item} shop={shop} />
         <View style={{ gap: spacing.sm }}>
@@ -475,7 +478,7 @@ export function GiftSheet({
       </>
     );
   } else if (step === "reserve" || step === "already") {
-    title = step === "reserve" ? `Reserve the ${item.title}` : `Tell ${midSentence(parentName)} you bought it`;
+    title = step === "reserve" ? `Reserve the ${item.title}` : "Let us know you bought it";
     content = (
       <>
         <Text variant="callout" tone="secondary">
@@ -483,7 +486,7 @@ export function GiftSheet({
             ? !registryStoreName && !address && listHasAddress
               ? `We'll hold it for you for ${holdTime} and show you ${midSentence(parentName)}'s shipping address.`
               : `We'll hold it for you for ${holdTime} so nobody else buys it.`
-            : `They'll see it's from ${fromWhom}.`}
+            : sight}
         </Text>
         <CompactItemStrip item={item} shop={shop} />
         <Field label="Your Name" value={name} onChangeText={setName} placeholder="Alex Kim" autoComplete="name" textContentType="name" returnKeyType="next" />
@@ -577,9 +580,11 @@ export function GiftSheet({
     title = `Did you buy the ${item.title}?`;
     content = (
       <>
-        <Text variant="callout" tone="secondary">
-          {parentName} will see it&apos;s from {fromWhom}.
-        </Text>
+        {sight ? (
+          <Text variant="callout" tone="secondary">
+            {sight}
+          </Text>
+        ) : null}
         <CompactItemStrip item={item} shop={shop} />
         {errorLine}
         <Button title="Yes, I bought it" loading={confirm.isPending} onPress={markBought} />
@@ -612,8 +617,7 @@ export function GiftSheet({
           <Image source={require("@/assets/images/panda.png")} style={{ width: 96, height: 110 }} contentFit="contain" accessibilityIgnoresInvertColors />
         </View>
         <Text variant="callout" tone="secondary" style={{ textAlign: "center" }}>
-          {parentName} will see the {item.title} is from {fromWhom}.{" "}
-          {emailSkipped ? NO_CONFIRMATION_EMAIL : "We emailed you a copy. ❤️"}
+          {sight} {emailSkipped ? NO_CONFIRMATION_EMAIL : "We emailed you a copy. ❤️"}
         </Text>
         <Button title="Done" onPress={onClose} />
         {/* Signed out: a free account keeps track of this gift. A secret
@@ -647,7 +651,7 @@ export function GiftSheet({
       <>
         <Text variant="callout" tone="secondary">
           You&apos;re giving the {item.title}
-          {gift && gift.quantity > 1 ? ` (×${gift.quantity})` : ""}. {parentName} can see it&apos;s from {fromWhom}.
+          {gift && gift.quantity > 1 ? ` (×${gift.quantity})` : ""}. {sight}
         </Text>
         <ItemPanel item={item} shop={shop} showShop={false} />
         <SeeAtStoreButton item={item} shop={shop} />

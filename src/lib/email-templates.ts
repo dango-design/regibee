@@ -14,6 +14,7 @@
 import { answerLabel } from "@/lib/rsvp-questions";
 import { formatPrice } from "@/lib/money";
 import { formatBirthdayDate } from "@/lib/gift-profile";
+import { giftSightText, type GiftSight } from "@/lib/gift-sight";
 import { holdLength } from "@/lib/gifts";
 import { paymentNote, paypalPayUrl, venmoPayUrl } from "@/lib/payment-links";
 import { midSentence } from "@/lib/registry-copy";
@@ -131,7 +132,7 @@ export function itemReservedBuyerHtml(opts: {
   const buyLabel = opts.storeName ? `Shop at ${opts.storeName}` : "Shop now";
 
   return emailLayout({
-    preheader: `Buy it, then tell ${midSentence(opts.parentName)} it's from you.`,
+    preheader: "Once you've bought it, let us know.",
     eyebrow: opts.registryTitle,
     heading: `Reserved for you for ${holdLength(opts.holdHours)}`,
     body: `
@@ -144,7 +145,7 @@ export function itemReservedBuyerHtml(opts: {
       ${registryStoreLine(opts.parentName, opts.registryStoreName)}
       ${addressBlock(opts.shippingAddress)}
       ${opts.shopUrl ? emailButton(opts.shopUrl, buyLabel) : ""}
-      <p>When you've bought it, tell ${escapeHtml(midSentence(opts.parentName))} so they know it's from you.</p>
+      <p>Once you've bought it, let us know, so nobody else buys it too.</p>
       ${emailLinks([
         { href: opts.confirmUrl, label: "I bought it" },
         { href: opts.releaseUrl, label: "Cancel reservation" },
@@ -175,7 +176,7 @@ export function itemReservationReminderBuyerHtml(opts: {
   const hours = opts.hoursLeft === 1 ? "about an hour" : `about ${opts.hoursLeft} hours`;
 
   return emailLayout({
-    preheader: `Already bought it? Tell ${midSentence(opts.parentName)} so they know it's from you.`,
+    preheader: "Already bought it? Let us know, so nobody else buys it too.",
     eyebrow: opts.registryTitle,
     heading: `Your reservation ends in ${hours}`,
     body: `
@@ -188,7 +189,7 @@ export function itemReservationReminderBuyerHtml(opts: {
       ${registryStoreLine(opts.parentName, opts.registryStoreName)}
       ${addressBlock(opts.shippingAddress)}
       ${opts.shopUrl ? emailButton(opts.shopUrl, buyLabel) : ""}
-      <p>Already bought it? Tell ${escapeHtml(midSentence(opts.parentName))} so they know it's from you.</p>
+      <p>Already bought it? Let us know, so nobody else buys it too.</p>
       ${emailLinks([
         { href: opts.confirmUrl, label: "I bought it" },
         { href: opts.releaseUrl, label: "Cancel reservation" },
@@ -245,19 +246,23 @@ export function itemGivenBuyerHtml(opts: {
   itemTitle: string;
   quantity: number;
   parentName: string;
+  /** What the owner sees of the gift. Null leaves the line out. */
+  sight: GiftSight | null;
   registryTitle: string;
   itemImageUrl?: string | null;
   registryUrl?: string;
   undoUrl?: string;
   accountOffer?: EmailAccountOffer | null;
 }): string {
+  const sight = opts.sight && giftSightText(opts.parentName, opts.sight);
+
   return emailLayout({
-    preheader: `${opts.parentName} will see it's from you.`,
+    preheader: sight ?? `From ${opts.registryTitle}.`,
     eyebrow: opts.registryTitle,
     heading: "Thanks for your gift!",
     body: `
       ${emailItemCard({ title: opts.itemTitle, imageUrl: opts.itemImageUrl, details: itemDetails({ quantity: opts.quantity }) })}
-      <p>${escapeHtml(opts.parentName)} will see it's from you, and will really appreciate it.</p>
+      ${sight ? `<p>${escapeHtml(sight)}</p>` : ""}
       ${opts.registryUrl ? emailButton(opts.registryUrl, "See the list") : ""}
       ${emailLinks([{ href: opts.undoUrl, label: "Undo this gift" }])}
       ${accountOfferLine(opts.accountOffer)}`,
@@ -277,19 +282,23 @@ export function itemCoveredBuyerHtml(opts: {
   /** Price times quantity. Null when the item has no price. */
   amount: number | null;
   parentName: string;
+  /** What the owner sees of the gift. Null leaves the line out. */
+  sight: GiftSight | null;
   registryTitle: string;
   itemImageUrl?: string | null;
   registryUrl?: string;
   undoUrl?: string;
   accountOffer?: EmailAccountOffer | null;
 }): string {
+  const sight = opts.sight && giftSightText(opts.parentName, opts.sight, { paid: true });
+
   return emailLayout({
-    preheader: `${opts.parentName} will see it's from you.`,
+    preheader: sight ?? `From ${opts.registryTitle}.`,
     eyebrow: opts.registryTitle,
     heading: `Thanks for gifting the ${opts.itemTitle}!`,
     body: `
       ${emailItemCard({ title: opts.itemTitle, imageUrl: opts.itemImageUrl, details: itemDetails({ quantity: opts.quantity }) })}
-      <p>You covered the cost of the ${escapeHtml(opts.itemTitle)}, which makes this your gift. ${escapeHtml(opts.parentName)} will see it's from you. Thank you!</p>
+      <p>You covered the cost of the ${escapeHtml(opts.itemTitle)}, which makes this your gift.${sight ? ` ${escapeHtml(sight)}` : ""}</p>
       ${opts.registryUrl ? emailButton(opts.registryUrl, "See the list") : ""}
       ${emailLinks([{ href: opts.undoUrl, label: "Undo this gift" }])}
       <p style="${EMAIL_SMALL_STYLE}">Didn't send it after all? Undo the gift, and it goes back on the list.</p>
@@ -304,17 +313,21 @@ export function cashFundContributionBuyerHtml(opts: {
   fundTitle: string;
   amount: number;
   parentName: string;
+  /** What the owner sees of the gift. Null leaves the line out. */
+  sight: GiftSight | null;
   registryTitle: string;
   paymentMethods?: { venmo?: string; paypal?: string; zelle?: string };
   registryUrl?: string;
   accountOffer?: EmailAccountOffer | null;
 }): string {
+  const sight = opts.sight && giftSightText(opts.parentName, opts.sight, { paid: true });
+
   return emailLayout({
-    preheader: `${opts.parentName} will see it's from you.`,
+    preheader: sight ?? `From ${opts.registryTitle}.`,
     eyebrow: opts.registryTitle,
     heading: `Thanks for giving ${formatPrice(opts.amount)}!`,
     body: `
-      <p>Your gift goes to <strong>${escapeHtml(opts.fundTitle)}</strong>. ${escapeHtml(opts.parentName)} will really appreciate it.</p>
+      <p>Your gift goes to <strong>${escapeHtml(opts.fundTitle)}</strong>.${sight ? ` ${escapeHtml(sight)}` : ""}</p>
       ${formatPaymentBlock(opts.paymentMethods, { amount: opts.amount, title: opts.fundTitle })}
       ${opts.registryUrl ? emailButton(opts.registryUrl, "See the list") : ""}
       ${accountOfferLine(opts.accountOffer)}`,
@@ -1618,5 +1631,43 @@ export function thanksReminderHtml(opts: {
       ${opts.gifts.map(giftSummaryRow).join("\n")}
       ${emailButton(opts.listUrl, "See your gifts")}`,
     footer: `You're getting this because you manage ${escapeHtml(opts.registryTitle)} on Regibee. ${emailLink(opts.settingsUrl, "Turn off gift emails")}`,
+  });
+}
+
+/**
+ * Sent to the support team when someone reports a profile, a comment, an
+ * invitation or a list (src/lib/actions/reports.ts). It says what was
+ * reported, why and what it said when it was reported, and never who the
+ * reporter is: their account shows on the support page, and a reply goes to
+ * them when they were signed in.
+ */
+export function reportReceivedHtml(opts: {
+  /** "a comment", "a profile" and so on. */
+  what: string;
+  reason: string;
+  note: string | null;
+  /** The person's name, the list's or event's title, and the comment's words, when there are any. */
+  facts: { label: string; value: string }[];
+  reportsUrl: string;
+  /** The reporter was signed in, so a reply reaches them. */
+  canReply: boolean;
+}): string {
+  const rows = [{ label: "Reason", value: opts.reason }, ...(opts.note ? [{ label: "Note", value: opts.note }] : []), ...opts.facts]
+    .map(
+      (row) =>
+        `<tr><td style="padding:4px 16px 4px 0;vertical-align:top;color:${EMAIL_MUTED};white-space:nowrap;">${escapeHtml(row.label)}</td><td style="padding:4px 0;vertical-align:top;">${multiline(row.value)}</td></tr>`,
+    )
+    .join("\n");
+  return emailLayout({
+    preheader: `${opts.reason}${opts.note ? `: ${opts.note.slice(0, 80)}` : ""}`,
+    heading: `Someone reported ${opts.what}`,
+    body: `
+      <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 20px;">
+      ${rows}
+      </table>
+      ${emailButton(opts.reportsUrl, "See the report")}`,
+    footer: opts.canReply
+      ? "Reply to this email to write to the person who sent the report."
+      : "The person who sent this report wasn't signed in, so there's nobody to reply to.",
   });
 }

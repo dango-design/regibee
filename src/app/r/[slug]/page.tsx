@@ -9,6 +9,7 @@ import { listForOldLink } from "@/lib/list-links";
 import type { Metadata } from "next";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { PoweredByFooter } from "@/components/site-footer";
+import { ReportLink } from "@/components/report-dialog";
 import { SuggestItemDialog } from "@/components/suggest-item-dialog";
 import { PublicRegistryGrid } from "@/components/public-registry-grid";
 import { GuestListLayout } from "@/components/guest-list-layout";
@@ -21,6 +22,7 @@ import { DEFAULT_GIFT_HOLD_HOURS, SECRET_GIVER_NAME, isGiftLinkStep } from "@/li
 import { ReservationsHiddenNotice } from "@/components/reservations-hidden-notice";
 import { FellowGuestsNotice } from "@/components/fellow-guests-notice";
 import type { OpenGift } from "@/components/reserve-item-dialog";
+import { GiftSightProvider } from "@/components/gift-sight-context";
 import { GuestPrefillProvider } from "@/components/guest-prefill-context";
 import { AccountOfferProvider } from "@/components/account-prompt";
 import { AddressAskProvider } from "@/components/address-ask";
@@ -217,48 +219,50 @@ export default async function PublicRegistryPage({
         {/* Signed out: a gift's thank-you, and the page once the guest
             has given, offer a free account (src/components/account-prompt.tsx). */}
         <AccountOfferProvider returnTo={page.signedIn ? null : `/r/${registry.slug}`}>
-          <AddressAskProvider slug={page.canAskForAddress ? registry.slug : null}>
-            <PublicRegistryGrid
-              items={page.items}
-              categories={allCategories}
-              cashFunds={page.cashFunds}
-              fundsPosition={page.fundsPosition}
-              parentName={parentName}
-              paymentMethods={page.paymentMethods ?? undefined}
-              shippingAddress={page.shippingAddress ?? undefined}
-              hasShippingAddress={page.hasShippingAddress}
-              giftHold={{ listId: page.registry.id, hours: page.giftHoldHours ?? DEFAULT_GIFT_HOLD_HOURS }}
-              myGifts={page.myGifts}
-              myItemGifts={page.myItemGifts}
-              reservedCounts={page.reservedCounts}
-              claims={fellowGuests?.claims}
-              openGift={openGift}
-              coverCounts={page.coverCounts}
-              selfPurchasedLabel={page.selfPurchasedLabel}
-              coverFlavor={page.coverFlavor}
-              coverAction={page.coverAction}
-              linkedStores={page.linkedStores}
-              showStoreRegistries={page.showStoreRegistries}
-              groupGifts={
-                page.groupGifts
-                  ? {
-                      registryId: registry.id,
-                      signedIn: page.signedIn,
-                      returnTo: `/r/${slug}`,
-                      mine: page.groupGifts.mine,
-                      eventTitle: page.groupGifts.eventTitle,
-                    }
-                  : undefined
-              }
-              suggestButton={
-                <SuggestItemDialog registryId={registry.id} />
-              }
-              // A private list's link opens only for its managers, so its
-              // items get no links to send anyone (src/lib/item-share.ts).
-              itemShare={page.shareable ? { slug: registry.slug, listTitle: registry.title } : undefined}
-              sharedItemId={sharedItemParam(itemParam)}
-            />
-          </AddressAskProvider>
+          <GiftSightProvider value={{ list: page.giftSight ?? null, items: page.itemSights ?? {} }}>
+            <AddressAskProvider slug={page.canAskForAddress ? registry.slug : null}>
+              <PublicRegistryGrid
+                items={page.items}
+                categories={allCategories}
+                cashFunds={page.cashFunds}
+                fundsPosition={page.fundsPosition}
+                parentName={parentName}
+                paymentMethods={page.paymentMethods ?? undefined}
+                shippingAddress={page.shippingAddress ?? undefined}
+                hasShippingAddress={page.hasShippingAddress}
+                giftHold={{ listId: page.registry.id, hours: page.giftHoldHours ?? DEFAULT_GIFT_HOLD_HOURS }}
+                myGifts={page.myGifts}
+                myItemGifts={page.myItemGifts}
+                reservedCounts={page.reservedCounts}
+                claims={fellowGuests?.claims}
+                openGift={openGift}
+                coverCounts={page.coverCounts}
+                selfPurchasedLabel={page.selfPurchasedLabel}
+                coverFlavor={page.coverFlavor}
+                coverAction={page.coverAction}
+                linkedStores={page.linkedStores}
+                showStoreRegistries={page.showStoreRegistries}
+                groupGifts={
+                  page.groupGifts
+                    ? {
+                        registryId: registry.id,
+                        signedIn: page.signedIn,
+                        returnTo: `/r/${slug}`,
+                        mine: page.groupGifts.mine,
+                        eventTitle: page.groupGifts.eventTitle,
+                      }
+                    : undefined
+                }
+                suggestButton={
+                  <SuggestItemDialog registryId={registry.id} />
+                }
+                // A private list's link opens only for its managers, so its
+                // items get no links to send anyone (src/lib/item-share.ts).
+                itemShare={page.shareable ? { slug: registry.slug, listTitle: registry.title } : undefined}
+                sharedItemId={sharedItemParam(itemParam)}
+              />
+            </AddressAskProvider>
+          </GiftSightProvider>
         </AccountOfferProvider>
       </GuestPrefillProvider>
     </>
@@ -338,7 +342,7 @@ export default async function PublicRegistryPage({
         </GuestListLayout>
       </div>
 
-      <PoweredByFooter />
+      <PoweredByFooter report={page.viewerManages ? null : <ReportLink target={{ kind: "list", slug: registry.slug }} />} />
 
       <ScrollToTop />
     </div>

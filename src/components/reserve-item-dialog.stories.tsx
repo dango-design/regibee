@@ -4,6 +4,7 @@ import { ReserveItemDialog, type GiftActions } from "./reserve-item-dialog";
 import type { MyItemGift } from "@/lib/gifts";
 import { leadsTo } from "@/stories/flows/flow-edges";
 import { AccountOfferProvider } from "./account-prompt";
+import { GiftSightProvider } from "./gift-sight-context";
 import { AddressAskProvider } from "./address-ask";
 import { ACCOUNT_PROMPT_CLOSED_KEY } from "@/lib/account-prompt";
 
@@ -333,6 +334,23 @@ export const Confirm: Story = {
   ),
   play: async () => {
     await screen.findByRole("dialog");
+  },
+};
+
+// The list hides gifts from its owner until after the guest's event.
+export const ConfirmHidden: Story = {
+  args: { item: soundMachine, gift: reserved, initialStep: "confirm", parentName: "Maya" },
+  decorators: [
+    (Story) => (
+      <GiftSightProvider
+        value={{ list: { visibility: "hidden", eventTitle: "Maya's 30th Birthday", secret: false }, items: {} }}
+      >
+        <Story />
+      </GiftSightProvider>
+    ),
+  ],
+  play: async () => {
+    await screen.findByText(/won't see your gift until the day after Maya's 30th Birthday/);
   },
 };
 

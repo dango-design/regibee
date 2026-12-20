@@ -18,7 +18,7 @@ import {
   uniqueEmail,
   waitForReact,
 } from "./fixtures";
-import { emailsTo, linkIn, waitForEmail } from "./mailbox";
+import { emailsTo, linkIn, waitForEmail, wordsOf } from "./mailbox";
 import { localSupabase } from "./local-supabase";
 
 async function settingsOf(registryId: string) {
@@ -69,6 +69,12 @@ test("a wishlist added to a gift exchange hides reservations from its owner only
   await waitForReact(bought);
   await bought.click();
   await expect(guestPage.getByRole("dialog").getByRole("heading", { name: "Thank you!" })).toBeVisible();
+
+  // Her own email doesn't say Maya can see it. She came from the list's own
+  // link, so it doesn't name the event.
+  const confirmed = await waitForEmail(guestEmail, `Your gift is confirmed — "${item.title}"`);
+  expect(wordsOf(confirmed)).toContain("It's a surprise for now. Maya won't see your gift yet.");
+  expect(confirmed.html).not.toContain("Family Secret Santa");
 
   // Sam, the co-manager, hears about it. Maya doesn't.
   await waitForEmail(sam.email, `🎁 Glinda Guest bought "${item.title}"`);

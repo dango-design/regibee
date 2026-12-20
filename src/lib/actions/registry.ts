@@ -40,6 +40,7 @@ import {
   type RetailerRegistry,
 } from "@/lib/retailers";
 import { giftShownToManager } from "@/lib/gift-shown-server";
+import { loadGiftSight } from "@/lib/gift-sight-server";
 import { isUuid } from "@/lib/extension";
 import { gtinChange, normalizeGtin } from "@/lib/gtin";
 import { giftArtColumn } from "@/lib/gift-art";
@@ -2160,6 +2161,11 @@ export async function contributeToCashFund(formData: FormData) {
         });
         if (buyerEmail && registryInfo) {
           const registryUrl = buildBuyerRegistryUrl({ siteUrl, slug: registryInfo.slug, buyerEmail });
+          // Saved by recordEventGuestOnGift when the guest came from an invitation.
+          const { data: gift } = data
+            ? await supabaseAdmin.from("purchases").select("event_guest_id").eq("id", data as string).maybeSingle()
+            : { data: null };
+          const eventGuestId = (gift?.event_guest_id as string | null | undefined) ?? null;
           await confirmCashFundContribution({
             allow: takenAllowance(confirmed),
             buyerEmail,
@@ -2167,6 +2173,7 @@ export async function contributeToCashFund(formData: FormData) {
             fundTitle: fund.title,
             amount,
             parentName: registryInfo.parentName,
+            sight: await loadGiftSight({ listIds: [fund.registry_id], eventGuestId, secret: hideGiver }),
             registryTitle: registryInfo.registryTitle,
             paymentMethods: registryInfo.paymentMethods,
             registryUrl,

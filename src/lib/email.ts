@@ -10,6 +10,7 @@ import type { PushKind } from "./push-log";
 import { sendPush } from "./push-server";
 import { supabaseAdmin } from "./supabase-admin";
 import { formatPrice } from "./money";
+import type { GiftSight } from "./gift-sight";
 import { SECRET_GIVER_NAME, giftStatusHiddenFrom, holdLength, reservationsHiddenFrom } from "./gifts";
 import { listsForItems } from "./list-items";
 import {
@@ -449,6 +450,7 @@ export async function confirmCashFundContribution(opts: {
   fundTitle: string;
   amount: number;
   parentName: string;
+  sight: GiftSight | null;
   registryTitle: string;
   paymentMethods?: { venmo?: string; paypal?: string; zelle?: string };
   registryUrl?: string;
