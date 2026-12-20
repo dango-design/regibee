@@ -7,13 +7,20 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { SegmentedControl } from "@/components/segmented-control";
 import { cx } from "@/lib/utils/cx";
-import type { EventPlan, Headcount, PersonKey, PlanSignupRow, Supply, Todo, VenueOption } from "@/lib/event-planning";
+import { planPeople, shortName, type EventPlan, type Headcount, type PersonKey, type PlanSignupRow, type Supply, type Todo, type VenueOption } from "@/lib/event-planning";
+import { initialsFor } from "@/lib/initials";
 import type { ReadyChoices, ReadyPlanKind } from "@/lib/ready-plan";
 import type { PhotoUploadResult } from "@/lib/upload-registry-photo";
 
-export type PlanSection = "setup" | "summary" | "theme" | "place" | "todos" | "supplies" | "schedule" | "sheet" | "costs";
+export type PlanSection = "setup" | "summary" | "theme" | "place" | "todos" | "supplies" | "activities" | "schedule" | "sheet" | "costs";
+
+/** A row on one of the parts, like a to-do, for a link back to it. */
+export interface PlanSpot {
+  section: PlanSection;
+  id: string;
+  label: string;
+}
 
 export interface PlanContextValue {
   /** The plan with its dates and times worked out from the party's (planOnDay). */
@@ -39,17 +46,22 @@ export interface PlanContextValue {
   eventDate: string | null;
   /** When the party starts, HH:MM. */
   startTime: string | null;
+  /** When the party ends, HH:MM, or null. */
+  endTime: string | null;
   signupRows: PlanSignupRow[];
   /** The event's title, and when it is in words, for the day-of sheet. */
   eventName: string;
   eventWhen: string | null;
   /** False for the support team, who look but don't copy anything out. */
   canShare: boolean;
-  /** Opens another part of the tab, and a row on it when given, like a supply's to-do. */
-  go: (section: PlanSection, rowId?: string) => void;
+  /** Opens another part of the tab, and a row on it when given, like a supply's to-do. `from` is the row the link is on. */
+  go: (section: PlanSection, rowId?: string, from?: PlanSpot) => void;
   /** The row `go` asked for. Its list opens it, then calls `clearOpened`. */
   opened: string | null;
   clearOpened: () => void;
+  /** The row a link just opened, and the row it came from. The row marks itself, then calls `clearArrival`. */
+  arrival: { id: string; from: PlanSpot | null } | null;
+  clearArrival: () => void;
   /** Whose things the lists show. It's kept while moving between parts. */
   filter: ListFilter;
   setFilter: (filter: ListFilter) => void;
@@ -193,19 +205,71 @@ export function HeadcountNotice() {
   );
 }
 
-export type ListFilter = "all" | "mine" | "open";
+/** Whose things the lists show: everyone's, one person's, or what nobody has. */
+export type ListFilter = "all" | "open" | `who:${string}`;
 
-const LIST_FILTERS: { value: ListFilter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "mine", label: "Mine" },
-  { value: "open", label: "No one yet" },
-];
+/** The person a filter is for, or null. */
+export const filterPerson = (filter: ListFilter): PersonKey | null => (filter.startsWith("who:") ? filter.slice("who:".length) : null);
 
-/** Whose things a list shows. A host planning alone has no use for it. */
-export function WhoseFilter() {
-  const { hosts, filter, setFilter } = usePlan();
-  if (hosts.length < 2) return null;
-  return <SegmentedControl label="Show" hideLabel className="w-full sm:w-72" options={LIST_FILTERS} value={filter} onChange={setFilter} />;
+/** Whether the filter shows something, from who has it and whether it still needs someone. */
+export function shownBy(filter: ListFilter, who: PersonKey[], needsSomeone: boolean): boolean {
+  const person = filterPerson(filter);
+  return person ? who.includes(person) : filter === "open" ? needsSomeone : true;
+}
+
+/** What a list says when the filter leaves nothing in it. `none` is for a list with nothing at all. */
+export function useEmptyText(none: string): string {
+  const { filter, me, label } = usePlan();
+  const person = filterPerson(filter);
+  if (person) return person === me ? "Nothing here is yours." : `Nothing here is for ${shortName(person, label(person))}.`;
+  return filter === "open" ? "Everything has someone." : none;
+}
+
+/** A person's initials in a circle. */
+export function Face({ who, size = "size-7" }: { who: PersonKey; size?: string }) {
+  const { nameOf } = usePlan();
+  return (
+    <span
+      aria-hidden="true"
+      className={cx("flex shrink-0 items-center justify-center rounded-full bg-brand-secondary text-[11px] font-semibold text-brand-secondary", size)}
+    >
+      {initialsFor(nameOf(who))}
+    </span>
+  );
+}
+
+export const filterChip = (on: boolean) =>
+  cx(
+    "inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-sm whitespace-nowrap outline-focus-ring transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 max-sm:min-h-11",
+    on ? "border-brand bg-brand-primary font-semibold text-brand-secondary" : "border-secondary text-secondary hover:border-primary",
+  );
+
+/** Whose things a list shows, one tap each. With one person on the whole plan, there's nothing to pick from. */
+export function WhoseFilter({ children }: { children?: ReactNode }) {
+  const { plan, hosts, me, label, filter, setFilter } = usePlan();
+  const chosen = filterPerson(filter);
+  const people = [...new Set([me, ...hosts, ...planPeople(plan), ...(chosen ? [chosen] : [])])];
+  const alone = people.length < 2 && filter === "all";
+  if (alone && !children) return null;
+  const pick = (value: ListFilter, text: string, who?: PersonKey) => (
+    <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)} className={cx(filterChip(filter === value), who && "pl-1.5")}>
+      {who && <Face who={who} size="size-6 text-[10px]" />}
+      {text}
+    </button>
+  );
+  return (
+    // On a phone, the row scrolls sideways.
+    <div role="group" aria-label="Show" className="scrollbar-hide -mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 sm:mx-0 sm:flex-wrap sm:px-0">
+      {!alone && (
+        <>
+          {pick("all", "Everyone")}
+          {people.map((key) => pick(`who:${key}`, shortName(key, label(key)), key))}
+          {pick("open", "No one yet")}
+        </>
+      )}
+      {children}
+    </div>
+  );
 }
 
 /** A small text button in a list or a card, like "See all". */

@@ -2,11 +2,11 @@
 
 // The hosts' Planning tab (src/lib/event-planning.ts). Its parts are in
 // src/components/event-planning: a summary to work from, to-dos, supplies with
-// rental quotes, the schedule and costs. The theme and the places being
-// considered open from the summary, and the day-of sheet from the schedule.
-// The open part is in the address as ?part=. A baby shower and a birthday start
-// with a ready-made plan (src/lib/ready-plans.ts): while nothing is on the plan,
-// the Summary shows it, filled in, to use or change.
+// rental quotes, games and activities, the schedule and costs. The theme and
+// the places being considered open from the summary, and the day-of sheet from
+// the schedule. The open part is in the address as ?part=. A baby shower and a
+// birthday start with a ready-made plan (src/lib/ready-plans.ts): while nothing
+// is on the plan, the Summary shows it, filled in, to use or change.
 //
 // A change shows at once and is saved a moment later: the tab works out which
 // rows and fields differ from what the server has (planChanges) and sends only
@@ -36,13 +36,13 @@ import {
 import { activitiesOn, activityPlan, isDoneAlready, withReadyPlan, type ReadyChoices, type ReadyFacts } from "@/lib/ready-plan";
 import { planFromStarter, readyPlanFor } from "@/lib/ready-plans";
 import type { PhotoUploadResult } from "@/lib/upload-registry-photo";
-import { ActivitiesDialog } from "./event-planning/activities";
+import { ActivitiesDialog, PlanActivities } from "./event-planning/activities";
 import { PlanCosts } from "./event-planning/costs";
 import { PlanDaySheet } from "./event-planning/day-sheet";
 import { PlanPlace } from "./event-planning/place";
 import { ReadyPlanSetup } from "./event-planning/ready-plan";
 import { PlanSchedule } from "./event-planning/schedule";
-import { PlanContext, TEXT_BUTTON, newId, type ListFilter, type PlanContextValue, type PlanSection, type ReadyPlanContext } from "./event-planning/shared";
+import { PlanContext, TEXT_BUTTON, newId, type ListFilter, type PlanContextValue, type PlanSpot, type PlanSection, type ReadyPlanContext } from "./event-planning/shared";
 import { PlanSummary } from "./event-planning/summary";
 import { PlanSupplies } from "./event-planning/supplies";
 import { PlanTheme } from "./event-planning/theme";
@@ -81,6 +81,8 @@ export interface EventPlanningPanelProps {
   eventDate: string | null;
   /** When the party starts, HH:MM. */
   startTime: string | null;
+  /** When the party ends, HH:MM, or null. */
+  endTime: string | null;
   /** The sign-up sheet's rows, for what guests were asked for. */
   signupRows: PlanSignupRow[];
   /** The event's title, and when it is in words, for the day-of sheet. */
@@ -106,6 +108,7 @@ const SECTIONS: { id: PlanSection; label: string }[] = [
   { id: "summary", label: "Summary" },
   { id: "todos", label: "To-dos" },
   { id: "supplies", label: "Supplies" },
+  { id: "activities", label: "Activities" },
   { id: "schedule", label: "Schedule" },
   { id: "costs", label: "Costs" },
 ];
@@ -151,6 +154,7 @@ export function EventPlanningPanel({
   today,
   eventDate,
   startTime,
+  endTime,
   signupRows,
   eventName,
   eventWhen,
@@ -174,6 +178,7 @@ export function EventPlanningPanel({
   }
   const [filter, setFilter] = useState<ListFilter>("all");
   const [opened, setOpened] = useState<string | null>(null);
+  const [arrival, setArrival] = useState<PlanContextValue["arrival"]>(null);
   const [removing, setRemoving] = useState<{ title: string; description: string; confirmLabel?: string; onConfirm: () => void } | null>(null);
   const [activitiesOpen, setActivitiesOpen] = useState(false);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle");
@@ -276,14 +281,18 @@ export function EventPlanningPanel({
     partsRow.current.scrollBy({ left: part.left < box.left ? part.left - box.left - 16 : part.right - box.right + 16 });
   }, [section]);
   const clearOpened = useCallback(() => setOpened(null), []);
+  const clearArrival = useCallback(() => setArrival(null), []);
   const top = useRef<HTMLDivElement>(null);
-  const go = useCallback((next: PlanSection, rowId?: string) => {
+  const go = useCallback((next: PlanSection, rowId?: string, from?: PlanSpot) => {
     setSection(next);
     setOpened(rowId ?? null);
+    setArrival(rowId ? { id: rowId, from: from ?? null } : null);
     const url = new URL(window.location.href);
     if (next === "summary" || next === "setup") url.searchParams.delete("part");
     else url.searchParams.set("part", next);
     if (url.href !== window.location.href) window.history.pushState(null, "", url);
+    // The row a link opens puts itself in the middle of the window.
+    if (rowId) return;
     // From a link low on the page, start the next part at its top.
     requestAnimationFrame(() => {
       if (top.current && top.current.getBoundingClientRect().top < 0) top.current.scrollIntoView();
@@ -333,6 +342,7 @@ export function EventPlanningPanel({
       today,
       eventDate,
       startTime,
+      endTime,
       signupRows,
       eventName,
       eventWhen,
@@ -340,6 +350,8 @@ export function EventPlanningPanel({
       go,
       opened,
       clearOpened,
+      arrival,
+      clearArrival,
       askRemove: setRemoving,
       ready,
       eventPlace,
@@ -348,13 +360,13 @@ export function EventPlanningPanel({
       applyScene: onUseScene,
       uploadPicture,
     };
-  }, [plan, update, people, hosts, me, canEdit, filter, guests, count, today, eventDate, startTime, signupRows, eventName, eventWhen, canShare, go, opened, clearOpened, ready, eventPlace, onPutPlace, sceneInUse, onUseScene, uploadPicture]);
+  }, [plan, update, people, hosts, me, canEdit, filter, guests, count, today, eventDate, startTime, endTime, signupRows, eventName, eventWhen, canShare, go, opened, clearOpened, arrival, clearArrival, ready, eventPlace, onPutPlace, sceneInUse, onUseScene, uploadPicture]);
 
   // An activity adds what it takes to the supplies, a time to the schedule and
   // a to-do. On a ready-made plan, the cake and the gifts move to make room.
   const planFor = kind && choices ? kind.players(choices) : Math.max(count.coming, 1);
   const addActivity = (id: string) => {
-    if (ready && choices) return ready.use({ ...choices, activities: [...choices.activities, id] });
+    if (ready && choices) return ready.use({ ...choices, activities: [...choices.activities.filter((a) => a !== id), id] });
     // They go one after another, 45 minutes in.
     const taken = plan.schedule.filter((row) => row.key?.startsWith("time.activity.")).length * 15;
     update((p) => withReadyPlan(p, activityPlan(kind?.activities.find((a) => a.id === id), planFor, 45 + taken), null, { newId, today, starter: p.starter }));
@@ -418,6 +430,7 @@ export function EventPlanningPanel({
           {section === "place" && <PlanPlace />}
           {section === "todos" && <PlanTodos />}
           {section === "supplies" && <PlanSupplies />}
+          {section === "activities" && <PlanActivities />}
           {section === "schedule" && <PlanSchedule />}
           {section === "costs" && <PlanCosts />}
         </ReadOnly>
@@ -429,7 +442,7 @@ export function EventPlanningPanel({
           onOpenChange={setActivitiesOpen}
           activities={ready.kind.activitiesFor(ready.start)}
           people={planFor}
-          added={activitiesOn(plan, ready.kind.activities)}
+          added={activitiesOn(plan)}
           onAdd={addActivity}
         />
       )}

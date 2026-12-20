@@ -4,7 +4,7 @@
 // names people by their names alone, with no accounts behind them.
 
 import { addDays } from "@/lib/demo-data";
-import { newSupply, newTime, newTodo, signupAsk, type EventPlan, type ScheduleRow, type Supply, type Todo } from "@/lib/event-planning";
+import { newActivity, newSupply, newTime, newTodo, signupAsk, type Activity, type EventPlan, type ScheduleRow, type Supply, type Todo } from "@/lib/event-planning";
 import { scenePicture } from "@/lib/event-scenes";
 import type { SignupSheetWithRows } from "@/lib/signups";
 
@@ -73,7 +73,14 @@ export function demoPlan(today: string, eventDate: string | null): EventPlan {
     ...more,
     signupItemId: more.askGuests ? signupId(id) : null,
   });
-  const time = (id: string, at: string, label: string, who: string | null, supplyIds: string[] = []): ScheduleRow => ({ ...newTime(at, label, id), who, supplyIds });
+  const time = (id: string, at: string, label: string, who: string | null, supplyIds: string[] = [], activityIds: string[] = [], until: string | null = null): ScheduleRow => ({
+    ...newTime(at, label, id),
+    who,
+    supplyIds,
+    activityIds,
+    until,
+  });
+  const activity = (id: string, label: string, more: Partial<Activity> = {}): Activity => ({ ...newActivity(label, id), ...more });
   return {
     theme: {
       name: "Forest woodland",
@@ -143,15 +150,27 @@ export function demoPlan(today: string, eventDate: string | null): EventPlan {
       supply("drinks", "Food and drinks", "Tea, lemonade and ice", { source: "buy", who: GLINDA }),
       supply("plates", "Food and drinks", "Plates, cups and napkins", { quantity: 12, perGuest: true, source: "buy" }),
       supply("prizes", "Games", "Prizes", { quantity: 3, source: "buy", who: DOROTHY, got: true, cost: 36, paidBy: DOROTHY }),
+      supply("pegs", "Games", "Clothespins", { quantity: 15, source: "buy" }),
+      supply("wishcards", "Games", "Wish cards and a box", { quantity: 15, source: "buy", who: GLINDA }),
       supply("speaker", "Music", "Speaker", { source: "have", who: ME }),
+    ],
+    activities: [
+      activity("pegsgame", "Don't say \"baby\"", { about: "Everyone gets a clothespin. Say \"baby\" and whoever hears it takes yours.", minutes: 0, who: DOROTHY, supplyIds: ["pegs", "prizes"] }),
+      activity("price", "Guess the price", { about: "Show eight baby things. The closest total wins.", minutes: 15, who: DOROTHY, supplyIds: ["prizes"] }),
+      activity("wishes", "Wishes for the baby", { about: "Guests finish lines like \"I hope you love…\" on a card.", minutes: 0, supplyIds: ["wishcards"] }),
+      activity("photos", "Photo corner", { about: "A plain wall, good light and a few props.", minutes: 0, supplyIds: [] }),
+      activity("tune", "Name that tune", { minutes: 15, who: ME, supplyIds: ["speaker"] }),
     ],
     schedule: [
       time("t1", "11:30", "Rentals arrive", GLINDA, ["chairs", "tables", "heaters"]),
       time("t2", "12:30", "Set up", "Dorothy, Taylor", ["balloons", "garland"]),
       time("t3", "13:30", "Pick up the cake", DOROTHY, ["cake"]),
-      time("t4", "14:00", "Tea and snacks", null),
-      time("t5", "14:45", "Games", DOROTHY, ["prizes"]),
-      time("t6", "15:30", "Cake", null),
+      time("t4", "14:00", "Tea and snacks", null, ["drinks", "plates"]),
+      time("t9", "14:00", "Wishes for the baby", null, [], ["wishes"], "end"),
+      time("t10", "14:00", "Don't say \"baby\"", null, [], ["pegsgame"], "end"),
+      time("t11", "14:00", "Photo corner", null, [], ["photos"], "end"),
+      time("t5", "14:45", "Games", DOROTHY, [], ["price", "tune"]),
+      time("t6", "15:30", "Cake", null, ["cake"]),
       time("t7", "16:00", "Gifts", ME),
       time("t8", "17:00", "Clean up", null),
     ],

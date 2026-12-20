@@ -132,7 +132,7 @@ function checkDay(plan: ReadyPlan & { over: number }, hours: number, name: strin
   const at = (key: string) => plan.schedule.find((row) => row.key === `time.${key}`)!.fromStart;
   assert.ok(at("arrive") < at("cake") && at("cake") < at("goodbye"), name);
   // No two things at once, besides what runs all party.
-  const during = plan.schedule.filter((row) => row.fromStart >= 0 && !["time.all-party", "time.surprise"].includes(row.key)).map((row) => row.fromStart);
+  const during = plan.schedule.filter((row) => row.fromStart >= 0 && row.until === null && row.key !== "time.surprise").map((row) => row.fromStart);
   assert.equal(new Set(during).size, during.length, name);
 }
 
@@ -319,7 +319,7 @@ test("one activity goes on a plan that wasn't made from choices, even one that t
   const add = (id: string) => withReadyPlan(emptyPlan(), activityPlan(KIDS_ACTIVITIES.find((a) => a.id === id), 12, 45), null, { newId, today: TODAY, starter: null });
   const simon = add("simon");
   assert.deepEqual([simon.supplies, simon.todos, simon.groups], [[], [], []]);
-  assert.deepEqual(activitiesOn(simon, KIDS_ACTIVITIES), ["simon"]);
+  assert.deepEqual(activitiesOn(simon), ["simon"]);
   assert.equal(add("hunt").todos[0].supplyIds.length, 1);
 });
 
@@ -331,7 +331,7 @@ test("the day-of sheet has a birthday's whole schedule and the notes a host pick
       supplies: planned.supplies.map((s) => ({ ...s, who: "Oz" })),
       notes: planned.notes.map((n) => ({ ...n, onSheet: n.key === "note.allergies" })),
     };
-    const sheet = daySheet({ plan, title: "Party", when: null, eventDate: "2027-03-06", eventPlace: { name: "Home", address: null }, signupRows: [], nameOf: (key) => key });
+    const sheet = daySheet({ plan, title: "Party", when: null, eventDate: "2027-03-06", endTime: "17:00", eventPlace: { name: "Home", address: null }, signupRows: [], nameOf: (key) => key });
     assert.equal(sheet.times.length, plan.schedule.length);
     assert.ok(sheet.times.some((row) => row.time === "2:00 PM" && /^(Guests|Kids) arrive/.test(row.label)));
     assert.deepEqual(sheet.notes.map((n) => n.title), ["Allergies"]);

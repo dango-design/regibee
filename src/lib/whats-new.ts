@@ -57,6 +57,13 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-20",
+    size: "small",
+    title: "Your event's Planning tab has a new look, a list of games and activities, and a schedule that shows what stays out all party",
+    // The app has no Planning tab yet.
+    app: false,
+  },
+  {
+    date: "2026-12-20",
     size: "big",
     icon: "checklist",
     title: "Birthdays come planned too",

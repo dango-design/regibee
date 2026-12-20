@@ -186,6 +186,16 @@ export function readTime(text: string, startTime: string | null): { label: strin
   return { label: name.charAt(0).toUpperCase() + name.slice(1), time: time || null };
 }
 
+/** An activity from one typed line: "Trivia 20 min". Only "min" or "hours" at the end counts, so "2 truths and a lie" keeps its name. */
+export function readActivity(text: string): { label: string; minutes: number | null } {
+  const label = text.replace(/\s+/g, " ").trim();
+  const last = label.match(/^(\S.*?)[\s,–-]+(\d{1,3})\s*(m|min|mins|minutes|h|hr|hrs|hour|hours)\.?$/i);
+  const minutes = last ? Number(last[2]) * (/^h/i.test(last[3]) ? 60 : 1) : 0;
+  const found = last !== null && minutes > 0 && minutes <= 24 * 60;
+  const name = found ? last[1] : label;
+  return { label: name.charAt(0).toUpperCase() + name.slice(1), minutes: found ? minutes : null };
+}
+
 /** The time a new line gets when none is typed: half an hour after the last one, or the party's start. */
 export function nextTime(times: string[], startTime: string | null): string {
   const last = [...times].sort().at(-1);
@@ -220,6 +230,16 @@ export const TIME_SUGGESTIONS: { label: string; fromStart: number }[] = [
   { label: "Food", fromStart: 30 },
   { label: "Cake", fromStart: 90 },
   { label: "Clean up", fromStart: 180 },
+];
+
+/** 0 minutes runs all party. */
+export const ACTIVITY_SUGGESTIONS: { label: string; minutes: number }[] = [
+  { label: "Trivia", minutes: 20 },
+  { label: "Bingo", minutes: 20 },
+  { label: "Scavenger hunt", minutes: 30 },
+  { label: "Photo corner", minutes: 0 },
+  { label: "Lawn games", minutes: 0 },
+  { label: "Music and dancing", minutes: 45 },
 ];
 
 /** The ones a list doesn't have yet, by name. */

@@ -62,7 +62,7 @@ test("every mix of choices makes a plan that saves as it is", () => {
   for (const choices of everyChoice()) {
     const plan = use(emptyPlan(), choices);
     const name = JSON.stringify(choices);
-    const keys = [...plan.supplies, ...plan.todos, ...plan.schedule, ...plan.notes].map((row) => row.key);
+    const keys = [...plan.supplies, ...plan.todos, ...plan.activities, ...plan.schedule, ...plan.notes].map((row) => row.key);
     assert.equal(new Set(keys).size, keys.length, `${name}: two rows share a key`);
     // The server cleans each row. Nothing is cut short, dropped or changed.
     for (const { kind, data } of planRows(planOnDay(plan, "2027-03-06", "14:00"))) assert.deepEqual(cleanPlanRow(kind, data), data, name);
@@ -72,7 +72,9 @@ test("every mix of choices makes a plan that saves as it is", () => {
     // Each link is to a supply that's there.
     const ready = showerPlan(choices);
     const supplies = new Set(ready.supplies.map((s) => s.key));
-    for (const row of [...ready.todos, ...ready.schedule]) for (const key of row.supplies) assert.ok(supplies.has(key), `${name}: ${row.key} names ${key}`);
+    const activities = new Set(ready.activities.map((a) => a.key));
+    for (const row of ready.schedule) for (const key of row.activities) assert.ok(activities.has(key), `${name}: ${row.key} names ${key}`);
+    for (const row of [...ready.todos, ...ready.schedule, ...ready.activities]) for (const key of row.supplies) assert.ok(supplies.has(key), `${name}: ${row.key} names ${key}`);
   }
 });
 
@@ -197,10 +199,12 @@ test("each theme with a scene is the one the Theme part offers", () => {
 
 test("one activity goes on a plan that wasn't made from choices", () => {
   const plan = withReadyPlan(emptyPlan(), activityPlan(SHOWER_ACTIVITIES.find((a) => a.id === "baby-food"), 12, 45), null, { newId, today: TODAY, starter: null });
-  assert.deepEqual(activitiesOn(plan, SHOWER_ACTIVITIES), ["baby-food"]);
+  assert.deepEqual(activitiesOn(plan), ["baby-food"]);
   assert.equal(plan.starter, null);
   assert.equal(plan.schedule[0].fromStart, 45);
   assert.equal(plan.todos[0].supplyIds.length, 3);
+  assert.equal(plan.activities[0].supplyIds.length, 3);
+  assert.deepEqual(plan.schedule[0].activityIds, [plan.activities[0].id]);
 });
 
 test("the choices start from what the event knows", () => {
@@ -240,4 +244,23 @@ test("the guess stays within what guides say a shower costs", () => {
   assert.ok(cost({}) >= 250 && cost({}) <= 550, String(cost({})));
   assert.ok(cost({ cooking: "potluck" }) < cost({}));
   assert.ok(cost({ cooking: "order" }) > cost({}));
+});
+
+test("taking an activity off counts the shared prizes again, and it can come back", () => {
+  const first = use(emptyPlan(), { ...usual, activities: ["clothespins", "price"] });
+  assert.equal(byKey(first.supplies, "activity.prizes").quantity, 2);
+  const without = use(first, { ...usual, activities: ["price"] });
+  assert.deepEqual(activitiesOn(without), ["price"]);
+  assert.equal(byKey(without.supplies, "activity.prizes").quantity, 1);
+  assert.ok(!has(without.supplies, "activity.clothespins.1"));
+  assert.deepEqual(activitiesOn(use(without, { ...usual, activities: ["price", "clothespins"] })).sort(), ["clothespins", "price"]);
+});
+
+test("each activity that runs all party goes out as guests arrive, on a row of its own, until the end", () => {
+  const plan = use(emptyPlan(), { ...usual, gifts: "open", activities: ["wishes", "clothespins", "photos", "price", "bingo"] });
+  const left = plan.schedule.filter((row) => row.until !== null);
+  assert.deepEqual(left.map((row) => [row.label, row.fromStart, row.until]), [["Wishes for the baby", 0, "end"], ["Photo corner", 0, "end"], ["Don't say \"baby\"", 0, "end"]]);
+  for (const row of left) assert.deepEqual(row.activityIds, [plan.activities.find((a) => a.label === row.label)!.id]);
+  // Gift bingo is played while gifts are opened, so it isn't left out.
+  assert.equal(plan.schedule.filter((row) => /bingo/i.test(row.label)).length, 1);
 });

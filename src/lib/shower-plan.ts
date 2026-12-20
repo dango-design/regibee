@@ -28,6 +28,9 @@ import {
   FOOD,
   SEATING,
   TABLEWARE,
+  activityKey,
+  activityRow,
+  activityTime,
   dollars,
   fives,
   labelOf,
@@ -35,6 +38,7 @@ import {
   pickOption,
   type Option,
   type ReadyActivity,
+  type ReadyActivityRow,
   type ReadyChoices,
   type ReadyNote,
   type ReadyPlan,
@@ -430,6 +434,7 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
   },
 ];
 
+/** An activity's key on the plan. Its supplies' keys add a number: "activity.wishes.1". */
 const activityFor = (id: string) => SHOWER_ACTIVITIES.find((activity) => activity.id === id);
 
 /** What a party of each length has time for, with something quiet and something playful. */
@@ -652,7 +657,7 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
 
   // ── Activities ──
   const activityKeys: string[] = [];
-  const needsOf = new Map<string, string[]>();
+  const doing: ReadyActivityRow[] = [];
   for (const activity of activities) {
     const keys = activity.needs(n).map((need, i) =>
       supply(`activity.${activity.id}.${i + 1}`, ACTIVITIES, need.label, {
@@ -663,7 +668,7 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
         note: `For ${activity.name.charAt(0).toUpperCase()}${activity.name.slice(1)}`,
       }),
     );
-    needsOf.set(activity.id, keys);
+    doing.push(activityRow(activity, keys));
     activityKeys.push(...keys);
     if (activity.todo) todo(`activity.${activity.id}`, activity.todo.daysBefore, activity.todo.label, { note: activity.todo.note });
   }
@@ -733,7 +738,9 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
 
   // ── The day ──
   const schedule: ReadyTime[] = [];
-  const at = (key: string, fromStart: number, label: string, uses: string[] = []) => schedule.push({ key: `time.${key}`, fromStart, label, supplies: uses });
+  // An activity's supplies come with the activity, so they aren't named again here.
+  const at = (key: string, fromStart: number, label: string, uses: string[] = [], playing: ReadyActivity[] = []) =>
+    schedule.push({ key: `time.${key}`, fromStart, label, supplies: uses, activities: playing.map((a) => activityKey(a.id)), until: null });
   at("setup", restaurant ? -30 : place === "hall" ? -90 : -150, restaurant ? "Put out the decorations" : "Set up the room, the food table and the gift table", decor);
   if (!restaurant) at("cake-pickup", place === "hall" ? -75 : -120, "Pick up the cake", ["food.cake"]);
   if (ordering) at("food-pickup", -60, "Food arrives, or someone picks it up", food);
@@ -756,24 +763,21 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
 
   at("arrive", 0, planner === "surprise" ? "Guests arrive and hide" : "Guests arrive and get a drink");
   if (planner === "surprise") at("surprise", 30, "The guest of honor arrives");
-  if (allParty.length > 0) {
-    const names = `All party long: ${allParty.map((a) => a.name).join(", ")}`;
-    at("all-party", arriving - 10, names.length <= 100 ? names : "Start the activities that run all party", allParty.flatMap((a) => needsOf.get(a.id) ?? []));
-  }
+  schedule.push(...allParty.map((activity) => activityTime(activity, 0)));
   let now = arriving;
   if (EATING[menu] > 0) {
     at("food", now, MENU_TIME[menu], restaurant ? ["food.restaurant"] : food);
     now += EATING[menu] + longerMeal;
   }
   for (const activity of timed) {
-    at(`activity.${activity.id}`, now, activity.name, needsOf.get(activity.id));
+    schedule.push(activityTime(activity, now));
     now += activity.minutes;
   }
   at("cake", now, menu === "dessert" ? "Dessert, cake and a toast" : "Cake and a toast", menu === "dessert" ? ["food.cake", ...food] : ["food.cake"]);
   now += cakeTime;
   if (gifts === "open") {
     const bingo = activities.find((a) => a.withGifts);
-    at("gifts", now, bingo ? `Open gifts and play ${bingo.name}` : "Open gifts", [...(bingo ? (needsOf.get(bingo.id) ?? []) : []), "day.gift-log"]);
+    at("gifts", now, bingo ? `Open gifts and play ${bingo.name}` : "Open gifts", ["day.gift-log"], bingo ? [bingo] : []);
     now += giftTime;
   }
   const goodbye = Math.max(end - 10, now);
@@ -812,6 +816,7 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
     groups: [FOOD, TABLEWARE, SEATING, DECOR, ACTIVITIES, DAY_BOX].filter((group) => supplies.some((s) => s.group === group)),
     supplies,
     todos: todos.sort((a, b) => b.daysBefore - a.daysBefore),
+    activities: doing,
     schedule: schedule.sort((a, b) => a.fromStart - b.fromStart),
     notes,
     over: Math.max(now + 10 - end, 0),

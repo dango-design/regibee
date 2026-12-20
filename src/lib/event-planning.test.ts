@@ -9,27 +9,39 @@ import {
   guestKey,
   headcount,
   hostKey,
+  goesWithActivity,
+  lengthLabel,
   likelyTotal,
+  newActivity,
   newSupply,
   newTime,
   newTodo,
   planChanges,
   planFromSaved,
   planOnDay,
+  planPeople,
   planRows,
   quoteTotal,
+  runsTime,
   shortName,
   signupAsk,
   sortTodos,
   splitCosts,
   suppliedBy,
+  suppliesAt,
   supplyGroups,
   supplyNeedsSomeone,
+  timesFor,
   timingLabel,
   todoNeedsSomeone,
   todosByWhen,
   venueFit,
+  withActivity,
+  withoutActivity,
   type EventPlan,
+  dayRows,
+  untilLabel,
+  timeForActivity,
 } from "./event-planning.ts";
 
 const A = "11111111-1111-4111-8111-111111111111";
@@ -293,7 +305,7 @@ test("dates and times move with the party, and one a host set doesn't", () => {
 });
 
 test("a date with no party yet says how long before it is", () => {
-  assert.deepEqual([42, 7, 3, 1, 0, -1, -14].map(timingLabel), ["6 weeks before", "1 week before", "3 days before", "1 day before", "On the day", "1 day after", "2 weeks after"]);
+  assert.deepEqual([42, 24, 21, 20, 7, 1, 0, -1, -14].map(timingLabel), ["6 weeks before", "3 weeks before", "3 weeks before", "20 days before", "7 days before", "1 day before", "On the day", "1 day after", "14 days after"]);
 });
 
 test("to-dos sit under when they're due", () => {
@@ -341,4 +353,119 @@ test("hosts and guests go by their first name, and a typed name stays whole", ()
   assert.equal(shortName(GUEST, "Oz Diggs"), "Oz");
   assert.equal(shortName("Dorothy, Taylor", "Dorothy, Taylor"), "Dorothy, Taylor");
   assert.equal(shortName("The Smiths", "The Smiths"), "The Smiths");
+});
+
+/** Trivia at 3:00 with paper and pens. The pens are for the cards too. */
+function withTrivia(): EventPlan {
+  return plan({
+    supplies: [newSupply("Activities", "Paper", A), newSupply("Activities", "Pens", B)],
+    activities: [{ ...newActivity("Trivia", C), who: HOST, supplyIds: [A, B] }, { ...newActivity("Cards", "cards"), supplyIds: [B] }],
+    schedule: [{ ...newTime("15:00", "Trivia", "own"), activityIds: [C] }, { ...newTime("16:00", "Games", "shared"), activityIds: [C, "cards"] }],
+  });
+}
+
+test("a time gets its supplies and its person from its activity", () => {
+  const { schedule, ...rest } = withTrivia();
+  const [own, shared] = schedule;
+  const all = { ...rest, schedule };
+  assert.deepEqual(suppliesAt(own, all).map((s) => s.label), ["Paper", "Pens"]);
+  // Once each, with one named on the time as well.
+  assert.deepEqual(suppliesAt({ ...shared, supplyIds: [B] }, all).map((s) => s.label), ["Paper", "Pens"]);
+  assert.equal(runsTime(own, all), HOST);
+  assert.equal(runsTime({ ...own, who: GUEST }, all), GUEST);
+  // Two activities may each have someone else.
+  assert.equal(runsTime(shared, all), null);
+  assert.deepEqual(timesFor(C, schedule).map((row) => row.id), ["own", "shared"]);
+});
+
+test("a time named after its activity takes the new name, and any other keeps its own", () => {
+  const next = withActivity(withTrivia(), C, { label: "Baby trivia" });
+  assert.deepEqual(next.schedule.map((row) => row.label), ["Baby trivia", "Games"]);
+});
+
+test("removing an activity takes its own time and the supplies only it needs", () => {
+  const before = withTrivia();
+  assert.deepEqual(goesWithActivity(before, C), { times: ["own"], supplies: [A] });
+  const after = withoutActivity(before, C);
+  assert.deepEqual(after.supplies.map((s) => s.label), ["Pens"]);
+  assert.deepEqual(after.schedule.map((row) => [row.id, row.activityIds]), [["shared", ["cards"]]]);
+  // One that's got, or that someone brings, stays.
+  const got = { ...before, supplies: before.supplies.map((s) => ({ ...s, got: true })) };
+  assert.deepEqual(goesWithActivity(got, C).supplies, []);
+});
+
+test("an activity saves and reads back, without links to what's gone", () => {
+  const data = cleanPlanRow("activity", { label: " Trivia ", minutes: 0, who: HOST, supplyIds: [A, "nope"], cost: 5 });
+  assert.deepEqual(data, { label: "Trivia", about: null, minutes: 0, who: HOST, supplyIds: [A], key: null });
+  assert.equal(cleanPlanRow("activity", { label: "" }), null);
+  assert.equal(cleanPlanRow("activity", { label: "X", minutes: -5 })!.minutes, null);
+  const read = planFromSaved({}, [
+    { id: B, kind: "activity", data },
+    { id: C, kind: "time", data: { label: "Games", time: "15:00", activityIds: [B, A] } },
+  ]);
+  assert.deepEqual(read.activities[0].supplyIds, []);
+  assert.deepEqual(read.schedule[0].activityIds, [B]);
+});
+
+test("everyone with something on the plan is named once", () => {
+  const all = { ...withTrivia(), todos: [{ ...newTodo("Book", "t"), who: [HOST, GUEST] }] };
+  assert.deepEqual(planPeople(all), [HOST, GUEST]);
+});
+
+test("a length reads in words", () => {
+  assert.deepEqual([null, 0, 15, 60, 90].map(lengthLabel), [null, "All party", "15 min", "1 hr", "1 hr 30 min"]);
+});
+
+// ── Things that stay out ─────────────────────────────────────
+
+const out = (time: string, id: string, until: string | null = "end") => ({ ...newTime(time, id, id), until });
+
+test("something that stays out is one row, and the rows after it count it until it's put away", () => {
+  const rows = [newTime("17:00", "clean", "clean"), out("14:00", "photos"), newTime("14:00", "arrive", "arrive"), out("14:00", "wishes", "16:00"), newTime("15:00", "cake", "cake"), newTime("16:10", "gifts", "gifts"), newTime("12:00", "setup", "setup")];
+  const day = dayRows(rows, "14:00", "17:00");
+  assert.deepEqual(
+    day.map((d) => [d.row.id, d.part, d.above, d.below, d.away.map((a) => a.id)]),
+    [
+      ["setup", "before", 0, 0, []],
+      // Guests arriving comes first, then what's put out for them.
+      ["arrive", "party", 0, 0, []],
+      ["photos", "party", 0, 1, []],
+      ["wishes", "party", 1, 2, []],
+      ["cake", "party", 2, 2, []],
+      // Nothing is on the schedule at 4, so it's put away at the next time.
+      ["gifts", "party", 2, 1, ["wishes"]],
+      ["clean", "after", 1, 0, ["photos"]],
+    ],
+  );
+});
+
+test("with no end time, or one past midnight, things stay out to the last row", () => {
+  for (const [start, end] of [["20:00", null], ["20:00", "01:00"], [null, null]] as const) {
+    const day = dayRows([out("20:00", "photos"), newTime("22:00", "cake", "cake"), newTime("23:00", "bye", "bye")], start, end);
+    assert.deepEqual(day.map((d) => [d.part, d.above, d.below, d.away.length]), [["party", 0, 1, 0], ["party", 1, 1, 0], ["party", 1, 0, 0]]);
+  }
+  assert.equal(untilLabel({ until: "end" }, null), "All party");
+  assert.equal(untilLabel({ until: "end" }, "17:00"), "Until 5:00 PM");
+  assert.equal(untilLabel({ until: "16:30" }, null), "Until 4:30 PM");
+  assert.equal(untilLabel({ until: null }, "17:00"), null);
+});
+
+test("an activity that runs all party stays out, and its own time follows when that changes", () => {
+  const photos = { ...newActivity("Photo corner", "a1"), minutes: 0 };
+  assert.deepEqual(timeForActivity(photos, "14:00", "t1"), { ...newTime("14:00", "Photo corner", "t1"), activityIds: ["a1"], until: "end" });
+  assert.equal(timeForActivity({ ...photos, minutes: 15 }, "14:00", "t1").until, null);
+
+  const shared = { ...newTime("15:00", "Games", "t2"), activityIds: ["a1"] };
+  const plan: EventPlan = { ...emptyPlan(), activities: [photos], schedule: [timeForActivity(photos, "14:00", "t1"), shared] };
+  const timed = withActivity(plan, "a1", { minutes: 20 });
+  assert.deepEqual(timed.schedule.map((r) => r.until), [null, null]);
+  assert.deepEqual(withActivity(timed, "a1", { minutes: 0 }).schedule.map((r) => r.until), ["end", null]);
+  // A time a host picked to put it away stays.
+  const early = { ...plan, schedule: plan.schedule.map((r) => ({ ...r, until: r.until && "16:00" })) };
+  assert.equal(withActivity(early, "a1", { minutes: 0 }).schedule[0].until, "16:00");
+});
+
+test("when something is put away is saved, and anything else there is dropped", () => {
+  for (const [until, kept] of [["end", "end"], ["16:30", "16:30"], ["25:00", null], ["later", null], [5, null], [undefined, null]] as const)
+    assert.equal(cleanPlanRow("time", { time: "14:00", label: "Photo corner", until })?.until, kept, String(until));
 });

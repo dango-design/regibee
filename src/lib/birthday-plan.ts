@@ -76,6 +76,8 @@ import {
   FOOD,
   SEATING,
   TABLEWARE,
+  activityRow,
+  activityTime,
   dollars,
   fives,
   labelOf,
@@ -83,6 +85,7 @@ import {
   pickOption,
   type Option,
   type ReadyActivity,
+  type ReadyActivityRow,
   type ReadyChoices,
   type ReadyNote,
   type ReadyPlan,
@@ -125,11 +128,13 @@ export function ageInTitle(title: string | undefined): number | null {
 function startPlan() {
   const supplies: ReadySupply[] = [];
   const todos: ReadyTodo[] = [];
+  const activities: ReadyActivityRow[] = [];
   const schedule: ReadyTime[] = [];
   const notes: ReadyNote[] = [];
   return {
     supplies,
     todos,
+    activities,
     schedule,
     notes,
     /** Adds a supply and gives back its key. */
@@ -141,7 +146,7 @@ function startPlan() {
       todos.push({ key: `todo.${key}`, label, daysBefore, priority: more.priority ?? "medium", note: more.note ?? null, supplies: more.supplies ?? [] });
     },
     at: (key: string, fromStart: number, label: string, uses: string[] = []) => {
-      schedule.push({ key: `time.${key}`, fromStart, label, supplies: uses });
+      schedule.push({ key: `time.${key}`, fromStart, label, supplies: uses, activities: [], until: null });
     },
     note: (key: string, title: string, body: string) => {
       notes.push({ key: `note.${key}`, title, body });
@@ -151,6 +156,7 @@ function startPlan() {
       groups: [FOOD, TABLEWARE, SEATING, DECOR, ACTIVITIES, DAY_BOX].filter((group) => supplies.some((s) => s.group === group)),
       supplies,
       todos: todos.sort((a, b) => b.daysBefore - a.daysBefore),
+      activities,
       schedule: schedule.sort((a, b) => a.fromStart - b.fromStart),
       notes,
       over: Math.max(over, 0),
@@ -188,37 +194,29 @@ function addTable(draft: Draft, place: "home" | "outdoors" | "hall", n: number, 
   return { tableware, seating };
 }
 
-/** What the activities take, and their to-dos. Gives back each one's supplies, by its id. */
+/** Puts the activities on the plan, with what they take and their to-dos. Gives back all their supplies. */
 function addActivities(draft: Draft, activities: ReadyActivity[], players: number, prizes: string, favors: { label: string; note: string; each: number } | null) {
   const { supply, todo } = draft;
-  const needsOf = new Map<string, string[]>();
+  const keys: string[] = [];
   for (const activity of activities) {
-    needsOf.set(
-      activity.id,
-      activity.needs(players).map((need, i) =>
-        supply(`activity.${activity.id}.${i + 1}`, ACTIVITIES, need.label, {
-          quantity: need.quantity,
-          perGuest: need.perGuest ?? false,
-          source: need.source ?? "buy",
-          estimate: need.estimate === undefined ? null : dollars(need.estimate),
-          note: `For ${activity.name}`,
-        }),
-      ),
+    const needs = activity.needs(players).map((need, i) =>
+      supply(`activity.${activity.id}.${i + 1}`, ACTIVITIES, need.label, {
+        quantity: need.quantity,
+        perGuest: need.perGuest ?? false,
+        source: need.source ?? "buy",
+        estimate: need.estimate === undefined ? null : dollars(need.estimate),
+        note: `For ${activity.name}`,
+      }),
     );
+    draft.activities.push(activityRow(activity, needs));
+    keys.push(...needs);
     if (activity.todo) todo(`activity.${activity.id}`, activity.todo.daysBefore, activity.todo.label, { note: activity.todo.note });
   }
-  const keys = [...needsOf.values()].flat();
   if (activities.some((a) => a.pens)) keys.push(supply("activity.pens", ACTIVITIES, "Pens", { quantity: players, estimate: 6 }));
   const winners = activities.filter((a) => a.prize).length;
   if (winners > 0) keys.push(supply("activity.prizes", ACTIVITIES, "Small prizes", { quantity: winners, estimate: winners * 8, note: prizes }));
   if (favors) keys.push(supply("activity.favors", ACTIVITIES, favors.label, { quantity: players, estimate: dollars(players * favors.each), note: favors.note }));
-  return { needsOf, keys, winners };
-}
-
-/** "All party long: Memory jar, Photo corner", when it fits on a row. */
-function allPartyLabel(activities: ReadyActivity[]): string {
-  const names = `All party long: ${activities.map((a) => a.name).join(", ")}`;
-  return names.length <= 100 ? names : "Start the activities that run all party";
+  return { keys, winners };
 }
 
 const ALLERGIES = "Ask every guest. The most common are milk, eggs, peanuts, tree nuts, wheat, soy, fish, shellfish and sesame.";
@@ -879,7 +877,7 @@ export function kidsPlan(choices: KidsChoices): ReadyPlan & { over: number } {
   }
 
   // ── Activities ──
-  const { needsOf, keys: activityKeys } = addActivities(draft, activities, kids, "Stickers, pens or a small game.", null);
+  const { keys: activityKeys } = addActivities(draft, activities, kids, "Stickers, pens or a small game.", null);
   const bags: string[] = choices.favors
     ? [
         supply("activity.favors", ACTIVITIES, "Goody bags", {
@@ -958,7 +956,7 @@ export function kidsPlan(choices: KidsChoices): ReadyPlan & { over: number } {
   const timed = activities.filter((a) => a.minutes > 0);
   const allParty = activities.filter((a) => a.minutes === 0);
   at("arrive", 0, parents === "drop" ? "Kids arrive, and parents leave a phone number" : "Guests arrive", parents === "drop" ? ["day.sign-in"] : []);
-  if (allParty.length > 0) at("all-party", 5, allPartyLabel(allParty), allParty.flatMap((a) => needsOf.get(a.id) ?? []));
+  draft.schedule.push(...allParty.map((activity) => activityTime(activity, 0)));
   let now = times.arrive;
   const spare = Math.max(times.room - timed.reduce((sum, a) => sum + a.minutes, 0), 0);
   if (venue && spare > 0) {
@@ -966,7 +964,7 @@ export function kidsPlan(choices: KidsChoices): ReadyPlan & { over: number } {
     now += spare;
   }
   for (const activity of timed) {
-    at(`activity.${activity.id}`, now, activity.name, needsOf.get(activity.id));
+    draft.schedule.push(activityTime(activity, now));
     now += activity.minutes;
   }
   at("food", now, venue ? "Everyone eats" : menu === "pizza" ? "Pizza" : menu === "snacks" ? "Snacks" : menu === "cookout" ? "Burgers" : "Sandwiches", venue ? ["food.venue"] : menu === "pizza" ? ["food.pizza", ...food] : food);
@@ -1512,7 +1510,7 @@ export function birthdayPlan(choices: BirthdayChoices): ReadyPlan & { over: numb
   }
 
   // ── Activities ──
-  const { needsOf, keys: activityKeys, winners } = addActivities(
+  const { keys: activityKeys, winners } = addActivities(
     draft,
     activities,
     n,
@@ -1612,14 +1610,14 @@ export function birthdayPlan(choices: BirthdayChoices): ReadyPlan & { over: numb
   const longerMeal = times.eat > 0 ? fives(Math.min(spare / 2, 15)) : 0;
   at("arrive", 0, planner === "surprise" ? "Guests arrive and hide" : "Guests arrive and get a drink", cold);
   if (planner === "surprise") at("surprise", 25, "The birthday person arrives");
-  if (allParty.length > 0) at("all-party", times.arrive - 10, allPartyLabel(allParty), allParty.flatMap((a) => needsOf.get(a.id) ?? []));
+  draft.schedule.push(...allParty.map((activity) => activityTime(activity, 0)));
   let now = times.arrive;
   if (times.eat > 0) {
     at("food", now, MENU_TIME[menu], restaurant ? ["food.restaurant"] : food);
     now += times.eat + longerMeal;
   }
   for (const activity of timed) {
-    at(`activity.${activity.id}`, now, activity.name, needsOf.get(activity.id));
+    draft.schedule.push(activityTime(activity, now));
     now += activity.minutes;
   }
   const dessert = menu === "dessert";

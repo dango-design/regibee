@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dueChoices, dueLabel, listLines, nextTime, notYet, readClock, readDate, readSupply, readTime, readTodo } from "./plan-quick-add.ts";
+import { dueChoices, dueLabel, listLines, nextTime, notYet, readActivity, readClock, readDate, readSupply, readTime, readTodo } from "./plan-quick-add.ts";
 
 // A Saturday, with the party on Sunday, January 17.
 const today = "2026-12-19";
@@ -92,6 +92,13 @@ test("a schedule line has its time first, or last after at", () => {
   assert.deepEqual(readTime("3 games", "14:00"), { label: "3 games", time: null });
   assert.equal(nextTime(["15:00", "14:00"], "14:00"), "15:30");
   assert.equal(nextTime([], "11:00"), "11:00");
+});
+
+test("an activity's length is read off the end", () => {
+  assert.deepEqual(readActivity("trivia 20 min"), { label: "Trivia", minutes: 20 });
+  assert.deepEqual(readActivity("Karaoke, 1 hour"), { label: "Karaoke", minutes: 60 });
+  assert.deepEqual(readActivity("2 truths and a lie"), { label: "2 truths and a lie", minutes: null });
+  assert.deepEqual(readActivity("Minute to win it 10"), { label: "Minute to win it 10", minutes: null });
 });
 
 test("a pasted list loses its bullets and boxes", () => {
