@@ -37,6 +37,8 @@ import { radius, spacing, useTheme } from "@/lib/theme";
 import { pageContent } from "@/lib/layout";
 import { midSentence } from "@shared/registry-copy";
 
+import { SeeAtStoreButton } from "./see-at-store-button";
+
 export type GiftStep =
   | "shop"
   | "returned"
@@ -648,6 +650,7 @@ export function GiftSheet({
           {gift && gift.quantity > 1 ? ` (×${gift.quantity})` : ""}. {parentName} can see it&apos;s from {fromWhom}.
         </Text>
         <ItemPanel item={item} shop={shop} showShop={false} />
+        <SeeAtStoreButton item={item} shop={shop} />
         {registryStoreName ? null : address ? shipTo(true) : canAsk ? renderShippingBlock(false) : null}
         <Button title="Done" onPress={onClose} />
         <Button title="Undo this gift" variant="ghost" size="medium" onPress={goToRelease} />

@@ -17,6 +17,7 @@ const stroller = {
   title: "UPPAbaby Vista V2 Stroller",
   price: 979.99,
   quantity_needed: 1,
+  external_url: "https://www.amazon.com/dp/B0EXAMPLE2",
 };
 
 const given: MyItemGift = {

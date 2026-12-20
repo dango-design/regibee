@@ -3,7 +3,6 @@
 // PublicItemCard (src/components/public-registry-grid.tsx) shows the same,
 // from the same rules (guestItemStatus in src/lib/gifts.ts).
 
-import * as WebBrowser from "expo-web-browser";
 import { memo } from "react";
 import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 
@@ -18,6 +17,7 @@ import { formatPrice } from "@/lib/format";
 import { spacing, useTheme } from "@/lib/theme";
 
 import type { GiftStep, ItemShop } from "./gift-sheet";
+import { SeeAtStoreButton, seeAtStore } from "./see-at-store-button";
 
 const TAG_TONE: Record<GuestItemTagKind, "neutral" | "tint" | "accent" | "success"> = {
   "parent-purchased": "neutral",
@@ -109,6 +109,14 @@ export const GuestItemCard = memo(function GuestItemCard({
     }
   }
 
+  // With nothing left to give, the card opens the item at its store, so guests
+  // can still see what it is. The website's card does the same.
+  const url = item.external_url;
+  if (!onPress && url) {
+    onPress = () => seeAtStore(url);
+    buttons = <SeeAtStoreButton item={item} shop={shop} size="small" />;
+  }
+
   return (
     // Not one accessible element: screen readers keep the card's own buttons.
     <Card accessible={false} onPress={onPress} style={[{ gap: spacing.md, opacity: s.looksDone ? 0.7 : 1, padding: spacing.md }, style]}>
@@ -117,7 +125,7 @@ export const GuestItemCard = memo(function GuestItemCard({
           accessibilityRole={item.external_url ? "link" : undefined}
           accessibilityLabel={item.external_url ? `See the ${item.title} at the store` : undefined}
           disabled={!item.external_url}
-          onPress={() => item.external_url && WebBrowser.openBrowserAsync(item.external_url)}
+          onPress={() => item.external_url && seeAtStore(item.external_url)}
         >
           <ItemImage uri={item.image_url} size={88} art={{ title: item.title, categoryName, giftArt: item.gift_art }} />
           {s.itemPurchased ? (

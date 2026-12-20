@@ -34,6 +34,7 @@ import {
   type MyItemGift,
 } from "@/lib/gifts";
 import { useGuestPrefill } from "@/components/guest-prefill-context";
+import { hostName, storeLinkRow } from "@/components/see-at-store-link";
 import { AccountPrompt, useAccountOffer } from "@/components/account-prompt";
 import { useAddressAsk } from "@/components/address-ask";
 import { ItemPhotoPanel } from "@/components/item-image";
@@ -129,14 +130,6 @@ export interface ReserveItemDialogProps {
   onGroupGift?: () => void;
   /** On a clickable card: a click anywhere on it does what the main button does. */
   wholeCard?: boolean;
-}
-
-function hostName(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
 }
 
 function ShipTo({ address, copyable = true }: { address: string; copyable?: boolean }) {
@@ -932,7 +925,9 @@ export function ReserveItemDialog({
             {gift && gift.quantity > 1 ? ` (×${gift.quantity})` : ""}. {parentName} can see it&apos;s from {fromWhom}.
           </DialogDescription>
         </DialogHeader>
-        <ItemPhotoPanel imageUrl={item.image_url} title={item.title} />
+        <ItemPhotoPanel imageUrl={item.image_url} title={item.title}>
+          {storeLinkRow(item)}
+        </ItemPhotoPanel>
         {!registryStoreName && (address ? <ShipTo address={address} /> : addressAsk ? renderShippingBlock(false) : null)}
         <div className="flex items-center justify-between gap-2">
           <button type="button" className={dangerTextButton} onClick={goToRelease}>

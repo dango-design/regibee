@@ -498,7 +498,7 @@ function otherSheet(
   if (other.kind === "groupGift") return <GroupGiftSheet item={item} page={data} link={link} onClose={onClose} />;
   const gift = data.myItemGifts[item.id] ?? null;
   const { availableToGift } = guestItemStatus(item, { gift, coveredQty: data.coverCounts[item.id] ?? 0 });
-  return <CoverSheet key={item.id} item={item} page={data} gift={gift} availableToGift={availableToGift} link={link} onClose={onClose} />;
+  return <CoverSheet key={item.id} item={item} page={data} shop={shopFor(item, data)} gift={gift} availableToGift={availableToGift} link={link} onClose={onClose} />;
 }
 
 /** Tells the list's owner that what's been reserved is hidden from them. */
