@@ -22,7 +22,7 @@ import {
   waitForReact,
 } from "./fixtures";
 import { localSupabase } from "./local-supabase";
-import { emailsTo, linkIn, waitForEmail } from "./mailbox";
+import { emailsTo, linkCalled, linkIn, waitForEmail, wordsOf } from "./mailbox";
 
 /** An everyone-gives-everyone event hosted by the given account, with these guests on its list. */
 async function createEveryoneEvent(hostId: string, guests: { name: string; email: string }[]) {
@@ -240,6 +240,23 @@ test("a gift from the list's plain link counts for the guest with that email", a
   // Ben never opened his invitation here, and types his email in capitals.
   await reserveGift(page, { slug: registry.slug, name: "Ben", email: benEmail.toUpperCase() });
   expect(await giverOf(item.id)).toBe(benGuest.id);
+
+  // The list hides gifts from Maya, so his email says when she'll see it.
+  await db
+    .from("registries")
+    .update({ settings: { ...registry.settings, gift_visibility: "hidden", hide_reservations: true } })
+    .eq("id", registry.id);
+  const reserved = await waitForEmail(benEmail, /^You reserved/);
+  await page.goto(linkCalled(reserved, "I bought it"));
+  const bought = page.getByRole("dialog").getByRole("button", { name: "Yes, I bought it" });
+  await waitForReact(bought);
+  // The dialog and the email say the same.
+  const sight = `Maya won't see your gift until the day after ${event.title}.`;
+  await expect(page.getByRole("dialog").getByText(sight)).toBeVisible();
+  await bought.click();
+  await expect(page.getByRole("dialog").getByText(sight)).toBeVisible();
+  const confirmed = await waitForEmail(benEmail, /^Your gift is confirmed/);
+  expect(wordsOf(confirmed)).toContain(sight);
 
   // On a second event that's coming, nothing says which one a gift is for.
   const { registry: otherList, item: otherItem } = await createWishlist(maya.id);

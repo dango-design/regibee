@@ -22,6 +22,8 @@ interface CelebrationDialogProps {
   onClose: () => void;
   itemTitle: string;
   parentName: string;
+  /** What the owner sees of the gift (giftSightText). Null leaves it out. */
+  sight: string | null;
   /** Gifts of items finish in the reserve and cover dialogs' own last steps. */
   variant: "contribute";
   amount?: number;
@@ -41,12 +43,12 @@ interface CelebrationDialogProps {
 function getMessage(
   variant: CelebrationDialogProps["variant"],
   itemTitle: string,
-  parentName: string,
+  sight: string | null,
   amount?: number
 ) {
   switch (variant) {
     case "contribute":
-      return `You contributed ${formatPrice(amount ?? 0)} to "${itemTitle}"! ${parentName} will really appreciate it. ❤️`;
+      return `You contributed ${formatPrice(amount ?? 0)} to "${itemTitle}"!${sight ? ` ${sight}` : ""} ❤️`;
   }
 }
 
@@ -55,6 +57,7 @@ export function CelebrationDialog({
   onClose,
   itemTitle,
   parentName,
+  sight,
   variant,
   amount,
   emailSkipped,
@@ -115,7 +118,7 @@ export function CelebrationDialog({
             className="text-secondary"
             style={{ animation: "celebration-fade-in 0.5s ease-out 0.4s both" }}
           >
-            {getMessage(variant, itemTitle, parentName, amount)}
+            {getMessage(variant, itemTitle, sight, amount)}
           </p>
           {emailSkipped && <p className="text-sm text-tertiary">{NO_CONFIRMATION_EMAIL}</p>}
 

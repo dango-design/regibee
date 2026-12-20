@@ -10,6 +10,7 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { NO_CONFIRMATION_EMAIL } from "@shared/account-levels";
+import { giftSightText } from "@shared/gift-sight";
 import { fundPayAmount, paymentNote } from "@shared/payment-links";
 import type { PublicListFund, PublicListPageData } from "@shared/public-list-page-types";
 
@@ -45,6 +46,7 @@ export function FundSheet({
   // A guest from an event invitation starts with the name and email they
   // gave the host. Anyone else starts with their account's.
   const prefill = page.guestPrefill;
+  const sight = page.giftSight ? giftSightText(page.parentName, page.giftSight, { paid: true }) : null;
   const [name, setName] = useState(prefill?.name ?? "");
   const [email, setEmail] = useState(prefill?.email || session?.user.email || "");
   const [amountText, setAmountText] = useState("");
@@ -100,7 +102,7 @@ export function FundSheet({
           <Image source={require("@/assets/images/panda.png")} style={{ width: 96, height: 110 }} contentFit="contain" accessibilityIgnoresInvertColors />
         </View>
         <Text variant="callout" tone="secondary" style={{ textAlign: "center" }}>
-          You contributed {formatPrice(contributed)} to “{fund.title}”! {page.parentName} will really appreciate it. ❤️
+          You contributed {formatPrice(contributed)} to “{fund.title}”! {sight} ❤️
         </Text>
         {emailSkipped ? (
           <Text variant="footnote" tone="tertiary" style={{ textAlign: "center" }}>

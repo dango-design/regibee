@@ -203,8 +203,27 @@ export const BuyerItemGiven: Story = {
       itemImageUrl: "/hero/bottle.svg",
       quantity: 1,
       parentName: "Remi & Max",
+      sight: { visibility: "full", eventTitle: null, secret: false },
       registryTitle: "Remi & Max's Baby Registry",
       registryUrl: "https://regibee.com/r/remi-and-max?email=glinda%40example.com&sig=a1b2c3d4e5f6a7b8",
+      undoUrl: `${sampleGiftLink}?step=release`,
+      accountOffer: sampleGiftOffer,
+    }),
+  },
+};
+
+// The list is on an event that hides gifts, and the guest came from its invitation.
+export const BuyerItemGivenHidden: Story = {
+  args: {
+    subject: 'Your gift is confirmed — "Wool Scarf"',
+    html: itemGivenBuyerHtml({
+      buyerName: "Glinda",
+      itemTitle: "Wool Scarf",
+      quantity: 1,
+      parentName: "Maya",
+      sight: { visibility: "hidden", eventTitle: "Maya's 30th Birthday", secret: false },
+      registryTitle: "Maya's Wishlist",
+      registryUrl: "https://regibee.com/r/maya?email=glinda%40example.com&sig=a1b2c3d4e5f6a7b8",
       undoUrl: `${sampleGiftLink}?step=release`,
       accountOffer: sampleGiftOffer,
     }),
@@ -223,6 +242,7 @@ export const BuyerItemCovered: Story = {
       quantity: 1,
       amount: 979.99,
       parentName: "Remi & Max",
+      sight: { visibility: "full", eventTitle: null, secret: false },
       registryTitle: "Remi & Max's Baby Registry",
       registryUrl: "https://regibee.com/r/remi-and-max?email=glinda%40example.com&sig=a1b2c3d4e5f6a7b8",
       undoUrl: `${sampleGiftLink}?step=release`,
@@ -238,6 +258,7 @@ export const BuyerCashFundContribution: Story = {
       fundTitle: "Nursery Furniture Fund",
       amount: 50,
       parentName: "Remi & Max",
+      sight: { visibility: "full", eventTitle: null, secret: false },
       registryTitle: "Remi & Max's Baby Registry",
       paymentMethods: { venmo: "@remi-and-max", zelle: "max@example.com" },
       registryUrl: "https://regibee.com/r/remi-and-max?email=glinda%40example.com&sig=a1b2c3d4e5f6a7b8",

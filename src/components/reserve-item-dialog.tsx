@@ -27,12 +27,13 @@ import { NO_CONFIRMATION_EMAIL } from "@/lib/account-levels";
 import { formatPrice } from "@/lib/money";
 import {
   DEFAULT_GIFT_HOLD_HOURS,
-  SECRET_GIVER_NAME,
   holdLength,
   type GiftHold,
   type GiftLinkStep,
   type MyItemGift,
 } from "@/lib/gifts";
+import { giftSightText } from "@/lib/gift-sight";
+import { useGiftSight } from "@/components/gift-sight-context";
 import { useGuestPrefill } from "@/components/guest-prefill-context";
 import { AccountPrompt, useAccountOffer } from "@/components/account-prompt";
 import { useAddressAsk } from "@/components/address-ask";
@@ -258,8 +259,9 @@ export function ReserveItemDialog({
   const act: GiftActions = { ...SERVER_ACTIONS, ...actions };
   // A guest from an event invitation: their name and email start filled in.
   const prefill = useGuestPrefill();
-  // Who the owners see the gift is from.
-  const fromWhom = prefill?.secretGiver ? SECRET_GIVER_NAME : "you";
+  // What the owner sees of the gift, and who it's from.
+  const giftSight = useGiftSight(item.id);
+  const sight = giftSight && giftSightText(parentName, giftSight);
   // Signed out: the thank-you step offers a free account. Not for a secret
   // giver, whose gift is saved without their email, so no account finds it.
   const accountOffer = useAccountOffer();
@@ -607,8 +609,8 @@ export function ReserveItemDialog({
           <DialogTitle>Gift the {item.title}</DialogTitle>
           <DialogDescription>
             {item.external_url
-              ? `Buy it at the store, then come back to let ${midSentence(parentName)} know.`
-              : `Buy it anywhere you like, then let ${midSentence(parentName)} know it's from ${fromWhom}.`}
+              ? "Buy it at the store, then come back to let us know."
+              : "Buy it anywhere you like, then let us know."}
           </DialogDescription>
         </DialogHeader>
         <ItemPhotoPanel imageUrl={item.image_url} title={item.title}>
@@ -673,7 +675,7 @@ export function ReserveItemDialog({
         <DialogHeader className="pr-8">
           <DialogTitle>Did you buy the {item.title}?</DialogTitle>
           <DialogDescription>
-            Let {midSentence(parentName)} know so nobody else buys a duplicate.
+            Let us know so nobody else buys a duplicate.
           </DialogDescription>
         </DialogHeader>
         <CompactItemStrip item={item} shopName={shopName} registryStoreName={registryStoreName} />
@@ -708,9 +710,9 @@ export function ReserveItemDialog({
           </DialogHeader>
         ) : (
           <DialogHeader className="pr-8">
-            <DialogTitle>Tell {midSentence(parentName)} you bought it</DialogTitle>
+            <DialogTitle>Let us know you bought it</DialogTitle>
             <DialogDescription>
-              They&apos;ll see it&apos;s from {fromWhom}. No account required.
+              {sight} No account required.
             </DialogDescription>
           </DialogHeader>
         )}
@@ -823,9 +825,7 @@ export function ReserveItemDialog({
       <div className="space-y-4">
         <DialogHeader className="pr-8">
           <DialogTitle>Did you buy the {item.title}?</DialogTitle>
-          <DialogDescription>
-            {parentName} will see it&apos;s from {fromWhom}.
-          </DialogDescription>
+          {sight && <DialogDescription>{sight}</DialogDescription>}
         </DialogHeader>
         <CompactItemStrip item={item} shopName={shopName} registryStoreName={registryStoreName} />
         {errorLine}
@@ -872,8 +872,7 @@ export function ReserveItemDialog({
         />
         <DialogTitle className="text-xl font-bold text-primary">Thank you!</DialogTitle>
         <p className="text-secondary">
-          {parentName} will see the {item.title} is from {fromWhom}.{" "}
-          {emailSkipped ? NO_CONFIRMATION_EMAIL : "We emailed you a copy. ❤️"}
+          {sight} {emailSkipped ? NO_CONFIRMATION_EMAIL : "We emailed you a copy. ❤️"}
         </p>
         <Button onClick={close}>Done</Button>
         {offerAccount && (
@@ -929,7 +928,7 @@ export function ReserveItemDialog({
           <DialogTitle>Your gift</DialogTitle>
           <DialogDescription>
             You&apos;re giving the {item.title}
-            {gift && gift.quantity > 1 ? ` (×${gift.quantity})` : ""}. {parentName} can see it&apos;s from {fromWhom}.
+            {gift && gift.quantity > 1 ? ` (×${gift.quantity})` : ""}. {sight}
           </DialogDescription>
         </DialogHeader>
         <ItemPhotoPanel imageUrl={item.image_url} title={item.title} />

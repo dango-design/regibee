@@ -10,7 +10,8 @@ import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 
 import { NO_CONFIRMATION_EMAIL } from "@shared/account-levels";
-import { SECRET_GIVER_NAME, type MyItemGift } from "@shared/gifts";
+import { giftSightText } from "@shared/gift-sight";
+import type { MyItemGift } from "@shared/gifts";
 import { paymentNote } from "@shared/payment-links";
 import type { PublicListItem, PublicListPageData } from "@shared/public-list-page-types";
 
@@ -65,8 +66,10 @@ export function CoverSheet({
   const [releaseFrom, setReleaseFrom] = useState<Step | null>(null);
 
   const parentName = page.parentName;
-  // Who the owners see the gift is from.
-  const fromWhom = prefill?.secretGiver ? SECRET_GIVER_NAME : "you";
+  // What the owner sees of the gift, and who it's from.
+  // An older server doesn't say, so the sheet leaves the sentence out.
+  const giftSight = page.itemSights?.[item.id] ?? page.giftSight;
+  const sight = giftSight ? giftSightText(parentName, giftSight, { paid: true }) : null;
   const available = Math.max(availableToGift, 1);
   const amountFor = (qty: number) => (item.price ? item.price * qty : null);
   const amount = amountFor(quantity);
@@ -169,7 +172,7 @@ export function CoverSheet({
         </View>
         <View style={{ gap: spacing.md }}>
           <Text variant="headline">
-            2. Tell {midSentence(parentName)} it&apos;s from {fromWhom}
+            2. Say it&apos;s from you
           </Text>
           <Field label="Your Name" value={name} onChangeText={setName} placeholder="Alex Kim" autoComplete="name" textContentType="name" returnKeyType="next" />
           <Field
@@ -198,10 +201,7 @@ export function CoverSheet({
           <Image source={require("@/assets/images/panda.png")} style={{ width: 96, height: 110 }} contentFit="contain" accessibilityIgnoresInvertColors />
         </View>
         <Text variant="callout" tone="secondary" style={{ textAlign: "center" }}>
-          {prefill?.secretGiver
-            ? `${parentName} will see the ${item.title} is from ${SECRET_GIVER_NAME}.`
-            : `${parentName} will see the ${item.title} is from you.`}{" "}
-          {emailSkipped ? NO_CONFIRMATION_EMAIL : "We emailed you a copy. ❤️"}
+          {sight} {emailSkipped ? NO_CONFIRMATION_EMAIL : "We emailed you a copy. ❤️"}
         </Text>
         <Button title="Done" onPress={onClose} />
         {/* Signed out: a free account keeps track of this gift. A secret
@@ -217,7 +217,7 @@ export function CoverSheet({
       <>
         <Text variant="callout" tone="secondary">
           You gave the {item.title}
-          {gift && gift.quantity > 1 ? ` (×${gift.quantity})` : ""}. {parentName} can see it&apos;s from {fromWhom}.
+          {gift && gift.quantity > 1 ? ` (×${gift.quantity})` : ""}. {sight}
         </Text>
         <ItemPhoto item={item} />
         <Button title="Done" onPress={onClose} />
