@@ -5,6 +5,7 @@ paths:
   - "src/lib/plan-quick-add*"
   - "src/lib/ready-plan*"
   - "src/lib/shower-plan*"
+  - "src/lib/birthday-plan*"
   - "src/lib/demo-planning*"
   - "src/lib/actions/event-planning.ts"
   - "src/lib/signup-removals-server.ts"
@@ -12,6 +13,7 @@ paths:
   - "src/components/event-planning/**"
   - "supabase/migrations/*event_plan*"
   - "e2e/event-planning*"
+  - "e2e/birthday-planning*"
 ---
 
 # Planning an event
@@ -21,7 +23,7 @@ paths:
 - Hosts plan the party on the event's Planning tab: a summary, to-dos, supplies with rental quotes, the day's schedule and costs. The places they're considering and the theme, with its board of pictures and links, open from the Summary, since each is decided once. The day-of sheet opens from the Schedule (`OPENS_FROM`). The rules and their tests are in `src/lib/event-planning.ts`, which has no imports. The tab is `EventPlanningPanel` (`src/components/event-planning-panel.tsx`), with a file per part in `src/components/event-planning`. `EventPlanning` (`src/components/event-planning.tsx`) puts it on the real page.
 - Only hosts ever see a plan, and guests see none of it: not the theme, the schedule or the costs. Only the host's page loader reads it (`buildEventPage`, through `getSavedPlan` and `loadEventPlan` in `src/lib/event-planning-server.ts`). A loader for guests must never read `event_plans` or `event_plan_rows`. Showing the theme or the schedule on the invitation would be a new choice for hosts, off until they turn it on.
 - Every host sees the tab. Changing the plan takes a host who can edit the event, like the sign-up sheet, which a plan can add rows to (`requireHost` in `src/lib/actions/event-planning.ts`, checked by `src/lib/event-host-roles.test.ts`). Anyone else, and the support team, gets the parts with nothing to click (`ReadOnly`). The row of parts and the Summary's links to them stay live. The Summary shuts off the rest itself, with `canEdit`.
-- The tab shows once a host starts a plan, with "Start planning" on the Overview (`PlanStarter`) or the "Planning tab" switch on Settings (`PlanningRow` in `src/components/event-settings-panel.tsx`). Both call `showPlanningTab`. A baby shower's Overview has a card for its ready-made plan in place of "Start planning" (`ReadyPlanCard`), until the day has passed. The phone app has no Planning tab yet, so its Settings has no switch.
+- The tab shows once a host starts a plan, with "Start planning" on the Overview (`PlanStarter`) or the "Planning tab" switch on Settings (`PlanningRow` in `src/components/event-settings-panel.tsx`). Both call `showPlanningTab`. An event with a ready-made plan has a card for it on its Overview in place of "Start planning" (`ReadyPlanCard`), until the day has passed. The phone app has no Planning tab yet, so its Settings has no switch.
 - Turning the switch off hides the tab from every host and keeps the whole plan (`event_plans.hidden`, `20261219222544_event_plan_hidden.sql`). Rows it put on the sign-up sheet stay there, and guests can still sign up. While it's hidden, the page gets no plan (`planHidden` in its place), and the Overview offers neither "Start planning" nor the ready-made plan's card. Turning it on brings the same plan back.
 - The tab doesn't say that only hosts see it. Guests see none of the event's host page, so a line on one tab makes the others sound public.
 - The open part is in the address as `?part=`, so a reload keeps it and Back returns to the one before.
@@ -36,7 +38,7 @@ paths:
 - An add line (`QuickAdd`) keeps the cursor after Enter, and adds each line of a pasted list. It reads what's typed (`src/lib/plan-quick-add.ts`): a date and `@name` for a to-do, a count and a price for a supply, a time for the schedule. It shows what it read before adding, with an X to keep the words as typed.
 - A to-do that's ticked stays for a moment, then moves under Done (`useSettling`). Ticking one that covers supplies offers to mark them as got, in a toast.
 - A supply nobody brings shows whoever has an open to-do for it (`suppliedBy`), and doesn't count as having no one.
-- An empty list offers a few things most parties have, each added with one tap. A baby shower offers its ready-made plan first.
+- An empty list offers a few things most parties have, each added with one tap. An event with a ready-made plan offers that first.
 
 ## The day-of sheet
 
@@ -52,18 +54,23 @@ paths:
 
 ## The ready-made plan
 
-- A baby shower's plan comes filled in: to-dos with dates, the day's schedule, a menu, supplies, activities, a theme and notes. While nothing is on the plan, the Summary shows it whole, with every choice already made, so a host can use it as it is (`ReadyPlanSetup` in `src/components/event-planning/ready-plan.tsx`). Nothing is saved until they do. "Change the plan" on the Summary opens it again later.
-- What's in it is in `src/lib/shower-plan.ts`, made by `showerPlan` from the host's choices. It's a fixed set of words and numbers, with no AI and no outside service. The file says where the amounts, dates and health advice come from. Read the CDC's and FDA's listeria pages again before changing the food note or a dish, and move `FOOD_SAFETY_CHECKED`.
-- Each row it adds has a `key`, such as `food.cake`. Never change one: saved plans find their rows by it. A new kind of event's plan goes in a file of its own, beside `shower-plan.ts`.
+- A baby shower's plan and a birthday's, an adult's or a kid's, come filled in: to-dos with dates, the day's schedule, a menu, supplies, activities, a theme and notes. While nothing is on the plan, the Summary shows it whole, with every choice already made, so a host can use it as it is (`ReadyPlanSetup` in `src/components/event-planning/ready-plan.tsx`). Nothing is saved until they do. "Change the plan" on the Summary opens it again later.
+- Each kind of event has a `ReadyPlanKind` (`src/lib/ready-plan.ts`): its choices, themes, activities and title, and what makes the plan from the host's choices. `src/lib/ready-plans.ts` lists them by the event's type. The tab, the setup screen and the Overview's card work from that, and name no kind of event. To add a kind, write its file and list it there.
+- What's in a shower's is in `src/lib/shower-plan.ts` (`showerPlan`). An adult's birthday (`birthdayPlan`) and a kid's (`kidsPlan`) are in `src/lib/birthday-plan.ts`. They're fixed words and numbers, with no AI and no outside service. Each file says where its amounts, dates and health advice come from.
+- Read the pages a file names again before changing its safety advice or a dish, and move its date: the CDC's and FDA's listeria pages for a shower (`FOOD_SAFETY_CHECKED`), and the pages on choking, balloons, allergies and water for a kid's birthday (`SAFETY_CHECKED`).
+- A kid's plan never has a food that chokes on it when the guests are 5 or younger, and no latex balloons when they're 8 or younger. Each activity says which ages it's for (`ages`), and a host is only offered those. The tests check the food and the balloons.
+- A kid's birthday starts with the age in its title, such as "Jordan's 6th Birthday" (`ageInTitle`). Changing the age, or anything else, also changes the choices that usually go with it: how long, whether parents stay, how many adults and the activities. One the host picked stays (`withKidsUsual`).
+- An adult's birthday has beer and wine on it to start with, unless the title's age is under 21. A plan with alcohol always has the note and the to-do about getting home.
+- Each row it adds has a `key`, such as `food.cake`. Never change one: saved plans find their rows by it. A row that means the same in two kinds of plan has the same key. `isDoneAlready` and `TODO_TABS` go by those keys for every kind.
 - `withReadyPlan` (`src/lib/ready-plan.ts`) puts it on the plan and changes it later. It makes the plan for the old choices and for the new ones, and changes only what differs. So what a host edited stays, one field at a time. What they removed stays gone. What isn't needed any more goes only if nobody has touched it. A row on the sign-up sheet is never changed, since guests see it.
-- The choices are saved in `event_plans.starter` (`20261219223659_event_plan_starter.sql`). `readChoices` reads them and fills in anything missing.
+- The choices are saved in `event_plans.starter` (`20261219223659_event_plan_starter.sql`), with the kind they're for. The kind's `read` reads them and fills in anything missing. When an event changes its type, such as from a birthday to a kid's birthday, the tab offers the new kind's plan, which replaces the old one by the same rules (`planFromStarter`).
 - A to-do has `timing` (days before the party) and a time has `fromStart` (minutes after it starts) in place of a fixed date or time. `planOnDay` works them out when the plan is shown, so they move when the event does. A `due` or `time` saved beside them is ignored. Use the plan `usePlan()` gives for anything shown. A date or time a host sets replaces them.
 - When the party is less than eight weeks off, `dueDate` squeezes the early dates into the time left, so a new plan never starts with to-dos past due.
 - Some to-dos are done once the event has something, like a date or a sent invitation (`isDoneAlready`). They show ticked, with nothing to click. `TODO_TABS` links a to-do to the tab where it's done.
 - `estimate` on a supply is a rough guess at its cost. Always show it with "about". It counts toward `likelyTotal` until the supply has a real `cost`, and never toward what hosts owe each other.
-- Linking a registry emails its owners. So the plan for a surprise says to put the registry's link in the gift note instead.
+- Linking a registry or a wishlist emails its owners. So the plan for a surprise says to put its link in the gift note instead.
 - It never asks guests for anything by itself, except a potluck's dishes when a host ticks "Put the dishes on the sign-up sheet".
-- When more people are coming than it was made for, or clearly fewer once everyone has answered, the Summary and Supplies offer to change the amounts (`HeadcountNotice`).
+- When more people are coming than it was made for, or clearly fewer once everyone has answered, the Summary and Supplies offer to change the amounts (`HeadcountNotice`). A kid's birthday counts kids and adults apart (`resizeKids`).
 
 ## How a plan is saved
 
@@ -85,4 +92,4 @@ paths:
 
 ## The demo
 
-- The demo page has no Planning tab, and no switch for it on Settings. Its story "Ready Made Plan" shows the tab with nothing on it yet. "Planning" and the ones named after a part show the panel with a sample plan (`src/lib/demo-planning.ts`) and no saving. There, people are plain names, and a row that asks guests gets a sign-up row in the page (`demoPlanSignup`).
+- The demo page has no Planning tab, and no switch for it on Settings. Its story "Ready Made Plan" shows the tab with nothing on it yet. The birthdays' are in `src/components/event-planning-panel.stories.tsx`. "Planning" and the ones named after a part show the panel with a sample plan (`src/lib/demo-planning.ts`) and no saving. There, people are plain names, and a row that asks guests gets a sign-up row in the page (`demoPlanSignup`).

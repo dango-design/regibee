@@ -1,9 +1,9 @@
 "use client";
 
-// The ready-made plan for a baby shower (src/lib/shower-plan.ts), on the
-// Planning tab. Every choice is already made, so the whole plan shows at once
-// and a host can use it as it is. Changing a choice changes the plan beside it.
-// Nothing is saved until they use it.
+// An event's ready-made plan (src/lib/ready-plans.ts), on the Planning tab. The
+// kind of event says which choices there are and what they make. Every choice is
+// already made, so the whole plan shows at once and a host can use it as it is.
+// Changing a choice changes the plan beside it. Nothing is saved until they use it.
 //
 // Later, "Change the plan" on the Summary opens it again with the choices it
 // has. What the hosts changed or finished since then stays (src/lib/ready-plan.ts).
@@ -17,43 +17,30 @@ import { SegmentedControl } from "@/components/segmented-control";
 import { cx } from "@/lib/utils/cx";
 import { eventScene, sceneOnCard, scenePicture } from "@/lib/event-scenes";
 import { formatClock, formatDollars, formatPlanDate, likelyTotal, sortByDue, sortSchedule, timingLabel, type EventPlan } from "@/lib/event-planning";
-import {
-  COOKING_OPTIONS,
-  GIFTS_OPTIONS,
-  HOURS_OPTIONS,
-  MENU_OPTIONS,
-  PLACE_OPTIONS,
-  PLANNER_OPTIONS,
-  SHOWER_ACTIVITIES,
-  SHOWER_THEMES,
-  showerPlan,
-  usualActivities,
-  type ShowerChoices,
-} from "@/lib/shower-plan";
+import { FOOD, type ChoiceField, type ReadyChoices, type ReadyPlanKind } from "@/lib/ready-plan";
 import { ACTIVITY_KINDS, activityLength } from "./activities";
 import { roughly } from "./costs";
 import { Card, chipClass, usePlan, type ReadyPlanContext } from "./shared";
 import { ThemeColors } from "./theme";
 
-const FOOD_GROUP = "Food and drinks";
-
 export function ReadyPlanSetup({ ready }: { ready: ReadyPlanContext }) {
   const { go } = usePlan();
+  const { kind } = ready;
   const changing = ready.choices !== null;
-  const [choices, setChoices] = useState<ShowerChoices>(ready.start);
+  const [choices, setChoices] = useState<ReadyChoices>(ready.start);
   // Side by side on a wide screen. On a narrow one, the plan comes first, and
   // the choices first for someone who came to change them.
   const [view, setView] = useState<"plan" | "choices">(changing ? "choices" : "plan");
-  const set = (change: Partial<ShowerChoices>) => setChoices((now) => ({ ...now, ...change }));
+  const set = (change: Partial<ReadyChoices>) => setChoices((now) => ({ ...now, ...change }));
 
   const plan = useMemo(() => ready.preview(choices), [ready, choices]);
-  const over = useMemo(() => showerPlan(choices).over, [choices]);
+  const over = useMemo(() => kind.plan(choices).over, [kind, choices]);
   const likely = likelyTotal(plan);
 
   return (
     <section aria-label="Ready-made plan" className="flex flex-col gap-6">
       <div>
-        <h2 className="font-display text-2xl font-semibold text-primary">{changing ? "Change the plan" : "Your shower, already planned"}</h2>
+        <h2 className="font-display text-2xl font-semibold text-primary">{changing ? "Change the plan" : kind.title}</h2>
         <p className="text-secondary">
           {changing ? "What you've edited, finished or given to someone stays." : "Use it as it is, or change anything first. You can edit every part later."}
         </p>
@@ -72,10 +59,10 @@ export function ReadyPlanSetup({ ready }: { ready: ReadyPlanContext }) {
       />
       <div className="grid items-start gap-6 lg:grid-cols-[22rem_minmax(0,1fr)] xl:grid-cols-[26rem_minmax(0,1fr)]">
         <div className={cx(view !== "choices" && "max-lg:hidden")}>
-          <Choices choices={choices} set={set} over={over} />
+          <Choices kind={kind} choices={choices} set={set} over={over} />
         </div>
         <div className={cx("min-w-0", view !== "plan" && "max-lg:hidden")}>
-          <Preview plan={plan} choices={choices} />
+          <Preview kind={kind} plan={plan} choices={choices} />
         </div>
       </div>
 
@@ -110,58 +97,20 @@ export function ReadyPlanSetup({ ready }: { ready: ReadyPlanContext }) {
 
 // ── The choices ──────────────────────────────────────────────
 
-function Choices({ choices, set, over }: { choices: ShowerChoices; set: (change: Partial<ShowerChoices>) => void; over: number }) {
-  // What's typed, so the field can be empty while someone types a new number.
-  const [typed, setTyped] = useState(String(choices.people));
-  const restaurant = choices.place === "restaurant";
-
-  // A longer or shorter party gets the usual activities for it, until a host picks their own.
-  const setHours = (value: string) => {
-    const hours = Number(value) as ShowerChoices["hours"];
-    const usual = JSON.stringify(choices.activities) === JSON.stringify(usualActivities(choices.hours));
-    set({ hours, ...(usual && { activities: usualActivities(hours) }) });
-  };
-
+function Choices({ kind, choices, set, over }: { kind: ReadyPlanKind; choices: ReadyChoices; set: (change: Partial<ReadyChoices>) => void; over: number }) {
+  const activities = kind.activitiesFor(choices);
   return (
     <div className="flex flex-col gap-5 rounded-2xl border border-secondary bg-primary p-4 sm:p-5">
-      <Input
-        label="How many people"
-        type="number"
-        inputMode="numeric"
-        value={typed}
-        onChange={(value) => {
-          setTyped(value);
-          const people = Math.round(Number(value));
-          if (people >= 2 && people <= 200) set({ people });
-        }}
-        onBlur={() => setTyped(String(choices.people))}
-        className="max-w-40"
-      />
-      <Chips label="Who's planning it" options={PLANNER_OPTIONS} value={choices.planner} onChange={(planner) => set({ planner })} />
-      <Chips label="Where" options={PLACE_OPTIONS} value={choices.place} onChange={(place) => set({ place })} />
-      <SegmentedControl label="How long" options={HOURS_OPTIONS} value={String(choices.hours) as "2" | "3" | "4"} onChange={setHours} />
-      <Chips label="Food" options={MENU_OPTIONS} value={choices.menu} onChange={(menu) => set({ menu })} />
-      {!restaurant && (
-        <div className="flex flex-col gap-3">
-          <SegmentedControl label="Who makes it" options={COOKING_OPTIONS} value={choices.cooking} onChange={(cooking) => set({ cooking })} />
-          {choices.cooking === "potluck" && (
-            <Checkbox
-              label="Put the dishes on the sign-up sheet"
-              hint="Guests see it on the invitation."
-              isSelected={choices.dishSignup}
-              onChange={(dishSignup) => set({ dishSignup })}
-            />
-          )}
-        </div>
-      )}
-      <SegmentedControl label="Opening gifts" options={GIFTS_OPTIONS} value={choices.gifts} onChange={(gifts) => set({ gifts })} />
+      {kind.fields(choices).map((field) => (
+        <Field key={field.label} field={field} set={set} />
+      ))}
 
       <div className="flex flex-col gap-1.5">
         <span aria-hidden="true" className="text-sm font-medium text-secondary">
           Theme
         </span>
         <div role="group" aria-label="Theme" className="grid grid-cols-2 gap-2">
-          {SHOWER_THEMES.map((theme) => {
+          {kind.themes.map((theme) => {
             const on = theme.id === choices.theme;
             const scene = eventScene(theme.scene);
             // The part of the picture with the moon or the animals in it.
@@ -187,7 +136,7 @@ function Choices({ choices, set, over }: { choices: ShowerChoices; set: (change:
                     ))}
                   </span>
                 )}
-                <span className={cx("truncate px-2.5 py-2 text-sm", on ? "font-semibold text-brand-secondary" : "text-secondary")}>{theme.name}</span>
+                <span className={cx("px-2.5 py-2 text-sm", on ? "font-semibold text-brand-secondary" : "text-secondary")}>{theme.name}</span>
               </button>
             );
           })}
@@ -196,14 +145,13 @@ function Choices({ choices, set, over }: { choices: ShowerChoices; set: (change:
 
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1.5 text-sm font-medium text-secondary">Activities</legend>
-        {ACTIVITY_KINDS.map(({ kind, label }) => (
-          <div key={kind} role="group" aria-label={label} className="flex flex-wrap items-center gap-2">
+        {ACTIVITY_KINDS.map(({ kind: group, label }) => (
+          <div key={group} role="group" aria-label={label} className="flex flex-wrap items-center gap-2">
             <span aria-hidden="true" className="w-full text-xs text-tertiary">
               {label}
             </span>
-            {SHOWER_ACTIVITIES.filter((a) => a.kind === kind).map((activity) => {
+            {activities.filter((a) => a.kind === group).map((activity) => {
               const on = choices.activities.includes(activity.id);
-              if (activity.withGifts && choices.gifts !== "open") return null;
               return (
                 <button
                   key={activity.id}
@@ -223,9 +171,49 @@ function Choices({ choices, set, over }: { choices: ShowerChoices; set: (change:
             This runs about {over} minutes over. Drop an activity or make the party longer.
           </p>
         )}
-        <Checkbox label="Favors for guests to take home" isSelected={choices.favors} onChange={(favors) => set({ favors })} />
+        <Checkbox label={kind.favorsLabel} isSelected={choices.favors} onChange={(favors) => set({ favors })} />
       </fieldset>
     </div>
+  );
+}
+
+function Field({ field, set }: { field: ChoiceField<ReadyChoices>; set: (change: Partial<ReadyChoices>) => void }) {
+  if (field.look === "number") return <NumberField field={field} set={set} />;
+  const { label, options, value, check } = field;
+  const pick = (next: string) => set(field.set(next));
+  const control =
+    field.look === "chips" ? (
+      <Chips label={label} options={options} value={value} onChange={pick} />
+    ) : (
+      <SegmentedControl label={label} options={options} value={value} onChange={pick} />
+    );
+  if (!check) return control;
+  return (
+    <div className="flex flex-col gap-3">
+      {control}
+      <Checkbox label={check.label} hint={check.hint} isSelected={check.on} onChange={(on) => set(check.set(on))} />
+    </div>
+  );
+}
+
+function NumberField({ field, set }: { field: Extract<ChoiceField<ReadyChoices>, { look: "number" }>; set: (change: Partial<ReadyChoices>) => void }) {
+  // What's typed, so the field can be empty while someone types a new number.
+  // Null shows the choice itself, which can change with another one.
+  const [typed, setTyped] = useState<string | null>(null);
+  return (
+    <Input
+      label={field.label}
+      type="number"
+      inputMode="numeric"
+      value={typed ?? String(field.value)}
+      onChange={(value) => {
+        setTyped(value);
+        const count = Math.round(Number(value));
+        if (count >= field.min && count <= field.max) set(field.set(count));
+      }}
+      onBlur={() => setTyped(null)}
+      className="max-w-40"
+    />
   );
 }
 
@@ -251,14 +239,14 @@ function Chips<T extends string>({ label, options, value, onChange }: { label: s
 
 const ICON = "size-4.5 text-tertiary";
 
-function Preview({ plan, choices }: { plan: EventPlan; choices: ShowerChoices }) {
+function Preview({ kind, plan, choices }: { kind: ReadyPlanKind; plan: EventPlan; choices: ReadyChoices }) {
   const todos = sortByDue(plan.todos.filter((t) => t.status !== "done"));
   // With no date, the order the plan gave them is already by when.
   const dated = todos.every((t) => t.due);
   const ordered = dated ? todos : [...todos].sort((a, b) => (b.timing?.daysBefore ?? 0) - (a.timing?.daysBefore ?? 0));
-  const groups = plan.groups.filter((group) => group !== FOOD_GROUP && plan.supplies.some((s) => s.group === group));
-  const food = plan.supplies.filter((s) => s.group === FOOD_GROUP);
-  const activities = SHOWER_ACTIVITIES.filter((a) => choices.activities.includes(a.id) && (!a.withGifts || choices.gifts === "open"));
+  const groups = plan.groups.filter((group) => group !== FOOD && plan.supplies.some((s) => s.group === group));
+  const food = plan.supplies.filter((s) => s.group === FOOD);
+  const activities = kind.activitiesFor(choices).filter((a) => choices.activities.includes(a.id));
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -277,7 +265,7 @@ function Preview({ plan, choices }: { plan: EventPlan; choices: ShowerChoices })
               all={`Show all ${ordered.length} to-dos`}
             />
           </Card>
-          <Card icon={<Utensils aria-hidden="true" className={ICON} />} title={FOOD_GROUP}>
+          <Card icon={<Utensils aria-hidden="true" className={ICON} />} title={FOOD}>
             <ul className="flex flex-col gap-1.5 text-sm">
               {food.map((supply) => (
                 <li key={supply.id}>

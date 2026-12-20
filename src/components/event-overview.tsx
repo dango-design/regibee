@@ -89,7 +89,7 @@ export function EventOverview({
   signupStarter?: ReactNode;
   /** "Start planning", for an event whose hosts haven't started a plan. */
   planStarter?: ReactNode;
-  /** The card for a ready-made plan, for a baby shower without a plan. */
+  /** The card for a ready-made plan, for an event that has one and hasn't started a plan. */
   readyPlan?: ReactNode;
   /** The event's hosts, for its "Hosted by" line. Without them, as in the demo, it's a text box. */
   hostChoices?: Omit<EventFormHost, "path">[];

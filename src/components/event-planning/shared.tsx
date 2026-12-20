@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/segmented-control";
 import { cx } from "@/lib/utils/cx";
 import type { EventPlan, Headcount, PersonKey, PlanSignupRow, Supply, Todo, VenueOption } from "@/lib/event-planning";
-import { peopleToPlanFor, type ShowerChoices } from "@/lib/shower-plan";
+import type { ReadyChoices, ReadyPlanKind } from "@/lib/ready-plan";
 import type { PhotoUploadResult } from "@/lib/upload-registry-photo";
 
 export type PlanSection = "setup" | "summary" | "theme" | "place" | "todos" | "supplies" | "schedule" | "sheet" | "costs";
@@ -70,14 +70,16 @@ export interface PlanContextValue {
 }
 
 export interface ReadyPlanContext {
+  /** What this kind of event's plan is made of (src/lib/ready-plans.ts). */
+  kind: ReadyPlanKind;
   /** What the plan was made from, or null when it wasn't. */
-  choices: ShowerChoices | null;
+  choices: ReadyChoices | null;
   /** What to start with: the choices it has, or the usual ones for this event. */
-  start: ShowerChoices;
+  start: ReadyChoices;
   /** The plan as it would be with these choices. Nothing is saved. */
-  preview: (choices: ShowerChoices) => EventPlan;
+  preview: (choices: ReadyChoices) => EventPlan;
   /** Puts the plan for these choices on the event. */
-  use: (choices: ShowerChoices) => void;
+  use: (choices: ReadyChoices) => void;
   /** Opens the activity ideas. */
   openActivities: () => void;
   /** Whether the event has what a to-do asks for already, like a date. */
@@ -176,16 +178,15 @@ export function SectionTop({ title, sub, children }: { title: string; sub?: Reac
 /** Offers to change the amounts once the guests coming are no longer the number planned for. */
 export function HeadcountNotice() {
   const { ready, count } = usePlan();
-  const planned = ready?.choices;
-  const next = planned ? peopleToPlanFor(planned, count) : null;
-  if (!ready || !planned || next === null) return null;
+  const next = ready?.choices ? ready.kind.resize(ready.choices, count) : null;
+  if (!ready || !next) return null;
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-sunshine-50 px-4 py-3 text-sm text-gray-900 dark:bg-sunshine-400/10 dark:text-sunshine-200">
       <Users aria-hidden="true" className="size-4.5 shrink-0" />
       <p className="min-w-0 flex-1">
-        {count.coming} are coming. The plan is for {planned.people}.
+        {next.coming} are coming. The plan is for {next.planned}.
       </p>
-      <Button variant="outline" onClick={() => ready.use({ ...planned, people: next })}>
+      <Button variant="outline" onClick={() => ready.use(next.choices)}>
         Update the amounts
       </Button>
     </div>

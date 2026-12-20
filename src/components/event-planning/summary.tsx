@@ -24,7 +24,6 @@ import {
   venueFit,
   type PlanNote,
 } from "@/lib/event-planning";
-import { choicesLine } from "@/lib/shower-plan";
 import { LineField, NoteField, QuickAdd } from "./controls";
 import { roughly } from "./costs";
 import { EmptyList, LIST } from "./rows";
@@ -58,7 +57,7 @@ export function PlanSummary() {
                 {done === plan.todos.length ? "Every to-do is done" : `${done} of ${plan.todos.length} to-dos done`}
               </p>
             )}
-            {ready?.choices && <p className="mt-1 text-sm text-tertiary">{choicesLine(ready.choices)}</p>}
+            {ready?.choices && <p className="mt-1 text-sm text-tertiary">{ready.kind.line(ready.choices)}</p>}
           </div>
           {/* On a phone, the button stays beside the days left and the filter goes under both. */}
           <div className="contents sm:flex sm:flex-row-reverse sm:items-center sm:gap-2">
