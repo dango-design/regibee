@@ -55,6 +55,18 @@ const results: SupportSearchResults = {
       createdAt: "2026-10-03T16:00:00Z",
     },
   ],
+  events: [
+    {
+      id: "00000000-0000-4000-8000-00000000000a",
+      title: "Welcome, Baby Chen",
+      eventType: "baby_shower",
+      eventDate: "2027-01-23",
+      ownerId: OWNER_ID,
+      ownerName: "Remi Chen",
+      cancelled: false,
+      createdAt: "2026-11-02T19:30:00Z",
+    },
+  ],
 };
 
 export const Search: Story = {

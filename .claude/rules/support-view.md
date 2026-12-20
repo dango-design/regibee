@@ -39,6 +39,7 @@ paths:
 
   `delete from public.support_emails where email = lower('…')` removes one. Either takes effect on their next page load.
 - When someone on the team changes their account's address, their row moves to the new one by itself (see "Changing an account's email address" in [sign-in.md](sign-in.md)).
+- The search on `/support` finds accounts by part of their email or name, lists and events by part of their title, and a list or profile by its pasted link (`searchForSupport` in `src/lib/support.ts`). Each account it finds brings the lists and events that account owns, up to 50 of each, so searching for a person finds their lists and events whatever they're called. Lists and events they only co-manage or co-host aren't included; their account page has those.
 - `/support/reports` lists the reports people sent (see [reports.md](reports.md)).
 - Everyone else gets the not-found page at `/support`. The account menu's Support link shows only to the team.
 - The pages call `requireSupport` first, then read with the service-role client. There are no access rules (RLS) for the support team, on purpose: a support account's own session can read no more through the anon key, in the browser, the phone app or the extension, than anyone else's. Each support loader checks `getSupportViewer` again, and none of them are in `src/lib/app-loaders.ts`.
