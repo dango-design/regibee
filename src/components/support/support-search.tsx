@@ -8,23 +8,24 @@ import Link from "next/link";
 import { Search } from "lucide-react";
 import { Input } from "@/components/base/input/input";
 import { Button } from "@/components/ui/button";
+import { eventTypeLabel } from "@/lib/events";
 import { LIST_ACCESS, listVisibility } from "@/lib/list-access";
 import type { SupportSearchResults } from "@/lib/support";
 import { SupportLinkRow, SupportPage, SupportRows, SupportSection, SupportTag, supportDate } from "./support-parts";
 
 export function SupportSearch({ query, results }: { query: string; results: SupportSearchResults | null }) {
-  const nothing = results && results.accounts.length === 0 && results.lists.length === 0;
+  const nothing = results && results.accounts.length === 0 && results.lists.length === 0 && results.events.length === 0;
   return (
     <SupportPage recorded={false}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="font-display text-display-xs font-semibold text-primary">Find an account or list</h1>
+        <h1 className="font-display text-display-xs font-semibold text-primary">Find an account, list or event</h1>
         <Link href="/support/reports" className="text-sm font-medium text-brand-secondary hover:underline">
           Reports
         </Link>
       </div>
       <p className="mt-1 text-sm text-tertiary">
-        Search by email, name or list title, or paste a list&apos;s or profile&apos;s link. Each account or list you
-        open is recorded.
+        Search by email, name, or list or event title, or paste a list&apos;s or profile&apos;s link. A person&apos;s
+        lists and events show with them. Each account, list or event you open is recorded.
       </p>
 
       {/* A plain form: searching works before the page's scripts load. */}
@@ -32,7 +33,7 @@ export function SupportSearch({ query, results }: { query: string; results: Supp
         <Input
           name="q"
           label="Search"
-          placeholder="Email, name, list title or link"
+          placeholder="Email, name, title or link"
           type="search"
           icon={Search}
           defaultValue={query}
@@ -44,7 +45,7 @@ export function SupportSearch({ query, results }: { query: string; results: Supp
         <Button type="submit">Search</Button>
       </form>
 
-      {nothing && <p className="mt-8 text-sm text-tertiary">No accounts or lists match &ldquo;{query}&rdquo;.</p>}
+      {nothing && <p className="mt-8 text-sm text-tertiary">Nothing matches &ldquo;{query}&rdquo;.</p>}
 
       {results && results.accounts.length > 0 && (
         <SupportSection title="Accounts" count={results.accounts.length}>
@@ -75,6 +76,24 @@ export function SupportSearch({ query, results }: { query: string; results: Supp
                 </div>
                 <p className="text-tertiary">
                   {list.ownerName || "No name"} · Made {supportDate(list.createdAt)}
+                </p>
+              </SupportLinkRow>
+            ))}
+          </SupportRows>
+        </SupportSection>
+      )}
+
+      {results && results.events.length > 0 && (
+        <SupportSection title="Events" count={results.events.length}>
+          <SupportRows empty="">
+            {results.events.map((event) => (
+              <SupportLinkRow key={event.id} href={`/support/events/${event.id}`}>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="font-medium text-primary">{event.title}</span>
+                  {event.cancelled && <SupportTag tone="warning">Cancelled</SupportTag>}
+                </div>
+                <p className="text-tertiary">
+                  {event.ownerName || "No name"} · {eventTypeLabel(event.eventType)} · {supportDate(event.eventDate)}
                 </p>
               </SupportLinkRow>
             ))}
