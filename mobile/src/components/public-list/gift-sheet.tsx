@@ -20,7 +20,7 @@ import { Modal, Platform, Pressable, StatusBar, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NO_CONFIRMATION_EMAIL } from "@shared/account-levels";
-import { giftSightText } from "@shared/gift-sight";
+import { giftNoticeText, giftSightText, messageSightText } from "@shared/gift-sight";
 import { DEFAULT_GIFT_HOLD_HOURS, formatReservedUntil, holdLength, type MyItemGift } from "@shared/gifts";
 import { ADDRESS_REQUEST_WORDS } from "@shared/address-requests";
 import type { PublicListItem, PublicListPageData } from "@shared/public-list-page-types";
@@ -128,6 +128,9 @@ export function GiftSheet({
   // An older server doesn't say, so the sheet leaves the sentence out.
   const giftSight = page.itemSights?.[item.id] ?? page.giftSight;
   const sight = giftSight ? giftSightText(parentName, giftSight) : null;
+  // Whether the owner hears about it now, and when they read the message.
+  const notice = giftSight ? giftNoticeText(parentName, giftSight) : null;
+  const messageHint = (giftSight && messageSightText(parentName, giftSight)) || undefined;
   const remaining = item.quantity_needed - item.quantity_fulfilled;
   const { shopName, registryStoreName } = shop;
   const holdTime = holdLength(page.giftHoldHours ?? DEFAULT_GIFT_HOLD_HOURS);
@@ -467,7 +470,7 @@ export function GiftSheet({
     content = (
       <>
         <Text variant="callout" tone="secondary">
-          Let us know so nobody else buys a duplicate.
+          Let us know so nobody else buys a duplicate.{notice ? ` ${notice}` : ""}
         </Text>
         <CompactItemStrip item={item} shop={shop} />
         <View style={{ gap: spacing.sm }}>
@@ -514,7 +517,7 @@ export function GiftSheet({
             </View>
           </View>
         ) : null}
-        <Field label="Message (optional)" value={message} onChangeText={setMessage} placeholder="Congratulations!" multiline />
+        <Field label="Message (optional)" value={message} onChangeText={setMessage} placeholder="Congratulations!" multiline hint={messageHint} />
         {errorLine}
         <Button
           title={step === "already" ? "Mark as bought" : `Reserve for ${holdTime}`}

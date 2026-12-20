@@ -32,7 +32,7 @@ import {
   type GiftLinkStep,
   type MyItemGift,
 } from "@/lib/gifts";
-import { giftSightText } from "@/lib/gift-sight";
+import { giftNoticeText, giftSightText, messageSightText } from "@/lib/gift-sight";
 import { useGiftSight } from "@/components/gift-sight-context";
 import { useGuestPrefill } from "@/components/guest-prefill-context";
 import { hostName, storeLinkRow } from "@/components/see-at-store-link";
@@ -255,6 +255,9 @@ export function ReserveItemDialog({
   // What the owner sees of the gift, and who it's from.
   const giftSight = useGiftSight(item.id);
   const sight = giftSight && giftSightText(parentName, giftSight);
+  // Whether the owner hears about it now, and when they read the message.
+  const notice = giftSight && giftNoticeText(parentName, giftSight);
+  const messageHint = (giftSight && messageSightText(parentName, giftSight)) || undefined;
   // Signed out: the thank-you step offers a free account. Not for a secret
   // giver, whose gift is saved without their email, so no account finds it.
   const accountOffer = useAccountOffer();
@@ -668,7 +671,7 @@ export function ReserveItemDialog({
         <DialogHeader className="pr-8">
           <DialogTitle>Did you buy the {item.title}?</DialogTitle>
           <DialogDescription>
-            Let us know so nobody else buys a duplicate.
+            Let us know so nobody else buys a duplicate.{notice ? ` ${notice}` : ""}
           </DialogDescription>
         </DialogHeader>
         <CompactItemStrip item={item} shopName={shopName} registryStoreName={registryStoreName} />
@@ -739,7 +742,7 @@ export function ReserveItemDialog({
             hint={`${remaining} of ${item.quantity_needed} available to gift`}
           />
         )}
-        <TextArea label="Message (optional)" name="message" placeholder="Congratulations!" rows={3} />
+        <TextArea label="Message (optional)" name="message" placeholder="Congratulations!" rows={3} hint={messageHint} />
         {errorLine}
         <Button type="submit" className="w-full" disabled={loading}>
           {step === "already"
