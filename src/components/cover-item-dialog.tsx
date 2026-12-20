@@ -26,7 +26,9 @@ import {
 } from "@/lib/actions/registry";
 import { NO_CONFIRMATION_EMAIL } from "@/lib/account-levels";
 import { paymentNote } from "@/lib/payment-links";
-import { SECRET_GIVER_NAME, type MyItemGift } from "@/lib/gifts";
+import { giftSightText } from "@/lib/gift-sight";
+import type { MyItemGift } from "@/lib/gifts";
+import { useGiftSight } from "@/components/gift-sight-context";
 import { useGuestPrefill } from "@/components/guest-prefill-context";
 import { AccountPrompt, useAccountOffer } from "@/components/account-prompt";
 import { ItemPhotoPanel } from "@/components/item-image";
@@ -111,8 +113,9 @@ export function CoverItemDialog({
   const offerAccount = accountOffer && !prefill?.secretGiver ? accountOffer : null;
   const [giverEmail, setGiverEmail] = useState<string | null>(null);
   const [giverName, setGiverName] = useState<string | null>(null);
-  // Who the owners see the gift is from.
-  const fromWhom = prefill?.secretGiver ? SECRET_GIVER_NAME : "you";
+  // What the owner sees of the gift, and who it's from.
+  const giftSight = useGiftSight(item.id);
+  const sight = giftSight && giftSightText(parentName, giftSight, { paid: true });
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>(giftProp ? "details" : "pay");
   const [gift, setGift] = useState<MyItemGift | null>(giftProp);
@@ -312,7 +315,7 @@ export function CoverItemDialog({
 
         <section className="space-y-4" aria-labelledby="cover-tell-heading">
           <h3 id="cover-tell-heading" className="text-sm font-semibold text-primary">
-            2. Tell {midSentence(parentName)} it&apos;s from {fromWhom}
+            2. Say it&apos;s from you
           </h3>
           <Input
             label="Your Name"
@@ -354,10 +357,7 @@ export function CoverItemDialog({
         />
         <DialogTitle className="text-xl font-bold text-primary">Thank you!</DialogTitle>
         <p className="text-secondary">
-          {prefill?.secretGiver
-            ? `${parentName} will see the ${item.title} is from ${SECRET_GIVER_NAME}.`
-            : `${parentName} will see the ${item.title} is from you.`}{" "}
-          {emailSkipped ? NO_CONFIRMATION_EMAIL : "We emailed you a copy. ❤️"}
+          {sight} {emailSkipped ? NO_CONFIRMATION_EMAIL : "We emailed you a copy. ❤️"}
         </p>
         <Button onClick={close}>Done</Button>
         {offerAccount && (
@@ -378,7 +378,7 @@ export function CoverItemDialog({
           <DialogTitle>Your gift</DialogTitle>
           <DialogDescription>
             You gave the {item.title}
-            {gift && gift.quantity > 1 ? ` (×${gift.quantity})` : ""}. {parentName} can see it&apos;s from {fromWhom}.
+            {gift && gift.quantity > 1 ? ` (×${gift.quantity})` : ""}. {sight}
           </DialogDescription>
         </DialogHeader>
         <ItemPhotoPanel imageUrl={item.image_url} title={item.title}>

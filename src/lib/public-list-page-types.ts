@@ -6,6 +6,7 @@
 // files, with relative paths, and nothing that runs on a server.
 
 import type { GiftProfile } from "./gift-profile";
+import type { GiftSight } from "./gift-sight";
 import type { FundsPosition, GiftVisibility, MyItemGift } from "./gifts";
 import type { HeaderChoice } from "./list-headers";
 import type { StoreId } from "./retailers";
@@ -133,6 +134,13 @@ export interface PublicListPageData {
   hiddenByEvent?: boolean;
   /** How much the list's owner sees. Missing from older servers. */
   giftVisibility?: GiftVisibility;
+  /**
+   * What the owner sees of a new gift here, for the gift dialogs. Null when it
+   * couldn't be read. Missing from older servers.
+   */
+  giftSight?: GiftSight | null;
+  /** The same for items where it differs, and for the guest's own gifts, by item id. */
+  itemSights?: Record<string, GiftSight>;
   /** Some gifts hidden from the owner have been revealed, and show as taken. Missing from older servers. */
   giftsRevealed?: boolean;
   categories: PublicListCategory[];

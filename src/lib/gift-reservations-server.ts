@@ -6,6 +6,7 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { buildBuyerRegistryUrl } from "@/lib/buyer-link";
 import { giftHoldHours, giftLinkUrl, isOpenReservation, reminderDue } from "@/lib/gifts";
+import { loadGiftSight } from "@/lib/gift-sight-server";
 import { listsForItems } from "@/lib/list-items";
 import { isUuid } from "@/lib/extension";
 import { honoreeDisplayName } from "@/lib/registry-copy";
@@ -110,7 +111,7 @@ async function loadGift(purchaseId: string) {
   const { data: purchase } = await supabaseAdmin
     .from("purchases")
     .select(
-      "id, registry_item_id, buyer_name, buyer_email, quantity, message, status, reserved_until, reminders_sent, hide_giver, created_at, given_on_list"
+      "id, registry_item_id, buyer_name, buyer_email, quantity, message, status, reserved_until, reminders_sent, hide_giver, created_at, given_on_list, event_guest_id"
     )
     .eq("id", purchaseId)
     .single();
@@ -243,6 +244,16 @@ export async function sendReservationEmail(purchaseId: string, confirmation: Ema
   });
 }
 
+/** What the owner sees of a gift on an item, whichever of their lists it's on. */
+async function sightOf({ purchase, item }: GiftForEmail) {
+  return loadGiftSight({
+    listIds: (await listsForItems([item.id as string])).get(item.id as string) ?? [item.registry_id as string],
+    eventGuestId: purchase.event_guest_id as string | null,
+    secret: !!purchase.hide_giver,
+    given: { purchaseId: purchase.id as string, itemId: item.id as string },
+  });
+}
+
 /**
  * Sent once a guest says they bought the item: to the owners, and to the
  * guest. For a Secret Santa's gift, the owners' email says "Secret Santa"
@@ -268,6 +279,8 @@ export async function sendGiftConfirmedEmails(
     return null;
   });
 
+  const sight = purchase.buyer_email ? await sightOf(gift) : null;
+
   await Promise.all([
     notifyItemGiven({
       allow,
@@ -290,6 +303,7 @@ export async function sendGiftConfirmedEmails(
           itemTitle: item.title,
           quantity: purchase.quantity,
           parentName: registry.parentName,
+          sight,
           registryTitle: registry.registryTitle,
           itemImageUrl: gift.itemImageUrl,
           registryUrl: links.registryUrl,
@@ -379,6 +393,8 @@ export async function sendCoverGiftEmails(purchaseId: string, confirmation: Emai
   const { purchase, item, registry, links } = gift;
   const amount = item.price != null ? Number(item.price) * purchase.quantity : null;
 
+  const sight = purchase.buyer_email ? await sightOf(gift) : null;
+
   await Promise.all([
     notifyItemCovered({
       allow: gift.visitorAllowance,
@@ -401,6 +417,7 @@ export async function sendCoverGiftEmails(purchaseId: string, confirmation: Emai
           quantity: purchase.quantity,
           amount,
           parentName: registry.parentName,
+          sight,
           registryTitle: registry.registryTitle,
           itemImageUrl: gift.itemImageUrl,
           registryUrl: links.registryUrl,

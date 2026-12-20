@@ -68,6 +68,7 @@ on:
       - src/lib/gift-thanks.ts
       - src/lib/gift-note-presets.ts
       - src/lib/gift-profile.ts
+      - src/lib/gift-sight.ts
       - src/lib/gifts.ts
       - src/lib/group-gift-page-types.ts
       - src/lib/group-gifts.ts

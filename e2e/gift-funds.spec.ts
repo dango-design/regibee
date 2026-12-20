@@ -3,7 +3,7 @@
 
 import { expect, test } from "./test";
 import { createRegistryWithItem, db, signIn, SITE_URL, uniqueEmail, waitForReact } from "./fixtures";
-import { waitForEmail } from "./mailbox";
+import { waitForEmail, wordsOf } from "./mailbox";
 
 test("an owner adds a gift fund, a guest contributes, and both get an email", async ({ page, browser }) => {
   const { owner, registry } = await createRegistryWithItem();
@@ -70,6 +70,8 @@ test("an owner adds a gift fund, a guest contributes, and both get an email", as
   // The guest gets a receipt that links back to the registry.
   const toGuest = await waitForEmail(guestEmail, `Your contribution is confirmed — "College Fund"`);
   expect(toGuest.links.some((link) => link.startsWith(`${SITE_URL}/r/${registry.slug}`))).toBe(true);
+  // This list shows its owner everything.
+  expect(wordsOf(toGuest)).toContain("will see it's from you.");
 
   // The guest gives again. The fund adds it to what they gave before, and so
   // does the page, after a reload too.

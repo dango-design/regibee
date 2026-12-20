@@ -9,6 +9,7 @@ const meta: Meta<typeof CelebrationDialog> = {
     open: true,
     onClose: () => {},
     parentName: "Remi & Max",
+    sight: "Remi & Max will see it's from you.",
   },
 };
 export default meta;
