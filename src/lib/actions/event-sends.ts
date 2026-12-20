@@ -35,7 +35,7 @@ import {
   type SendKind,
   type SendTo,
 } from "@/lib/event-sends";
-import { hadAnswered } from "@/lib/guest-sent-emails";
+import { hadAnswered, readerOf } from "@/lib/guest-sent-emails";
 import { designCardUrl } from "@/lib/share-links-server";
 import { eventEmailColors } from "@/lib/event-email-colors";
 import {
@@ -43,6 +43,7 @@ import {
   deliverSend,
   getSend,
   loadSendContext,
+  reachedBySend,
   senderName,
   sendReplies,
   sendTargets,
@@ -377,7 +378,11 @@ export async function previewEventSend(
     senderName(event, sender),
     getEventGuests(eventId),
   ]);
-  const guest = guests.find((g) => g.id === input.guestId) ?? null;
+  const picked = guests.find((g) => g.id === input.guestId) ?? null;
+  // A child's email went to someone in their family, so it's drawn as that person got it.
+  const reader =
+    picked && send ? readerOf(picked, guests, send.status === "sent" ? await reachedBySend(send.id) : (send.guest_ids ?? [])) : null;
+  const guest = reader?.to ?? picked;
   // The full address can wait for the RSVP, so a sent email goes by the answer its guest had then.
   const answered =
     guest && hadAnswered(guest, { kind: input.kind, sentAt: send?.status === "sent" ? (send.sent_at ?? send.created_at) : null });
@@ -393,7 +398,7 @@ export async function previewEventSend(
     send: {
       kind: input.kind,
       content,
-      greeting: guest ? greetingName(guest.name) : "Alex",
+      greeting: reader?.greeting ?? (guest ? greetingName(guest.name) : "Alex"),
       designUrl: designCardUrl(event),
       gifts,
       colors: eventEmailColors(event),
