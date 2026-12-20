@@ -147,12 +147,15 @@ function Fields({ step, className, ...props }: StepProps & { step: ChoiceStep; c
 
 // ── The basics ───────────────────────────────────────────────
 
+/** Pictures take the whole row. So do more than three lengths, or their times break onto two lines. */
+const isWide = (field: ChoiceField<ReadyChoices>) => field.look === "pictures" || field.look === "many" || (field.look === "hours" && field.options.length > 3);
+
 export function BasicsStep(props: StepProps) {
   const fields = props.kind.fields(props.choices).filter((field) => field.step === "basics");
   return (
     <div className="grid gap-8 lg:grid-cols-2">
       {fields.map((field) => (
-        <div key={field.label} className={cx("grid min-w-0", (field.look === "pictures" || field.look === "many") && "lg:col-span-2")}>
+        <div key={field.label} className={cx("grid min-w-0", isWide(field) && "lg:col-span-2")}>
           <Field field={field} {...props} />
         </div>
       ))}
