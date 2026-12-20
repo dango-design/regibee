@@ -35,6 +35,7 @@ import {
   type SendKind,
   type SendTo,
 } from "@/lib/event-sends";
+import { hadAnswered } from "@/lib/guest-sent-emails";
 import { designCardUrl } from "@/lib/share-links-server";
 import { eventEmailColors } from "@/lib/event-email-colors";
 import {
@@ -377,13 +378,16 @@ export async function previewEventSend(
     getEventGuests(eventId),
   ]);
   const guest = guests.find((g) => g.id === input.guestId) ?? null;
+  // The full address can wait for the RSVP, so a sent email goes by the answer its guest had then.
+  const answered =
+    guest && hadAnswered(guest, { kind: input.kind, sentAt: send?.status === "sent" ? (send.sent_at ?? send.created_at) : null });
   const content = cleanSendContent(input.content, input.kind, context);
   const replies = await sendReplies(event, content, user);
   const site = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
   const html = eventInvitationHtml({
     guestName: guest?.name ?? "Guest",
     hostName,
-    event: eventEmailDetails(eventForGuest(event, guest ?? { rsvp_status: "pending" }), exchange, signupTitle),
+    event: eventEmailDetails(eventForGuest(event, guest && answered ? guest : { rsvp_status: "pending" }), exchange, signupTitle),
     rsvpUrl: `${site}/e/${event.slug}`,
     giftsUrl: `${site}${sendGiftsPath(event.slug, null, gifts, content.giftsVia)}`,
     send: {

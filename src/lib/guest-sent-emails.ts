@@ -31,6 +31,23 @@ const SEND_LABELS = {
 const messageLabel = (subject: string) => (subject.trim() ? `Message sent: ${subject.trim()}` : "Message sent");
 
 /**
+ * Whether a guest had answered when an email went, or has now, for one that
+ * hasn't gone (`sentAt` null). The host can keep the full address from guests
+ * until they do, so showing a sent email again must go by the answer they had
+ * then, not the one they have now. `responded_at` is the latest answer: for a
+ * guest who changed theirs since, the first one isn't known, so this says no
+ * and the address stays out. A reminder only goes to guests who haven't answered.
+ */
+export function hadAnswered(
+  guest: { rsvp_status: string; responded_at?: string | null },
+  send: { kind: EventSendSummary["kind"]; sentAt: string | null },
+): boolean {
+  if (guest.rsvp_status === "pending" || send.kind === "reminder") return false;
+  if (!send.sentAt) return true;
+  return Boolean(guest.responded_at) && Date.parse(guest.responded_at as string) < Date.parse(send.sentAt);
+}
+
+/**
  * The emails that reached a guest, oldest first. Someone with no address of
  * their own, like a child, counts the ones sent through their family.
  */
