@@ -1,4 +1,4 @@
-// The hosts' Planning tab: starting a plan, what's added is saved, a supply
+// The hosts' Planning tab: a baby shower's ready-made plan, starting one, what's added is saved, a supply
 // that asks guests gets a row on the sign-up sheet, a picked place goes on
 // the invitation only when the host says so, a co-host who can only view
 // changes nothing, and hiding the tab from Settings keeps the plan.
@@ -72,15 +72,16 @@ test("a host starts a plan, and a supply and its to-do are still there after a r
 
   // No plan yet, so no tab. The Overview offers one.
   await expect(page.getByRole("link", { name: "Planning" })).toHaveCount(0);
-  const start = page.getByRole("button", { name: "Start planning" });
+  const start = page.getByRole("button", { name: "See the plan" });
   await waitForReact(start);
   await start.click();
   await expect(page).toHaveURL(/tab=planning/);
   await expect(page.getByRole("navigation", { name: "Planning" })).toBeVisible();
 
-  // A new plan has no to-dos, and the list says so.
-  await openPart(page, "To-dos");
+  // The ready-made plan is on offer, and nothing is saved until a host uses it.
+  await page.getByRole("button", { name: "Start from scratch" }).click();
   await expect(page.getByText("No to-dos yet.")).toBeVisible();
+  expect(await planRows(event.id)).toEqual([]);
 
   await addSupply(page, "Seating", "Folding chairs");
   await page.getByRole("button", { name: "More actions for Folding chairs" }).click();
@@ -207,6 +208,120 @@ test("a co-host who can only view sees the plan and can't change it", async ({ p
   expect(await page.getByRole("checkbox", { name: "Got Folding chairs" }).evaluate((box) => box.closest("[inert]") !== null)).toBe(true);
 });
 
+test("a baby shower starts with a ready-made plan that follows its date and keeps what a host changed", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const { event } = await createShower(host.id);
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}`);
+  const see = page.getByRole("button", { name: "See the plan" });
+  await waitForReact(see);
+  await see.click();
+
+  const setup = page.getByRole("region", { name: "Ready-made plan" });
+  await setup.getByRole("button", { name: "Yard or park" }).click();
+  await expect(setup.getByText("Choose the spot")).toBeVisible();
+  // Changing a choice saves nothing yet.
+  expect(await planRows(event.id)).toEqual([]);
+  await setup.getByRole("spinbutton", { name: "How many people" }).fill("24");
+  await setup.getByRole("button", { name: "Use this plan" }).click();
+  await saved(page);
+  await expect(page.getByText("24 people · Yard or park · Light bites · 3 hours")).toBeVisible();
+
+  const rows = await planRows(event.id);
+  const named = (key: string) => rows.find((row) => row.data.key === key)!;
+  expect(named("seat.chairs").data).toMatchObject({ label: "Chairs", quantity: 24, source: "rent" });
+  expect(named("todo.rentals").data.supplyIds).toEqual([named("seat.chairs").id, named("seat.tables").id]);
+  // Only the hosts' plan changed: nothing went on the sign-up sheet.
+  expect((await db.from("signup_items").select("id").eq("event_id", event.id)).data).toEqual([]);
+
+  // The event has a date, a place and a guest, so nobody has to tick those.
+  await openPart(page, "To-dos");
+  await expect(page.getByRole("checkbox", { name: "Pick the date and time is done" })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Make the guest list is done" })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Send the invitations is done" })).not.toBeChecked();
+  await expect(page.getByRole("list", { name: "Past due" })).toHaveCount(0);
+
+  // The party moves, and the times on its schedule move with it.
+  await openPart(page, "Schedule");
+  await expect(page.getByRole("button", { name: /2:00 PM\s*Guests arrive/ })).toBeVisible();
+  expect((await db.from("events").update({ start_time: "11:00" }).eq("id", event.id)).error).toBeNull();
+
+  // A host renames the chairs. More people then changes the count, and not the name.
+  const chairs = named("seat.chairs");
+  expect((await db.from("event_plan_rows").update({ data: { ...chairs.data, label: "White chairs" } }).eq("id", chairs.id)).error).toBeNull();
+  await page.reload();
+  await openPart(page, "Schedule");
+  await expect(page.getByRole("button", { name: /11:00 AM\s*Guests arrive/ })).toBeVisible();
+  await openPart(page, "Summary");
+  await page.getByRole("button", { name: "Change the plan" }).click();
+  await setup.getByRole("spinbutton", { name: "How many people" }).fill("30");
+  await setup.getByRole("button", { name: "Update the plan" }).click();
+  await saved(page);
+  const after = (await planRows(event.id)).filter((row) => row.data.key === "seat.chairs");
+  expect(after).toHaveLength(1);
+  expect(after[0]).toMatchObject({ id: chairs.id, data: { label: "White chairs", quantity: 30 } });
+
+  // An activity brings what it needs.
+  await openPart(page, "Supplies");
+  await page.getByRole("button", { name: "Activity ideas" }).click();
+  await page.getByRole("button", { name: "Add Guess the baby food" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("checkbox", { name: "Got Jars of baby food" })).toBeVisible();
+  await saved(page);
+});
+
+test("guests see nothing of the plan", async ({ page, browser }) => {
+  const host = await createAccount("Hal Host");
+  const { event } = await createShower(host.id);
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}`);
+  const see = page.getByRole("button", { name: "See the plan" });
+  await waitForReact(see);
+  await see.click();
+  await page.getByRole("button", { name: "Use this plan" }).click();
+  await saved(page);
+
+  const guest = await browser.newContext();
+  const invitation = await guest.newPage();
+  await invitation.goto(`/e/${event.slug}`);
+  await expect(invitation.getByRole("heading", { name: /^Baby shower/ }).first()).toBeVisible();
+  expect(await invitation.content()).not.toMatch(/Mini quiches|Woodland friends|Guests arrive and get a drink/);
+  await guest.close();
+});
+
+test("a potluck's dishes go on the sign-up sheet only when the host says so, and stay when the plan changes", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const { event } = await createShower(host.id);
+  expect((await db.from("event_plans").insert({ event_id: event.id })).error).toBeNull();
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=planning`);
+
+  const setup = page.getByRole("region", { name: "Ready-made plan" });
+  const potluck = setup.getByRole("radio", { name: "Potluck" });
+  await waitForReact(potluck);
+  await potluck.click();
+  await setup.getByRole("checkbox", { name: /Put the dishes on the sign-up sheet/ }).click({ force: true });
+  await setup.getByRole("button", { name: "Use this plan" }).click();
+  await saved(page);
+
+  const sheet = async () => (await db.from("signup_items").select("id, label, needed").eq("event_id", event.id).order("sort_order")).data!;
+  const asked = await sheet();
+  // For 20 people: about one main for every six, a side for every eight and a dessert for every twelve.
+  expect(asked.map(({ label, needed }) => [label, needed])).toEqual([
+    ["Finger food to share", 4],
+    ["Salad, vegetables or fruit to share", 3],
+    ["Dessert to share", 2],
+  ]);
+
+  // Guests may have taken one, so ordering food instead leaves them where they are.
+  await page.getByRole("button", { name: "Change the plan" }).click();
+  await setup.getByRole("radio", { name: "Order it" }).click();
+  await setup.getByRole("button", { name: "Update the plan" }).click();
+  await saved(page);
+  await expect(async () => expect((await planRows(event.id)).some((row) => row.data.key === "food.quiches")).toBe(true)).toPass();
+  expect(await sheet()).toEqual(asked);
+});
+
 test("hiding the Planning tab from Settings keeps the plan, and showing it brings everything back", async ({ page }) => {
   const host = await createAccount("Hal Host");
   const { event } = await createShower(host.id);
@@ -235,7 +350,7 @@ test("hiding the Planning tab from Settings keeps the plan, and showing it bring
   // A link to the tab opens the Overview, which doesn't offer to start over.
   await page.goto(`/dashboard/events/${event.id}?tab=planning`);
   await expect(page.getByRole("heading", { name: "RSVPs" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Start planning" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Start planning|See the plan)$/ })).toHaveCount(0);
 
   await page.goto(`/dashboard/events/${event.id}?tab=settings`);
   await waitForReact(toggle);

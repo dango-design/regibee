@@ -4,7 +4,7 @@
 // names people by their names alone, with no accounts behind them.
 
 import { addDays } from "@/lib/demo-data";
-import { newSupply, newTodo, signupAsk, type EventPlan, type Supply, type Todo } from "@/lib/event-planning";
+import { newSupply, newTime, newTodo, signupAsk, type EventPlan, type ScheduleRow, type Supply, type Todo } from "@/lib/event-planning";
 import { scenePicture } from "@/lib/event-scenes";
 import type { SignupSheetWithRows } from "@/lib/signups";
 
@@ -73,6 +73,7 @@ export function demoPlan(today: string, eventDate: string | null): EventPlan {
     ...more,
     signupItemId: more.askGuests ? signupId(id) : null,
   });
+  const time = (id: string, at: string, label: string, who: string | null, supplyIds: string[] = []): ScheduleRow => ({ ...newTime(at, label, id), who, supplyIds });
   return {
     theme: {
       name: "Forest woodland",
@@ -145,14 +146,14 @@ export function demoPlan(today: string, eventDate: string | null): EventPlan {
       supply("speaker", "Music", "Speaker", { source: "have", who: ME }),
     ],
     schedule: [
-      { id: "t1", time: "11:30", label: "Rentals arrive", who: GLINDA, supplyIds: ["chairs", "tables", "heaters"] },
-      { id: "t2", time: "12:30", label: "Set up", who: "Dorothy, Taylor", supplyIds: ["balloons", "garland"] },
-      { id: "t3", time: "13:30", label: "Pick up the cake", who: DOROTHY, supplyIds: ["cake"] },
-      { id: "t4", time: "14:00", label: "Tea and snacks", who: null, supplyIds: [] },
-      { id: "t5", time: "14:45", label: "Games", who: DOROTHY, supplyIds: ["prizes"] },
-      { id: "t6", time: "15:30", label: "Cake", who: null, supplyIds: [] },
-      { id: "t7", time: "16:00", label: "Gifts", who: ME, supplyIds: [] },
-      { id: "t8", time: "17:00", label: "Clean up", who: null, supplyIds: [] },
+      time("t1", "11:30", "Rentals arrive", GLINDA, ["chairs", "tables", "heaters"]),
+      time("t2", "12:30", "Set up", "Dorothy, Taylor", ["balloons", "garland"]),
+      time("t3", "13:30", "Pick up the cake", DOROTHY, ["cake"]),
+      time("t4", "14:00", "Tea and snacks", null),
+      time("t5", "14:45", "Games", DOROTHY, ["prizes"]),
+      time("t6", "15:30", "Cake", null),
+      time("t7", "16:00", "Gifts", ME),
+      time("t8", "17:00", "Clean up", null),
     ],
     quotes: [
       { id: "q1", name: "Mission Party Rentals", link: "https://example.com/mission-rentals", prices: { chairs: 3, tables: 12, heaters: 45 }, delivery: 40 },
@@ -161,8 +162,9 @@ export function demoPlan(today: string, eventDate: string | null): EventPlan {
     pickedQuote: null,
     quotePaidBy: null,
     otherCosts: [],
-    notes: [{ id: "n1", title: "Parking", body: "Street parking only. Ask next door about their driveway." }],
+    notes: [{ id: "n1", title: "Parking", body: "Street parking only. Ask next door about their driveway.", key: null }],
     groups: ["Place and rentals", "Decorations", "Food and drinks", "Games", "Music"],
     splitBetween: null,
+    starter: null,
   };
 }

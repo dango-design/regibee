@@ -9,8 +9,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ListChecks } from "lucide-react";
+import { ArrowRight, ListChecks } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { EventPlanningPanel } from "@/components/event-planning-panel";
 import { useEventSettings } from "@/components/setting-rows";
 import { putSceneOnInvitation, saveEventPlan, showPlanningTab } from "@/lib/actions/event-planning";
@@ -18,11 +20,35 @@ import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import { eventDesign } from "@/lib/event-design";
 import { guestKey, headcount, hostKey, type EventPlanPage, type PlanChange, type VenueOption } from "@/lib/event-planning";
 import type { EventDetails, EventGuest } from "@/lib/events";
+import { storedQuestions } from "@/lib/rsvp-questions";
+import type { ShowerFacts } from "@/lib/shower-plan";
 import { removalNotice, type HostSignupRow } from "@/lib/signups";
 import { uploadEventImage } from "@/lib/upload-event-image";
 
 /** Today's date where the host is, YYYY-MM-DD. */
 const localToday = () => new Date().toLocaleDateString("en-CA");
+
+/** A baby shower's answer to what its ready-made plan goes by, or null for another kind of event. */
+export function showerSetup(
+  event: Pick<EventDetails, "event_type" | "event_date" | "start_time" | "end_time" | "location_name" | "gift_note" | "rsvp_questions">,
+  guests: Pick<EventGuest, "invited_at">[],
+  hasRegistry: boolean,
+): { facts: ShowerFacts; minutes: number | null } | null {
+  if (event.event_type !== "baby_shower") return null;
+  const at = (time: string | null) => (time ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) : null);
+  const [from, to] = [at(event.start_time), at(event.end_time)];
+  return {
+    facts: {
+      date: Boolean(event.event_date),
+      place: Boolean(event.location_name),
+      guests: guests.length > 0,
+      invited: guests.some((guest) => guest.invited_at),
+      gifts: hasRegistry || Boolean(event.gift_note),
+      diet: storedQuestions(event.rsvp_questions).some((question) => question.kind === "diet"),
+    },
+    minutes: from !== null && to !== null && to > from ? to - from : null,
+  };
+}
 
 export function EventPlanning({
   event,
@@ -31,6 +57,7 @@ export function EventPlanning({
   viewerId,
   guests,
   signupRows,
+  hasRegistry,
   canEdit,
   today: fixedToday,
 }: {
@@ -38,8 +65,10 @@ export function EventPlanning({
   page: EventPlanPage;
   hosts: { userId: string }[];
   viewerId: string;
-  guests: Pick<EventGuest, "id" | "name" | "rsvp_status" | "party_size" | "kids_count">[];
+  guests: Pick<EventGuest, "id" | "name" | "rsvp_status" | "party_size" | "kids_count" | "invited_at">[];
   signupRows: HostSignupRow[];
+  /** A registry is on the invitation. */
+  hasRegistry: boolean;
   /** False for a host who can't edit the event, and for the support team. */
   canEdit: boolean;
   /** Stories pass a fixed date. */
@@ -101,6 +130,8 @@ export function EventPlanning({
     [shownEvent.location_name, shownEvent.location_address],
   );
 
+  const shower = useMemo(() => showerSetup(shownEvent, guests, hasRegistry), [shownEvent, guests, hasRegistry]);
+
   return (
     <EventPlanningPanel
       plan={page.plan}
@@ -113,9 +144,10 @@ export function EventPlanning({
       guests={guestChoices}
       count={count}
       today={today}
-      startTime={event.start_time ? event.start_time.slice(0, 5) : null}
+      eventDate={shownEvent.event_date}
+      startTime={shownEvent.start_time ? shownEvent.start_time.slice(0, 5) : null}
       signupRows={rows}
-      games={event.event_type === "baby_shower"}
+      shower={shower}
       eventPlace={eventPlace}
       onPutPlace={putPlace}
       sceneInUse={eventDesign(event.design).scene || null}
@@ -125,8 +157,12 @@ export function EventPlanning({
   );
 }
 
-/** "Start planning" on the Overview, for an event with no plan yet. It gives the page its Planning tab. */
-export function PlanStarter({ eventId }: { eventId: string }) {
+/**
+ * "Start planning" on the Overview, for an event with no plan yet. It gives
+ * the page its Planning tab. A baby shower has a ready-made plan, so its
+ * starter is a card that says so (`ready`).
+ */
+export function PlanStarter({ eventId, ready = false }: { eventId: string; ready?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const [busy, setBusy] = useState(false);
@@ -140,6 +176,7 @@ export function PlanStarter({ eventId }: { eventId: string }) {
     }
     router.push(`${pathname}?tab=planning`);
   };
+  if (ready) return <ReadyPlanCard busy={busy} onStart={start} />;
   // A small link, like the others beside it: many events need no plan.
   return (
     <button
@@ -151,5 +188,25 @@ export function PlanStarter({ eventId }: { eventId: string }) {
       <ListChecks aria-hidden="true" className="size-4" />
       {busy ? "Starting…" : "Start planning"}
     </button>
+  );
+}
+
+/** The Overview's card for a baby shower's ready-made plan. */
+export function ReadyPlanCard({ busy = false, onStart }: { busy?: boolean; onStart: () => void }) {
+  return (
+    <Card className="gap-0 py-0">
+      <CardContent className="flex flex-col items-start gap-3 p-5">
+        <div>
+          <h2 className="font-display text-lg font-semibold text-primary">Your shower, already planned</h2>
+          <p className="text-sm text-secondary">To-dos with dates, the day&apos;s schedule, a menu, activities and a shopping list. Change what you like.</p>
+        </div>
+        <Button disabled={busy} onClick={onStart}>
+          <span className="inline-flex items-center gap-1.5">
+            {busy ? "Opening…" : "See the plan"}
+            <ArrowRight aria-hidden="true" className="size-4" />
+          </span>
+        </Button>
+      </CardContent>
+    </Card>
   );
 }

@@ -4,15 +4,17 @@
 // can name the supplies it covers, and finishing one offers to mark them got.
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Check, Package, Pencil, Trash2, Users } from "lucide-react";
+import { ArrowRight, Check, Package, Pencil, Trash2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { EventTabLink } from "@/components/event-tabs";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { SegmentedControl } from "@/components/segmented-control";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { cx } from "@/lib/utils/cx";
-import { TODO_PRIORITIES, TODO_STATUSES, formatPlanDate, newTodo, sortTodos, type Todo } from "@/lib/event-planning";
+import { TODO_PRIORITIES, TODO_STATUSES, formatPlanDate, newTodo, timingLabel, todosByWhen, type Todo } from "@/lib/event-planning";
+import { TODO_TABS } from "@/lib/shower-plan";
 import {
   AddLine,
   GuestsBadge,
@@ -36,7 +38,7 @@ const EMPTY_TEXT: Record<ListFilter, string> = {
 };
 
 export function PlanTodos() {
-  const { plan, update, me, signupRows, askRemove, opened, clearOpened } = usePlan();
+  const { plan, update, me, signupRows, askRemove, opened, clearOpened, today, eventDate } = usePlan();
   const [filter, setFilter] = useState<ListFilter>("all");
   const [editing, setEditing] = useState<string | null>(null);
   // The to-do just ticked, while it offers to mark its supplies as got.
@@ -55,7 +57,13 @@ export function PlanTodos() {
     return row ? row.names.length < row.needed : todo.who.length === 0;
   };
   const shown = (todo: Todo) => (filter === "mine" ? todo.who.includes(me) : filter === "open" ? needsSomeone(todo) : true);
-  const rows = sortTodos(plan.todos).filter(shown);
+  const rows = plan.todos.filter(shown);
+  // One that was just ticked stays where it is while it asks about its supplies.
+  const groups = todosByWhen(
+    rows.map((t) => ({ ...t, status: t.id === justDone ? ("todo" as const) : t.status })),
+    today,
+    eventDate,
+  ).map((group) => ({ ...group, todos: group.todos.map((t) => rows.find((row) => row.id === t.id)!) }));
   const open = plan.todos.filter((t) => t.status !== "done").length;
 
   // The server keeps the sign-up sheet's row in step with the to-do.
@@ -89,56 +97,65 @@ export function PlanTodos() {
         <SegmentedControl label="Show" hideLabel className="w-full sm:w-80" options={LIST_FILTERS} value={filter} onChange={setFilter} />
       </SectionTop>
 
-      <ul className="flex flex-col divide-y divide-secondary rounded-xl border border-secondary bg-primary">
-        {rows.map((todo) =>
-          editing === todo.id ? (
-            <li key={todo.id} className="p-3 sm:p-4">
-              <TodoEditor todo={todo} onSave={save} onCancel={() => setEditing(null)} />
-            </li>
-          ) : (
-            <TodoRow
-              key={todo.id}
-              todo={todo}
-              onTick={(done) => tick(todo, done)}
-              onEdit={() => setEditing(todo.id)}
-              onAskGuests={() => save({ ...todo, askGuests: !todo.askGuests })}
-              onRemove={() =>
-                askRemove({
-                  title: `Remove "${todo.label}"?`,
-                  description: signupGoes(signupFor(todo, signupRows), todo.askGuests) || "It comes off the to-dos.",
-                  onConfirm: () => update((p) => ({ ...p, todos: p.todos.filter((t) => t.id !== todo.id) })),
-                })
-              }
-              offer={
-                justDone === todo.id && (
-                  <GotOffer
-                    todo={todo}
-                    onDone={(mark) => {
-                      if (mark) update((p) => ({ ...p, supplies: p.supplies.map((s) => (todo.supplyIds.includes(s.id) ? { ...s, got: true } : s)) }));
-                      setJustDone(null);
-                    }}
-                  />
-                )
-              }
-            />
-          ),
-        )}
-        {rows.length === 0 && (
-          <li className="p-6 text-center text-sm text-tertiary">{EMPTY_TEXT[filter]}</li>
-        )}
-        {filter === "all" && (
-          <li className="p-2">
-            <AddLine
-              placeholder="Add a to-do"
-              onAdd={(label) => {
-                const id = newId();
-                update((p) => ({ ...p, todos: [...p.todos, newTodo(label, id)] }));
-                setEditing(id);
-              }}
-            />
-          </li>
-        )}
-      </ul>
+      {groups.map((group) => (
+        <div key={group.id} className="flex flex-col gap-2">
+          {/* With dates on none of them, one list needs no heading. */}
+          {(groups.length > 1 || group.id !== "none") && (
+            <h3 className={cx("text-sm font-semibold", group.id === "late" ? "text-error-primary" : "text-secondary")}>{group.label}</h3>
+          )}
+          <ul aria-label={group.label} className="flex flex-col divide-y divide-secondary rounded-xl border border-secondary bg-primary">
+            {group.todos.map((todo) =>
+              editing === todo.id ? (
+                <li key={todo.id} className="p-3 sm:p-4">
+                  <TodoEditor todo={todo} onSave={save} onCancel={() => setEditing(null)} />
+                </li>
+              ) : (
+                <TodoRow
+                  key={todo.id}
+                  todo={todo}
+                  onTick={(done) => tick(todo, done)}
+                  onEdit={() => setEditing(todo.id)}
+                  onAskGuests={() => save({ ...todo, askGuests: !todo.askGuests })}
+                  onRemove={() =>
+                    askRemove({
+                      title: `Remove "${todo.label}"?`,
+                      description: signupGoes(signupFor(todo, signupRows), todo.askGuests) || "It comes off the to-dos.",
+                      onConfirm: () => update((p) => ({ ...p, todos: p.todos.filter((t) => t.id !== todo.id) })),
+                    })
+                  }
+                  offer={
+                    justDone === todo.id && (
+                      <GotOffer
+                        todo={todo}
+                        onDone={(mark) => {
+                          if (mark) update((p) => ({ ...p, supplies: p.supplies.map((s) => (todo.supplyIds.includes(s.id) ? { ...s, got: true } : s)) }));
+                          setJustDone(null);
+                        }}
+                      />
+                    )
+                  }
+                />
+              ),
+            )}
+          </ul>
+        </div>
+      ))}
+
+      {rows.length === 0 && (
+        <p className="rounded-xl border border-secondary bg-primary p-6 text-center text-sm text-tertiary">{EMPTY_TEXT[filter]}</p>
+      )}
+      {filter === "all" && (
+        <div className="rounded-xl border border-secondary bg-primary p-2">
+          <AddLine
+            placeholder="Add a to-do"
+            onAdd={(label) => {
+              const id = newId();
+              update((p) => ({ ...p, todos: [...p.todos, newTodo(label, id)] }));
+              setEditing(id);
+            }}
+          />
+        </div>
+      )}
     </section>
   );
 }
@@ -159,6 +176,8 @@ function GotOffer({ todo, onDone }: { todo: Todo; onDone: (mark: boolean) => voi
   );
 }
 
+const late = (todo: Todo, today: string) => Boolean(todo.due && todo.due < today && todo.status !== "done");
+
 function TodoRow({
   todo,
   onTick,
@@ -174,15 +193,18 @@ function TodoRow({
   onRemove: () => void;
   offer: ReactNode;
 }) {
-  const { plan, today, signupRows, go } = usePlan();
+  const { plan, today, signupRows, go, ready } = usePlan();
   const done = todo.status === "done";
-  const late = Boolean(todo.due && todo.due < today && !done);
+  // Regibee can see this one is done, so there's nothing to tick.
+  const doneAlready = ready?.isDone(todo) ?? false;
+  const opens = !done && todo.key ? TODO_TABS[todo.key] : undefined;
+  const when = todo.due ? `${late(todo, today) ? "Was due" : "By"} ${formatPlanDate(todo.due)}` : todo.timing ? timingLabel(todo.timing.daysBefore) : null;
   const signup = signupFor(todo, signupRows);
   const supplies = plan.supplies.filter((s) => todo.supplyIds.includes(s.id));
   return (
     // On a phone, whoever has it goes under the name, so the name keeps the row's width.
     <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
-      <Checkbox aria-label={`${todo.label} is done`} size="md" isSelected={done} onChange={onTick} className="mt-0.5" />
+      <Checkbox aria-label={`${todo.label} is done`} size="md" isSelected={done} isDisabled={doneAlready} onChange={onTick} className="mt-0.5" />
       <div className="flex min-w-0 flex-col gap-1">
         <button type="button" onClick={onEdit} className="cursor-pointer text-left">
           <span className={cx("font-medium", done ? "text-tertiary line-through" : "text-primary")}>{todo.label}</span>
@@ -192,19 +214,21 @@ function TodoRow({
           {todo.status === "doing" && (
             <span className="ml-2 rounded-full bg-brand-primary px-2 py-0.5 text-xs font-semibold text-brand-secondary">In progress</span>
           )}
-          {(todo.due || todo.note) && (
+          {!done && (when || todo.note) && (
             <span className="block text-sm text-tertiary">
-              {todo.due && (
-                <span className={cx(late && "font-medium text-error-primary")}>
-                  {late ? "Was due" : "By"} {formatPlanDate(todo.due)}
-                </span>
-              )}
-              {todo.due && todo.note && " · "}
+              {when && <span className={cx(late(todo, today) && "font-medium text-error-primary")}>{when}</span>}
+              {when && todo.note && " · "}
               {todo.note}
             </span>
           )}
         </button>
-        {supplies.length > 0 && (
+        {opens && (
+          <EventTabLink tab={opens.tab} className="inline-flex items-center gap-1 self-start text-sm font-medium text-brand-secondary hover:underline max-sm:min-h-11">
+            {opens.label}
+            <ArrowRight aria-hidden="true" className="size-3.5" />
+          </EventTabLink>
+        )}
+        {!done && supplies.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {supplies.map((supply) => (
               <button
@@ -277,6 +301,8 @@ function TodoEditor({ todo, onSave, onCancel }: { todo: Todo; onSave: (todo: Tod
       priority,
       status,
       due: due || null,
+      // A date a host sets stays put. Otherwise it follows the party's date.
+      timing: (due || null) === todo.due ? todo.timing : null,
       who: askGuests ? [] : who,
       askGuests,
       needed: Number.isFinite(count) && count > 0 ? count : 1,

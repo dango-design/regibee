@@ -5,16 +5,18 @@
 // src/components/event-planning-panel.tsx.
 
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { Plus } from "lucide-react";
+import { Plus, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/base/input/input";
 import { cx } from "@/lib/utils/cx";
 import type { EventPlan, Headcount, PersonKey, PlanSignupRow, Supply, Todo, VenueOption } from "@/lib/event-planning";
+import { peopleToPlanFor, type ShowerChoices } from "@/lib/shower-plan";
 import type { PhotoUploadResult } from "@/lib/upload-registry-photo";
 
-export type PlanSection = "summary" | "theme" | "place" | "todos" | "supplies" | "schedule" | "costs";
+export type PlanSection = "setup" | "summary" | "theme" | "place" | "todos" | "supplies" | "schedule" | "costs";
 
 export interface PlanContextValue {
+  /** The plan with its dates and times worked out from the party's (planOnDay). */
   plan: EventPlan;
   /** Changes the plan. The tab saves what changed a moment later. Does nothing for a host who can't edit. */
   update: (change: (plan: EventPlan) => EventPlan) => void;
@@ -31,6 +33,8 @@ export interface PlanContextValue {
   count: Headcount;
   /** YYYY-MM-DD. */
   today: string;
+  /** The party's date, YYYY-MM-DD. */
+  eventDate: string | null;
   /** When the party starts, HH:MM. */
   startTime: string | null;
   signupRows: PlanSignupRow[];
@@ -41,8 +45,8 @@ export interface PlanContextValue {
   clearOpened: () => void;
   /** Asks before removing something. */
   askRemove: (ask: { title: string; description: string; confirmLabel?: string; onConfirm: () => void }) => void;
-  /** Opens the game ideas, or null for an event that has none. */
-  openGames: (() => void) | null;
+  /** The ready-made plan, for the kinds of event that have one, or null. */
+  ready: ReadyPlanContext | null;
   /** The place the invitation shows now. */
   eventPlace: { name: string | null; address: string | null };
   /** Puts a place on the invitation. The page then asks whether to tell guests. */
@@ -53,6 +57,21 @@ export interface PlanContextValue {
   applyScene: (scene: string) => void;
   /** Uploads a picture for the board and answers with its address. */
   uploadPicture: (file: File) => Promise<PhotoUploadResult>;
+}
+
+export interface ReadyPlanContext {
+  /** What the plan was made from, or null when it wasn't. */
+  choices: ShowerChoices | null;
+  /** What to start with: the choices it has, or the usual ones for this event. */
+  start: ShowerChoices;
+  /** The plan as it would be with these choices. Nothing is saved. */
+  preview: (choices: ShowerChoices) => EventPlan;
+  /** Puts the plan for these choices on the event. */
+  use: (choices: ShowerChoices) => void;
+  /** Opens the activity ideas. */
+  openActivities: () => void;
+  /** Whether the event has what a to-do asks for already, like a date. */
+  isDone: (todo: Pick<Todo, "key">) => boolean;
 }
 
 export const PlanContext = createContext<PlanContextValue | null>(null);
@@ -303,6 +322,25 @@ export function SectionTop({ title, sub, children }: { title: string; sub?: Reac
         {sub && <p className="text-sm text-tertiary">{sub}</p>}
       </div>
       {children && <div className="flex flex-wrap items-center gap-2 max-sm:w-full">{children}</div>}
+    </div>
+  );
+}
+
+/** Offers to change the amounts once the guests coming are no longer the number planned for. */
+export function HeadcountNotice() {
+  const { ready, count } = usePlan();
+  const planned = ready?.choices;
+  const next = planned ? peopleToPlanFor(planned, count) : null;
+  if (!ready || !planned || next === null) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-sunshine-50 px-4 py-3 text-sm text-gray-900 dark:bg-sunshine-400/10 dark:text-sunshine-200">
+      <Users aria-hidden="true" className="size-4.5 shrink-0" />
+      <p className="min-w-0 flex-1">
+        {count.coming} are coming. The plan is for {planned.people}.
+      </p>
+      <Button variant="outline" onClick={() => ready.use({ ...planned, people: next })}>
+        Update the amounts
+      </Button>
     </div>
   );
 }

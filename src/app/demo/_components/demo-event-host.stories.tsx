@@ -46,3 +46,10 @@ export const Planning: Story = {
   },
   args: { eventId: "baby-shower", planning: true },
 };
+
+// The same tab before anything is on it: the ready-made plan, filled in and
+// waiting to be used.
+export const ReadyMadePlan: Story = {
+  parameters: Planning.parameters,
+  args: { eventId: "baby-shower", planning: "empty" },
+};
