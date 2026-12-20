@@ -13,14 +13,23 @@ import { LIST_ACCESS, listVisibility } from "@/lib/list-access";
 import type { SupportSearchResults } from "@/lib/support";
 import { SupportLinkRow, SupportPage, SupportRows, SupportSection, SupportTag, supportDate } from "./support-parts";
 
-export function SupportSearch({ query, results }: { query: string; results: SupportSearchResults | null }) {
+export function SupportSearch({
+  query,
+  results,
+  openReports = null,
+}: {
+  query: string;
+  results: SupportSearchResults | null;
+  /** How many reports nobody has handled yet. Null when it couldn't tell. */
+  openReports?: number | null;
+}) {
   const nothing = results && results.accounts.length === 0 && results.lists.length === 0 && results.events.length === 0;
   return (
     <SupportPage recorded={false}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="font-display text-display-xs font-semibold text-primary">Find an account, list or event</h1>
         <Link href="/support/reports" className="text-sm font-medium text-brand-secondary hover:underline">
-          Reports
+          Reports{openReports ? ` (${openReports} open)` : ""}
         </Link>
       </div>
       <p className="mt-1 text-sm text-tertiary">

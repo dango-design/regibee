@@ -1,3 +1,4 @@
+import { isSuspendedError } from "@/lib/suspensions";
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { noteNewAccount } from "@/lib/new-accounts";
@@ -28,9 +29,17 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${origin}${EMAIL_CHANGED_PATH}${failed ? "?failed=1" : ""}`);
   }
 
+  // A suspended account (src/lib/suspensions.ts): Supabase sends it back with
+  // an error, or refuses the code. The sign-in page says why.
+  const suspendedLogin = `${origin}/login?suspended=1`;
+  if (isSuspendedError({ code: searchParams.get("error_code"), message: searchParams.get("error_description") })) {
+    return NextResponse.redirect(suspendedLogin);
+  }
+
   if (code) {
     const supabase = await createClient();
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    if (isSuspendedError(error)) return NextResponse.redirect(suspendedLogin);
     if (!error) {
       // Password recovery flows should always go to the reset page
       if (type === "recovery" || next === "/reset-password") {

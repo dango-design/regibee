@@ -19,6 +19,7 @@
 // raw user ids, so only call them with an id you got from auth, or from the
 // cron job. Never export them from a "use server" file.
 
+import { suspendedAmong, withoutSuspended } from "@/lib/suspensions-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { mutualFollowIds } from "@/lib/follows";
 import { profileAudience } from "@/lib/list-access";
@@ -177,9 +178,13 @@ export async function listUpcomingBirthdays(userId: string, today: string): Prom
   // run, which counts as no birthdays.
   if (error) return [];
 
-  const people = ((data ?? []) as unknown as { person: Person | null }[])
-    .map((row) => row.person)
-    .filter((p): p is Person => Boolean(p));
+  // Suspended accounts are left out (see "Support actions" in .claude/rules/support-view.md).
+  const people = await withoutSuspended(
+    ((data ?? []) as unknown as { person: Person | null }[])
+      .map((row) => row.person)
+      .filter((p): p is Person => Boolean(p)),
+    (p) => p.id,
+  );
   const [subjects, friendIds] = await Promise.all([
     birthdaysOf(people, today, addDays(today, BIRTHDAYS_AHEAD_DAYS)),
     mutualFollowIds(
@@ -268,6 +273,8 @@ export async function processBirthdayReminders(now = new Date()) {
     for (const p of parents ?? []) owners.set(p.id as string, { ...(p as Omit<Person, "birthday">), birthday: null });
   }
 
+  // No reminders about a suspended account's birthday, or its lists'.
+  for (const id of await suspendedAmong(owners.keys())) owners.delete(id);
   const subjects = (await birthdaysOf([...owners.values()], today, target)).filter((s) => s.date === target);
   if (subjects.length === 0) return { birthdays: 0, sent: 0, failed: 0 };
 

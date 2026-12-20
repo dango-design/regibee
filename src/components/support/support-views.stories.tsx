@@ -9,6 +9,7 @@ import { SupportEventView } from "./support-event";
 import { SupportListView } from "./support-list";
 import { SupportSearch } from "./support-search";
 import { SupportReports } from "./support-reports";
+import { ReportHandledButton, SuspendButton } from "./support-actions";
 import type { SupportReport } from "@/lib/reports-server";
 import { SupportSubpage } from "./support-subpage";
 import { RegistrySettingsView } from "@/components/registry-settings-view";
@@ -574,6 +575,8 @@ const reports: SupportReport[] = [
     copy: { text: "A comment someone shouldn't have posted.", name: "Theo Marsh", title: "Backyard movie night" },
     href: "/support/events/00000000-0000-4000-8000-000000000005",
     reporter: { id: OWNER_ID, name: "Priya Nair" },
+    reportedUserId: OWNER_ID,
+    handled: null,
   },
   {
     id: "r2",
@@ -584,6 +587,8 @@ const reports: SupportReport[] = [
     copy: { name: "Dana Whitfield" },
     href: `/support/users/${OWNER_ID}`,
     reporter: null,
+    reportedUserId: OWNER_ID,
+    handled: null,
   },
   {
     id: "r3",
@@ -594,6 +599,8 @@ const reports: SupportReport[] = [
     copy: { title: "Help us win a free phone", name: "Jo Lindgren" },
     href: `/support/lists/${LIST_ID}`,
     reporter: { id: OWNER_ID, name: null },
+    reportedUserId: OWNER_ID,
+    handled: null,
   },
   {
     id: "r4",
@@ -604,8 +611,31 @@ const reports: SupportReport[] = [
     copy: { title: "Backyard movie night", name: "Theo Marsh" },
     href: null,
     reporter: null,
+    reportedUserId: null,
+    handled: null,
   },
 ];
+
+const handledReports: SupportReport[] = [
+  {
+    ...reports[1],
+    id: "r5",
+    handled: {
+      at: "2026-12-20T18:40:00Z",
+      by: { id: OWNER_ID, name: "Sam Ortiz" },
+      note: "Checked with the person they named. It's really them.",
+    },
+  },
+  {
+    ...reports[3],
+    id: "r6",
+    handled: { at: "2026-12-04T09:15:00Z", by: null, note: null },
+  },
+];
+
+async function noAction() {
+  return { error: null };
+}
 
 /** The reports people sent, newest first. Each opens the support page of what was reported. */
 export const Reports: Story = {
@@ -616,4 +646,42 @@ export const Reports: Story = {
 export const NoReports: Story = {
   parameters: { storyScreenshot: { skip: true } },
   render: () => <SupportReports reports={[]} />,
+};
+
+/** The handled reports: who handled each, when, and their note. */
+export const HandledReports: Story = {
+  render: () => <SupportReports reports={handledReports} filter="handled" />,
+};
+
+/** Marking a report handled asks first, with an optional note. */
+export const MarkReportHandled: Story = {
+  render: () => (
+    <div className="p-8">
+      <ReportHandledButton reportId="r1" handled={false} markAction={noAction} defaultOpen />
+    </div>
+  ),
+};
+
+/** A suspended account: why, when and who, with the reports about them. */
+export const SuspendedAccount: Story = {
+  render: () => (
+    <SupportAccountView
+      account={account}
+      suspension={{
+        reason: "Scam list asking guests for money. Two reports.",
+        suspendedAt: "2026-12-20T19:02:00Z",
+        suspendedBy: { id: OWNER_ID, name: "Sam Ortiz" },
+      }}
+      reports={[reports[2], handledReports[0]]}
+    />
+  ),
+};
+
+/** Suspending asks for a reason first. */
+export const SuspendAccount: Story = {
+  render: () => (
+    <div className="p-8">
+      <SuspendButton accountId={OWNER_ID} suspended={false} suspendAction={noAction} defaultOpen />
+    </div>
+  ),
 };

@@ -6,6 +6,7 @@
 // profile being shown. Who follows whom, blocks, account ids and people's
 // choices stay here: the page gets names, profile ids and photos.
 
+import { suspendedAmong } from "@/lib/suspensions-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { mutualFollowIds, type PersonSummary } from "@/lib/follows";
 import { friendsInCommon } from "@/lib/friends-in-common";
@@ -52,6 +53,8 @@ export async function loadFriendsInCommon(viewerId: string, personId: string): P
       (await Promise.all(inChunks(mine).map((ids) => mutualFollowIds(personId, ids)))).flatMap((ids) => [...ids]),
     );
     personFriendIds.delete(viewerId);
+    // Suspended accounts are never named (see "Support actions" in .claude/rules/support-view.md).
+    for (const id of await suspendedAmong(personFriendIds)) personFriendIds.delete(id);
     if (personFriendIds.size === 0) return [];
 
     const chunks = inChunks([...personFriendIds]);

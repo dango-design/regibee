@@ -151,6 +151,7 @@ on:
       - src/lib/signups.ts
       - src/lib/step-nav.ts
       - src/lib/store-perks.ts
+      - src/lib/suspensions.ts
       - src/lib/text-invites.ts
       - src/lib/time-zones.ts
       - src/lib/title-font-choices.ts

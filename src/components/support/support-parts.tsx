@@ -11,6 +11,7 @@ export function SupportPage({
   recorded = true,
   wide = false,
   shownAs = "owner",
+  acts,
 }: {
   children: React.ReactNode;
   /** Where the back link goes. Left out on the search page. */
@@ -24,6 +25,12 @@ export function SupportPage({
   wide?: boolean;
   /** Whose page shows below a wide page: the owner's, or a group gift's organizer's. */
   shownAs?: "owner" | "organizer";
+  /**
+   * The one thing this page can change, said in the notice at the top: the
+   * reports page marks reports handled, and an account's page suspends it.
+   * Every other support page is read-only.
+   */
+  acts?: "reports" | "account";
 }) {
   return (
     <div className={cx("container mx-auto px-4", wide ? "pt-8" : "max-w-2xl py-8 lg:max-w-5xl")}>
@@ -39,8 +46,12 @@ export function SupportPage({
       <div className="mb-6 flex items-start gap-3 rounded-2xl border border-warning-200 dark:border-warning-800 bg-warning-primary p-4 text-sm">
         <Eye aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warning-primary" />
         <p className="text-secondary">
-          <span className="font-semibold text-primary">Support view.</span> Read only: nothing here changes the
-          account or sends anyone an email.
+          <span className="font-semibold text-primary">Support view.</span>{" "}
+          {acts === "reports"
+            ? "Marking a report handled is recorded. Nothing here tells anyone or sends an email."
+            : acts === "account"
+              ? "Read only, except Suspend account, which is recorded. Nothing here sends anyone an email."
+              : "Read only: nothing here changes the account or sends anyone an email."}
           {wide && ` On the ${shownAs}’s page below, you can look through everything, but buttons that would change something don’t respond.`}
           {recorded && " Opening this page was recorded."}
         </p>

@@ -6,6 +6,7 @@
 // and the hourly job sends anything left waiting because the page closed
 // (processDueHeldEmails, from /api/cron/gift-holds). Undo deletes the row.
 
+import { anySuspended } from "@/lib/suspensions-server";
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getEventForManager } from "@/lib/events-server";
@@ -62,6 +63,9 @@ async function runHeld(row: HeldRow): Promise<HeldResult> {
   const event = data as EventDetails | null;
   if (!event) return { error: "The event was deleted." };
   if (event.cancelled_at) return { error: "The event was cancelled, so nothing was sent." };
+  // Nothing goes out in a suspended account's name (see "Support actions" in
+  // .claude/rules/support-view.md).
+  if (await anySuspended([event.owner_id, row.created_by])) return { error: "This account is suspended." };
   // Whoever wrote it must still be able to send it: a message takes a host who
   // can manage guests, and a change notice one who can edit the event.
   const access = await getEventForManager(event.id, row.created_by);

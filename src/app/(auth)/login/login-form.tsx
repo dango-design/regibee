@@ -1,5 +1,6 @@
 "use client";
 
+import { SUSPENDED_SIGN_IN, signInErrorMessage } from "@/lib/suspensions";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -20,7 +21,9 @@ export function LoginForm({ providers }: { providers: SignInProvider[] }) {
   const source = signupSource(searchParams.get("from"), redirectTo);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  // A suspended account sent back here from Google, Apple or an email link
+  // (src/app/auth/callback/route.ts).
+  const [error, setError] = useState(searchParams.get("suspended") ? SUSPENDED_SIGN_IN : "");
   const [loading, setLoading] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -36,7 +39,7 @@ export function LoginForm({ providers }: { providers: SignInProvider[] }) {
 
     if (error) {
       // Same message as the phone app's sign-in screen.
-      setError(/invalid login/i.test(error.message) ? "That email and password don't match." : error.message);
+      setError(signInErrorMessage(error));
       setLoading(false);
       return;
     }
