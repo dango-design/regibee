@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { blockedWordsError } from "@/lib/content-filter";
 import { requireAccount } from "@/lib/require-account";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { isUuid } from "@/lib/extension";
@@ -167,6 +168,8 @@ export async function sendEventEmail(
 
   const { context } = await loadSendContext(event);
   const content = cleanSendContent(input.content, input.kind, context);
+  const refusedWord = blockedWordsError(Object.values(content).map((value) => (typeof value === "string" ? value : null)));
+  if (refusedWord) return { error: refusedWord };
   if (input.kind === "message") {
     if (!content.message) return { error: "Write your message." };
     if (await atMessageLimit(eventId, later ? new Date(later) : new Date(), input.draftId)) return { error: TOO_MANY_MESSAGES };

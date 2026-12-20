@@ -1,5 +1,6 @@
 "use server";
 
+import { blockedWordsError } from "@/lib/content-filter";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { findEventBySlug } from "@/lib/event-links";
@@ -97,6 +98,8 @@ export async function postEventComment(
 ): Promise<Result<{ id: string }>> {
   const cleaned = cleanComment(input.body);
   if ("error" in cleaned) return { error: cleaned.error };
+  const refused = blockedWordsError([cleaned.body]);
+  if (refused) return { error: refused };
   const poster = await findPoster(input);
   if ("error" in poster) return { error: poster.error };
   if (poster.event.cancelled_at) return { error: "This event is cancelled." };

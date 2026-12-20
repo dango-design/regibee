@@ -192,6 +192,11 @@ export function TermsOfUse({ nav }: { nav: React.ReactNode }) {
             reported them. If someone is in danger, call your local emergency number first.
           </li>
           <li>
+            <Term>Automatic checks.</Term> Regibee refuses some words, such as slurs and sexual words, and photos that
+            show nudity, when you save them. The checks miss things and sometimes refuse something fine, so the rules
+            above apply either way.
+          </li>
+          <li>
             <Term>What you can do yourself.</Term> You can block someone from their profile or your list of followers,
             and an event&apos;s hosts can delete any comment on it.
           </li>
