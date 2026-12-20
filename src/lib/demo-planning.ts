@@ -203,7 +203,7 @@ export function demoPlanWithMap(today: string, eventDate: string | null): EventP
       supply("m-heater-1", "heaters", 1, at(null, 40, 29.5), at("t2", 22.8, 13), at("t8", 40, 29.5)),
       supply("m-heater-2", "heaters", 1, at(null, 43, 29.5), at("t2", 35.5, 13), at("t8", 43, 29.5)),
       supply("m-balloons", "balloons", null, at("t2", 40, 2.5)),
-      supply("m-speaker", "speaker", null, at("t2", 22.8, 5)),
+      supply("m-speaker", "speaker", null, at("t2", 22.8, 8)),
       supply("m-cake", "cake", null, at("t3", 4, 5), at("t6", 35, 23.5), away("t8")),
       supply("m-drinks", "drinks", null, at("t4", 25.5, 24.3), away("t8")),
       spot("m-games", "Games", at("t5", 41, 11.5), away("t6")),

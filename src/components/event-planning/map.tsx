@@ -325,7 +325,7 @@ function DayMap() {
               {count.coming > 0 && ` for ${count.coming} coming`}
             </p>
           )}
-          <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:ml-0 max-sm:w-full">
+          <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:ml-0 max-sm:w-full max-sm:gap-1.5">
             {times.length > 1 && (
               <Button
                 variant="outline"
@@ -337,7 +337,7 @@ function DayMap() {
                 }}
               >
                 <span className="inline-flex items-center gap-1.5">
-                  {playing ? <Square className="size-4" /> : <Play className="size-4" />}
+                  {playing ? <Square className="size-4 max-sm:hidden" /> : <Play className="size-4 max-sm:hidden" />}
                   <span>
                     {playing ? "Stop" : "Play"}
                     {!playing && <span className="max-sm:hidden"> the day</span>}
@@ -355,7 +355,7 @@ function DayMap() {
                 </Button>
                 <Button variant="outline" aria-expanded={shapesOpen} onClick={() => setShapesOpen(!shapesOpen)}>
                   <span className="inline-flex items-center gap-1.5">
-                    <LayoutTemplate className="size-4" />
+                    <LayoutTemplate className="size-4 max-sm:hidden" />
                     Shape
                   </span>
                 </Button>
@@ -463,7 +463,8 @@ function DayTimes({ rows, index, onPick }: { rows: { id: string; time: string; l
   useEffect(() => {
     const on = list.current?.children[index] as HTMLElement | undefined;
     if (!list.current || !on || list.current.scrollWidth <= list.current.clientWidth) return;
-    list.current.scrollTo({ left: on.offsetLeft - list.current.offsetLeft - 24, behavior: "smooth" });
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    list.current.scrollTo({ left: on.offsetLeft - list.current.offsetLeft - 24, behavior: still ? "instant" : "smooth" });
   }, [index]);
   return (
     <div

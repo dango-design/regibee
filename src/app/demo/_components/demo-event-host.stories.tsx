@@ -84,7 +84,11 @@ export const PlanningMapStart: Story = planningPart("map");
 export const PlanningMap: Story = {
   ...planningPart("map"),
   args: withMap,
-  play: async ({ canvas, userEvent }) => userEvent.click(await canvas.findByRole("button", { name: /Gifts.*to move/ })),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /Gifts.*to move/ }));
+    // The click scrolls to the button, and the site's header would then cover the map.
+    window.scrollTo({ top: 0, behavior: "instant" });
+  },
 };
 export const PlanningMapDark: Story = { ...PlanningMap, parameters: { ...PlanningMap.parameters, theme: "dark" } };
 export const PlanningMapOnAPhone: Story = {
