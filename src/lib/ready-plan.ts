@@ -32,6 +32,7 @@ import {
   type TodoPriority,
 } from "./event-planning.ts";
 import type { EventTab } from "./event-tabs.ts";
+import type { HeaderOccasion } from "./list-headers.ts";
 
 export interface ReadySupply {
   key: string;
@@ -98,7 +99,14 @@ export interface ReadyPlan {
 
 // ── What every kind of ready-made plan has ───────────────────
 
-export type Option<T> = { value: T; label: string };
+export type Option<T> = {
+  value: T;
+  label: string;
+  /** Its picture, by name (planPicture in src/components/event-planning/pictures.tsx). */
+  picture?: string;
+  /** A few words under the label. */
+  sub?: string;
+};
 
 /** The choices every kind has. Each kind adds its own. */
 export interface ReadyChoices {
@@ -108,22 +116,61 @@ export interface ReadyChoices {
   /** Activity ids. */
   activities: string[];
   favors: boolean;
-  /** A theme's id. */
+  /** A look's id: a theme of this kind, an invitation's scene, a set of colors or the host's own (src/lib/plan-looks.ts). */
   theme: string;
+  /** The host's own look. */
+  ownName?: string;
+  ownColors?: string[];
+  /** Keys of the rows the host doesn't want. */
+  off?: string[];
+  /** How long a part of the day takes, when the host changed it: "time.cake:20". */
+  lengths?: string[];
+  /** Keys of the parts of the day in the host's order, when they moved one. */
+  order?: string[];
+}
+
+/** Which step of the setup screen a choice is on. */
+export type ChoiceStep = "basics" | "food" | "gifts";
+
+/** A checkbox under a choice, for an answer that brings up another question. */
+export interface ChoiceCheck<C> {
+  label: string;
+  hint?: string;
+  on: boolean;
+  set: (on: boolean) => Partial<C>;
 }
 
 /** One choice on the setup screen. `set` gives what it changes. */
 export type ChoiceField<C> =
-  | { look: "number"; label: string; value: number; min: number; max: number; set: (value: number) => Partial<C> }
+  | { look: "number"; step: ChoiceStep; label: string; value: number; min: number; max: number; set: (value: number) => Partial<C> }
   | {
-      /** A row of chips, or one segmented control for a few short options. */
-      look: "chips" | "segments";
+      /** How long the party is. Each option shows the times it makes. An `open` one also covers anything longer. */
+      look: "hours";
+      step: ChoiceStep;
+      label: string;
+      options: { value: number; label: string; open?: boolean }[];
+      value: number;
+      set: (value: number) => Partial<C>;
+    }
+  | {
+      /** A row of chips, one segmented control for a few short options, or pictures. */
+      look: "chips" | "segments" | "pictures";
+      step: ChoiceStep;
       label: string;
       options: Option<string>[];
       value: string;
       set: (value: string) => Partial<C>;
-      /** A checkbox under it, for an answer that brings up another question. */
-      check?: { label: string; hint: string; on: boolean; set: (on: boolean) => Partial<C> };
+      check?: ChoiceCheck<C>;
+    }
+  | {
+      /** Pictures where more than one can be picked. */
+      look: "many";
+      step: ChoiceStep;
+      label: string;
+      options: (Option<string> & { on: boolean })[];
+      /** What changes when this one is turned on or off. */
+      set: (value: string) => Partial<C>;
+      check?: ChoiceCheck<C>;
     };
 
 export interface ReadyTheme {
@@ -156,6 +203,10 @@ export interface ReadyActivity {
   /** 0 for one that runs all party. */
   minutes: number;
   about: string;
+  /** How it goes, step by step. */
+  how: string[];
+  /** Its picture, by name. */
+  picture: string;
   /** Takes a pen for everyone. */
   pens?: boolean;
   /** Ends with a winner. */
@@ -191,6 +242,10 @@ export interface ReadyPlanKind<C extends ReadyChoices = ReadyChoices> {
   id: string;
   /** The heading on the setup screen and the Overview's card. */
   title: string;
+  /** What it is, under that heading. */
+  intro: string;
+  /** The invitation pictures to show first. */
+  occasion: HeaderOccasion;
   favorsLabel: string;
   themes: ReadyTheme[];
   /** Every activity there is, for the ideas list and for reading a plan. */
@@ -204,7 +259,7 @@ export interface ReadyPlanKind<C extends ReadyChoices = ReadyChoices> {
   fields(choices: C): ChoiceField<C>[];
   /** The plan, and how many minutes its schedule runs past the end, or 0. */
   plan(choices: C): ReadyPlan & { over: number };
-  /** "20 people · At home · Light bites · 3 hours" */
+  /** "20 people · At a home · Light bites · 3 hours" */
   line(choices: C): string;
   /** How many an activity's amounts are for. */
   players(choices: C): number;
@@ -227,6 +282,43 @@ export const dollars = (amount: number) => Math.max(1, Math.round(amount));
 export const fives = (minutes: number) => Math.round(minutes / 5) * 5;
 /** A count of people a plan can be made for. */
 export const people = (count: number) => Math.min(Math.max(Math.round(count), 2), 200);
+
+/** A saved or worked out length: 2 or 3 hours, or anything from 4 to 12. */
+export function partyHours(hours: unknown): number {
+  if (typeof hours !== "number" || !Number.isFinite(hours)) return 3;
+  return hours < 2.5 ? 2 : hours < 4 ? (hours > 3.5 ? 4 : 3) : Math.min(Math.round(hours * 4) / 4, 12);
+}
+
+/**
+ * Who's hosting: the person the party is for (`honored`), friends or family,
+ * or both. Friends and family on their own can keep it a surprise. `planner`
+ * is the honored one's value, "others", "both" or "surprise".
+ */
+export function hostsField<P extends string, C>(
+  planner: P | "others" | "both" | "surprise",
+  honored: Option<P>,
+  change: (planner: P | "others" | "both" | "surprise") => Partial<C>,
+): ChoiceField<C> {
+  const self = planner === honored.value || planner === "both";
+  const others = planner !== honored.value;
+  return {
+    look: "many",
+    step: "basics",
+    label: "Who's hosting",
+    options: [
+      { value: "others", label: "Friends or family", picture: "host-others", on: others },
+      { ...honored, on: self },
+    ],
+    // One of them always is. Turning off the only one picks the other.
+    set: (value) => {
+      const next = { self: value === honored.value ? !self : self, others: value === "others" ? !others : others };
+      if (next.self && next.others) return change("both");
+      if (next.self || (!next.others && value === "others")) return change(honored.value);
+      return change("others");
+    },
+    check: self ? undefined : { label: "It's a surprise", on: planner === "surprise", set: (on) => change(on ? "surprise" : "others") },
+  };
+}
 
 // ── To-dos Regibee knows about ───────────────────────────────
 // Every kind uses the same key for the same to-do, so these work for all.
@@ -336,6 +428,164 @@ export function activityPlan(activity: ReadyActivity | undefined, count: number,
 /** The ideas a plan has already. */
 export function activitiesOn(plan: Pick<EventPlan, "activities">): string[] {
   return plan.activities.map((a) => ideaOf(a.key)).filter((id): id is string => id !== null);
+}
+
+// ── What a host changed while setting it up ──────────────────
+// These work on the finished plan, so no kind of event has to know about them.
+
+const START = "time.arrive";
+const END = "time.goodbye";
+const SPARE = "time.mingle";
+const CLEANUP = "time.cleanup";
+/** Something that stays out all party runs beside the day, so it isn't a part of it. */
+const isBeside = (row: Pick<ReadyTime, "until">) => row.until !== null;
+const FIVE = 5;
+/** The longest a part can be, in minutes. */
+const LONGEST = 600;
+
+/** One part of the day, from when guests arrive to the goodbyes. */
+export interface DayPart {
+  key: string;
+  label: string;
+  /** Minutes after the party starts. */
+  start: number;
+  minutes: number;
+}
+
+function partsOf(schedule: ReadyTime[]): DayPart[] {
+  const rows = schedule.filter((row) => row.fromStart >= 0 && !isBeside(row)).sort((a, b) => a.fromStart - b.fromStart);
+  return rows.filter((row) => row.key !== CLEANUP).map(({ key, label, fromStart }, i) => ({ key, label, start: fromStart, minutes: (rows[i + 1]?.fromStart ?? fromStart) - fromStart }));
+}
+
+/** The parts of a finished plan's day, each as long as the time until the next. */
+export const dayParts = (plan: Pick<ReadyPlan, "schedule">): DayPart[] => partsOf(plan.schedule);
+
+/** Whether a host can move or remove this part. Arriving, the goodbyes and the time left over stay where they are. */
+export const canMovePart = (key: string): boolean => ![START, END, SPARE, "time.surprise"].includes(key);
+/** Time left over once everything else has its time. */
+export const isSpare = (key: string): boolean => key === SPARE;
+
+function readLengths(lengths: string[] | undefined): Map<string, number> {
+  return new Map(
+    (lengths ?? []).flatMap((entry) => {
+      const at = entry.lastIndexOf(":");
+      const minutes = Math.round(Number(entry.slice(at + 1)));
+      return at > 0 && minutes >= FIVE && minutes <= LONGEST ? [[entry.slice(0, at), minutes] as const] : [];
+    }),
+  );
+}
+
+/** `choices` with one part of the day this long. */
+export function withLength<C extends ReadyChoices>(choices: C, key: string, minutes: number): C {
+  const lengths = readLengths(choices.lengths).set(key, Math.min(Math.max(minutes, FIVE), LONGEST));
+  return { ...choices, lengths: [...lengths].map(([name, length]) => `${name}:${length}`) };
+}
+
+/** `choices` with one part moved earlier (-1) or later (1), or the same when there's nowhere to move it. */
+export function withMove<C extends ReadyChoices>(choices: C, parts: DayPart[], key: string, by: -1 | 1): C {
+  const keys = parts.filter((part) => canMovePart(part.key)).map((part) => part.key);
+  const from = keys.indexOf(key);
+  const to = from + by;
+  if (from < 0 || to < 0 || to >= keys.length) return choices;
+  [keys[from], keys[to]] = [keys[to], keys[from]];
+  return { ...choices, order: keys };
+}
+
+/** `choices` with a part's key put right after another's. For an activity added between two things. */
+export function withPartAfter<C extends ReadyChoices>(choices: C, parts: DayPart[], key: string, after: string): C {
+  const keys = parts.filter((part) => canMovePart(part.key) && part.key !== key).map((part) => part.key);
+  keys.splice(keys.indexOf(after) + 1, 0, key);
+  return { ...choices, order: keys };
+}
+
+/** `choices` with a row left out, or put back. */
+export function withRow<C extends ReadyChoices>(choices: C, key: string, on: boolean): C {
+  const off = (choices.off ?? []).filter((k) => k !== key);
+  return { ...choices, off: on ? off : [...off, key] };
+}
+
+/**
+ * `plan` with what the host changed on the setup screen: the rows they don't
+ * want, how long each part of the day takes, and its order. Time that's left
+ * over goes to talking, before the goodbyes.
+ */
+export function tuned(plan: ReadyPlan & { over: number }, { off = [], lengths, order, hours }: ReadyChoices): ReadyPlan & { over: number } {
+  let { schedule, over } = plan;
+  const gone = new Set(off.filter((key) => key !== START && key !== END));
+  const set = readLengths(lengths);
+  if (set.size > 0 || order?.length || schedule.some((row) => gone.has(row.key))) {
+    let parts = partsOf(schedule)
+      .filter((part) => part.key !== SPARE && !gone.has(part.key))
+      .map((part) => ({ ...part, minutes: set.get(part.key) ?? part.minutes }));
+    if (order?.length) {
+      // What isn't in the saved order, such as a new activity, stays after the part it usually follows.
+      const keys = order.filter((key) => canMovePart(key) && parts.some((part) => part.key === key));
+      const movable = parts.filter((part) => canMovePart(part.key));
+      movable.forEach((part, i) => {
+        if (!keys.includes(part.key)) keys.splice(i === 0 ? 0 : keys.indexOf(movable[i - 1].key) + 1, 0, part.key);
+      });
+      const find = (key: string) => parts.find((part) => part.key === key)!;
+      const pinned = (part: DayPart) => !canMovePart(part.key) && part.key !== END;
+      parts = [...parts.filter(pinned), ...keys.map(find), ...parts.filter((part) => part.key === END)];
+    }
+    const left = hours * 60 - parts.reduce((sum, part) => sum + part.minutes, 0);
+    if (left >= FIVE) {
+      const usual = schedule.find((row) => row.key === SPARE);
+      parts.splice(parts.length - 1, 0, { key: SPARE, label: usual?.label ?? "Time to talk", start: 0, minutes: left });
+    }
+    over = Math.max(-left, 0);
+    const at = new Map<string, number>();
+    let now = 0;
+    for (const part of parts) {
+      at.set(part.key, now);
+      now += part.minutes;
+    }
+    at.set(CLEANUP, now);
+    const rows = [...schedule];
+    if (at.has(SPARE) && !rows.some((row) => row.key === SPARE)) rows.push({ key: SPARE, fromStart: 0, label: "Time to talk", supplies: [], activities: [], until: null });
+    schedule = rows
+      .filter((row) => row.fromStart < 0 || isBeside(row) || at.has(row.key))
+      .map((row) => ({ ...row, fromStart: at.get(row.key) ?? row.fromStart }));
+  }
+  if (gone.size === 0) return { ...plan, schedule: [...schedule].sort((a, b) => a.fromStart - b.fromStart), over };
+  const supplies = plan.supplies.filter((s) => !gone.has(s.key));
+  const links = <T extends { supplies: string[] }>(row: T): T => ({ ...row, supplies: row.supplies.filter((key) => !gone.has(key)) });
+  return {
+    ...plan,
+    supplies,
+    groups: plan.groups.filter((group) => supplies.some((s) => s.group === group)),
+    todos: plan.todos.filter((t) => !gone.has(t.key)).map(links),
+    activities: plan.activities.map(links),
+    schedule: schedule
+      .filter((row) => !gone.has(row.key))
+      .map(links)
+      .sort((a, b) => a.fromStart - b.fromStart),
+    over,
+  };
+}
+
+const ROW_KEY = /^[a-z]+(\.[a-z0-9-]+)+$/;
+const keysIn = (value: unknown): string[] => (Array.isArray(value) ? value.filter((key): key is string => typeof key === "string" && ROW_KEY.test(key)) : []);
+
+/** What every kind saves the same way: the host's own look, and what they changed on the plan. Anything empty is left out. */
+export function readShared(saved: PlanStarterChoices): Pick<ReadyChoices, "off" | "order" | "lengths" | "ownName" | "ownColors"> {
+  const off = keysIn(saved.off);
+  const order = keysIn(saved.order);
+  const lengths = Array.isArray(saved.lengths) ? [...readLengths(saved.lengths)].map(([key, minutes]) => `${key}:${minutes}`) : [];
+  const colors = Array.isArray(saved.ownColors) ? saved.ownColors.filter((color) => /^#[0-9a-f]{6}$/i.test(color)) : [];
+  return {
+    ...(off.length > 0 && { off }),
+    ...(order.length > 0 && { order }),
+    ...(lengths.length > 0 && { lengths }),
+    ...(typeof saved.ownName === "string" && saved.ownName && { ownName: saved.ownName }),
+    ...(colors.length > 0 && { ownColors: colors }),
+  };
+}
+
+/** The choices as they're saved, with the kind they're for and nothing empty. */
+export function storedChoices(kind: string, choices: ReadyChoices): PlanStarterChoices {
+  const known = Object.entries(choices).filter(([name, value]) => value !== undefined && !(["off", "order", "lengths", "ownColors"].includes(name) && value.length === 0) && !(name === "ownName" && !value));
+  return { kind, ...Object.fromEntries(known) };
 }
 
 // ── Putting it on the event's plan ───────────────────────────

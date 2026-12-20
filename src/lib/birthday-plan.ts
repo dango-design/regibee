@@ -69,6 +69,7 @@
 // Only shared files here.
 
 import type { Headcount, PlanStarterChoices, TodoPriority } from "./event-planning.ts";
+import { lookForScene, lookOf, readLook } from "./plan-looks.ts";
 import {
   ACTIVITIES,
   DAY_BOX,
@@ -80,9 +81,14 @@ import {
   activityTime,
   dollars,
   fives,
+  hostsField,
   labelOf,
+  partyHours,
   people,
   pickOption,
+  readShared,
+  storedChoices,
+  tuned,
   type Option,
   type ReadyActivity,
   type ReadyActivityRow,
@@ -102,10 +108,12 @@ export const SAFETY_CHECKED = "2026-12-19";
 type Gifts = "open" | "later" | "none";
 
 const GIFTS_OPTIONS: Option<Gifts>[] = [
-  { value: "open", label: "At the party" },
-  { value: "later", label: "Afterward" },
-  { value: "none", label: "No gifts" },
+  { value: "open", label: "Open them at the party", picture: "gifts-open" },
+  { value: "later", label: "Open them later", picture: "gifts-later", sub: "Guests leave them wrapped" },
+  { value: "none", label: "No gifts", picture: "gifts-none", sub: "Say so on the invitation" },
 ];
+/** The same, saying how long opening them there takes. */
+const giftsOptions = (minutes: number) => GIFTS_OPTIONS.map((option) => (option.value === "open" ? { ...option, sub: `Takes about ${minutes} minutes` } : option));
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const clamp = (count: number, min: number, max: number) => Math.min(Math.max(Math.round(count), min), max);
@@ -249,16 +257,16 @@ export const KID_AGES: Option<KidAge>[] = [
   { value: "13-17", label: "Teens" },
 ];
 export const KIDS_PLACES: Option<KidsPlace>[] = [
-  { value: "home", label: "At home" },
-  { value: "outdoors", label: "Yard or park" },
-  { value: "hall", label: "A hall" },
-  { value: "venue", label: "A party venue" },
+  { value: "home", label: "At a home", picture: "place-home" },
+  { value: "outdoors", label: "Park or yard", picture: "place-outdoors" },
+  { value: "hall", label: "Hall or event space", picture: "place-hall" },
+  { value: "venue", label: "A party venue", picture: "place-venue" },
 ];
 export const KIDS_MENUS: Option<KidsMenu>[] = [
-  { value: "pizza", label: "Pizza" },
-  { value: "sandwiches", label: "Sandwiches" },
-  { value: "cookout", label: "Cookout" },
-  { value: "snacks", label: "Cake and snacks" },
+  { value: "pizza", label: "Pizza", picture: "food-pizza" },
+  { value: "sandwiches", label: "Sandwiches", picture: "food-sandwiches" },
+  { value: "cookout", label: "Cookout", picture: "food-cookout" },
+  { value: "snacks", label: "Cake and snacks", picture: "food-snacks" },
 ];
 export const PARENTS_OPTIONS: Option<KidsChoices["parents"]>[] = [
   { value: "stay", label: "Stay" },
@@ -401,6 +409,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 0,
     ages: ["1-2"],
     about: "Blocks, soft balls and a tunnel on a mat. At this age they play side by side.",
+    how: ["Put a mat down and set the toys out on it.", "Let them go to what they like.", "Sit on the floor with them, and swap a toy when one gets passed over."],
+    picture: "toys",
     needs: () => [{ label: "Blocks, soft balls and a tunnel", quantity: null, source: "have" }],
   },
   {
@@ -410,6 +420,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 0,
     ages: ["1-2", "3-5"],
     about: "Tubs of sand and water with cups and scoops. An adult stays within reach the whole time.",
+    how: ["Set the tubs on a towel or outside, at their height.", "Put in the cups and scoops.", "One adult stays within reach until the water is poured out."],
+    picture: "sand",
     needs: () => [{ label: "Two tubs, play sand, cups and scoops", quantity: null, estimate: 15 }],
   },
   {
@@ -419,6 +431,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 0,
     ages: ["1-2", "3-5"],
     about: "Guests write a note to open on an 18th birthday.",
+    how: ["Put the cards, pens and box on a table.", "Guests write a note or a guess about the future.", "Tape the box shut and write the date to open it."],
+    picture: "capsule",
     pens: true,
     needs: (kids) => [{ label: "Note cards and a box", quantity: kids, estimate: 8 }],
   },
@@ -429,6 +443,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 0,
     ages: ["3-5", "6-8"],
     about: "Something to do while everyone arrives.",
+    how: ["Cover a table and put the pages and crayons out.", "Kids sit down to it as they arrive.", "They take their page home."],
+    picture: "coloring",
     needs: (kids) => [
       { label: "Pages to color", quantity: kids * 2, estimate: 4 },
       { label: "Crayons", quantity: tablesOf(kids), estimate: tablesOf(kids) * 1.5 },
@@ -441,6 +457,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 0,
     ages: ["3-5", "6-8", "9-12", "13-17"],
     about: "A plain wall, good light and a few props.",
+    how: ["Hang the backdrop near a window.", "Leave the props in a basket.", "Take one of the whole group before the cake."],
+    picture: "photos",
     needs: () => [{ label: "Backdrop and props", quantity: null, estimate: 15 }],
   },
   {
@@ -450,6 +468,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 0,
     ages: ["6-8", "9-12", "13-17"],
     about: "A few quick ones on a side table, for anyone who wants a break.",
+    how: ["Pick games that take ten minutes or less.", "Set them out on a side table.", "Show one group how to play, and others join in."],
+    picture: "board-games",
     needs: () => [{ label: "Board and card games", quantity: 4, source: "have" }],
   },
   {
@@ -459,6 +479,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 15,
     ages: ["3-5", "6-8"],
     about: "Paper crowns, stickers and markers. They wear it and take it home.",
+    how: ["Write each name on a crown.", "Put out the stickers and markers to share.", "They decorate it, wear it and take it home."],
+    picture: "crowns",
     needs: (kids) => [
       { label: "Paper crowns", quantity: kids, estimate: kids * 0.6 },
       { label: "Packs of stickers and washable markers", quantity: tablesOf(kids), estimate: tablesOf(kids) * 4 },
@@ -471,6 +493,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 15,
     ages: ["3-5", "6-8", "9-12", "13-17"],
     about: "Plain cupcakes, frosting and sprinkles. They can be the cake, too.",
+    how: ["Give everyone a plain cupcake and a spoon of frosting.", "Put the sprinkles in the middle of the table.", "They spread, sprinkle and eat."],
+    picture: "cupcakes",
     needs: (kids) => [
       { label: "Plain cupcakes", quantity: kids, estimate: kids * 1.25 },
       { label: "Frosting and sprinkles", quantity: null, estimate: 14 },
@@ -483,6 +507,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 20,
     ages: ["6-8", "9-12"],
     about: "Beads, letters and stretchy cord. Keep the beads away from little brothers and sisters.",
+    how: ["Cut the cord and tape one end to the table.", "They string on beads and letters.", "An adult ties the knots."],
+    picture: "bracelets",
     needs: (kids) => [{ label: "Bracelet beads and cord", quantity: kids, estimate: kids * 1.5 }],
   },
   {
@@ -492,6 +518,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 30,
     ages: ["9-12", "13-17"],
     about: "Messy, so do it outside. They go home in a bag to wash the next day.",
+    how: ["Cover the ground and put gloves on.", "Twist the shirts, tie them with bands and squeeze on the dye.", "Put each in a bag with a name on it, to wash the next day."],
+    picture: "shirts",
     needs: (kids) => [
       { label: "White shirts, in their sizes", quantity: kids, estimate: kids * 4 },
       { label: "Tie-dye kits, with gloves", quantity: Math.ceil(kids / 8), estimate: Math.ceil(kids / 8) * 18 },
@@ -506,6 +534,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 10,
     ages: ["1-2", "3-5"],
     about: "A few songs they know, with shakers.",
+    how: ["Hand out the shakers.", "Play three or four songs they know.", "Do the moves with them."],
+    picture: "kids-songs",
     needs: (kids) => [
       { label: "Shakers", quantity: kids, estimate: dollars(kids * 0.8) },
       { label: "Speaker for the songs", quantity: null, source: "have" },
@@ -518,6 +548,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 10,
     ages: ["1-2", "3-5"],
     about: "An adult blows, and the kids chase and pop.",
+    how: ["Go outside, or lay a towel down.", "An adult blows, away from faces.", "Everyone chases and pops."],
+    picture: "bubbles",
     needs: () => [{ label: "Bubbles and big wands", quantity: null, estimate: 6 }],
   },
   {
@@ -527,6 +559,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 10,
     ages: ["3-5", "6-8"],
     about: "Draw one to match the theme. Anyone who doesn't like a blindfold can close their eyes.",
+    how: ["Tape the poster up at their height.", "Each kid turns around once, eyes closed, with a paper tail.", "The closest tail wins, or just look at where they all ended up."],
+    picture: "pin",
     needs: (kids) => [{ label: "Paper tails, with a poster and tape", quantity: kids, estimate: 6 }],
   },
   {
@@ -536,6 +570,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 10,
     ages: ["3-5", "6-8"],
     about: "Nobody has to be out. Just keep going.",
+    how: ["Stand where everyone can see you.", "Say \"Simon says\" and something to do, like hop.", "Now and then leave out \"Simon says\" and see who still does it."],
+    picture: "simon",
     needs: () => [],
   },
   {
@@ -545,6 +581,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 10,
     ages: ["3-5", "6-8"],
     about: "Dance until the music stops, then hold still.",
+    how: ["Clear some floor and turn the music up.", "Everyone dances until you pause it.", "They hold still until it starts again."],
+    picture: "freeze",
     needs: () => [{ label: "Speaker for the music", quantity: null, source: "have" }],
   },
   {
@@ -554,6 +592,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 15,
     ages: ["9-12", "13-17"],
     about: "Ten questions about the birthday kid, in teams.",
+    how: ["Write ten questions about the birthday kid.", "Read them out, and each team writes its answers.", "The birthday kid says who's right. The most right wins."],
+    picture: "trivia",
     pens: true,
     prize: true,
     needs: (kids) => [{ label: "Answer sheets", quantity: tablesOf(kids), estimate: 3 }],
@@ -566,6 +606,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 15,
     ages: ["3-5", "6-8", "9-12"],
     about: "Picture clues for little ones and riddles for big ones, with a treasure at the end to share.",
+    how: ["Hide each clue where the one before it leads.", "Read the first one out to everybody.", "They find the treasure together and share it."],
+    picture: "hunt",
     needs: () => [{ label: "Clue cards and a treasure to share", quantity: null, estimate: 12 }],
     todo: { label: "Write the treasure hunt clues", daysBefore: 4 },
   },
@@ -576,6 +618,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 15,
     ages: ["3-5", "6-8", "9-12"],
     about: "Crawl under, hop over and run around. Pillows and chairs work inside.",
+    how: ["Set out things to crawl under, hop over and run around.", "Walk it once so they see the way.", "They go one at a time. Cheer for everybody."],
+    picture: "obstacles",
     needs: () => [{ label: "Cones, hoops and a rope", quantity: null, estimate: 15 }],
   },
   {
@@ -585,6 +629,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 15,
     ages: ["6-8", "9-12"],
     about: "An egg on a spoon, a sack race and a three-legged race.",
+    how: ["Make two even teams and mark a start and a turn.", "Each kid goes there and back, then tags the next.", "Play all three races, so more than one team wins."],
+    picture: "relay",
     needs: () => [{ label: "Sacks, spoons and plastic eggs", quantity: null, estimate: 14 }],
   },
   {
@@ -594,6 +640,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 25,
     ages: ["9-12", "13-17"],
     about: "Stack cups, bounce a ball into a glass or move a cookie from your forehead to your mouth.",
+    how: ["Set out each game at its own spot.", "Set a timer for one minute a turn.", "Keep score for each team across all five."],
+    picture: "minute",
     prize: true,
     needs: () => [{ label: "Cups, ping-pong balls, straws and cookies", quantity: null, estimate: 15 }],
     todo: { label: "Pick five one-minute games and try them", daysBefore: 5 },
@@ -605,6 +653,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 30,
     ages: ["9-12", "13-17"],
     about: "Teams take a photo of each thing on a list. Set where they can go and when to be back.",
+    how: ["Give each team a list and a phone.", "Say where they can go and when to be back.", "Look at the photos together. The most things found wins."],
+    picture: "photo-hunt",
     prize: true,
     needs: (kids) => [{ label: "Scavenger hunt lists", quantity: tablesOf(kids), estimate: 2 }],
     todo: { label: "Write the scavenger hunt list", daysBefore: 5 },
@@ -616,6 +666,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 30,
     ages: ["9-12", "13-17"],
     about: "A microphone and lyrics on the TV. Start with a song everyone knows.",
+    how: ["Connect the microphone and find lyric videos.", "Start with a song the whole group knows.", "Put out a list to sign up for a turn."],
+    picture: "karaoke",
     needs: () => [{ label: "Karaoke microphone", quantity: null, source: "borrow" }],
   },
   {
@@ -625,6 +677,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 20,
     ages: ["3-5", "6-8", "9-12"],
     about: "A sprinkler, wet sponges and a bucket relay, outside on a warm day.",
+    how: ["Set up on grass, with towels close by.", "Turn on the sprinkler and hand out the sponges.", "For the relay, teams fill a bucket with wet sponges."],
+    picture: "water",
     needs: (kids) => [{ label: "Sponges and buckets", quantity: kids, estimate: dollars(kids * 0.8) }],
     todo: { label: "Tell parents to pack a swimsuit and a towel", daysBefore: 5 },
   },
@@ -635,6 +689,8 @@ export const KIDS_ACTIVITIES: KidsActivity[] = [
     minutes: 15,
     ages: ["3-5", "6-8", "9-12"],
     about: "One hits while the rest stand well back behind a line. Fill it with stickers and small toys, not hard candy, when anyone is under 4.",
+    how: ["Hang it clear of people, and mark a line to stand behind.", "One at a time, smallest first, with everyone else behind the line.", "Take the stick away before anyone picks things up."],
+    picture: "pinata",
     needs: (kids) => [
       { label: "Piñata, stick and rope", quantity: 1, estimate: 25 },
       { label: "Things to fill it", quantity: null, estimate: Math.max(8, kids) },
@@ -716,7 +772,7 @@ export function startingKidsChoices({ expected, count, minutes, scene, title }: 
     gifts: "later",
     activities: [],
     favors: true,
-    theme: (KIDS_THEMES.find((theme) => theme.scene !== null && theme.scene === scene) ?? KIDS_THEMES[0]).id,
+    theme: (lookForScene(KIDS_THEMES, scene) ?? KIDS_THEMES[0]).id,
   };
   choices.hours = minutes === null ? KIDS_USUAL.hours(choices) : minutes <= 105 ? 1.5 : minutes <= 135 ? 2 : minutes <= 165 ? 2.5 : 3;
   choices.parents = KIDS_USUAL.parents(choices);
@@ -740,7 +796,8 @@ export function readKidsChoices(saved: PlanStarterChoices | null): KidsChoices |
     gifts: pickOption(saved.gifts, GIFTS_OPTIONS, usual.gifts),
     activities: Array.isArray(saved.activities) ? saved.activities.filter((id) => kidsActivitiesFor({ age }).some((a) => a.id === id)) : [],
     favors: saved.favors === true,
-    theme: KIDS_THEMES.some((theme) => theme.id === saved.theme) ? String(saved.theme) : usual.theme,
+    theme: readLook(KIDS_THEMES, saved.theme, usual.theme),
+    ...readShared(saved),
   };
 }
 
@@ -802,7 +859,7 @@ export function kidsPlan(choices: KidsChoices): ReadyPlan & { over: number } {
   // Someone under 4 could be there, so no food that chokes.
   const tiny = age === "1-2" || age === "3-5";
   const big = age === "9-12" || age === "13-17";
-  const theme = KIDS_THEMES.find((t) => t.id === choices.theme) ?? KIDS_THEMES[0];
+  const theme = lookOf(KIDS_THEMES, choices);
   const activities = kidsActivitiesFor(choices).filter((a) => choices.activities.includes(a.id));
 
   // ── Food and drinks ──
@@ -1017,41 +1074,47 @@ export function kidsPlan(choices: KidsChoices): ReadyPlan & { over: number } {
 export const KIDS_BIRTHDAY: ReadyPlanKind<KidsChoices> = {
   id: "kids_birthday",
   title: "Your party, already planned",
+  intro: "Here's a birthday party planned from the invitations to the thank-yous. Use it as a guide. Change anything now, or anytime later.",
+  occasion: "birthday",
   favorsLabel: "Goody bags to take home",
   themes: KIDS_THEMES,
   activities: KIDS_ACTIVITIES,
   activitiesFor: kidsActivitiesFor,
   start: startingKidsChoices,
   read: readKidsChoices,
-  store: (choices) => ({ kind: "kids_birthday", ...choices }),
-  plan: kidsPlan,
+  store: (choices) => storedChoices("kids_birthday", choices),
+  plan: (choices) => tuned(kidsPlan(choices), choices),
   line: kidsLine,
   players: (choices) => choices.kids,
   resize: resizeKids,
   fields: (choices) => {
     const set = (change: Partial<KidsChoices>) => withKidsUsual(choices, change);
     return [
-      { look: "chips", label: "How old", options: KID_AGES, value: choices.age, set: (value) => set({ age: value as KidAge }) },
-      { look: "number", label: "How many kids", value: choices.kids, min: 2, max: 100, set: (kids) => set({ kids }) },
-      { look: "segments", label: "Parents", options: PARENTS_OPTIONS, value: choices.parents, set: (value) => set({ parents: value as KidsChoices["parents"] }) },
-      { look: "number", label: "How many adults", value: choices.adults, min: 1, max: 100, set: (adults) => set({ adults }) },
-      { look: "chips", label: "Where", options: KIDS_PLACES, value: choices.place, set: (value) => set({ place: value as KidsPlace }) },
+      { look: "pictures", step: "basics", label: "Where", options: KIDS_PLACES, value: choices.place, set: (value) => set({ place: value as KidsPlace }) },
+      { look: "chips", step: "basics", label: "How old", options: KID_AGES, value: choices.age, set: (value) => set({ age: value as KidAge }) },
+      { look: "number", step: "basics", label: "About how many kids", value: choices.kids, min: 2, max: 100, set: (kids) => set({ kids }) },
+      { look: "number", step: "basics", label: "About how many adults", value: choices.adults, min: 1, max: 100, set: (adults) => set({ adults }) },
+      { look: "segments", step: "basics", label: "Parents", options: PARENTS_OPTIONS, value: choices.parents, set: (value) => set({ parents: value as KidsChoices["parents"] }) },
+      { look: "hours", step: "basics", label: "How long", options: KIDS_HOURS, value: choices.hours, set: (hours) => set({ hours: hours as KidsChoices["hours"] }) },
+      ...(choices.place === "venue"
+        ? []
+        : [{ look: "pictures" as const, step: "food" as const, label: "Food", options: KIDS_MENUS, value: choices.menu, set: (value: string) => set({ menu: value as KidsMenu }) }]),
       {
-        look: "chips",
-        label: "How long",
-        options: KIDS_HOURS.map(({ value, label }) => ({ value: String(value), label })),
-        value: String(choices.hours),
-        set: (value) => set({ hours: Number(value) as KidsChoices["hours"] }),
+        look: "pictures",
+        step: "gifts",
+        label: "Gifts",
+        options: giftsOptions(kidsTimes({ ...choices, gifts: "open" }).open),
+        value: choices.gifts,
+        set: (value) => set({ gifts: value as Gifts }),
       },
-      ...(choices.place === "venue" ? [] : [{ look: "chips" as const, label: "Food", options: KIDS_MENUS, value: choices.menu, set: (value: string) => set({ menu: value as KidsMenu }) }]),
-      { look: "segments", label: "Opening gifts", options: GIFTS_OPTIONS, value: choices.gifts, set: (value) => set({ gifts: value as Gifts }) },
     ];
   },
 };
 
 // ── An adult's birthday ──────────────────────────────────────
 
-export type BirthdayPlanner = "me" | "others" | "surprise";
+/** Who's hosting. "me" is the birthday person, and a surprise is hosted by friends or family. */
+export type BirthdayPlanner = "me" | "others" | "both" | "surprise";
 export type BirthdayPlace = "home" | "outdoors" | "hall" | "restaurant";
 export type BirthdayMenu = "bites" | "brunch" | "meal" | "dessert";
 export type BirthdayCooking = "make" | "order" | "potluck";
@@ -1060,7 +1123,8 @@ export type BirthdayDrinks = "beer-wine" | "bring" | "none";
 export interface BirthdayChoices extends ReadyChoices {
   /** Everyone there, the hosts and the birthday person included. */
   people: number;
-  hours: 2 | 3 | 4;
+  /** 2 or 3, or the party's own length from 4 up. */
+  hours: number;
   planner: BirthdayPlanner;
   place: BirthdayPlace;
   menu: BirthdayMenu;
@@ -1071,22 +1135,18 @@ export interface BirthdayChoices extends ReadyChoices {
   gifts: Gifts;
 }
 
-export const BIRTHDAY_PLANNERS: Option<BirthdayPlanner>[] = [
-  { value: "me", label: "It's my birthday" },
-  { value: "others", label: "Friends or family" },
-  { value: "surprise", label: "It's a surprise" },
-];
+export const BIRTHDAY_PLANNERS: BirthdayPlanner[] = ["others", "me", "both", "surprise"];
 export const BIRTHDAY_PLACES: Option<BirthdayPlace>[] = [
-  { value: "home", label: "At home" },
-  { value: "outdoors", label: "Yard or park" },
-  { value: "hall", label: "A hall" },
-  { value: "restaurant", label: "A restaurant" },
+  { value: "home", label: "At a home", picture: "place-home" },
+  { value: "outdoors", label: "Park or yard", picture: "place-outdoors" },
+  { value: "hall", label: "Hall or event space", picture: "place-hall" },
+  { value: "restaurant", label: "A restaurant", picture: "place-restaurant" },
 ];
 export const BIRTHDAY_MENUS: Option<BirthdayMenu>[] = [
-  { value: "bites", label: "Light bites" },
-  { value: "brunch", label: "Brunch" },
-  { value: "meal", label: "A meal" },
-  { value: "dessert", label: "Dessert" },
+  { value: "bites", label: "Light bites", picture: "food-bites" },
+  { value: "brunch", label: "Brunch", picture: "food-brunch" },
+  { value: "meal", label: "A meal", picture: "food-meal" },
+  { value: "dessert", label: "Dessert", picture: "food-dessert" },
 ];
 export const BIRTHDAY_COOKING: Option<BirthdayCooking>[] = [
   { value: "make", label: "We make it" },
@@ -1098,10 +1158,10 @@ export const BIRTHDAY_DRINKS: Option<BirthdayDrinks>[] = [
   { value: "bring", label: "Guests bring some" },
   { value: "none", label: "No alcohol" },
 ];
-const BIRTHDAY_HOURS: Option<BirthdayChoices["hours"]>[] = [
+const BIRTHDAY_HOURS = [
   { value: 2, label: "2 hours" },
   { value: 3, label: "3 hours" },
-  { value: 4, label: "4 hours" },
+  { value: 4, label: "4+ hours", open: true },
 ];
 
 export const BIRTHDAY_THEMES: ReadyTheme[] = [
@@ -1203,6 +1263,8 @@ export const BIRTHDAY_ACTIVITIES: ReadyActivity[] = [
     kind: "easy",
     minutes: 0,
     about: "Guests write down a favorite memory. Read a few out loud, or keep them for later.",
+    how: ["Put the cards, pens and jar near the food.", "Guests write a memory with the birthday person in it.", "Read a few out before the cake, or save them all."],
+    picture: "memories",
     pens: true,
     needs: (count) => [{ label: "Memory cards and a jar", quantity: count, estimate: 10 }],
   },
@@ -1212,6 +1274,8 @@ export const BIRTHDAY_ACTIVITIES: ReadyActivity[] = [
     kind: "easy",
     minutes: 0,
     about: "One photo from each year or so, on a string or a wall.",
+    how: ["Ask family and old friends for photos.", "Clip them up in order, with the year on each.", "Guests find themselves and tell the stories."],
+    picture: "photo-wall",
     needs: () => [{ label: "Photo prints, string and clips", quantity: null, estimate: 15 }],
     todo: { label: "Collect old photos", daysBefore: 21, note: "Family and old friends have the good ones." },
   },
@@ -1221,6 +1285,8 @@ export const BIRTHDAY_ACTIVITIES: ReadyActivity[] = [
     kind: "easy",
     minutes: 0,
     about: "A plain wall or a backdrop, good light and a few props.",
+    how: ["Hang the backdrop near a lamp or a window.", "Leave the props in a basket.", "Ask one person to take the first few, so others join in."],
+    picture: "photos",
     needs: () => [{ label: "Backdrop and props", quantity: null, estimate: 20 }],
   },
   {
@@ -1229,6 +1295,8 @@ export const BIRTHDAY_ACTIVITIES: ReadyActivity[] = [
     kind: "easy",
     minutes: 0,
     about: "Cornhole, bocce or ring toss, set up to play whenever.",
+    how: ["Set up two games on flat ground.", "Write the rules on a card by each one.", "Guests play whenever they like."],
+    picture: "lawn-games",
     needs: () => [{ label: "Lawn games", quantity: 2, source: "borrow" }],
   },
   {
@@ -1237,6 +1305,8 @@ export const BIRTHDAY_ACTIVITIES: ReadyActivity[] = [
     kind: "easy",
     minutes: 0,
     about: "A few quick ones on a side table.",
+    how: ["Pick games that take 15 minutes or less.", "Set them out on a side table.", "Start one yourself, and others join in."],
+    picture: "board-games",
     needs: () => [{ label: "Board and card games", quantity: 4, source: "have" }],
   },
   {
@@ -1245,6 +1315,8 @@ export const BIRTHDAY_ACTIVITIES: ReadyActivity[] = [
     kind: "game",
     minutes: 25,
     about: "Wrap five of one thing, like chocolate, hot sauce or wine. Guests rank them and guess which is which.",
+    how: ["Cover the labels and number each one.", "Guests taste all five and rank them.", "Show which is which, and see what everyone liked best."],
+    picture: "tasting",
     pens: true,
     needs: (count) => [
       { label: "Five of one thing to taste", quantity: 5, estimate: 40 },
@@ -1257,6 +1329,8 @@ export const BIRTHDAY_ACTIVITIES: ReadyActivity[] = [
     kind: "game",
     minutes: 15,
     about: "Ten questions about the birthday person, in teams. They say who's right.",
+    how: ["Write ten questions about the birthday person.", "Read them out, and each team writes its answers.", "The birthday person says who's right. The most right wins."],
+    picture: "trivia",
     pens: true,
     prize: true,
     needs: (count) => [{ label: "Answer sheets", quantity: tablesOf(count), estimate: 3 }],
@@ -1268,6 +1342,8 @@ export const BIRTHDAY_ACTIVITIES: ReadyActivity[] = [
     kind: "game",
     minutes: 15,
     about: "Read out news, songs and prices from their life so far. The closest guess wins.",
+    how: ["Pick ten moments from their life so far.", "Read each one out, and teams guess the year.", "The closest guess gets the point."],
+    picture: "years",
     pens: true,
     prize: true,
     needs: (count) => [{ label: "Year cards", quantity: tablesOf(count), estimate: 3 }],
@@ -1279,6 +1355,8 @@ export const BIRTHDAY_ACTIVITIES: ReadyActivity[] = [
     kind: "game",
     minutes: 15,
     about: "Good when guests don't all know each other.",
+    how: ["Everyone thinks of two true things and one that isn't.", "They say all three.", "The rest guess which one is the lie."],
+    picture: "two-truths",
     needs: () => [],
   },
   {
@@ -1287,6 +1365,8 @@ export const BIRTHDAY_ACTIVITIES: ReadyActivity[] = [
     kind: "game",
     minutes: 20,
     about: "Use movies and songs from the years they grew up.",
+    how: ["Write movies and songs on slips of paper.", "Make two teams, with a minute for each turn.", "Act it out with no words. The most guessed wins."],
+    picture: "charades",
     needs: () => [{ label: "Slips of paper and a bowl", quantity: null, source: "have" }],
   },
   {
@@ -1295,6 +1375,8 @@ export const BIRTHDAY_ACTIVITIES: ReadyActivity[] = [
     kind: "game",
     minutes: 40,
     about: "A microphone and lyrics on the TV. Hosts go first.",
+    how: ["Connect the microphone and find lyric videos.", "Put out a list to sign up for a turn.", "A host sings first."],
+    picture: "karaoke",
     needs: () => [{ label: "Karaoke microphone", quantity: null, source: "borrow" }],
   },
   {
@@ -1303,6 +1385,8 @@ export const BIRTHDAY_ACTIVITIES: ReadyActivity[] = [
     kind: "easy",
     minutes: 30,
     about: "Clear some floor, turn the lights down and play songs from every decade of their life.",
+    how: ["Clear some floor and turn the lights down.", "Start with songs everybody knows.", "Save the slow one for last."],
+    picture: "dancing",
     needs: () => [{ label: "Good speaker", quantity: null, source: "borrow" }],
   },
   {
@@ -1311,6 +1395,8 @@ export const BIRTHDAY_ACTIVITIES: ReadyActivity[] = [
     kind: "easy",
     minutes: 10,
     about: "Short clips from people who can't be there, played on the TV.",
+    how: ["Ask for clips of 20 seconds or so, two weeks before.", "Put them in one file and try it on the TV.", "Play it while everyone is sitting down."],
+    picture: "video",
     needs: () => [{ label: "TV or projector, and a cable", quantity: null, source: "have" }],
     todo: { label: "Ask faraway friends for a short video", daysBefore: 21, note: "Give them a date a week before the party." },
   },
@@ -1320,6 +1406,8 @@ export const BIRTHDAY_ACTIVITIES: ReadyActivity[] = [
     kind: "easy",
     minutes: 10,
     about: "Two or three people say a few words, right before the cake.",
+    how: ["Ask two or three people two weeks before.", "Fill everyone's glass.", "Keep each one to two minutes, then bring out the cake."],
+    picture: "toasts",
     needs: () => [],
     todo: { label: "Ask two people to give a toast", daysBefore: 14, note: "Two minutes each is plenty." },
   },
@@ -1342,7 +1430,7 @@ function birthdayTimes({ hours, planner, menu, gifts, people: n }: BirthdayChoic
 
 /** What a party of this length has time for. A two-hour one is for talking, with a toast. */
 export const usualBirthdayActivities = (choices: BirthdayChoices): string[] =>
-  thatFit(BIRTHDAY_FAVORITES.slice(0, choices.hours + 1), BIRTHDAY_ACTIVITIES, birthdayTimes(choices).room);
+  thatFit(BIRTHDAY_FAVORITES.slice(0, Math.min(choices.hours, 4) + 1), BIRTHDAY_ACTIVITIES, birthdayTimes(choices).room);
 
 function withBirthdayUsual(was: BirthdayChoices, change: Partial<BirthdayChoices>): Partial<BirthdayChoices> {
   const now: BirthdayChoices = { ...was, ...change };
@@ -1355,7 +1443,7 @@ export function startingBirthdayChoices({ expected, minutes, scene, title }: Rea
   const age = ageInTitle(title);
   const choices: BirthdayChoices = {
     people: expected >= 5 ? people(expected) : 20,
-    hours: minutes === null ? 3 : minutes <= 150 ? 2 : minutes <= 210 ? 3 : 4,
+    hours: minutes === null ? 3 : partyHours(minutes / 60),
     planner: "others",
     place: "home",
     menu: "bites",
@@ -1365,7 +1453,7 @@ export function startingBirthdayChoices({ expected, minutes, scene, title }: Rea
     gifts: "later",
     activities: [],
     favors: false,
-    theme: (BIRTHDAY_THEMES.find((theme) => theme.scene !== null && theme.scene === scene) ?? BIRTHDAY_THEMES[0]).id,
+    theme: (lookForScene(BIRTHDAY_THEMES, scene) ?? BIRTHDAY_THEMES[0]).id,
   };
   return { ...choices, activities: usualBirthdayActivities(choices) };
 }
@@ -1375,8 +1463,8 @@ export function readBirthdayChoices(saved: PlanStarterChoices | null): BirthdayC
   const usual = startingBirthdayChoices({ expected: 0, minutes: null, scene: null });
   return {
     people: typeof saved.people === "number" ? people(saved.people) : usual.people,
-    hours: pickOption(saved.hours, BIRTHDAY_HOURS, usual.hours),
-    planner: pickOption(saved.planner, BIRTHDAY_PLANNERS, usual.planner),
+    hours: partyHours(saved.hours),
+    planner: BIRTHDAY_PLANNERS.find((planner) => planner === saved.planner) ?? usual.planner,
     place: pickOption(saved.place, BIRTHDAY_PLACES, usual.place),
     menu: pickOption(saved.menu, BIRTHDAY_MENUS, usual.menu),
     cooking: pickOption(saved.cooking, BIRTHDAY_COOKING, usual.cooking),
@@ -1385,7 +1473,8 @@ export function readBirthdayChoices(saved: PlanStarterChoices | null): BirthdayC
     gifts: pickOption(saved.gifts, GIFTS_OPTIONS, usual.gifts),
     activities: Array.isArray(saved.activities) ? saved.activities.filter((id) => BIRTHDAY_ACTIVITIES.some((a) => a.id === id)) : [],
     favors: saved.favors === true,
-    theme: BIRTHDAY_THEMES.some((theme) => theme.id === saved.theme) ? String(saved.theme) : usual.theme,
+    theme: readLook(BIRTHDAY_THEMES, saved.theme, usual.theme),
+    ...readShared(saved),
   };
 }
 
@@ -1449,8 +1538,9 @@ export function birthdayPlan(choices: BirthdayChoices): ReadyPlan & { over: numb
   const ordering = !restaurant && cooking === "order";
   // A restaurant serves its own.
   const drinks = restaurant ? "none" : choices.drinks;
-  const mine = planner === "me";
-  const theme = BIRTHDAY_THEMES.find((t) => t.id === choices.theme) ?? BIRTHDAY_THEMES[0];
+  // They're hosting, alone or with others.
+  const mine = planner === "me" || planner === "both";
+  const theme = lookOf(BIRTHDAY_THEMES, choices);
   const activities = BIRTHDAY_ACTIVITIES.filter((a) => choices.activities.includes(a.id));
 
   // ── Food and drinks ──
@@ -1593,6 +1683,7 @@ export function birthdayPlan(choices: BirthdayChoices): ReadyPlan & { over: numb
   if (place === "outdoors") todo("return", -1, "Take back what you rented and borrowed", { supplies: seating });
   else if (place === "home") todo("return", -2, "Take back what you borrowed", { supplies: seating });
   todo("thanks", -7, mine ? (gifts === "none" ? "Thank everyone who came" : "Send the thank-yous") : "Thank everyone who helped");
+  if (planner === "both") todo("thanks-helpers", -3, "Thank everyone who helped");
 
   // ── The day ──
   const times = birthdayTimes(choices);
@@ -1650,20 +1741,22 @@ export function birthdayPlan(choices: BirthdayChoices): ReadyPlan & { over: numb
 export const BIRTHDAY: ReadyPlanKind<BirthdayChoices> = {
   id: "birthday",
   title: "Your party, already planned",
+  intro: "Here's a birthday party planned from the invitations to the thank-yous. Use it as a guide. Change anything now, or anytime later.",
+  occasion: "birthday",
   favorsLabel: "Favors for guests to take home",
   themes: BIRTHDAY_THEMES,
   activities: BIRTHDAY_ACTIVITIES,
   activitiesFor: () => BIRTHDAY_ACTIVITIES,
   start: startingBirthdayChoices,
   read: readBirthdayChoices,
-  store: (choices) => ({ kind: "birthday", ...choices }),
-  plan: birthdayPlan,
+  store: (choices) => storedChoices("birthday", choices),
+  plan: (choices) => tuned(birthdayPlan(choices), choices),
   line: (choices) =>
     [
       `${choices.people} people`,
       labelOf(BIRTHDAY_PLACES, choices.place),
       choices.place === "restaurant" ? null : choices.cooking === "potluck" ? "Potluck" : labelOf(BIRTHDAY_MENUS, choices.menu),
-      labelOf(BIRTHDAY_HOURS, choices.hours),
+      choices.hours >= 4 ? "4+ hours" : `${choices.hours} hours`,
     ]
       .filter(Boolean)
       .join(" · "),
@@ -1678,21 +1771,16 @@ export const BIRTHDAY: ReadyPlanKind<BirthdayChoices> = {
     const set = (change: Partial<BirthdayChoices>) => withBirthdayUsual(choices, change);
     const eatingIn = choices.place !== "restaurant";
     return [
-      { look: "number", label: "How many people", value: choices.people, min: 2, max: 200, set: (count) => set({ people: count }) },
-      { look: "chips", label: "Who's planning it", options: BIRTHDAY_PLANNERS, value: choices.planner, set: (value) => set({ planner: value as BirthdayPlanner }) },
-      { look: "chips", label: "Where", options: BIRTHDAY_PLACES, value: choices.place, set: (value) => set({ place: value as BirthdayPlace }) },
-      {
-        look: "segments",
-        label: "How long",
-        options: BIRTHDAY_HOURS.map(({ value, label }) => ({ value: String(value), label })),
-        value: String(choices.hours),
-        set: (value) => set({ hours: Number(value) as BirthdayChoices["hours"] }),
-      },
-      { look: "chips", label: "Food", options: BIRTHDAY_MENUS, value: choices.menu, set: (value) => set({ menu: value as BirthdayMenu }) },
+      { look: "pictures", step: "basics", label: "Where", options: BIRTHDAY_PLACES, value: choices.place, set: (value) => set({ place: value as BirthdayPlace }) },
+      { look: "number", step: "basics", label: "About how many people", value: choices.people, min: 2, max: 200, set: (count) => set({ people: count }) },
+      { look: "hours", step: "basics", label: "How long", options: BIRTHDAY_HOURS, value: choices.hours, set: (hours) => set({ hours }) },
+      hostsField(choices.planner, { value: "me", label: "The birthday person", picture: "host-birthday" }, (planner) => set({ planner })),
+      { look: "pictures", step: "food", label: "Food", options: BIRTHDAY_MENUS, value: choices.menu, set: (value) => set({ menu: value as BirthdayMenu }) },
       ...(eatingIn
         ? [
             {
               look: "segments" as const,
+              step: "food" as const,
               label: "Who makes it",
               options: BIRTHDAY_COOKING,
               value: choices.cooking,
@@ -1702,10 +1790,17 @@ export const BIRTHDAY: ReadyPlanKind<BirthdayChoices> = {
                   ? { label: "Put the dishes on the sign-up sheet", hint: "Guests see it on the invitation.", on: choices.dishSignup, set: (dishSignup: boolean) => set({ dishSignup }) }
                   : undefined,
             },
-            { look: "chips" as const, label: "Drinks", options: BIRTHDAY_DRINKS, value: choices.drinks, set: (value: string) => set({ drinks: value as BirthdayDrinks }) },
+            { look: "chips" as const, step: "food" as const, label: "Drinks", options: BIRTHDAY_DRINKS, value: choices.drinks, set: (value: string) => set({ drinks: value as BirthdayDrinks }) },
           ]
         : []),
-      { look: "segments", label: "Opening gifts", options: GIFTS_OPTIONS, value: choices.gifts, set: (value) => set({ gifts: value as Gifts }) },
+      {
+        look: "pictures",
+        step: "gifts",
+        label: "Gifts",
+        options: giftsOptions(birthdayTimes({ ...choices, gifts: "open" }).open),
+        value: choices.gifts,
+        set: (value) => set({ gifts: value as Gifts }),
+      },
     ];
   },
 };

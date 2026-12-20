@@ -312,6 +312,7 @@ export function EventPlanningPanel({
       kind,
       choices,
       start: choices ?? kind.start({ expected: count.coming + count.waiting, count, minutes, scene: sceneInUse, title }),
+      minutes,
       preview: (next) => withDone(planOnDay(made(stored, next), eventDate, startTime), isDone),
       use: (next) => update((p) => made(p, next)),
       openActivities: () => setActivitiesOpen(true),

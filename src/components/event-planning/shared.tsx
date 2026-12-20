@@ -88,6 +88,8 @@ export interface ReadyPlanContext {
   choices: ReadyChoices | null;
   /** What to start with: the choices it has, or the usual ones for this event. */
   start: ReadyChoices;
+  /** How long the invitation says the party is, in minutes, or null. */
+  minutes: number | null;
   /** The plan as it would be with these choices. Nothing is saved. */
   preview: (choices: ReadyChoices) => EventPlan;
   /** Puts the plan for these choices on the event. */

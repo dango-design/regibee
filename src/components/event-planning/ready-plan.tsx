@@ -2,354 +2,356 @@
 
 // An event's ready-made plan (src/lib/ready-plans.ts), on the Planning tab. The
 // kind of event says which choices there are and what they make. Every choice is
-// already made, so the whole plan shows at once and a host can use it as it is.
-// Changing a choice changes the plan beside it. Nothing is saved until they use it.
+// already made, so a host can use the plan from the first step. The steps show a
+// few choices each, with pictures, and "See the whole plan" shows all of it as
+// cards. Nothing is saved until a host uses it.
 //
-// Later, "Change the plan" on the Summary opens it again with the choices it
-// has. What the hosts changed or finished since then stays (src/lib/ready-plan.ts).
+// Later, "Change the plan" on the Summary opens it again as the cards, with the
+// choices it has. What the hosts changed or finished since then stays
+// (src/lib/ready-plan.ts).
+//
+// The steps' choices are in ready-steps.tsx and the day's timeline in ready-day.tsx.
 
-import { useMemo, useState, type ReactNode } from "react";
-import { CalendarCheck, Clock, PartyPopper, ShoppingBasket, Utensils } from "lucide-react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/base/checkbox/checkbox";
-import { Input } from "@/components/base/input/input";
-import { SegmentedControl } from "@/components/segmented-control";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cx } from "@/lib/utils/cx";
-import { eventScene, sceneOnCard, scenePicture } from "@/lib/event-scenes";
-import { formatClock, formatDollars, formatPlanDate, likelyTotal, sortByDue, sortSchedule, timingLabel, type EventPlan } from "@/lib/event-planning";
-import { FOOD, type ChoiceField, type ReadyChoices, type ReadyPlanKind } from "@/lib/ready-plan";
-import { ACTIVITY_KINDS, activityLength } from "./activities";
+import { USUAL_START, formatDollars, formatPlanDate, likelyTotal, timingLabel } from "@/lib/event-planning";
+import { lookOf } from "@/lib/plan-looks";
+import { FOOD, dayParts, withRow, type ReadyChoices, type ReadyPlan } from "@/lib/ready-plan";
 import { roughly } from "./costs";
-import { Card, chipClass, usePlan, type ReadyPlanContext } from "./shared";
+import { LookPicture, PlanPicture } from "./pictures";
+import { DayStrip, DayTimeline } from "./ready-day";
+import { Fold, KeepList, partyTimes, tileClass, useLast, type PlanLine } from "./ready-parts";
+import { BasicsStep, FoodStep, GamesStep, LookStep } from "./ready-steps";
+import { TEXT_BUTTON, usePlan, type ReadyPlanContext } from "./shared";
 import { ThemeColors } from "./theme";
 
+const STEPS = [
+  { id: "basics", label: "The basics", title: "The basics" },
+  { id: "look", label: "The look", title: "Pick a look" },
+  { id: "food", label: "Food", title: "What will you serve?" },
+  { id: "gifts", label: "Gifts and games", title: "What will you do?" },
+  { id: "day", label: "The day", title: "Here's the day" },
+] as const;
+type StepId = (typeof STEPS)[number]["id"];
+
+/** What a card on the whole plan opens, besides a step. */
+type PanelId = Exclude<StepId, "day"> | "todos" | "supplies" | "notes";
+const PANEL_TITLES: Record<PanelId, string> = { basics: "The basics", look: "The look", food: "Food", gifts: "Gifts and games", todos: "To-dos", supplies: "Things to get", notes: "Good to know" };
+
+const WHEN: { label: string; from: number; to: number }[] = [
+  { label: "Six weeks or more before", from: 38, to: Infinity },
+  { label: "Three to five weeks before", from: 15, to: 37 },
+  { label: "Two weeks before", from: 8, to: 14 },
+  { label: "The last week", from: 0, to: 7 },
+  { label: "After the party", from: -Infinity, to: -1 },
+];
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
 export function ReadyPlanSetup({ ready }: { ready: ReadyPlanContext }) {
-  const { go } = usePlan();
-  const { kind } = ready;
+  const { go, startTime, sceneInUse, applyScene } = usePlan();
+  const { kind, minutes } = ready;
   const changing = ready.choices !== null;
   const [choices, setChoices] = useState<ReadyChoices>(ready.start);
-  // Side by side on a wide screen. On a narrow one, the plan comes first, and
-  // the choices first for someone who came to change them.
-  const [view, setView] = useState<"plan" | "choices">(changing ? "choices" : "plan");
+  const [step, setStep] = useState<StepId>("basics");
+  const [whole, setWhole] = useState(changing);
+  const [panel, setPanel] = useState<PanelId | null>(null);
+  const [onInvite, setOnInvite] = useState(false);
+  const top = useRef<HTMLElement>(null);
   const set = (change: Partial<ReadyChoices>) => setChoices((now) => ({ ...now, ...change }));
+  const onKeep = (key: string, on: boolean) => setChoices((now) => withRow(now, key, on));
 
-  const plan = useMemo(() => ready.preview(choices), [ready, choices]);
-  const over = useMemo(() => kind.plan(choices).over, [kind, choices]);
-  const likely = likelyTotal(plan);
+  const made = useMemo(() => kind.plan(choices), [kind, choices]);
+  // With what the host left out still in it, so the lists can put it back.
+  const everything = useMemo(() => kind.plan({ ...choices, off: [] }), [kind, choices]);
+  const shown = useMemo(() => ready.preview(choices), [ready, choices]);
+  const dated = useMemo(() => new Map(ready.preview({ ...choices, off: [] }).todos.map((todo) => [todo.key, todo])), [ready, choices]);
+  const look = lookOf(kind.themes, choices);
+  const likely = likelyTotal(shown);
+  const cost = likely > 0 ? `about ${formatDollars(roughly(likely))}` : "";
+  const todos = shown.todos.filter((todo) => todo.status !== "done");
+  const supplyLines = (group: string): PlanLine[] =>
+    everything.supplies
+      .filter((supply) => supply.group === group)
+      .map((supply) => ({ key: supply.key, label: supply.label, extra: supply.quantity !== null && supply.quantity > 1 ? `× ${supply.quantity}` : undefined, note: supply.note }));
+
+  // On a phone a long step can be scrolled far down, so the next one starts at its top.
+  const toTop = () => requestAnimationFrame(() => top.current && top.current.getBoundingClientRect().top < 0 && top.current.scrollIntoView());
+  const openStep = (next: StepId) => {
+    setStep(next);
+    setWhole(false);
+    setPanel(null);
+    toTop();
+  };
+  const use = () => {
+    if (onInvite && look.scene && look.scene !== sceneInUse) applyScene(look.scene);
+    ready.use(choices);
+    go("summary");
+  };
+
+  const props = { kind, choices, set, startTime, minutes };
+  const open = useLast(panel);
+  const picked = kind.activitiesFor(choices).filter((a) => choices.activities.includes(a.id));
+  const at = STEPS.findIndex((s) => s.id === step);
+  const first = !whole && at === 0;
+  const last = at === STEPS.length - 1;
+  const steps: Record<Exclude<StepId, "day">, ReactNode> = {
+    basics: <BasicsStep {...props} />,
+    look: <LookStep {...props} sceneInUse={sceneInUse} onInvite={onInvite} setOnInvite={setOnInvite} />,
+    food: <FoodStep {...props} rows={supplyLines(FOOD)} onKeep={onKeep} />,
+    gifts: <GamesStep {...props} />,
+  };
+  const panels: Record<PanelId, ReactNode> = {
+    ...steps,
+    todos: (
+      <div className="divide-y divide-secondary">
+        {WHEN.map((when) => ({
+          ...when,
+          rows: everything.todos
+            .filter((todo) => todo.daysBefore >= when.from && todo.daysBefore <= when.to && dated.get(todo.key)?.status !== "done")
+            .map((todo) => ({ key: todo.key, label: todo.label, extra: dated.get(todo.key)?.due ? formatPlanDate(dated.get(todo.key)!.due!) : timingLabel(todo.daysBefore), note: todo.note })),
+        }))
+          .filter((when) => when.rows.length > 0)
+          .map(({ label, rows }, i) => (
+            <Fold key={label} title={label} sub={String(rows.filter((row) => !choices.off?.includes(row.key)).length)} start={i === 0}>
+              <KeepList label={label} rows={rows} off={choices.off ?? []} onKeep={onKeep} />
+            </Fold>
+          ))}
+      </div>
+    ),
+    supplies: (
+      <div className="divide-y divide-secondary">
+        {everything.groups.map((group, i) => {
+          const rows = supplyLines(group);
+          return (
+            <Fold key={group} title={group} sub={String(rows.filter((row) => !choices.off?.includes(row.key)).length)} start={i === 0}>
+              <KeepList label={group} rows={rows} off={choices.off ?? []} onKeep={onKeep} />
+            </Fold>
+          );
+        })}
+      </div>
+    ),
+    notes: (
+      <ul className="flex flex-col gap-5">
+        {made.notes.map((note) => (
+          <li key={note.key}>
+            <h3 className="font-semibold text-primary">{note.title}</h3>
+            <p className="whitespace-pre-line text-secondary">{note.body}</p>
+          </li>
+        ))}
+      </ul>
+    ),
+  };
+
+  const listCards = (
+    <>
+      <PlanCard label="To-dos" value={String(todos.length)} sub={todos.length > 0 ? `First: ${[...todos].sort((a, b) => (b.timing?.daysBefore ?? 0) - (a.timing?.daysBefore ?? 0))[0].label}` : undefined} onClick={() => setPanel("todos")} />
+      <PlanCard label="Things to get" value={String(shown.supplies.filter((s) => !s.got).length)} sub={cost && `${cost.charAt(0).toUpperCase()}${cost.slice(1)} in all`} onClick={() => setPanel("supplies")} />
+      <PlanCard label="Good to know" value={count(made.notes.length, "note", "notes")} sub={made.notes[0]?.title} onClick={() => setPanel("notes")} />
+    </>
+  );
 
   return (
-    <section aria-label="Ready-made plan" className="flex flex-col gap-6">
-      <div>
-        <h2 className="font-display text-2xl font-semibold text-primary">{changing ? "Change the plan" : kind.title}</h2>
-        <p className="text-secondary">
-          {changing ? "What you've edited, finished or given to someone stays." : "Use it as it is, or change anything first. You can edit every part later."}
-        </p>
-      </div>
+    <section ref={top} aria-label="Ready-made plan" className="flex scroll-mt-20 flex-col gap-6">
+      <nav aria-label="Steps" className="flex items-center gap-1">
+        {STEPS.map((s, i) => {
+          const on = !whole && s.id === step;
+          const done = !whole && i < at;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              aria-label={s.label}
+              aria-current={on ? "step" : undefined}
+              onClick={() => openStep(s.id)}
+              className={cx(
+                "flex min-h-11 cursor-pointer items-center gap-2 rounded-full text-sm font-medium whitespace-nowrap outline-focus-ring focus-visible:outline-2 max-md:flex-1 md:pr-3 md:pl-1.5 md:hover:bg-secondary",
+                on ? "font-semibold text-primary" : "text-tertiary",
+              )}
+            >
+              <span
+                className={cx(
+                  "flex items-center justify-center rounded-full text-xs font-semibold max-md:h-1.5 max-md:w-full max-md:text-[0px] md:size-6.5 md:border",
+                  on ? "border-brand bg-brand-solid text-primary_on-brand" : done ? "border-transparent max-md:bg-brand-solid md:bg-tertiary" : "border-primary max-md:bg-tertiary",
+                )}
+              >
+                {done ? <Check aria-hidden="true" className="size-3.5 max-md:hidden" strokeWidth={3} /> : i + 1}
+              </span>
+              <span className="max-md:hidden">{s.label}</span>
+            </button>
+          );
+        })}
+        <button type="button" onClick={() => (whole ? openStep(step) : (setWhole(true), toTop()))} className={cx(TEXT_BUTTON, "ml-auto min-h-11 pl-2 max-md:pl-3")}>
+          {whole ? "Go step by step" : "See the whole plan"}
+        </button>
+      </nav>
 
-      <SegmentedControl
-        label="Show"
-        hideLabel
-        className="lg:hidden"
-        options={[
-          { value: "plan", label: "The plan" },
-          { value: "choices", label: "Choices" },
-        ]}
-        value={view}
-        onChange={setView}
-      />
-      <div className="grid items-start gap-6 lg:grid-cols-[22rem_minmax(0,1fr)] xl:grid-cols-[26rem_minmax(0,1fr)]">
-        <div className={cx(view !== "choices" && "max-lg:hidden")}>
-          <Choices kind={kind} choices={choices} set={set} over={over} />
+      {first && !changing ? (
+        <Welcome title={kind.title} intro={kind.intro}>
+          <PlanPicture name="food-dessert" />
+          <PlanPicture name={(picked.find((a) => a.kind === "game") ?? picked[0])?.picture ?? "photos"} />
+          <LookPicture look={look} />
+          <PlanPicture name={pickedPicture(kind, choices, "food")?.picture ?? "food-meal"} />
+          <PlanPicture name={pickedPicture(kind, choices, "gifts")?.picture ?? "gifts-open"} />
+        </Welcome>
+      ) : (
+        <div>
+          <h2 className="font-display text-2xl font-semibold text-primary sm:text-3xl">{whole ? (changing ? "Change the plan" : "The whole plan") : STEPS[at].title}</h2>
+          {whole && <p className="text-secondary">{changing ? "What you've edited, finished or given to someone stays." : "Tap a card to change it."}</p>}
         </div>
-        <div className={cx("min-w-0", view !== "plan" && "max-lg:hidden")}>
-          <Preview kind={kind} plan={plan} choices={choices} />
-        </div>
-      </div>
+      )}
 
-      <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-secondary bg-primary px-4 py-3 sm:bottom-4 sm:mx-0 sm:rounded-2xl sm:border sm:shadow-lg">
-        <p className="text-sm text-secondary">
-          {plan.todos.filter((t) => t.status !== "done").length} to-dos · {plan.supplies.length} supplies
-          {likely > 0 && (
+      {whole ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+          <PlanCard className="lg:col-span-2" picture={<LookPicture look={look} />} label="The look" value={look.name} onClick={() => setPanel("look")}>
+            <ThemeColors colors={look.colors} size="size-5" />
+          </PlanCard>
+          <div className="flex flex-col gap-4 lg:col-span-4">
+            <PlanCard label="The basics" value={kind.line(choices)} onClick={() => setPanel("basics")} />
+            <PlanCard className="flex-1" label="The day" value={startTime ? partyTimes(startTime, dayEnd(made) / 60) : "Set a time on the event"} onClick={() => openStep("day")}>
+              <DayStrip kind={kind} choices={choices} plan={made} className="h-10 w-full" />
+              <span className="line-clamp-2 text-sm text-secondary">
+                {dayParts(made)
+                  .map((part) => part.label)
+                  .join(" · ")}
+              </span>
+            </PlanCard>
+          </div>
+          <PictureCard className="lg:col-span-2" step="food" label="Food" {...{ kind, choices }} fallback="food-meal" onClick={() => setPanel("food")} />
+          <PlanCard
+            className="lg:col-span-2"
+            picture={<PlanPicture name={picked[0]?.picture ?? "photos"} />}
+            label="Games and activities"
+            value={activityNames(picked.map((a) => a.name))}
+            onClick={() => setPanel("gifts")}
+          />
+          <PictureCard className="lg:col-span-2" step="gifts" label="Gifts" {...{ kind, choices }} fallback="gifts-open" onClick={() => setPanel("gifts")} />
+          <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3 lg:col-span-6">{listCards}</div>
+        </div>
+      ) : step === "day" ? (
+        <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
+          <DayTimeline kind={kind} choices={choices} setChoices={setChoices} plan={made} startTime={startTime} openStep={openStep} />
+          <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-1">{listCards}</div>
+        </div>
+      ) : (
+        steps[step]
+      )}
+
+      {/* From scratch, the other parts are there to fill in, and the plan stays on offer here. */}
+      {first && !changing && (
+        <button type="button" onClick={() => go("todos")} className={cx(TEXT_BUTTON, "self-start text-tertiary")}>
+          Start from scratch
+        </button>
+      )}
+
+      <div className="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-t border-secondary bg-primary px-4 py-3 sm:bottom-4 sm:mx-0 sm:rounded-2xl sm:border sm:px-5 sm:shadow-lg">
+        <div className="max-w-md min-w-0 flex-1 max-sm:max-w-none max-sm:basis-full">
+          <DayStrip kind={kind} choices={choices} plan={made} />
+          <p className="mt-1 flex justify-between text-sm text-tertiary">
+            <span>{partyTimes(startTime ?? USUAL_START, dayEnd(made) / 60)}</span>
+            <span>{cost}</span>
+          </p>
+        </div>
+        <div className="flex items-center gap-2 max-sm:w-full max-sm:*:flex-1">
+          {changing ? (
             <>
-              {" · "}
-              <span className="font-semibold text-primary">about {formatDollars(roughly(likely))}</span>
+              <Button variant="outline" onClick={() => go("summary")}>
+                Cancel
+              </Button>
+              <Button onClick={use}>Update the plan</Button>
+            </>
+          ) : (
+            <>
+              {!whole && at > 0 && (
+                <Button variant="ghost" onClick={() => openStep(STEPS[at - 1].id)}>
+                  Back
+                </Button>
+              )}
+              <Button variant={whole || last ? "default" : "outline"} onClick={use}>
+                Use this plan
+              </Button>
+              {!whole && !last && <Button onClick={() => openStep(STEPS[at + 1].id)}>Next</Button>}
             </>
           )}
-        </p>
-        <div className="flex items-center gap-2 max-sm:w-full max-sm:*:flex-1">
-          {/* From scratch, the other parts are there to fill in, and the plan stays on offer here. */}
-          <Button variant="outline" onClick={() => go(changing ? "summary" : "todos")}>
-            {changing ? "Cancel" : "Start from scratch"}
-          </Button>
-          <Button
-            onClick={() => {
-              ready.use(choices);
-              go("summary");
-            }}
-          >
-            {changing ? "Update the plan" : "Use this plan"}
-          </Button>
         </div>
       </div>
+
+      <Dialog open={panel !== null} onOpenChange={(now) => !now && setPanel(null)}>
+        <DialogContent size={open === "todos" || open === "supplies" || open === "notes" ? "default" : "wider"} className="sm:max-h-[calc(100dvh-4rem)] sm:overflow-y-auto">
+          {open && (
+            <>
+              <DialogHeader className="pr-8 text-left">
+                <DialogTitle>{PANEL_TITLES[open]}</DialogTitle>
+                {(open === "todos" || open === "supplies") && <p className="text-sm text-secondary">Untick what you don&apos;t need.</p>}
+              </DialogHeader>
+              {panels[open]}
+              <Button className="sticky bottom-0 sm:justify-self-end" onClick={() => setPanel(null)}>
+                Done
+              </Button>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
 
-// ── The choices ──────────────────────────────────────────────
+/** How many minutes the day runs, from when guests arrive. */
+const dayEnd = (plan: Pick<ReadyPlan, "schedule">) => dayParts(plan).reduce((sum, part) => sum + part.minutes, 0);
 
-function Choices({ kind, choices, set, over }: { kind: ReadyPlanKind; choices: ReadyChoices; set: (change: Partial<ReadyChoices>) => void; over: number }) {
-  const activities = kind.activitiesFor(choices);
+const activityNames = (names: string[]) => (names.length === 0 ? "None" : names.length <= 2 ? names.join(", ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`);
+
+/** The top of the first step: what this is, and a few pictures of what's in it. */
+function Welcome({ title, intro, children }: { title: string; intro: string; children: ReactNode[] }) {
+  const PLACES = [
+    "top-1 left-0 -rotate-8",
+    "top-0 right-[2%] rotate-7",
+    "top-[20%] left-[28.5%] z-10 w-[43%]! -rotate-1",
+    "bottom-0 left-[9%] rotate-5",
+    "right-[8%] bottom-0 -rotate-5",
+  ];
   return (
-    <div className="flex flex-col gap-5 rounded-2xl border border-secondary bg-primary p-4 sm:p-5">
-      {kind.fields(choices).map((field) => (
-        <Field key={field.label} field={field} set={set} />
-      ))}
-
-      <div className="flex flex-col gap-1.5">
-        <span aria-hidden="true" className="text-sm font-medium text-secondary">
-          Theme
-        </span>
-        <div role="group" aria-label="Theme" className="grid grid-cols-2 gap-2">
-          {kind.themes.map((theme) => {
-            const on = theme.id === choices.theme;
-            const scene = eventScene(theme.scene);
-            // The part of the picture with the moon or the animals in it.
-            const at = scene && sceneOnCard(scene);
-            return (
-              <button
-                key={theme.id}
-                type="button"
-                aria-pressed={on}
-                onClick={() => set({ theme: theme.id })}
-                className={cx(
-                  "flex cursor-pointer flex-col overflow-hidden rounded-xl border text-left",
-                  on ? "border-brand ring-1 ring-brand" : "border-secondary hover:border-primary",
-                )}
-              >
-                {scene ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- a scene's own file, already small
-                  <img src={scenePicture(scene.id, "small")} alt="" className="h-16 w-full object-cover" style={{ objectPosition: `${at!.left} ${at!.top}` }} />
-                ) : (
-                  <span className="flex h-16 w-full">
-                    {theme.colors.map((color) => (
-                      <span key={color} className="h-full flex-1" style={{ backgroundColor: color }} />
-                    ))}
-                  </span>
-                )}
-                <span className={cx("px-2.5 py-2 text-sm", on ? "font-semibold text-brand-secondary" : "text-secondary")}>{theme.name}</span>
-              </button>
-            );
-          })}
-        </div>
+    <header className="grid items-center gap-x-6 gap-y-3 overflow-hidden rounded-3xl bg-linear-[105deg] from-[#fdf3e6] via-[#fbe9e6] to-[#e9f5f1] p-5 sm:p-7 md:grid-cols-2 md:py-5 md:pl-9 dark:from-[#2d2620] dark:via-[#302325] dark:to-[#1e2b2a]">
+      <div className="max-md:order-2">
+        <h2 className="font-display text-3xl leading-tight font-semibold text-primary lg:text-4xl">{title}</h2>
+        <p className="mt-3 text-md text-secondary lg:text-lg">{intro}</p>
       </div>
-
-      <fieldset className="flex flex-col gap-3">
-        <legend className="mb-1.5 text-sm font-medium text-secondary">Activities</legend>
-        {ACTIVITY_KINDS.map(({ kind: group, label }) => (
-          <div key={group} role="group" aria-label={label} className="flex flex-wrap items-center gap-2">
-            <span aria-hidden="true" className="w-full text-xs text-tertiary">
-              {label}
-            </span>
-            {activities.filter((a) => a.kind === group).map((activity) => {
-              const on = choices.activities.includes(activity.id);
-              return (
-                <button
-                  key={activity.id}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => set({ activities: on ? choices.activities.filter((id) => id !== activity.id) : [...choices.activities, activity.id] })}
-                  className={chipClass(on)}
-                >
-                  {activity.name}
-                </button>
-              );
-            })}
-          </div>
+      <div aria-hidden="true" className="relative h-36 sm:h-52 md:h-48 lg:h-56">
+        {children.map((picture, i) => (
+          <span key={PLACES[i]} className={cx("absolute w-1/3 overflow-hidden rounded-xl border-4 border-white shadow-lg sm:rounded-2xl", PLACES[i])}>
+            {picture}
+          </span>
         ))}
-        {over > 0 && (
-          <p role="status" className="text-sm font-medium text-warning-primary">
-            This runs about {over} minutes over. Drop an activity or make the party longer.
-          </p>
-        )}
-        <Checkbox label={kind.favorsLabel} isSelected={choices.favors} onChange={(favors) => set({ favors })} />
-      </fieldset>
-    </div>
+      </div>
+    </header>
   );
 }
 
-function Field({ field, set }: { field: ChoiceField<ReadyChoices>; set: (change: Partial<ReadyChoices>) => void }) {
-  if (field.look === "number") return <NumberField field={field} set={set} />;
-  const { label, options, value, check } = field;
-  const pick = (next: string) => set(field.set(next));
-  const control =
-    field.look === "chips" ? (
-      <Chips label={label} options={options} value={value} onChange={pick} />
-    ) : (
-      <SegmentedControl label={label} options={options} value={value} onChange={pick} />
-    );
-  if (!check) return control;
+/** One part of the whole plan. A click opens its choices. */
+function PlanCard({ picture, label, value, sub, onClick, className, children }: { picture?: ReactNode; label: string; value: string; sub?: string; onClick: () => void; className?: string; children?: ReactNode }) {
   return (
-    <div className="flex flex-col gap-3">
-      {control}
-      <Checkbox label={check.label} hint={check.hint} isSelected={check.on} onChange={(on) => set(check.set(on))} />
-    </div>
-  );
-}
-
-function NumberField({ field, set }: { field: Extract<ChoiceField<ReadyChoices>, { look: "number" }>; set: (change: Partial<ReadyChoices>) => void }) {
-  // What's typed, so the field can be empty while someone types a new number.
-  // Null shows the choice itself, which can change with another one.
-  const [typed, setTyped] = useState<string | null>(null);
-  return (
-    <Input
-      label={field.label}
-      type="number"
-      inputMode="numeric"
-      value={typed ?? String(field.value)}
-      onChange={(value) => {
-        setTyped(value);
-        const count = Math.round(Number(value));
-        if (count >= field.min && count <= field.max) set(field.set(count));
-      }}
-      onBlur={() => setTyped(null)}
-      className="max-w-40"
-    />
-  );
-}
-
-/** A few choices that don't fit a segmented control, with one picked. */
-function Chips<T extends string>({ label, options, value, onChange }: { label: string; options: { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span aria-hidden="true" className="text-sm font-medium text-secondary">
-        {label}
+    <button type="button" onClick={onClick} className={cx(tileClass(false), "w-full", className)}>
+      {picture}
+      <span className="flex w-full flex-1 flex-col gap-1 px-4 py-3">
+        <span className="text-sm text-tertiary">{label}</span>
+        <span className="font-display text-lg leading-snug font-semibold text-primary">{value}</span>
+        {sub && <span className="text-sm text-secondary">{sub}</span>}
+        {children && <span className="mt-1 flex flex-col gap-2">{children}</span>}
       </span>
-      <div role="group" aria-label={label} className="flex flex-wrap gap-2">
-        {options.map((option) => (
-          <button key={option.value} type="button" aria-pressed={value === option.value} onClick={() => onChange(option.value)} className={chipClass(value === option.value)}>
-            {option.label}
-          </button>
-        ))}
-      </div>
-    </div>
+    </button>
   );
 }
 
-// ── The plan ─────────────────────────────────────────────────
-
-const ICON = "size-4.5 text-tertiary";
-
-function Preview({ kind, plan, choices }: { kind: ReadyPlanKind; plan: EventPlan; choices: ReadyChoices }) {
-  const todos = sortByDue(plan.todos.filter((t) => t.status !== "done"));
-  // With no date, the order the plan gave them is already by when.
-  const dated = todos.every((t) => t.due);
-  const ordered = dated ? todos : [...todos].sort((a, b) => (b.timing?.daysBefore ?? 0) - (a.timing?.daysBefore ?? 0));
-  const groups = plan.groups.filter((group) => group !== FOOD && plan.supplies.some((s) => s.group === group));
-  const food = plan.supplies.filter((s) => s.group === FOOD);
-  const activities = kind.activitiesFor(choices).filter((a) => choices.activities.includes(a.id));
-
-  return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <Card title={plan.theme.name || "No theme yet"} action={<ThemeColors colors={plan.theme.colors} size="size-5" />}>
-        {plan.theme.note && <p className="text-sm text-secondary">{plan.theme.note}</p>}
-      </Card>
-
-      {/* Two columns of their own heights, so a long one leaves no gap in the other. */}
-      <div className="grid items-start gap-4 xl:grid-cols-2">
-        <div className="flex flex-col gap-4">
-          <Card icon={<CalendarCheck aria-hidden="true" className={ICON} />} title="To-dos">
-            <Lines
-              rows={ordered.map((todo) => ({ id: todo.id, at: todo.due ? formatPlanDate(todo.due) : todo.timing ? timingLabel(todo.timing.daysBefore) : "", text: todo.label }))}
-              wide={!dated}
-              show={8}
-              all={`Show all ${ordered.length} to-dos`}
-            />
-          </Card>
-          <Card icon={<Utensils aria-hidden="true" className={ICON} />} title={FOOD}>
-            <ul className="flex flex-col gap-1.5 text-sm">
-              {food.map((supply) => (
-                <li key={supply.id}>
-                  <span className="text-primary">
-                    {supply.label}
-                    {supply.quantity !== null && <span className="text-tertiary"> × {supply.quantity}</span>}
-                  </span>
-                  {supply.note && <span className="block text-tertiary">{supply.note}</span>}
-                </li>
-              ))}
-            </ul>
-          </Card>
-        </div>
-        <div className="flex flex-col gap-4">
-          <Card icon={<Clock aria-hidden="true" className={ICON} />} title="The day">
-            <Lines rows={sortSchedule(plan.schedule).map((row) => ({ id: row.id, at: formatClock(row.time), text: row.label }))} />
-          </Card>
-          {activities.length > 0 && (
-            <Card icon={<PartyPopper aria-hidden="true" className={ICON} />} title="Activities">
-              <ul className="flex flex-col gap-2 text-sm">
-                {activities.map((activity) => (
-                  <li key={activity.id}>
-                    <span className="text-primary">
-                      {activity.name}
-                      <span className="text-tertiary"> · {activityLength(activity)}</span>
-                    </span>
-                    <span className="block text-secondary">{activity.about}</span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
-        </div>
-      </div>
-      <Card icon={<ShoppingBasket aria-hidden="true" className={ICON} />} title="Supplies">
-        <dl className="flex flex-col gap-2 text-sm">
-          {groups.map((group) => (
-            <div key={group}>
-              <dt className="font-medium text-primary">{group}</dt>
-              <dd className="text-secondary">
-                {plan.supplies
-                  .filter((s) => s.group === group)
-                  .map((s) => `${s.label}${s.quantity !== null && s.quantity > 1 ? ` (${s.quantity})` : ""}`)
-                  .join(", ")}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </Card>
-      {plan.notes.length > 0 && (
-        <Card title="Good to know">
-          <ul className="grid gap-4 text-sm sm:grid-cols-2">
-            {plan.notes.map((note) => (
-              <li key={note.id}>
-                <h4 className="font-medium text-primary">{note.title}</h4>
-                <p className="whitespace-pre-line text-secondary">{note.body}</p>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-    </div>
-  );
+/** The picked choice of a step that has pictures, or undefined, such as the food at a venue. */
+function pickedPicture(kind: ReadyPlanContext["kind"], choices: ReadyChoices, step: "food" | "gifts") {
+  for (const field of kind.fields(choices)) if (field.step === step && field.look === "pictures") return field.options.find((option) => option.value === field.value);
 }
 
-/** Dates or times with what happens, the first few until someone asks for the rest. */
-function Lines({ rows, show, all, wide = false }: { rows: { id: string; at: string; text: ReactNode }[]; show?: number; all?: string; wide?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const few = show !== undefined && !open && rows.length > show + 2;
-  return (
-    <>
-      <ul className="flex flex-col gap-1.5 text-sm">
-        {(few ? rows.slice(0, show) : rows).map((row) => (
-          <li key={row.id} className="flex items-baseline gap-3">
-            <span className={cx("shrink-0 text-tertiary tabular-nums", wide ? "w-28" : "w-16")}>{row.at}</span>
-            <span className="min-w-0 text-primary">{row.text}</span>
-          </li>
-        ))}
-      </ul>
-      {few && (
-        <button type="button" onClick={() => setOpen(true)} className="cursor-pointer self-start text-sm font-medium text-brand-tertiary hover:underline max-sm:min-h-11">
-          {all}
-        </button>
-      )}
-    </>
-  );
+/** The card for a choice that's made from pictures, with the picked one. */
+function PictureCard({ step, kind, choices, fallback, ...card }: { step: "food" | "gifts"; fallback: string; label: string; onClick: () => void; className?: string } & Pick<ReadyPlanContext, "kind"> & { choices: ReadyChoices }) {
+  const option = pickedPicture(kind, choices, step);
+  return <PlanCard picture={<PlanPicture name={option?.picture ?? fallback} />} value={option?.label ?? "From the venue"} sub={option?.sub} {...card} />;
 }
