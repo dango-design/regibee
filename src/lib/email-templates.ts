@@ -331,7 +331,7 @@ export function cashFundContributionBuyerHtml(opts: {
       ${formatPaymentBlock(opts.paymentMethods, { amount: opts.amount, title: opts.fundTitle })}
       ${opts.registryUrl ? emailButton(opts.registryUrl, "See the list") : ""}
       ${accountOfferLine(opts.accountOffer)}`,
-    footer: `You're getting this because you gave to a gift fund on ${escapeHtml(opts.registryTitle)}. Regibee never handles the money.`,
+    footer: `You're getting this because you gave to a gift fund on ${escapeHtml(opts.registryTitle)}. Regibee doesn't handle the money.`,
   });
 }
 

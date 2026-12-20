@@ -25,6 +25,7 @@ const WEB_VIEW_PATHS = [
   "/list-request/",
   "/address-request/",
   "/privacy",
+  "/terms",
 ];
 
 /** Whether a path on the website is one the app shows in its web view. */

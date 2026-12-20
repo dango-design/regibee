@@ -144,11 +144,10 @@ export function SignupForm({ providers }: { providers: SignInProvider[] }) {
             {loading ? "Creating account..." : "Create account"}
           </Button>
           <p className="text-center text-xs text-tertiary">
-            Our{" "}
+            View our{" "}
             <Link href="/privacy" target="_blank" className="text-brand-tertiary underline underline-offset-4 hover:text-brand-secondary">
               privacy policy
-            </Link>{" "}
-            says what we keep and how to delete it.
+            </Link>
           </p>
         </form>
         <p className="text-center text-sm text-tertiary">

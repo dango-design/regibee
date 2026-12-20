@@ -58,9 +58,9 @@ Run additional checks matching what changed:
 
 - **Components or stories:** `npm run build-storybook`. Do not add `chromatic: { disableSnapshot: false }` to new stories unless requested (Chromatic stays around ~40 snapshots). Never commit macOS screenshots to `story-screenshots/baselines` (baselines must come from CI's Ubuntu runner via `npm run screenshots:accept`).
 - **Migrations (`supabase/migrations`):** `npm run check:migrations`.
-- **`src/lib/` or `supabase/`:** `npm test` (Node test runner).
+- **`src/lib/`, `supabase/` or `scripts/`:** `npm test` (Node test runner).
 - **`src/lib/auth-email-templates.ts`:** `npm run auth-emails`, and copy any new subject into `supabase/config.toml` (update production templates after merging).
-- **E2E flows / emails / `supabase/migrations` / `e2e/`:** if Docker is running and port `3100` is free (do not stop another session's test run), run relevant specs with `npm run test:e2e -- e2e/<file>.spec.ts` (run `npm run e2e:db` first only after adding a migration and when port `3100` is free). Otherwise let CI run **End-to-end tests**.
+- **E2E flows / emails / `supabase/migrations` / `e2e/`:** if Docker is running, run relevant specs with `npm run test:e2e -- e2e/<file>.spec.ts` (run `npm run e2e:db` first only after adding a migration). Both wait while another worktree is testing and start by themselves, so run them in the background. Do not stop another session's test run, and do not copy `e2e/` to another port to skip the wait. Otherwise let CI run **End-to-end tests**.
 - **`extension/` or shared extension libs (`extension.ts`, `gtin.ts`, `item-categories.ts`, `retailers.ts`, `store-item-name.ts`, `wishlist-import.ts`):** `npm run extension:build` and `npm run test:extension` (skips if saved store pages are absent).
 - **`mobile/`, `extension/src/product-reader.ts`, `@shared/*` files, or app-called loaders/actions:** run `npm run lint`, `npm run check` and `npm test` in `mobile/` (run `npm run product-reader` in `mobile/` first if `extension/src/product-reader.ts` changed; add new `@shared/*` files to `.github/workflows/mobile-update.yml` paths).
 

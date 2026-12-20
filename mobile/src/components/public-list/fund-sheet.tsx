@@ -3,7 +3,7 @@
 // thank-you it shows after (CelebrationDialog), with their words.
 //
 // The guest sends the money to the owners themselves, with Venmo, PayPal or
-// Zelle, and says how much here. Regibee never moves money.
+// Zelle, and says how much here. Regibee doesn't handle the money.
 
 import { Image } from "expo-image";
 import { useState } from "react";

@@ -14,6 +14,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/signup",
     "/login",
     "/privacy",
+    "/terms",
   ];
   return paths.map((path) => ({ url: `${SITE_ORIGIN}${path}` }));
 }

@@ -10,6 +10,16 @@ const supabase = localSupabase();
 // Set by GitHub Actions (.github/workflows/e2e.yml).
 const onCI = !!process.env.CI;
 
+// Test runs on one computer take turns (scripts/one-at-a-time.mjs). A run that
+// skips that, or a copy of this folder on another port, slows every run down
+// until tests time out.
+if (!onCI && !process.env.ONE_AT_A_TIME_TURN) {
+  throw new Error(
+    "Run the tests with: npm run test:e2e -- <files>\n" +
+      "For another config: node scripts/one-at-a-time.mjs npx playwright test --config <config>",
+  );
+}
+
 export default defineConfig({
   testDir: ".",
   // Each test makes its own accounts and lists, so the tests in one file can
@@ -17,6 +27,12 @@ export default defineConfig({
   // worker busy while the other sat idle: rsvp-and-messages.spec.ts alone
   // takes almost 5 minutes.
   fullyParallel: true,
+  // Two on a Mac, as on GitHub's machines, where Playwright picks two itself.
+  // More doesn't help: the site's dev server is what's busy. On a 10-core M5,
+  // 22 tests took 75 seconds with 2 workers, 72 with 3 and 99 with 4. With 5,
+  // the dashboard took over a minute to answer and most tests timed out. Two
+  // also kept passing while other programs were busy, when 3 and 4 lost a test.
+  workers: onCI ? undefined : 2,
   timeout: 60_000,
   expect: { timeout: 15_000 },
   // On CI a test that fails once gets one more try. Playwright reports a

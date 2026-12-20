@@ -118,7 +118,7 @@ Keep text on screens short. People learn the app by using it, not by reading it.
   - who can see something, when that isn't obvious ("Only you see gift ideas.")
   - what a delete or a link change breaks for other people
   - when an email goes out to someone
-  - money: Regibee never handles it
+  - money: Regibee doesn't handle it (write "doesn't", not "never")
 - Say it once. If a page's title or a field's label already makes a point, the hint doesn't repeat it.
 - Don't name the code, the demo's internals or how the server works.
 - The privacy policy and the emails are the exceptions. They can be as long as they need to be.
@@ -127,6 +127,11 @@ Keep text on screens short. People learn the app by using it, not by reading it.
 
 - `/privacy` is the privacy policy. The App Store, Google Play and the Chrome Web Store link to it. Its text is in `src/components/privacy-policy.tsx`.
 - When a change collects something new, sends data to a new service, keeps something new on a phone or in the browser, or changes what the extension reads, update that page in the same PR and change its effective date.
+
+## Terms of use
+
+- `/terms` is the terms of use: what people may not post or do, what happens if they do, and what Regibee is responsible for. Its text is in `src/components/terms-of-use.tsx`. It shares its layout with the privacy policy (`src/components/policy-page.tsx`).
+- When a change makes a line there untrue, such as how gifts, payments, blocking or reporting work, update that page in the same PR and change its effective date.
 
 ## What's new
 
@@ -156,10 +161,10 @@ Keep text on screens short. People learn the app by using it, not by reading it.
 - Run `npx tsc --noEmit` and `npm run build`. The **Website build** check runs the build again on the pull request.
 - If you changed components or stories, also run `npm run build-storybook`.
 - If you added a migration, also run `npm run check:migrations`.
-- `npm test` runs the unit tests in `src/lib/*.test.ts` and `supabase/*.test.mts` with Node's own test runner, such as the gift exchange name draw and what autofill reads from a store's page (`src/lib/product-page.ts`). Run it if you changed anything in `src/lib/` or `supabase/`. The **Unit tests** check (`.github/workflows/unit-tests.yml`) runs it on every pull request.
+- `npm test` runs the unit tests in `src/lib/*.test.ts`, `supabase/*.test.mts` and `scripts/*.test.mts` with Node's own test runner, such as the gift exchange name draw and what autofill reads from a store's page (`src/lib/product-page.ts`). Run it if you changed anything in `src/lib/`, `supabase/` or `scripts/`. The **Unit tests** check (`.github/workflows/unit-tests.yml`) runs it on every pull request.
 - If you changed `src/lib/auth-email-templates.ts`, run `npm run auth-emails`, and copy any new subject into `supabase/config.toml`. After merging, update production's templates (see "Account emails" in [.claude/rules/emails.md](.claude/rules/emails.md)).
 - If you changed a flow the end-to-end tests cover, emails, `supabase/migrations` or `e2e/`, and Docker is running on this computer, run the test files that cover your change, such as `npm run test:e2e -- e2e/gift-funds.spec.ts`. Don't run the whole suite locally: the End-to-end tests check on the pull request runs every file. Without Docker, leave it all to that check.
-- Other sessions on this computer use the same local Supabase and the tests' port, 3100. If a run says the port is already used, another session's tests are running. Wait for them to finish, and don't stop that server. After adding a migration, run `npm run e2e:db` first, but only once the port is free, because it empties the database those runs use.
+- Other sessions on this computer use the same local Supabase and the tests' port, 3100, so `npm run test:e2e` and `npm run e2e:db` take turns across worktrees. When another worktree has the turn, the command says so, waits, and starts by itself. Run it in the background, since the wait can be several minutes. Don't stop the other run, and don't copy `e2e/` to another port to avoid the wait (see "One run at a time" in [e2e/README.md](e2e/README.md)). After adding a migration, run `npm run e2e:db` first.
 - If you changed `extension/` or a site file it's built from (`src/lib/extension.ts`, `gtin.ts`, `item-categories.ts`, `retailers.ts`, `store-item-name.ts` or `wishlist-import.ts`), also run `npm run extension:build` and `npm run test:extension`. The tests skip when this computer has no saved store pages. See "Tests" in [extension/README.md](extension/README.md).
 - If you changed `mobile/`, `extension/src/product-reader.ts`, a file the app imports through `@shared/*`, or a loader or server action the app calls (see [.claude/rules/mobile-app.md](.claude/rules/mobile-app.md)), also run `npm run lint`, `npm run check` and `npm test` in `mobile/`. The **App tests** check (`.github/workflows/mobile-tests.yml`) runs `npm test` again on the pull request.
 - If you changed components, stories or styles, the **Story screenshots** check will show what changed. You can't take its pictures locally (see "Story screenshots" in [.claude/rules/visual-tests.md](.claude/rules/visual-tests.md)).
