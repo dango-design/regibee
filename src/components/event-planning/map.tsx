@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { ReadOnly } from "@/components/read-only";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { SegmentedControl } from "@/components/segmented-control";
-import { AREA_KINDS, MAP_SIZE, formatClock, sortSchedule, type ChairSet, type EventPlan, type MapArea, type MapThing } from "@/lib/event-planning";
+import { AREA_KINDS, MAP_SIZE, formatClock, sortSchedule, suppliesAt, type ChairSet, type EventPlan, type MapArea, type MapThing } from "@/lib/event-planning";
 import {
   MAP_SPOTS,
   VENUE_SHAPES,
@@ -104,7 +104,7 @@ function Shapes({ picked = null, onPick }: { picked?: string | null; onPick: (id
 }
 
 function DayMap() {
-  const { plan, update, canEdit, askRemove, count, opened, clearOpened } = usePlan();
+  const { plan, update, canEdit, askRemove, count, opened, clearOpened, clearArrival } = usePlan();
   const [time, setTime] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   // Something just put on the map is still finding its place, so moving it moves it for the whole day.
@@ -114,6 +114,7 @@ function DayMap() {
   const [drag, setDrag] = useState<Drag | null>(null);
   const history = useRef<((plan: EventPlan) => EventPlan)[]>([]);
   const [canUndo, setCanUndo] = useState(false);
+  const top = useRef<HTMLDivElement>(null);
   const board = useRef<HTMLDivElement>(null);
   const dragged = useRef(false);
   const stopDragging = useRef<() => void>(() => {});
@@ -129,7 +130,11 @@ function DayMap() {
     if (!opened || !plan.schedule.some((r) => r.id === opened)) return;
     setTime(opened);
     clearOpened();
-  }, [opened, plan.schedule, clearOpened]);
+    clearArrival();
+    // The link was on a row of the list, which may be far down the page.
+    const here = top.current;
+    if (here && here.getBoundingClientRect().top < 0) here.scrollIntoView();
+  }, [opened, plan.schedule, clearOpened, clearArrival]);
   useEffect(() => {
     if (!playing) return;
     const next = setTimeout(() => (index < times.length - 1 ? setTime(times[index + 1]) : setPlaying(false)), PLAY_MS);
@@ -299,7 +304,7 @@ function DayMap() {
   const here = now?.areaId ? { areaId: now.areaId, label: now.label } : null;
 
   return (
-    <div className={cx("grid gap-x-6 gap-y-5", times.length > 0 && "lg:grid-cols-[14rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]")}>
+    <div ref={top} className={cx("grid scroll-mt-20 gap-x-6 gap-y-5", times.length > 0 && "lg:grid-cols-[14rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]")}>
       {times.length > 0 && (
         <DayTimes
           rows={rows.map((row, i) => ({ id: row.id, time: formatClock(row.time), label: row.label, moves: moves[i].length }))}
@@ -377,7 +382,7 @@ function DayMap() {
               index={index}
               picked={picked}
               here={here}
-              inUse={now?.supplyIds}
+              inUse={now && suppliesAt(now, plan).map((s) => s.id)}
               still={drag !== null}
               handlers={canEdit ? handlers : undefined}
             >

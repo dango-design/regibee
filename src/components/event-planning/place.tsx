@@ -264,7 +264,7 @@ function OpenPlace({ venue, onPatch, onClose }: { venue: VenueOption; onPatch: (
         )}
       </div>
       <Button variant="outline" className="self-end" onClick={onClose}>
-        Done
+        Close
       </Button>
     </div>
   );

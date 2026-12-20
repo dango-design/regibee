@@ -40,10 +40,10 @@ const PRINT_ONLY_THE_SHEET = `
 }`;
 
 export function PlanDaySheet() {
-  const { plan, update, hosts, nameOf, eventDate, startTime, eventPlace, eventName, eventWhen, signupRows, canEdit, canShare, go, setFilter } = usePlan();
+  const { plan, update, hosts, nameOf, eventDate, startTime, endTime, eventPlace, eventName, eventWhen, signupRows, canEdit, canShare, go, setFilter } = usePlan();
   const sheet = useMemo(
-    () => daySheet({ plan, title: eventName, when: eventWhen, eventDate, eventPlace, signupRows, nameOf }),
-    [plan, eventName, eventWhen, eventDate, eventPlace, signupRows, nameOf],
+    () => daySheet({ plan, title: eventName, when: eventWhen, eventDate, endTime, eventPlace, signupRows, nameOf }),
+    [plan, eventName, eventWhen, eventDate, endTime, eventPlace, signupRows, nameOf],
   );
   const empty = sheet.times.length === 0 && sheet.people.length === 0 && sheet.maps.length === 0;
 
@@ -188,6 +188,8 @@ function Sheet({ sheet }: { sheet: DaySheet }) {
                 <span className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-[1em]">
                   <span className="min-w-0 wrap-anywhere max-sm:w-full">
                     {row.label}
+                    {row.until && <span className="text-secondary">, {row.until}</span>}
+                    {row.plays.length > 0 && <span className="text-secondary">: {row.plays.join(", ")}</span>}
                     {row.where && <span className="text-secondary"> · {row.where}</span>}
                   </span>
                   {row.who && <span className="min-w-0 wrap-anywhere text-secondary">{row.who}</span>}

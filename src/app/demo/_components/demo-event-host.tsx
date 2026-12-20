@@ -807,6 +807,7 @@ function HostPage({ event: saved, today, planning }: { event: DemoEvent; today: 
         today={today}
         eventDate={event.event_date}
         startTime={event.start_time ? event.start_time.slice(0, 5) : null}
+        endTime={event.end_time ? event.end_time.slice(0, 5) : null}
         signupRows={(sheet ? signupRowsForHost(sheet, guests) : []).map((row) => ({
           id: row.id,
           label: row.label,

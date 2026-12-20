@@ -5,14 +5,15 @@
 // where it comes from, who brings it and what it cost. Beside the list, rental
 // companies' prices, once something is rented.
 
-import { useEffect, useState } from "react";
-import { ExternalLink, FolderInput, ListTodo, Plus, Sparkles, Store, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Check, ExternalLink, FolderInput, ListTodo, Plus, Store, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { cx } from "@/lib/utils/cx";
 import {
   SUPPLY_SOURCES,
+  formatClock,
   formatDollars,
   newSupply,
   newTodo,
@@ -20,6 +21,7 @@ import {
   quoteTotal,
   rentedSupplies,
   shortName,
+  sortSchedule,
   sourceLabel,
   suppliedBy,
   supplyGroups,
@@ -28,21 +30,17 @@ import {
   type Supply,
 } from "@/lib/event-planning";
 import { SUPPLY_SUGGESTIONS, dueLabel, notYet, readSupply } from "@/lib/plan-quick-add";
-import { AskGuestsChip, ChipPopover, CostChip, CountChip, LineField, NoteField, Option, PersonChip, QuickAdd, Suggestions, chip, useStopAsking } from "./controls";
-import { EmptyList, LIST, OpenRow, ROW_BUTTON, ROW_OPEN, Row } from "./rows";
-import { Card, GuestsBadge, HeadcountNotice, SectionTop, WhoseFilter, newId, signupFor, signupGoes, usePlan, type ListFilter } from "./shared";
-
-const EMPTY_TEXT: Record<ListFilter, string> = {
-  all: "No supplies yet.",
-  mine: "You aren't bringing anything yet.",
-  open: "Everything has someone.",
-};
+import { AskGuestsChip, ChipPopover, CostChip, CountChip, LineField, LinkedChip, NoteField, Option, PersonChip, QuickAdd, Suggestions, chip, useStopAsking } from "./controls";
+import { IconTile, Glyph, TONES, activityIcon, supplyIcon, timeIcon, todoIcon } from "./icons";
+import { EmptyList, OpenRow, ROW_BUTTON, ROW_OPEN, useOpenFromLink } from "./rows";
+import { Card, GuestsBadge, HeadcountNotice, SectionTop, WhoseFilter, filterChip, filterPerson, newId, shownBy, signupFor, signupGoes, useEmptyText, usePlan } from "./shared";
 
 /** The supplies the filter shows. */
 export function useShownSupplies(): Supply[] {
-  const { plan, me, filter, signupRows } = usePlan();
+  const { plan, filter, signupRows } = usePlan();
   return plan.supplies.filter((supply) =>
-    filter === "mine" ? supply.who === me : filter === "open" ? supplyNeedsSomeone(supply, plan.todos, signupFor(supply, signupRows)) : true,
+    // Someone with a to-do to get it has it too, as the row shows.
+    shownBy(filter, suppliedBy(supply, plan.todos), supplyNeedsSomeone(supply, plan.todos, signupFor(supply, signupRows))),
   );
 }
 
@@ -61,13 +59,13 @@ export function useSupplies() {
       const verb = supply.source === "rent" ? "Book" : supply.source === "borrow" ? "Pick up" : "Get";
       const todo = { ...newTodo(`${verb} the ${supply.label.toLowerCase()}`, newId()), supplyIds: [supply.id] };
       update((p) => ({ ...p, todos: [...p.todos, todo] }));
-      go("todos", todo.id);
+      go("todos", todo.id, { section: "supplies", id: supply.id, label: supply.label });
     },
     remove: (supply: Supply) =>
       askRemove({
         title: `Remove "${supply.label}"?`,
         description: [
-          signupGoes(signupFor(supply, signupRows), supply.askGuests) || "It comes off the supplies, and off any to-do that covers it.",
+          signupGoes(signupFor(supply, signupRows), supply.askGuests) || "It comes off the supplies, and off whatever uses it.",
           plan.things.some((t) => t.supplyId === supply.id) && "It comes off the map too.",
         ]
           .filter(Boolean)
@@ -93,6 +91,7 @@ function SupplySuggestions() {
   const { plan, update, count } = usePlan();
   return (
     <Suggestions
+      kind="supply"
       label="Supplies to add"
       items={notYet(SUPPLY_SUGGESTIONS, plan.supplies).map((s) => s.label)}
       onAdd={(item) => {
@@ -105,47 +104,54 @@ function SupplySuggestions() {
 }
 
 export function PlanSupplies() {
-  const { plan, update, askRemove, ready, opened, clearOpened, filter, me, canEdit } = usePlan();
+  const { plan, update, askRemove, filter, canEdit } = usePlan();
+  const emptyText = useEmptyText("No supplies yet.");
   const actions = useSupplies();
   const [open, setOpen] = useState<string | null>(null);
   const [naming, setNaming] = useState(false);
+  // Hides what's got. One ticked while it's on stays until the host turns it on again, so a wrong tap is easy to take back.
+  const [gotBefore, setGotBefore] = useState<Set<string> | null>(null);
 
+  const whose = useShownSupplies();
+  const shown = gotBefore ? whose.filter((s) => !gotBefore.has(s.id)) : whose;
   // A link from a to-do or the Summary opens its supply.
-  useEffect(() => {
-    if (!opened || !plan.supplies.some((s) => s.id === opened)) return;
-    setOpen(opened);
-    clearOpened();
-  }, [opened, plan.supplies, clearOpened]);
-
-  const shown = useShownSupplies();
+  useOpenFromLink(plan.supplies, shown, (id) => {
+    setOpen(id);
+    if (gotBefore?.has(id)) setGotBefore(null);
+  });
   const got = plan.supplies.filter((s) => s.got).length;
   const quoting = rentedSupplies(plan.supplies).length > 0 || plan.quotes.length > 0;
 
   const add = (group: string, text: string, plain: boolean) => {
     const typed = plain ? { label: text, quantity: null, cost: null } : readSupply(text);
-    update((p) => ({ ...p, supplies: [...p.supplies, { ...newSupply(group, typed.label, newId()), quantity: typed.quantity, cost: typed.cost, who: filter === "mine" ? me : null }] }));
+    update((p) => ({ ...p, supplies: [...p.supplies, { ...newSupply(group, typed.label, newId()), quantity: typed.quantity, cost: typed.cost, who: filterPerson(filter) }] }));
   };
 
   return (
     <section aria-label="Supplies" className="flex flex-col gap-5">
-      <SectionTop title="Supplies" sub={plan.supplies.length > 0 ? `${got} of ${plan.supplies.length} got` : undefined}>
-        {plan.supplies.length > 0 && <WhoseFilter />}
-        {ready && (
-          <Button variant="outline" onClick={ready.openActivities}>
-            <span className="inline-flex items-center gap-1.5">
-              <Sparkles className="size-4" />
-              Activity ideas
-            </span>
-          </Button>
-        )}
-      </SectionTop>
+      <SectionTop title="Supplies" sub={plan.supplies.length > 0 ? `${got} of ${plan.supplies.length} got` : undefined} />
+      {plan.supplies.length > 0 && (
+        <WhoseFilter>
+          {(got > 0 || gotBefore) && (
+            <button
+              type="button"
+              aria-pressed={gotBefore !== null}
+              onClick={() => setGotBefore(gotBefore ? null : new Set(plan.supplies.filter((s) => s.got).map((s) => s.id)))}
+              className={filterChip(gotBefore !== null)}
+            >
+              {gotBefore && <Check aria-hidden="true" className="size-4 shrink-0" />}
+              Hide what we have
+            </button>
+          )}
+        </WhoseFilter>
+      )}
       <HeadcountNotice />
 
       <div className={cx("grid items-start gap-8", quoting ? "lg:grid-cols-[minmax(0,1fr)_24rem]" : "max-w-3xl")}>
         <div className="flex min-w-0 flex-col gap-6">
           {actions.groups.map((group) => {
             const rows = shown.filter((s) => s.group === group);
-            if (filter !== "all" && rows.length === 0) return null;
+            if ((filter !== "all" || (gotBefore && plan.supplies.some((s) => s.group === group))) && rows.length === 0) return null;
             const left = rows.filter((s) => !s.got).length;
             return (
               <div key={group} className="flex flex-col gap-2">
@@ -169,26 +175,26 @@ export function PlanSupplies() {
                     />
                   )}
                 </div>
-                <ul aria-label={group} className={LIST}>
+                <ul aria-label={group} className={cx(SUPPLY_GRID, "empty:hidden")}>
                   {rows.map((supply) =>
                     open === supply.id ? (
                       <OpenSupply key={supply.id} supply={supply} actions={actions} onClose={() => setOpen(null)} />
                     ) : (
-                      <SupplyRow key={supply.id} supply={supply} actions={actions} onOpen={() => setOpen(supply.id)} />
+                      <SupplyTile key={supply.id} supply={supply} actions={actions} onOpen={() => setOpen(supply.id)} />
                     ),
                   )}
-                  {filter !== "open" && (
-                    <li>
-                      <QuickAdd label={`Add to ${group}`} hint="12 plates" read={supplyParts} onAdd={(text, plain) => add(group, text, plain)} />
-                    </li>
-                  )}
                 </ul>
+                {filter !== "open" && (
+                  <div className="rounded-xl border border-secondary bg-primary transition-shadow focus-within:border-brand focus-within:shadow-sm">
+                    <QuickAdd label={`Add to ${group}`} hint="12 plates" read={supplyParts} onAdd={(text, plain) => add(group, text, plain)} />
+                  </div>
+                )}
               </div>
             );
           })}
 
           {shown.length === 0 && (filter !== "all" || actions.groups.length === 0) && (
-            <EmptyList text={EMPTY_TEXT[filter]}>{filter === "all" && canEdit && <SupplySuggestions />}</EmptyList>
+            <EmptyList text={emptyText}>{filter === "all" && canEdit && <SupplySuggestions />}</EmptyList>
           )}
 
           {filter === "all" &&
@@ -239,53 +245,25 @@ function GotTick({ supply, actions, className }: { supply: Supply; actions: Supp
   );
 }
 
-export function SupplyRow({ supply, actions, onOpen }: { supply: Supply; actions: SupplyActions; onOpen: () => void }) {
-  const { plan, me, label, hosts, count, signupRows } = usePlan();
+/** The tiles of one list of supplies. */
+export const SUPPLY_GRID = "grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]";
+
+/** A supply as a tile: its icon, its name and how many, with the box to tick and who brings it above. */
+export function SupplyTile({ supply, actions, onOpen }: { supply: Supply; actions: SupplyActions; onOpen: () => void }) {
+  const { plan, hosts, count, signupRows } = usePlan();
   const signup = signupFor(supply, signupRows);
   // Nobody brings it, but someone has a to-do for it.
   const through = supply.who || supply.got ? [] : suppliedBy(supply, plan.todos);
   const short = !supply.got && supply.perGuest && supply.quantity !== null && supply.quantity < count.coming && supply.source !== "place";
   const guess = supply.estimate && !supply.askGuests && (supply.source === "buy" || supply.source === "rent" || supply.source === null);
-  const details = [
-    sourceLabel(supply.source),
-    supply.cost
-      ? `${formatDollars(supply.cost)}${supply.paidBy ? `, ${supply.paidBy === me ? "you" : shortName(supply.paidBy, label(supply.paidBy))} paid` : ""}`
-      : guess && `about ${formatDollars(supply.estimate!)}`,
-    supply.note,
-  ].filter(Boolean);
+  // Most things are bought, so only the rest say where they come from.
+  const details = [supply.source !== "buy" && sourceLabel(supply.source), supply.cost ? formatDollars(supply.cost) : guess && `about ${formatDollars(supply.estimate!)}`].filter(Boolean);
+  const icon = supplyIcon(supply);
   return (
-    <Row>
-      <GotTick supply={supply} actions={actions} className="mt-2 max-sm:mt-3" />
-      <div className="flex min-h-9 min-w-0 flex-1 flex-col justify-center gap-0.5 max-sm:min-h-11">
-        <button type="button" data-row={supply.id} onClick={onOpen} className={ROW_OPEN}>
-          <span className={cx("font-medium transition-colors duration-200", supply.got ? "text-tertiary line-through" : "text-primary")}>{supply.label}</span>
-          {supply.quantity !== null && <span className="text-tertiary"> × {supply.quantity}</span>}
-        </button>
-        {!supply.got && (details.length > 0 || short) && (
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm text-tertiary">
-            {details.length > 0 && <span className="max-w-full truncate">{details.join(" · ")}</span>}
-            {short && (
-              <span className="text-warning-primary">
-                {count.coming - supply.quantity!} short ·{" "}
-                <button
-                  type="button"
-                  onClick={() => actions.patch(supply.id, { quantity: count.coming })}
-                  className={cx(ROW_BUTTON, "cursor-pointer rounded-sm font-medium underline outline-focus-ring after:absolute after:-inset-2 focus-visible:outline-2")}
-                >
-                  Make it {count.coming}
-                </button>
-              </span>
-            )}
-          </div>
-        )}
-      </div>
-      {signup ? (
-        <span className="shrink-0 self-center">
-          <GuestsBadge row={signup} />
-        </span>
-      ) : (
-        supply.source !== "place" &&
-        (supply.who || through.length > 0 || (!supply.got && hosts.length > 1)) && (
+    <li className={cx("group relative flex min-w-0 flex-col gap-1 rounded-2xl p-3 transition-colors duration-200", supply.got ? "bg-secondary text-fg-quaternary" : TONES[icon.tone])}>
+      <span className="flex min-h-7 items-center justify-between gap-2">
+        <GotTick supply={supply} actions={actions} />
+        {!signup && supply.source !== "place" && (supply.who || through.length > 0 || (!supply.got && hosts.length > 1)) && (
           <PersonChip
             action="Who brings it"
             what={supply.label}
@@ -293,14 +271,37 @@ export function SupplyRow({ supply, actions, onOpen }: { supply: Supply; actions
             onChange={(who) => actions.patch(supply.id, { who: who[0] ?? null })}
             compact
           />
-        )
+        )}
+      </span>
+      <Glyph name={icon.name} className="my-1.5 size-10 self-center stroke-[1.5] transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none" />
+      <button type="button" data-row={supply.id} onClick={onOpen} className={cx(ROW_OPEN, "flex w-full items-baseline justify-between gap-2 text-sm leading-snug")}>
+        <span className={cx("min-w-0 font-semibold wrap-anywhere", supply.got ? "text-tertiary line-through" : "text-primary")}>{supply.label}</span>
+        {supply.quantity !== null && <span className={cx("shrink-0", supply.got ? "text-tertiary" : "text-secondary")}> × {supply.quantity}</span>}
+      </button>
+      {!supply.got && details.length > 0 && <span className="text-xs text-secondary">{details.join(" · ")}</span>}
+      {short && (
+        <button
+          type="button"
+          onClick={() => actions.patch(supply.id, { quantity: count.coming })}
+          className={cx(ROW_BUTTON, "cursor-pointer self-start rounded-sm text-left text-xs font-semibold text-primary underline outline-focus-ring after:absolute after:-inset-2 focus-visible:outline-2")}
+        >
+          {count.coming - supply.quantity!} short. Make it {count.coming}
+        </button>
       )}
-    </Row>
+      {signup && (
+        <span className="mt-0.5 self-start">
+          <GuestsBadge row={signup} />
+        </span>
+      )}
+    </li>
   );
 }
 
 function OpenSupply({ supply, actions, onClose }: { supply: Supply; actions: SupplyActions; onClose: () => void }) {
-  const { plan, label, signupRows, go, today } = usePlan();
+  const { plan, label, signupRows, today } = usePlan();
+  const here = { section: "supplies" as const, id: supply.id, label: supply.label };
+  const activities = plan.activities.filter((a) => a.supplyIds.includes(supply.id));
+  const times = sortSchedule(plan.schedule.filter((row) => row.supplyIds.includes(supply.id)));
   const set = (change: Partial<Supply>) => actions.patch(supply.id, change);
   const todos = openTodosFor(supply.id, plan.todos);
   return (
@@ -314,9 +315,11 @@ function OpenSupply({ supply, actions, onClose }: { supply: Supply; actions: Sup
         { id: "remove", label: "Remove", icon: Trash2, destructive: true },
       ]}
       onAction={(id) => (id === "todo" ? actions.addTodo(supply) : actions.remove(supply))}
+      className="col-span-full"
     >
       <div className="flex items-start gap-3">
-        <GotTick supply={supply} actions={actions} className="mt-1" />
+        <GotTick supply={supply} actions={actions} className="mt-2.5" />
+        <IconTile icon={supplyIcon(supply)} />
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <LineField label="Supply" value={supply.label} onSave={(name) => set({ label: name })} onEnter={onClose} required maxLength={100} className="text-lg font-semibold sm:text-md" />
           <NoteField label="Note" value={supply.note ?? ""} onSave={(note) => set({ note: note || null })} placeholder="Add a note" maxLength={500} className="text-secondary" />
@@ -362,24 +365,26 @@ function OpenSupply({ supply, actions, onClose }: { supply: Supply; actions: Sup
           </ChipPopover>
         )}
       </div>
-      {todos.length > 0 && (
-        <ul aria-label="To-dos for it" className="flex flex-col gap-1 sm:pl-8">
+      {todos.length + activities.length + times.length > 0 && (
+        <ul aria-label="What it's for" className="flex flex-wrap gap-2 sm:pl-8">
           {todos.map((todo) => (
-            <li key={todo.id}>
-              <button
-                type="button"
-                onClick={() => go("todos", todo.id)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm text-left text-sm text-secondary outline-focus-ring hover:underline focus-visible:outline-2 max-sm:min-h-11"
-              >
-                <ListTodo aria-hidden="true" className="size-3.5 shrink-0 text-fg-quaternary" />
-                <span>
-                  {todo.label}
-                  <span className="text-tertiary">
-                    {todo.due && ` · ${dueLabel(todo.due, today)}`}
-                    {todo.who.length > 0 && ` · ${todo.who.map((key) => shortName(key, label(key))).join(", ")}`}
-                  </span>
-                </span>
-              </button>
+            <li key={todo.id} className="max-w-full">
+              <LinkedChip
+                to={{ section: "todos", id: todo.id, label: todo.label }}
+                from={here}
+                icon={todoIcon(todo)}
+                aside={[todo.due && dueLabel(todo.due, today), ...todo.who.map((key) => shortName(key, label(key)))].filter(Boolean).join(" · ")}
+              />
+            </li>
+          ))}
+          {activities.map((activity) => (
+            <li key={activity.id} className="max-w-full">
+              <LinkedChip to={{ section: "activities", id: activity.id, label: activity.label }} from={here} icon={activityIcon(activity)} />
+            </li>
+          ))}
+          {times.map((row) => (
+            <li key={row.id} className="max-w-full">
+              <LinkedChip to={{ section: "schedule", id: row.id, label: row.label }} from={here} icon={timeIcon(row, plan)} aside={formatClock(row.time)} />
             </li>
           ))}
         </ul>

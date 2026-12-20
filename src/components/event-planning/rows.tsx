@@ -4,9 +4,11 @@
 // it is, with everything about it to change. Nothing has to be saved.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
 import { cx } from "@/lib/utils/cx";
+import { usePlan } from "./shared";
 
 export const LIST = "flex flex-col divide-y divide-secondary rounded-xl border border-secondary bg-primary";
 
@@ -32,7 +34,26 @@ export function Row({ leaving = false, isNew = false, children, className }: { l
   );
 }
 
-/** An open row: its fields, then a "…" menu and Done. Escape closes it too. */
+/**
+ * Opens the row a link asked for, once its list is here. The filter goes back
+ * to everyone when it would hide that row.
+ */
+export function useOpenFromLink(all: { id: string }[], shown: { id: string }[], open: (id: string) => void) {
+  const { opened, clearOpened, setFilter } = usePlan();
+  useEffect(() => {
+    if (!opened || !all.some((row) => row.id === opened)) return;
+    if (!shown.some((row) => row.id === opened)) setFilter("all");
+    open(opened);
+    clearOpened();
+  });
+}
+
+/**
+ * An open row: its fields, then a "…" menu and Close. Escape closes it too.
+ * The button doesn't say "Done", which on a to-do reads as finishing it. One
+ * opened by a link sits in the middle of the window with a ring around it, and
+ * offers the way back.
+ */
 export function OpenRow({
   id,
   label,
@@ -40,6 +61,7 @@ export function OpenRow({
   menuLabel,
   actions,
   onAction,
+  className,
   children,
 }: {
   /** The closed row's button has it as `data-row`. */
@@ -50,23 +72,29 @@ export function OpenRow({
   menuLabel: string;
   actions: RowAction[];
   onAction: (id: string) => void;
+  className?: string;
   children: ReactNode;
 }) {
+  const { arrival, clearArrival, go } = usePlan();
+  const [arrived] = useState(() => (arrival?.id === id ? arrival : null));
+  useEffect(() => {
+    if (arrived) clearArrival();
+  }, [arrived, clearArrival]);
+  const from = arrived?.from;
   const box = useRef<HTMLDivElement>(null);
   // The keyboard goes into the row as it opens, and back to it as it closes.
   // Not into a field, which would bring up a phone's keyboard.
   useLayoutEffect(() => {
     const here = box.current;
     here?.focus({ preventScroll: true });
-    // One opened from a link elsewhere may be out of sight.
-    here?.scrollIntoView({ block: "nearest" });
+    here?.scrollIntoView({ block: arrived ? "center" : "nearest" });
     return () => {
       if (!here?.contains(document.activeElement)) return;
       requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-row="${id}"]`)?.focus({ preventScroll: true }));
     };
-  }, [id]);
+  }, [id, arrived]);
   return (
-    <li>
+    <li className={className}>
       <div
         ref={box}
         role="group"
@@ -75,13 +103,27 @@ export function OpenRow({
         onKeyDown={(e) => {
           if (e.key === "Escape" && !e.defaultPrevented && box.current?.contains(e.target as Node)) onClose();
         }}
-        className="relative z-1 -mx-1 my-1 flex scroll-my-24 flex-col gap-3 rounded-xl bg-primary p-3 shadow-lg outline-hidden ring-1 ring-primary duration-150 ease-out animate-in fade-in motion-reduce:animate-none sm:-mx-2 sm:px-5 sm:py-4"
+        className={cx(
+          "relative z-1 -mx-1 my-1 flex scroll-my-24 flex-col gap-3 rounded-xl bg-primary p-3 shadow-lg outline-hidden sm:-mx-2 sm:px-5 sm:py-4",
+          arrived ? "ring-2 ring-brand motion-safe:animate-arrive" : "ring-1 ring-primary duration-150 ease-out animate-in fade-in motion-reduce:animate-none",
+        )}
       >
+        {from && (
+          <button
+            type="button"
+            aria-label={`Back to ${from.label}`}
+            onClick={() => go(from.section, from.id)}
+            className="inline-flex max-w-full cursor-pointer items-center gap-1.5 self-start rounded-sm text-sm font-medium text-brand-tertiary outline-focus-ring hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 max-sm:min-h-11"
+          >
+            <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
+            <span className="truncate">{from.label}</span>
+          </button>
+        )}
         {children}
         <div className="flex items-center justify-between gap-2">
           <RowActionsMenu label={menuLabel} actions={actions} onAction={onAction} placement="top start" className="-ml-1.5 size-9 max-sm:size-11" />
           <Button variant="outline" onClick={onClose}>
-            Done
+            Close
           </Button>
         </div>
       </div>

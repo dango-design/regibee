@@ -8,7 +8,7 @@
 // for screen readers. The open tab is kept in the address as ?tab=<id>: a
 // link can open one, a reload keeps it, and Back returns to the tab before.
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { EVENT_TAB_LABELS, readEventTab, type EventTab } from "@/lib/event-tabs";
 import { cx } from "@/lib/utils/cx";
@@ -30,7 +30,39 @@ function tabHref(tab: EventTab, part?: string): string {
   return `${tab === "overview" ? "?" : `?tab=${tab}`}${part ? `#${part}` : ""}`;
 }
 
+/**
+ * Keeps the page where it is when a save comes back. Next scrolls to the top
+ * once a server action or a refresh answers, if the address has changed since
+ * the last answer, and opening a tab changes it (?tab=).
+ *
+ * Next scrolls as React puts the new page on screen, after this layout effect.
+ * The page goes back right after that, before the browser draws. When React
+ * runs the effects of the new page first, it goes back before those
+ * (`BeforeEffects`), so a scroll one of them asks for stays, like a link's to
+ * the Guests tab's activity.
+ */
+function useStayPut(): () => void {
+  const at = useRef<number | null>(null);
+  const putBack = () => {
+    const top = at.current;
+    at.current = null;
+    if (top !== null && window.scrollY !== top) window.scrollTo({ top, behavior: "instant" });
+  };
+  useLayoutEffect(() => {
+    at.current = window.scrollY;
+    queueMicrotask(putBack);
+  });
+  return putBack;
+}
+
+/** Runs `run` before any other effect of the tabs. It has to be their first child: React runs effects in that order. */
+function BeforeEffects({ run }: { run: () => void }) {
+  useEffect(run);
+  return null;
+}
+
 export function EventTabs({ panels, top }: { panels: EventTabPanel[]; /** Shown above every tab, like a cancelled notice. */ top?: ReactNode }) {
+  const putBack = useStayPut();
   const ids = panels.map((p) => p.id);
   const params = useSearchParams();
   const fromAddress = readEventTab(params?.get("tab"), ids);
@@ -89,6 +121,7 @@ export function EventTabs({ panels, top }: { panels: EventTabPanel[]; /** Shown 
 
   return (
     <OpenTab.Provider value={open}>
+      <BeforeEffects run={putBack} />
       <nav id="event-tabs" aria-label="Event" className="scroll-mt-0 border-b border-secondary bg-primary">
         <div ref={row} className="scrollbar-hide container mx-auto flex gap-6 overflow-x-auto px-4 sm:gap-8">
           {panels.map((panel) => (

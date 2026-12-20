@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { daySheet, daySheetText, type DaySheetInput } from "./event-planning-sheet.ts";
-import { cleanPlanRow, emptyPlan, guestKey, hostKey, newSupply, newTime, newTodo, planOnDay, type EventPlan, type Supply, type Todo } from "./event-planning.ts";
+import { cleanPlanRow, emptyPlan, guestKey, hostKey, newActivity, newSupply, newTime, newTodo, planOnDay, type EventPlan, type Supply, type Todo } from "./event-planning.ts";
 import { withReadyPlan } from "./ready-plan.ts";
 import { showerPlan, startingChoices, storeChoices } from "./shower-plan.ts";
 
@@ -19,6 +19,7 @@ function sheetOf(change: Partial<EventPlan>, more: Partial<DaySheetInput> = {}) 
     title: "Baby shower",
     when: "Saturday, May 1, 2027 · 2 PM",
     eventDate: DAY,
+    endTime: null,
     eventPlace: { name: "Glinda's house", address: "1 Yellow Brick Rd\nSan Jose, CA 95131" },
     signupRows: [],
     nameOf: (key) => NAMES[key] ?? key,
@@ -29,9 +30,19 @@ function sheetOf(change: Partial<EventPlan>, more: Partial<DaySheetInput> = {}) 
 test("the times are in order, each with who runs it by name", () => {
   const sheet = sheetOf({ schedule: [{ ...newTime("15:30", "Cake", "b"), who: GAIL }, newTime("09:00", "Set up", "a")] });
   assert.deepEqual(sheet.times, [
-    { id: "a", time: "9:00 AM", label: "Set up", who: null, where: null },
-    { id: "b", time: "3:30 PM", label: "Cake", who: "Gail Guest", where: null },
+    { id: "a", time: "9:00 AM", label: "Set up", until: null, plays: [], who: null, where: null },
+    { id: "b", time: "3:30 PM", label: "Cake", until: null, plays: [], who: "Gail Guest", where: null },
   ]);
+});
+
+test("a time names its games when its own words don't", () => {
+  const activities = [newActivity("Bingo", "bingo"), newActivity("Trivia", "trivia")];
+  const sheet = sheetOf({
+    activities,
+    schedule: [{ ...newTime("15:00", "Games", "a"), activityIds: ["bingo", "trivia"] }, { ...newTime("16:00", "More bingo", "b"), activityIds: ["bingo"] }],
+  });
+  assert.deepEqual(sheet.times.map((row) => row.plays), [["Bingo", "Trivia"], []]);
+  assert.match(daySheetText(sheet), /3:00 PM: Games: Bingo, Trivia\n4:00 PM: More bingo$/m);
 });
 
 test("each person has what they bring, and what they do that day", () => {
@@ -170,4 +181,12 @@ test("a ready-made shower's sheet has its whole day, and a note a host picked st
   const next = { ...choices, gifts: "none" as const };
   const changed = withReadyPlan(picked, showerPlan(next), showerPlan(choices), { ...made, starter: storeChoices(next) });
   assert.deepEqual(changed.notes.filter((note) => note.onSheet).map((note) => note.key), ["note.gifts"]);
+});
+
+test("something that stays out says until when", () => {
+  const schedule = [{ ...newTime("14:00", "Photo corner", "a"), until: "end" }, { ...newTime("14:00", "Cards", "b"), until: "16:00" }, newTime("15:00", "Cake", "c")];
+  const sheet = sheetOf({ schedule }, { endTime: "17:00" });
+  assert.deepEqual(sheet.times.map((row) => row.until), ["until 5:00 PM", "until 4:00 PM", null]);
+  assert.match(daySheetText(sheet), /2:00 PM: Photo corner, until 5:00 PM\n/);
+  assert.equal(sheetOf({ schedule }).times[0].until, "all party");
 });

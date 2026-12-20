@@ -156,7 +156,7 @@ test("a host maps the place, moves chairs at one time, and finds it all after a 
   // The list says where each time happens, and opens the map at it.
   await page.getByRole("radio", { name: "List" }).click();
   const gifts = page.locator("[data-row]").filter({ hasText: "Gifts" });
-  await expect(gifts).toContainText("Living room");
+  await expect(page.getByRole("listitem").filter({ has: gifts })).toContainText("Living room");
   await gifts.click();
   await page.getByRole("button", { name: "More actions for Gifts" }).click();
   await page.getByRole("menuitem", { name: "Show on the map" }).click();

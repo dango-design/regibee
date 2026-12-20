@@ -16,10 +16,12 @@
 // Only shared files here, so the browser, the server and tests can all use it.
 
 import {
+  newActivity,
   newSupply,
   newTime,
   newTodo,
   supplyGroups,
+  type Activity,
   type EventPlan,
   type Headcount,
   type PlanStarterChoices,
@@ -56,12 +58,27 @@ export interface ReadyTodo {
   supplies: string[];
 }
 
+/** An activity on the plan. What it's made from is a ReadyActivity, one of the ideas. */
+export interface ReadyActivityRow {
+  key: string;
+  label: string;
+  about: string | null;
+  /** 0 for one that runs all party. */
+  minutes: number;
+  /** Keys of the supplies it needs. */
+  supplies: string[];
+}
+
 export interface ReadyTime {
   key: string;
   /** Minutes after the party starts. */
   fromStart: number;
   label: string;
   supplies: string[];
+  /** Keys of the activities that happen then. Their supplies come with them. */
+  activities: string[];
+  /** "end" for something that stays out until the party ends. */
+  until: "end" | null;
 }
 
 export interface ReadyNote {
@@ -75,6 +92,7 @@ export interface ReadyPlan {
   groups: string[];
   supplies: ReadySupply[];
   todos: ReadyTodo[];
+  activities: ReadyActivityRow[];
   schedule: ReadyTime[];
   notes: ReadyNote[];
 }
@@ -345,9 +363,38 @@ export const TODO_TABS: Record<string, { tab: EventTab; label: string }> = {
 
 // ── One activity ─────────────────────────────────────────────
 
+const ACTIVITY = "activity.";
+export const activityKey = (id: string) => `${ACTIVITY}${id}`;
+
+/** The idea an activity on the plan came from, or null for one a host wrote. */
+export const ideaOf = (key: string | null): string | null => (key?.startsWith(ACTIVITY) ? key.slice(ACTIVITY.length) : null);
+
+/** An idea as a row for the plan. `supplies` is the keys of what it needs. */
+export const activityRow = (activity: ReadyActivity, supplies: string[]): ReadyActivityRow => ({
+  key: activityKey(activity.id),
+  label: activity.name,
+  about: activity.about,
+  minutes: activity.minutes,
+  supplies,
+});
+
+/**
+ * A time for one activity. Its supplies come with the activity, so the time
+ * doesn't name them. One that runs all party is put out as guests arrive and
+ * stays out until the end.
+ */
+export const activityTime = (activity: ReadyActivity, fromStart: number): ReadyTime => ({
+  key: `time.activity.${activity.id}`,
+  fromStart: activity.minutes === 0 ? 0 : fromStart,
+  label: activity.name,
+  supplies: [],
+  activities: [activityKey(activity.id)],
+  until: activity.minutes === 0 ? "end" : null,
+});
+
 /** One activity on its own, for a plan that wasn't made from choices. */
 export function activityPlan(activity: ReadyActivity | undefined, count: number, startsAt: number): ReadyPlan {
-  const none: ReadyPlan = { theme: { name: "", colors: [], note: "" }, groups: [], supplies: [], todos: [], schedule: [], notes: [] };
+  const none: ReadyPlan = { theme: { name: "", colors: [], note: "" }, groups: [], supplies: [], todos: [], activities: [], schedule: [], notes: [] };
   if (!activity) return none;
   const { id } = activity;
   const supplies = activity.needs(people(count)).map((need, i) => ({
@@ -373,19 +420,14 @@ export function activityPlan(activity: ReadyActivity | undefined, count: number,
         : activity.todo
           ? [{ key: `todo.activity.${id}`, label: activity.todo.label, daysBefore: activity.todo.daysBefore, priority: "medium", note: activity.todo.note ?? null, supplies: [] }]
           : [],
-    schedule: activity.minutes > 0 ? [{ key: `time.activity.${id}`, fromStart: startsAt, label: activity.name, supplies: keys }] : [],
+    activities: [activityRow(activity, keys)],
+    schedule: [activityTime(activity, startsAt)],
   };
 }
 
-/** Which of these activities are on a plan, by what's left of each. */
-export function activitiesOn(plan: EventPlan, activities: ReadyActivity[]): string[] {
-  return activities
-    .filter(
-      (a) =>
-        plan.supplies.some((s) => s.key?.startsWith(`activity.${a.id}.`) || (s.key === null && s.note === a.name)) ||
-        plan.schedule.some((r) => r.key === `time.activity.${a.id}`),
-    )
-    .map((a) => a.id);
+/** The ideas a plan has already. */
+export function activitiesOn(plan: Pick<EventPlan, "activities">): string[] {
+  return plan.activities.map((a) => ideaOf(a.key)).filter((id): id is string => id !== null);
 }
 
 // ── What a host changed while setting it up ──────────────────
@@ -395,8 +437,8 @@ const START = "time.arrive";
 const END = "time.goodbye";
 const SPARE = "time.mingle";
 const CLEANUP = "time.cleanup";
-/** Beside the day, not a part of it. */
-const ALL_PARTY = "time.all-party";
+/** Something that stays out all party runs beside the day, so it isn't a part of it. */
+const isBeside = (row: Pick<ReadyTime, "until">) => row.until !== null;
 const FIVE = 5;
 /** The longest a part can be, in minutes. */
 const LONGEST = 600;
@@ -411,7 +453,7 @@ export interface DayPart {
 }
 
 function partsOf(schedule: ReadyTime[]): DayPart[] {
-  const rows = schedule.filter((row) => row.fromStart >= 0 && row.key !== ALL_PARTY).sort((a, b) => a.fromStart - b.fromStart);
+  const rows = schedule.filter((row) => row.fromStart >= 0 && !isBeside(row)).sort((a, b) => a.fromStart - b.fromStart);
   return rows.filter((row) => row.key !== CLEANUP).map(({ key, label, fromStart }, i) => ({ key, label, start: fromStart, minutes: (rows[i + 1]?.fromStart ?? fromStart) - fromStart }));
 }
 
@@ -500,9 +542,9 @@ export function tuned(plan: ReadyPlan & { over: number }, { off = [], lengths, o
     }
     at.set(CLEANUP, now);
     const rows = [...schedule];
-    if (at.has(SPARE) && !rows.some((row) => row.key === SPARE)) rows.push({ key: SPARE, fromStart: 0, label: "Time to talk", supplies: [] });
+    if (at.has(SPARE) && !rows.some((row) => row.key === SPARE)) rows.push({ key: SPARE, fromStart: 0, label: "Time to talk", supplies: [], activities: [], until: null });
     schedule = rows
-      .filter((row) => row.fromStart < 0 || row.key === ALL_PARTY || at.has(row.key))
+      .filter((row) => row.fromStart < 0 || isBeside(row) || at.has(row.key))
       .map((row) => ({ ...row, fromStart: at.get(row.key) ?? row.fromStart }));
   }
   if (gone.size === 0) return { ...plan, schedule: [...schedule].sort((a, b) => a.fromStart - b.fromStart), over };
@@ -513,6 +555,7 @@ export function tuned(plan: ReadyPlan & { over: number }, { off = [], lengths, o
     supplies,
     groups: plan.groups.filter((group) => supplies.some((s) => s.group === group)),
     todos: plan.todos.filter((t) => !gone.has(t.key)).map(links),
+    activities: plan.activities.map(links),
     schedule: schedule
       .filter((row) => !gone.has(row.key))
       .map(links)
@@ -609,7 +652,7 @@ export function withReadyPlan(
   before: ReadyPlan | null,
   { newId, today, starter }: { newId: () => string; today: string; starter: PlanStarterChoices | null },
 ): EventPlan {
-  const old: ReadyPlan = before ?? { theme: { name: "", colors: [], note: "" }, groups: [], supplies: [], todos: [], schedule: [], notes: [] };
+  const old: ReadyPlan = before ?? { theme: { name: "", colors: [], note: "" }, groups: [], supplies: [], todos: [], activities: [], schedule: [], notes: [] };
 
   const supplyFields = ({ key: _key, ...fields }: ReadySupply): Partial<Supply> => fields;
   const supplies = mergeRows<Supply, ReadySupply>(plan.supplies, next.supplies, old.supplies, {
@@ -623,7 +666,7 @@ export function withReadyPlan(
   });
 
   // A supply's id by its key, now and before. A link to one that's gone is dropped.
-  const idsIn = (list: Supply[]) => new Map(list.filter((s) => s.key !== null).map((s) => [s.key!, s.id]));
+  const idsIn = (list: Pick<Supply, "id" | "key">[]) => new Map(list.filter((s) => s.key !== null).map((s) => [s.key!, s.id]));
   const idsNow = idsIn(supplies);
   const idsThen = idsIn(plan.supplies);
   const links = (keys: string[], ids: Map<string, string>) => keys.map((key) => ids.get(key)).filter((id): id is string => id !== undefined);
@@ -647,16 +690,35 @@ export function withReadyPlan(
     make: (ready) => ({ ...newTodo(ready.label, newId()), ...todoFields(idsNow)(ready), key: ready.key }),
   });
 
-  const timeFields = (ids: Map<string, string>) => (ready: ReadyTime): Partial<ScheduleRow> => ({
+  const activityFields = (ids: Map<string, string>) => (ready: ReadyActivityRow): Partial<Activity> => ({
     label: ready.label,
-    fromStart: ready.fromStart,
+    about: ready.about,
+    minutes: ready.minutes,
     supplyIds: links(ready.supplies, ids),
   });
-  const schedule = mergeRows<ScheduleRow, ReadyTime>(plan.schedule.map(tidy), next.schedule, old.schedule, {
-    fields: timeFields(idsNow),
-    fieldsBefore: timeFields(idsThen),
+  const activities = mergeRows<Activity, ReadyActivityRow>(plan.activities.map(tidy), next.activities, old.activities, {
+    fields: activityFields(idsNow),
+    fieldsBefore: activityFields(idsThen),
+    touched: (a) => a.who !== null,
+    make: (ready) => ({ ...newActivity(ready.label, newId()), ...activityFields(idsNow)(ready), key: ready.key }),
+  });
+
+  const activityIdsNow = idsIn(activities);
+  const activityIdsThen = idsIn(plan.activities);
+  const timeFields = (ids: Map<string, string>, activityIds: Map<string, string>) => (ready: ReadyTime): Partial<ScheduleRow> => ({
+    label: ready.label,
+    fromStart: ready.fromStart,
+    until: ready.until,
+    supplyIds: links(ready.supplies, ids),
+    activityIds: links(ready.activities, activityIds),
+  });
+  const activityStill = new Set(plan.activities.map((a) => a.id));
+  const times = plan.schedule.map(tidy).map((r) => ({ ...r, activityIds: r.activityIds.filter((id) => activityStill.has(id)) }));
+  const schedule = mergeRows<ScheduleRow, ReadyTime>(times, next.schedule, old.schedule, {
+    fields: timeFields(idsNow, activityIdsNow),
+    fieldsBefore: timeFields(idsThen, activityIdsThen),
     touched: (r) => r.who !== null,
-    make: (ready) => ({ ...newTime("00:00", ready.label, newId()), ...timeFields(idsNow)(ready), key: ready.key }),
+    make: (ready) => ({ ...newTime("00:00", ready.label, newId()), ...timeFields(idsNow, activityIdsNow)(ready), key: ready.key }),
   });
 
   const notes = mergeRows(plan.notes, next.notes, old.notes, {
@@ -686,6 +748,7 @@ export function withReadyPlan(
     groups,
     supplies,
     todos,
+    activities,
     schedule,
     notes,
     starter,

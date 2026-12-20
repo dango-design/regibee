@@ -12,8 +12,8 @@
 --
 -- Guests never see it: event_plan_rows has no policies and no grants.
 --
--- The list also has 'activity', a kind that 20261220053125_event_plan_activities
--- adds, so running this after that one doesn't take it away.
+-- The list has every kind there is, 'activity' from
+-- 20261220053125_event_plan_activities.sql too, so none is taken away.
 --
 -- Run this before deploying the code that uses it. It only allows more kinds,
 -- so the live code keeps working, and skips a kind it doesn't know. It is safe

@@ -68,6 +68,7 @@ const planningPart = (part: string): Story => ({
 });
 export const PlanningToDos: Story = planningPart("todos");
 export const PlanningSupplies: Story = planningPart("supplies");
+export const PlanningActivities: Story = planningPart("activities");
 export const PlanningSchedule: Story = planningPart("schedule");
 // The sheet for whoever helps on the day, to print or copy.
 export const PlanningDaySheet: Story = planningPart("sheet");
