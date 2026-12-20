@@ -59,6 +59,15 @@ export const UPDATES: Update[] = [
     date: "2026-12-20",
     size: "big",
     icon: "checklist",
+    title: "Make the ready-made plan yours",
+    body: "The plan for a baby shower or a birthday now goes a step at a time, with pictures. Pick any invitation design as the look, see how each game goes, and move things around on the day's timeline.",
+    // The app has no Planning tab yet.
+    app: false,
+  },
+  {
+    date: "2026-12-20",
+    size: "big",
+    icon: "checklist",
     title: "Birthdays come planned too",
     body: "A birthday's Overview now has a full plan ready, for an adult or a kid: to-dos with dates, a schedule, food, games and supplies. A kid's plan goes by their age.",
     // The app has no Planning tab yet.

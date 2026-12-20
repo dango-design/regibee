@@ -1,10 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react";
+import { userEvent, within } from "storybook/test";
 import { EventPlanningPanel } from "./event-planning-panel";
 import { emptyPlan } from "@/lib/event-planning";
 
-// The ready-made plans for birthdays, filled in and waiting to be used. A baby
-// shower's is the story "Ready Made Plan" under Pages/Event Guests & RSVPs, on
-// the whole page. Nothing here is saved.
+// The ready-made plans, filled in and waiting to be used: a birthday's first
+// step, and a baby shower's other ones. A shower's first step is the story
+// "Ready Made Plan" under Pages/Event Guests & RSVPs, on the whole page.
+// Nothing here is saved.
 
 const facts = { date: true, place: true, guests: true, invited: false, gifts: false, diet: false };
 
@@ -49,3 +51,18 @@ export const Birthday: Story = {
 export const KidsBirthday: Story = {
   args: { eventName: "Ada's 4th Birthday", startTime: "10:30", readySetup: { eventType: "kids_birthday", title: "Ada's 4th Birthday", facts, minutes: null } },
 };
+
+const shower = { eventName: "Baby Shower for Remi", startTime: "14:00", readySetup: { eventType: "baby_shower", title: "Baby Shower for Remi", facts, minutes: 180 } };
+/** Opens a step, or the whole plan, as a host would. */
+const opens = (name: string): Story["play"] => async ({ canvasElement }) => {
+  await userEvent.click(await within(canvasElement).findByRole("button", { name }));
+};
+
+// Any of the invitation's pictures can be the look.
+export const ShowerLook: Story = { args: shower, play: opens("The look") };
+// What to do with gifts, and the games, each with a picture and what it is.
+export const ShowerGiftsAndGames: Story = { args: shower, play: opens("Gifts and games") };
+// The day as a timeline, where longer things are taller but not to scale.
+export const ShowerDay: Story = { args: shower, play: opens("The day") };
+// Everything at once, as cards that open their choices.
+export const ShowerWholePlan: Story = { args: shower, play: opens("See the whole plan") };
