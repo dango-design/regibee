@@ -1,10 +1,12 @@
-// An email that went to guests, ready for SentEmailDialog: drawn again from
-// what was saved, with who got it. The Messages tab shows it for everyone it
-// reached, and a guest's details for that guest alone, greeting them.
+// An email that went to guests, ready for SentEmailDialog, with who got it. The
+// Messages tab shows it for everyone it reached, and a guest's details for
+// that guest alone, greeting them. The dialog opens the copy Regibee kept
+// (openSaved). What's drawn here, from the event as it is now, is for an email
+// with no copy, and for one that hasn't gone yet.
 
 import { dayBeforePreview } from "@/components/day-before-dialog";
 import { formatSendTime } from "@/components/event-send-composer";
-import type { SentEmail } from "@/components/sent-email-dialog";
+import type { SavedEmail, SentEmail } from "@/components/sent-email-dialog";
 import { eventInvitationHtml, guestMessageHtml } from "@/lib/email-templates";
 import {
   defaultSendSubject,
@@ -42,7 +44,16 @@ export interface SentEmailContext {
   signedUp: ReadonlySet<string>;
   /** The event's plain link shows no updates: it asks people to join, or hides its address. */
   guestsOnly: boolean;
+  /** Opens the copy Regibee kept of an email that went. The demo and stories have none. */
+  openSaved?: OpenSavedEmail;
 }
+
+/** openSentEmail in src/lib/actions/event-sends.ts, for one event. */
+export type OpenSavedEmail = (which: {
+  sendId?: string;
+  messageId?: string;
+  guestId?: string | null;
+}) => Promise<{ error: null; email: SavedEmail | null } | { error: string }>;
 
 // "Automatic update" is the line Regibee writes when the date, time or place
 // changes, so it isn't taken for a message the host wrote.
@@ -163,6 +174,8 @@ export function emailFromSend(
       (!only && send.error) || "",
     ].filter(Boolean),
     html: sendHtml({ ...setup, hostName: sender }, send, reader?.greeting ?? "Alex", beforeRsvp),
+    ...(send.status === "sent" &&
+      context.openSaved && { openSaved: () => context.openSaved!({ sendId: send.id, guestId: shown?.id ?? null }) }),
   };
 }
 
@@ -199,5 +212,9 @@ export function emailFromMessage(context: SentEmailContext, message: EventMessag
           ? dayBeforePreview({ guestName, details, hostName, note: event.day_before_note })
           : null,
     body: message.body,
+    ...(message.recipients > 0 &&
+      context.openSaved && {
+        openSaved: () => context.openSaved!({ messageId: message.id, guestId: only?.id ?? recipients[0]?.id ?? null }),
+      }),
   };
 }

@@ -9,6 +9,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { copyGuestTags, getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { guestsWithTag } from "@/lib/guest-tags";
 import { eventImageUrlPrefix } from "@/lib/event-images";
+import { deleteKeptPictures } from "@/lib/sent-emails-server";
 import { noEmailsMessage, reserveEmails, settleEmails, takenAllowance, visitorEmailAllowance } from "@/lib/email-budget";
 import { notEnoughLeftMessage } from "@/lib/account-levels";
 import {
@@ -996,6 +997,7 @@ export async function deleteEvent(eventId: string): Promise<{ error: string } | 
 
   const { error } = await supabaseAdmin.from("events").delete().eq("id", eventId);
   if (error) return { error: "The event wasn't deleted. Try again." };
+  await deleteKeptPictures(eventId);
 
   if (toTell.length > 0) {
     // These are addresses the host typed, so they count against the host's

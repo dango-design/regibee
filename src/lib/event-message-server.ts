@@ -10,7 +10,8 @@
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getEventGuests } from "@/lib/events-server";
-import { sendGuestMessage } from "@/lib/email";
+import { oneMessageHtml, sendGuestMessage } from "@/lib/email";
+import { keepSentEmails } from "@/lib/sent-emails-server";
 import { noEmailsMessage, reserveEmails, settleEmails } from "@/lib/email-budget";
 import { notEnoughLeftMessage } from "@/lib/account-levels";
 import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
@@ -122,6 +123,8 @@ export async function sendGuestMessageNow(
 
   let sent = 0;
   let error: string | null = null;
+  let hostName = "";
+  let emailedTo: string[] = [];
   if (recipients.length > 0) {
     // One email per address: a guest with none hears through their family
     // (familyEmails in src/lib/event-updates.ts).
@@ -134,9 +137,9 @@ export async function sendGuestMessageNow(
           : notEnoughLeftMessage(emailCount, reservation.left, "message"),
       };
     }
-    const hostName = await senderName(event, sender.id);
+    hostName = await senderName(event, sender.id);
     let emails = 0;
-    ({ sent, emails, error } = await sendGuestMessage({
+    ({ sent, emails, error, to: emailedTo } = await sendGuestMessage({
       event,
       hostName,
       replyTo: sender.email,
@@ -169,7 +172,7 @@ export async function sendGuestMessageNow(
     }
   }
 
-  const { error: saveError } = await supabaseAdmin.from("event_messages").insert({
+  const { data: saved, error: saveError } = await supabaseAdmin.from("event_messages").insert({
     event_id: event.id,
     sent_by: sender.id,
     kind: "message",
@@ -180,7 +183,7 @@ export async function sendGuestMessageNow(
     recipients: sent,
     guest_ids: emailedGuestIds(recipients, sent),
     tag_name: tag?.name ?? null,
-  });
+  }).select("id").single();
   if (saveError) {
     console.error("[event-messages] Failed to save a message:", saveError);
     // Emailed but not posted: say so, without inviting a second send.
@@ -188,6 +191,11 @@ export async function sendGuestMessageNow(
     if (sent > 0) return { error: `Emailed to ${sent}, but it couldn't be posted on the invitation.` };
     return { error: "Your message wasn't posted. Try again." };
   }
+  await keepSentEmails({ messageId: saved.id as string }, { subject, from: `${hostName} via Regibee` }, () =>
+    recipients
+      .filter((r) => emailedTo.includes(r.email))
+      .map((r) => ({ html: oneMessageHtml({ event, hostName, body }, null), guestIds: [r.id, ...r.covers.map((c) => c.id)], greeting: null })),
+  );
   revalidatePath(`/dashboard/events/${event.id}`);
   if (!tag) revalidatePath(`/e/${event.slug}`);
   if (error) return { error: `${error} ${sent} sent.` };

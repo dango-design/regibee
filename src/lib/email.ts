@@ -1349,6 +1349,37 @@ function invitationSubject(opts: Pick<Parameters<typeof emailInvitations>[0], "e
     : defaultSendSubject(opts.reminder ? "reminder" : "invitation", opts.event.title);
 }
 
+/**
+ * One guest's invitation, reminder or message. With `copy`, the version Regibee
+ * keeps (src/lib/sent-emails-server.ts): the guest's own links go nowhere, the
+ * greeting names `copy.slot`, and the design is the picture at
+ * `copy.designUrl`. Both come from here so a copy can't differ in anything else.
+ */
+export function guestInvitationHtml(
+  opts: Parameters<typeof emailInvitations>[0],
+  guest: Parameters<typeof emailInvitations>[0]["guests"][number],
+  copy?: { slot: string; designUrl: string | null },
+): string {
+  return eventInvitationHtml({
+    guestName: guest.name,
+    hostName: opts.hostName,
+    // Nobody has signed up from an invitation yet, so a meal train's address stays out.
+    event: eventEmailDetails(eventForGuest(opts.event, guest), opts.exchange, opts.signupTitle ?? null),
+    message: opts.event.message,
+    rsvpUrl: copy ? "#" : guestRsvpUrl(opts.event.slug, guest.token),
+    giftsUrl: copy
+      ? "#"
+      : `${siteUrl()}${sendGiftsPath(opts.event.slug, guest.token, opts.send?.gifts, opts.send?.content.giftsVia ?? "link")}`,
+    reminder: opts.reminder,
+    note: opts.reminder ? opts.note : null,
+    send: opts.send && {
+      ...opts.send,
+      greeting: copy ? copy.slot : greetingName(guest.name, guest.people),
+      ...(copy && { designUrl: copy.designUrl }),
+    },
+  });
+}
+
 /** The emails of sendEventInvitations. */
 async function emailInvitations(opts: {
   event: EventDetails;
@@ -1380,9 +1411,6 @@ async function emailInvitations(opts: {
    */
   send?: Omit<InvitationSend, "greeting"> & { id: string };
 }): Promise<{ sentTokens: string[]; emails: number; error: string | null; unsent: string[] }> {
-  // Nobody has signed up from an invitation yet, so a meal train's address stays out.
-  const detailsFor = (guest: { rsvp_status: string }) =>
-    eventEmailDetails(eventForGuest(opts.event, guest), opts.exchange, opts.signupTitle ?? null);
   const subject = invitationSubject(opts);
   const sentTokens = new Set<string>();
   let emails = 0;
@@ -1405,17 +1433,7 @@ async function emailInvitations(opts: {
           // The image records when the guest's email app opens it, and the
           // tags tie Resend's delivery events to the guest (src/lib/email-tracking.ts).
           html: withOpenPixel(
-            eventInvitationHtml({
-              guestName: guest.name,
-              hostName: opts.hostName,
-              event: detailsFor(guest),
-              message: opts.event.message,
-              rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
-              giftsUrl: `${siteUrl()}${sendGiftsPath(opts.event.slug, guest.token, opts.send?.gifts, opts.send?.content.giftsVia ?? "link")}`,
-              reminder: opts.reminder,
-              note: opts.reminder ? opts.note : null,
-              send: opts.send && { ...opts.send, greeting: greetingName(guest.name, guest.people) },
-            }),
+            guestInvitationHtml(opts, guest),
             openPixelUrl(siteUrl(), guest.id, opts.send?.id),
           ),
           tags: invitationTags(guest.id, opts.send?.id),
@@ -1848,16 +1866,16 @@ type GuestEmail = { to: string; subject: string; html: string; profile_id?: stri
  * many guests Resend accepted an email for, how many emails that was (for
  * settleEmails), an error to show when a batch failed, and the addresses
  * whose email certainly didn't go (notTaken). Addresses that bounced too often are left out
- * (src/lib/email-bounces.ts). With a `push`, the guests it emailed who have
- * the app get that too.
+ * (src/lib/email-bounces.ts), so `to` says which ones it emailed. With a
+ * `push`, the guests it emailed who have the app get that too.
  */
 async function sendGuestEmails(
   allEmails: GuestEmail[],
   opts: Parameters<typeof emailGuests>[1] & { event: EventDetails; push: GuestPush | null },
-): Promise<{ sent: number; emails: number; error: string | null; unsent: string[] }> {
+): Promise<{ sent: number; to: string[]; emails: number; error: string | null; unsent: string[] }> {
   const { reached, ...result } = await emailGuests(allEmails, opts);
   if (opts.push) pushToGuests(opts.event, reached, opts.push);
-  return { sent: reached.length, ...result };
+  return { sent: reached.length, to: reached.map((guest) => guest.email), ...result };
 }
 
 /** The emails of sendGuestEmails. `reached` is who Resend accepted one for. */
@@ -1906,6 +1924,23 @@ async function emailGuests(
   return { reached, emails, error: null, unsent: [] };
 }
 
+/**
+ * A host's message as one guest gets it, or without a guest, the copy Regibee
+ * keeps, whose link goes nowhere. It says the same to everyone.
+ */
+export function oneMessageHtml(
+  message: { event: Pick<EventDetails, "title" | "slug">; hostName: string; body: string },
+  guest: { name: string; token: string } | null,
+): string {
+  return guestMessageHtml({
+    guestName: guest?.name ?? "Guest",
+    hostName: message.hostName,
+    eventTitle: message.event.title,
+    body: message.body,
+    rsvpUrl: guest ? guestRsvpUrl(message.event.slug, guest.token) : "#",
+  });
+}
+
 /** A message the host wrote, to the guests they chose. */
 export async function sendGuestMessage(opts: {
   event: EventDetails;
@@ -1914,19 +1949,13 @@ export async function sendGuestMessage(opts: {
   subject: string;
   body: string;
   guests: ({ name: string; token: string } & PushGuest)[];
-}): Promise<{ sent: number; emails: number; error: string | null }> {
+}): Promise<{ sent: number; to: string[]; emails: number; error: string | null }> {
   return sendGuestEmails(
     opts.guests.map((guest) => ({
       to: guest.email,
       profile_id: guest.profile_id,
       subject: opts.subject,
-      html: guestMessageHtml({
-        guestName: guest.name,
-        hostName: opts.hostName,
-        eventTitle: opts.event.title,
-        body: opts.body,
-        rsvpUrl: guestRsvpUrl(opts.event.slug, guest.token),
-      }),
+      html: oneMessageHtml(opts, guest),
     })),
     { ...opts, push: { notice: guestMessagePush(opts.event, opts.hostName, opts.subject, opts.body), kind: "event_message" } },
   );
@@ -1938,6 +1967,11 @@ function describePart(event: EventDetails, part: ChangedPart): string {
   if (part === "date") return event.event_date ? formatEventDate(event.event_date) : "No date";
   if (part === "time") return formatEventTime(event) ?? "No time";
   return eventLocationText(event) || "No place";
+}
+
+/** A link as the email has it, or in the copy Regibee keeps, one that goes nowhere. None stays none. */
+function emailedLink(url: string | null, copy: boolean): string | null {
+  return url && copy ? "#" : url;
 }
 
 /** What a change to the date, time or place tells guests. */
@@ -1954,10 +1988,12 @@ interface EventChange {
  * (withAddressFor in signups.ts), so a place change on a meal train reaches
  * only them: null when nothing this guest can see changed. A guest who
  * can't see the full address yet hears that it changed, not what it is.
+ * `copy` makes the one Regibee keeps, whose links go nowhere.
  */
 export function eventChangeEmail(
   change: EventChange,
   guest: { name: string; token: string; rsvp_status: string; signedUp: boolean },
+  copy = false,
 ): { subject: string; html: string } | null {
   const what = change.parts.map((p) => PART_LABELS[p].toLowerCase());
   const subject = `New ${what.length === 1 ? what[0] : `${what.slice(0, -1).join(", ")} and ${what[what.length - 1]}`}: ${change.after.title}`;
@@ -1985,9 +2021,9 @@ export function eventChangeEmail(
             ? [eventLocationText(after), "The full address shows on your invitation once you RSVP."].filter(Boolean).join(". ")
             : describePart(after, part),
       })),
-      rsvpUrl: guestRsvpUrl(change.after.slug, guest.token),
-      calendarUrl: newTime ? googleCalendarUrl(after, `${siteUrl()}/e/${change.after.slug}`) : null,
-      icsUrl: newTime ? calendarFileUrl(change.after.slug, guest.token) : null,
+      rsvpUrl: copy ? "#" : guestRsvpUrl(change.after.slug, guest.token),
+      calendarUrl: emailedLink(newTime ? googleCalendarUrl(after, `${siteUrl()}/e/${change.after.slug}`) : null, copy),
+      icsUrl: emailedLink(newTime ? calendarFileUrl(change.after.slug, guest.token) : null, copy),
     }),
   };
 }
@@ -1998,7 +2034,7 @@ export async function sendEventChangeEmails(
     replyTo: string | null;
     guests: ({ name: string; token: string; rsvp_status: string; signedUp: boolean } & PushGuest)[];
   },
-): Promise<{ sent: number; emails: number; error: string | null }> {
+): Promise<{ sent: number; to: string[]; emails: number; error: string | null }> {
   const emails = opts.guests.flatMap((guest) => {
     const email = eventChangeEmail(opts, guest);
     return email ? [{ to: guest.email, profile_id: guest.profile_id, ...email }] : [];
@@ -2088,11 +2124,15 @@ export async function sendSignupRemovedEmails(opts: {
   );
 }
 
-/** The day-before reminder as one guest gets it, for the send and the app's preview. */
+/**
+ * The day-before reminder as one guest gets it, for the send and the app's
+ * preview. `copy` makes the one Regibee keeps, whose links go nowhere.
+ */
 export function dayBeforeReminderEmail(
   event: EventDetails,
   hostName: string,
   guest: { name: string; token: string; signups: string[] },
+  copy = false,
 ): { subject: string; html: string } {
   const shown = withAddressFor(event, guest.signups.length > 0);
   return {
@@ -2101,9 +2141,9 @@ export function dayBeforeReminderEmail(
       guestName: guest.name,
       hostName,
       event: eventEmailDetails(shown),
-      rsvpUrl: guestRsvpUrl(event.slug, guest.token),
-      calendarUrl: googleCalendarUrl(shown, `${siteUrl()}/e/${event.slug}`),
-      icsUrl: calendarFileUrl(event.slug, guest.token),
+      rsvpUrl: copy ? "#" : guestRsvpUrl(event.slug, guest.token),
+      calendarUrl: emailedLink(googleCalendarUrl(shown, `${siteUrl()}/e/${event.slug}`), copy),
+      icsUrl: emailedLink(calendarFileUrl(event.slug, guest.token), copy),
       signups: guest.signups,
       note: event.day_before_note,
     }),
@@ -2111,8 +2151,8 @@ export function dayBeforeReminderEmail(
 }
 
 /**
- * The day before the event, to everyone going. Returns how many were sent,
- * and the addresses whose email certainly didn't go (notTaken).
+ * The day before the event, to everyone going. Returns how many were sent, to
+ * which addresses, and the ones whose email certainly didn't go (notTaken).
  */
 export async function sendDayBeforeReminders(opts: {
   event: EventDetails;
@@ -2120,8 +2160,8 @@ export async function sendDayBeforeReminders(opts: {
   /** Where guests' replies go: the host's own address. */
   replyTo: string | null;
   guests: ({ name: string; token: string; signups: string[] } & PushGuest)[];
-}): Promise<{ sent: number; unsent: string[] }> {
-  const { sent, unsent } = await sendGuestEmails(
+}): Promise<{ sent: number; to: string[]; unsent: string[] }> {
+  const { sent, to, unsent } = await sendGuestEmails(
     opts.guests.map((guest) => ({
       to: guest.email,
       profile_id: guest.profile_id,
@@ -2129,5 +2169,5 @@ export async function sendDayBeforeReminders(opts: {
     })),
     { ...opts, push: { notice: dayBeforePush(opts.event, formatEventTime(opts.event)), kind: "day_before" } },
   );
-  return { sent, unsent };
+  return { sent, to, unsent };
 }

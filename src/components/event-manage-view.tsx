@@ -61,12 +61,14 @@ import { answerCounts } from "@/lib/rsvp-questions";
 import { hostedByText } from "@/lib/shown-hosts";
 import { ReadOnly } from "@/components/read-only";
 import { canAddGuests, canChangeGuest, canEditEvent, canManageGuests, pageRole, roleNotice } from "@/lib/event-host-roles";
+import type { openSentEmail as openSentEmailAction } from "@/lib/actions/event-sends";
 import type { EventPageData } from "@/lib/events-page-types";
 
 export function EventManageView({
   data,
   image,
   readOnly = false,
+  openSentEmail,
   today,
 }: {
   data: EventPageData;
@@ -74,6 +76,8 @@ export function EventManageView({
   image?: string;
   /** The support team's copy: shown as it is, but nothing can be changed. */
   readOnly?: boolean;
+  /** Opens the copy Regibee kept of a sent email (src/lib/actions/event-sends.ts). Stories leave it out. */
+  openSentEmail?: typeof openSentEmailAction;
   /** Today's date (YYYY-MM-DD). Stories pass a fixed one. */
   today?: string;
 }) {
@@ -232,6 +236,7 @@ export function EventManageView({
             tags: data.tags ?? [],
             signedUp: new Set(timelineSignup?.signedUp ?? []),
             guestsOnly,
+            openSaved: openSentEmail?.bind(null, event.id),
           },
         }}
       />
@@ -253,6 +258,7 @@ export function EventManageView({
           replyToEmail={data.replyToEmail}
           readOnly={readOnly || !canAddGuests(role)}
           role={role}
+          openSaved={openSentEmail?.bind(null, event.id)}
           now={today ? new Date(`${today}T18:00:00Z`) : undefined}
         />
       </div>

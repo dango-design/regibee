@@ -8,10 +8,12 @@
 //   src/lib/actions/event-sends.ts).
 // - PreviewEmailToggle is a "Preview email" button that shows any other email
 //   under it, from an action in src/lib/actions/email-previews.ts.
+// - useSentEmail and SentEmailCopy are the copy Regibee kept of an email that went
+//   (openSentEmail in src/lib/actions/event-sends.ts).
 // - ActionEmailPreview is the email alone, for a screen that always shows it,
 //   such as the day-before note (src/app/event-day-before.tsx).
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 
@@ -85,6 +87,54 @@ export function PreviewEmailToggle({ action, args }: { action: string; args: unk
   );
 }
 
+/** The copy Regibee kept of an email that went, as a guest got it. */
+export interface SentEmail {
+  subject: string;
+  /** "Maya via Regibee" */
+  from: string;
+  html: string;
+}
+
+/**
+ * Asks for the copy of an email that went. It answers "loading", then the
+ * copy, or why there's none: "none" for an email from before Regibee kept
+ * them, or a website that doesn't have them yet, and "failed" when it didn't
+ * load. `which` is null for an email that hasn't gone, and the demo has none.
+ */
+export function useSentEmail(
+  eventId: string,
+  which: { sendId?: string; messageId?: string; guestId: string | null } | null,
+): SentEmail | "loading" | "none" | "failed" {
+  const { sendId = null, messageId = null, guestId = null } = which ?? {};
+  const ask = (sendId !== null || messageId !== null) && !isDemo();
+  const key = [eventId, sendId, messageId, guestId].join();
+  const [answer, setAnswer] = useState<{ key: string; email: SentEmail | "none" | "failed" } | null>(null);
+
+  useEffect(() => {
+    if (!ask) return;
+    let stale = false;
+    const done = (email: SentEmail | "none" | "failed") => {
+      if (!stale) setAnswer({ key, email });
+    };
+    runAction<{ email: SentEmail | null }>("eventSends.openSentEmail", eventId, { sendId, messageId, guestId }).then(
+      ({ result }) => done(result.email ?? "none"),
+      (e) => done(e instanceof UnknownActionError ? "none" : "failed"),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [ask, key, eventId, sendId, messageId, guestId]);
+
+  if (!ask) return "none";
+  return answer?.key === key ? answer.email : "loading";
+}
+
+/** The copy useSentEmail found, or `children` when there's none. */
+export function SentEmailCopy({ email, children }: { email: ReturnType<typeof useSentEmail>; children: ReactNode }) {
+  if (email === "loading") return <EmailLoading height={FIRST_HEIGHT} />;
+  return typeof email === "string" ? children : <EmailWebView html={withViewport(email.html)} />;
+}
+
 /** The email a server action draws. */
 export function ActionEmailPreview({
   action,
@@ -99,12 +149,10 @@ export function ActionEmailPreview({
   /** Shows nothing when the website doesn't have the action yet. An app update can reach phones before the website's. */
   hideIfMissing?: boolean;
 }) {
-  const theme = useTheme();
   const [html, setHtml] = useState<string | null>(null);
   const [subject, setSubject] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
-  const [height, setHeight] = useState(480);
   const key = JSON.stringify([action, args]);
 
   // Waits a moment after the last change, so typing doesn't ask the server for every letter.
@@ -140,14 +188,36 @@ export function ActionEmailPreview({
       </Text>
     );
   }
-  if (!html) {
-    return (
-      <View style={[styles.frame, { height, borderColor: theme.border, alignItems: "center", justifyContent: "center" }]}>
-        <ActivityIndicator color={theme.tint} />
-      </View>
-    );
-  }
-  const email = (
+  if (!html) return <EmailLoading height={FIRST_HEIGHT} />;
+  const email = <EmailWebView html={html} />;
+  if (!showSubject) return email;
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <Text variant="footnote" tone="secondary">
+        {subject}
+      </Text>
+      {email}
+    </View>
+  );
+}
+
+/** How tall an email is until it says. */
+const FIRST_HEIGHT = 480;
+
+function EmailLoading({ height }: { height: number }) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.frame, { height, borderColor: theme.border, alignItems: "center", justifyContent: "center" }]}>
+      <ActivityIndicator color={theme.tint} />
+    </View>
+  );
+}
+
+/** An email's HTML, as tall as the email. */
+function EmailWebView({ html }: { html: string }) {
+  const theme = useTheme();
+  const [height, setHeight] = useState(FIRST_HEIGHT);
+  return (
     <View style={[styles.frame, { height, borderColor: theme.border }]}>
       <WebView
         originWhitelist={["*"]}
@@ -163,15 +233,6 @@ export function ActionEmailPreview({
         onShouldStartLoadWithRequest={(request): boolean => !/^https?:/i.test(request.url) || request.isTopFrame === false}
         accessibilityLabel="Email preview"
       />
-    </View>
-  );
-  if (!showSubject) return email;
-  return (
-    <View style={{ gap: spacing.sm }}>
-      <Text variant="footnote" tone="secondary">
-        {subject}
-      </Text>
-      {email}
     </View>
   );
 }
