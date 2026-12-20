@@ -10,6 +10,7 @@ import { accountDeletionLines, type AccountDeletionSummary } from "@shared/accou
 import { accountHasData, deletePhrase } from "@shared/delete-confirmation";
 
 import { haptic } from "@/components/ui";
+import { signOutIfSessionEnded } from "@/lib/api";
 import { signOut, useSession } from "@/lib/auth";
 import { clearCache } from "@/lib/query";
 import { SITE_URL, supabase } from "@/lib/supabase";
@@ -27,6 +28,7 @@ async function callAccountApi(method: "GET" | "DELETE") {
     throw new Error("We couldn't reach Regibee. Check your connection and try again.");
   }
   const body = await response.json().catch(() => null);
+  if (response.status === 401 && (await signOutIfSessionEnded(token))) throw new Error("You're signed out. Sign in again.");
   if (!response.ok) throw new Error(body?.error ?? "Something went wrong. Try again.");
   return body;
 }
