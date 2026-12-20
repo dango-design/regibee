@@ -30,8 +30,8 @@ function sheetOf(change: Partial<EventPlan>, more: Partial<DaySheetInput> = {}) 
 test("the times are in order, each with who runs it by name", () => {
   const sheet = sheetOf({ schedule: [{ ...newTime("15:30", "Cake", "b"), who: GAIL }, newTime("09:00", "Set up", "a")] });
   assert.deepEqual(sheet.times, [
-    { id: "a", time: "9:00 AM", label: "Set up", until: null, plays: [], who: null },
-    { id: "b", time: "3:30 PM", label: "Cake", until: null, plays: [], who: "Gail Guest" },
+    { id: "a", time: "9:00 AM", label: "Set up", until: null, plays: [], who: null, where: null },
+    { id: "b", time: "3:30 PM", label: "Cake", until: null, plays: [], who: "Gail Guest", where: null },
   ]);
 });
 
