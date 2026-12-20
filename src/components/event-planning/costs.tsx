@@ -11,7 +11,9 @@ import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Input } from "@/components/base/input/input";
 import { cx } from "@/lib/utils/cx";
 import { costLines, formatDollars, likelyTotal, splitCosts, type CostLine, type EventPlan, type PersonKey } from "@/lib/event-planning";
+import { iconFor, type PlanIcon } from "@/lib/plan-icons";
 import { PersonChip, dollarsFrom } from "./controls";
+import { IconTile, supplyIcon } from "./icons";
 import { EmptyList, LIST, Row } from "./rows";
 import { Card, SectionTop, TEXT_BUTTON, chipClass, newId, usePlan, type PlanSection } from "./shared";
 
@@ -47,6 +49,12 @@ export function PlanCosts() {
   const lines = costLines(plan);
   const { total, each, shares } = splitCosts(lines, splitters);
   const likely = likelyTotal(plan);
+  const iconOf = (line: CostLine): PlanIcon => {
+    if (line.from === "place") return { name: "pin", tone: "place" };
+    if (line.from === "rental") return { name: "tent", tone: "place" };
+    const supply = line.from === "supply" ? plan.supplies.find((s) => s.id === rowId(line)) : undefined;
+    return supply ? supplyIcon(supply) : (iconFor(line.label) ?? { name: "wallet", tone: "day" });
+  };
 
   return (
     <section aria-label="Costs" className="flex flex-col gap-5">
@@ -72,6 +80,7 @@ export function PlanCosts() {
               const from = FROM[line.from];
               return (
                 <Row key={line.id} className="items-center hover:bg-transparent">
+                  <IconTile icon={iconOf(line)} />
                   <div className="min-w-0 flex-1">
                     <p className="font-medium text-primary">{line.label}</p>
                     {from.section && (

@@ -9,14 +9,18 @@
 //
 // Only shared files here, so tests can use it.
 
-import { formatClock, sortSchedule, supplyNeedsSomeone, type EventPlan, type PersonKey, type PlanSignupRow, type Supply, type Todo } from "./event-planning.ts";
+import { activitiesAt, formatClock, runsTime, sortSchedule, supplyNeedsSomeone, untilLabel, type EventPlan, type PersonKey, type PlanSignupRow, type Supply, type Todo } from "./event-planning.ts";
 
 export interface DaySheet {
   title: string;
   /** "Saturday, May 2, 2026 · 2 – 5 PM PDT", or null with no date yet. */
   when: string | null;
   place: { name: string; address: string[] } | null;
-  times: { id: string; time: string; label: string; who: string | null }[];
+  /**
+   * `plays` is the games and activities then, when its own words don't name
+   * them. `until` is for something left out: "until 5:00 PM" or "all party".
+   */
+  times: { id: string; time: string; label: string; until: string | null; plays: string[]; who: string | null }[];
   people: { name: string; brings: string[]; does: string[] }[];
   notes: { id: string; title: string; body: string }[];
   /** Supplies still to get that nobody has, which the sheet leaves out. */
@@ -30,6 +34,8 @@ export interface DaySheetInput {
   when: string | null;
   /** The party's date, YYYY-MM-DD. */
   eventDate: string | null;
+  /** When the party ends, HH:MM. */
+  endTime: string | null;
   /** The place on the invitation. */
   eventPlace: { name: string | null; address: string | null };
   signupRows: PlanSignupRow[];
@@ -65,7 +71,7 @@ function isAfter(todo: Todo, eventDate: string | null): boolean {
 
 const counted = (supply: Supply) => (supply.quantity !== null && supply.quantity > 1 ? `${supply.label} (${supply.quantity})` : supply.label);
 
-export function daySheet({ plan, title, when, eventDate, eventPlace, signupRows, nameOf }: DaySheetInput): DaySheet {
+export function daySheet({ plan, title, when, eventDate, endTime, eventPlace, signupRows, nameOf }: DaySheetInput): DaySheet {
   const people = new Map<string, { brings: string[]; does: string[] }>();
   const add = (names: string[], part: "brings" | "does", what: string) => {
     for (const name of new Set(names)) {
@@ -97,7 +103,11 @@ export function daySheet({ plan, title, when, eventDate, eventPlace, signupRows,
     title,
     when,
     place: sheetPlace(plan, eventPlace),
-    times: sortSchedule(plan.schedule).map((row) => ({ id: row.id, time: formatClock(row.time), label: row.label, who: row.who ? nameOf(row.who) : null })),
+    times: sortSchedule(plan.schedule).map((row) => {
+      const who = runsTime(row, plan);
+      const plays = activitiesAt(row, plan).map((a) => a.label).filter((name) => !row.label.toLowerCase().includes(name.toLowerCase()));
+      return { id: row.id, time: formatClock(row.time), label: row.label, until: untilLabel(row, endTime)?.replace(/^[UA]/, (first) => first.toLowerCase()) ?? null, plays, who: who ? nameOf(who) : null };
+    }),
     people: [...people].map(([name, has]) => ({ name, ...has })).sort((a, b) => a.name.localeCompare(b.name)),
     notes: plan.notes.filter((note) => note.onSheet).map(({ id, title: heading, body }) => ({ id, title: heading, body })),
     leftOut,
@@ -108,7 +118,7 @@ export function daySheet({ plan, title, when, eventDate, eventPlace, signupRows,
 export function daySheetText(sheet: DaySheet): string {
   const blocks = [
     [sheet.title, sheet.when, sheet.place?.name, sheet.place?.address.join(", ")],
-    sheet.times.length > 0 ? ["SCHEDULE", ...sheet.times.map((row) => `${row.time}: ${row.label}${row.who ? ` (${row.who})` : ""}`)] : [],
+    sheet.times.length > 0 ? ["SCHEDULE", ...sheet.times.map((row) => `${row.time}: ${row.label}${row.until ? `, ${row.until}` : ""}${row.plays.length > 0 ? `: ${row.plays.join(", ")}` : ""}${row.who ? ` (${row.who})` : ""}`)] : [],
     sheet.people.length > 0 ? ["WHO DOES WHAT"] : [],
     ...sheet.people.map((person) => [
       person.name,

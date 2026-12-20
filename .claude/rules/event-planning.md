@@ -3,6 +3,7 @@ paths:
   - "src/lib/event-planning*"
   - "src/lib/event-plan-scene*"
   - "src/lib/plan-quick-add*"
+  - "src/lib/plan-icons*"
   - "src/lib/ready-plan*"
   - "src/lib/shower-plan*"
   - "src/lib/birthday-plan*"
@@ -23,22 +24,43 @@ paths:
 
 ## The Planning tab
 
-- Hosts plan the party on the event's Planning tab: a summary, to-dos, supplies with rental quotes, the day's schedule and costs. The places they're considering and the theme, with its board of pictures and links, open from the Summary, since each is decided once. The day-of sheet opens from the Schedule (`OPENS_FROM`). The rules and their tests are in `src/lib/event-planning.ts`, which has no imports. The tab is `EventPlanningPanel` (`src/components/event-planning-panel.tsx`), with a file per part in `src/components/event-planning`. `EventPlanning` (`src/components/event-planning.tsx`) puts it on the real page.
+- Hosts plan the party on the event's Planning tab: a summary, to-dos, supplies with rental quotes, games and activities, the day's schedule and costs. The places they're considering and the theme, with its board of pictures and links, open from the Summary, since each is decided once. The day-of sheet opens from the Schedule (`OPENS_FROM`). The rules and their tests are in `src/lib/event-planning.ts`, which has no imports. The tab is `EventPlanningPanel` (`src/components/event-planning-panel.tsx`), with a file per part in `src/components/event-planning`. `EventPlanning` (`src/components/event-planning.tsx`) puts it on the real page.
 - Only hosts ever see a plan, and guests see none of it: not the theme, the schedule or the costs. Only the host's page loader reads it (`buildEventPage`, through `getSavedPlan` and `loadEventPlan` in `src/lib/event-planning-server.ts`). A loader for guests must never read `event_plans` or `event_plan_rows`. Showing the theme or the schedule on the invitation would be a new choice for hosts, off until they turn it on.
 - Every host sees the tab. Changing the plan takes a host who can edit the event, like the sign-up sheet, which a plan can add rows to (`requireHost` in `src/lib/actions/event-planning.ts`, checked by `src/lib/event-host-roles.test.ts`). Anyone else, and the support team, gets the parts with nothing to click (`ReadOnly`). The row of parts and the Summary's links to them stay live. The Summary shuts off the rest itself, with `canEdit`.
 - The tab shows once a host starts a plan, with "Start planning" on the Overview (`PlanStarter`) or the "Planning tab" switch on Settings (`PlanningRow` in `src/components/event-settings-panel.tsx`). Both call `showPlanningTab`. An event with a ready-made plan has a card for it on its Overview in place of "Start planning" (`ReadyPlanCard`), until the day has passed. The phone app has no Planning tab yet, so its Settings has no switch.
 - Turning the switch off hides the tab from every host and keeps the whole plan (`event_plans.hidden`, `20261219222544_event_plan_hidden.sql`). Rows it put on the sign-up sheet stay there, and guests can still sign up. While it's hidden, the page gets no plan (`planHidden` in its place), and the Overview offers neither "Start planning" nor the ready-made plan's card. Turning it on brings the same plan back.
+- The Summary opens with the countdown over the theme's picture (`Hero`): the invitation scene named like the theme (`sceneForTheme`), or the scene the invitation has. Below it are the place, the guests, the theme and the costs. Notes are folded to their titles.
 - The tab doesn't say that only hosts see it. Guests see none of the event's host page, so a line on one tab makes the others sound public.
 - The open part is in the address as `?part=`, so a reload keeps it and Back returns to the one before.
-- To-dos are listed by when they're due: past due, this week, next week, later, after the party (`todosByWhen`).
+- To-dos are listed by when they're due: past due, this week, next week, later, after the party (`todosByWhen`). Each says its date and how long before the party that is, in days up to 20 and in weeks past that (`timingLabel`, `useLead`).
+- Each list, and the Summary, can show one person's things, or what nobody has (`WhoseFilter`, `shownBy`). The choice is kept while moving between parts. It lists the hosts and everyone named on the plan (`planPeople`), and shows nothing when that's one person. Something added while it's on one person is theirs.
+
+## Games, activities and links
+
+- An activity (`Activity`) says how it works, how long it takes, who runs it and the supplies it needs. 0 minutes runs all party. An event with a ready-made plan has ideas to pick from (`ActivitiesDialog`). Any other event offers a few common ones.
+- Write a thing once and link to it. A time on the schedule names its activities, and gets their supplies and the person who runs it through them (`suppliesAt`, `runsTime`). Don't copy an activity's supplies onto the time.
+- A time named after its activity is renamed with it (`withActivity`). Removing an activity takes the times that are only for it, and the supplies only it needs, unless someone has got one, has it, paid for it or asked guests for it (`goesWithActivity`). On a ready-made plan it also comes off the choices, so pens and prizes are counted again.
+- Something that stays out, like a photo corner, is a time with `until`: `"end"` for when the party ends, or a time of its own. It's one row like any other, at the time it's put out, since it's about as much work for a host as any other. A green line then runs down the side for each thing that's out, and the first time at or after it's put away shows it under "Put away" (`dayRows`, `Rail`). Don't give it a taller row or a section of its own.
+- An activity that runs all party gets such a time when it's put on the schedule, at the party's start (`timeForActivity`, `activityTime`). Changing its length changes its time too (`withActivity`).
+- The boxes that pick supplies or activities can add one that isn't on the plan yet (`LinkPicker`).
+- A link to a row on another part is a `LinkedChip`. Pass `from`, the row it's on. `go` opens the linked row, which sits in the middle of the window with a ring around it and a link back (`OpenRow`, `useOpenFromLink`). A filter that would hide the row goes back to everyone. Don't scroll to the top of the part when a link names a row.
+
+## Icons
+
+- Every to-do, supply, activity, time and cost has a small icon on a color, picked from its words (`planIcon` in `src/lib/plan-icons.ts`, drawn by `IconTile` in `src/components/event-planning/icons.tsx`). Hosts don't choose one and nothing is saved. The first rule that fits wins, so put a narrow one above a wide one.
+- The colors mean the same in every list: food, decorations, games, the place, people, gifts and the day. A supply takes its heading's color, and an activity is always the games' color.
+- An icon never stands alone. The words are beside it, or in `title` and for a screen reader where a row shows only icons (`Things`).
+- Nothing without alcohol gets a wine glass. A test checks it.
+- A closed row keeps to its name, its date or time, its icons and its person. A note shows only that there is one. Put anything else in the open row.
+- Supplies are tiles (`SupplyTile`). An open one takes the whole width.
 
 ## Changing things on the tab
 
 - Nothing on the tab has a Save button. A pick is kept as it's made, and words when the host leaves the field (`useDraft` in `controls.tsx`), so guests never see half a name on the sign-up sheet. Don't add a form with Save and Cancel.
-- A click on a row opens it where it is (`OpenRow` in `rows.tsx`). What hosts set most, the date and the person, can be set on the closed row too. Anything else goes in the open row, as a chip that opens a small box (`ChipPopover`). Escape closes the box, then the row, and the keyboard goes back to the row.
+- A click on a row opens it where it is (`OpenRow` in `rows.tsx`). What hosts set most, the date and the person, can be set on the closed row too. Anything else goes in the open row, as a chip that opens a small box (`ChipPopover`). Escape closes the box, then the row, and the keyboard goes back to the row. The button that closes a row says "Close". "Done" reads as finishing the to-do.
 - Set only the fields that changed, on the plan `update` hands you. The plan from `usePlan()` has dates and times worked out, and saving those would fix them in place.
 - The Summary is for doing things, not only for numbers. "Next up" and "Still to get" use the same rows as To-dos and Supplies.
-- An add line (`QuickAdd`) keeps the cursor after Enter, and adds each line of a pasted list. It reads what's typed (`src/lib/plan-quick-add.ts`): a date and `@name` for a to-do, a count and a price for a supply, a time for the schedule. It shows what it read before adding, with an X to keep the words as typed.
+- An add line (`QuickAdd`) keeps the cursor after Enter, and adds each line of a pasted list. It reads what's typed (`src/lib/plan-quick-add.ts`): a date and `@name` for a to-do, a count and a price for a supply, a length for an activity, a time for the schedule. It shows what it read before adding, with an X to keep the words as typed.
 - A to-do that's ticked stays for a moment, then moves under Done (`useSettling`). Ticking one that covers supplies offers to mark them as got, in a toast.
 - A supply nobody brings shows whoever has an open to-do for it (`suppliedBy`), and doesn't count as having no one.
 - An empty list offers a few things most parties have, each added with one tap. An event with a ready-made plan offers that first.
@@ -47,7 +69,7 @@ paths:
 
 - One page for whoever helps on the day, who may be no host and have no account (`PlanDaySheet` in `src/components/event-planning/day-sheet.tsx`, at `?part=sheet`). It opens from the Schedule, and from "The day" on the Summary, once there's a time on the schedule.
 - A host hands it out: Print, or Share on a phone, which is "Copy as text" on a computer. It has no page of its own, and the text has no link in it. Don't add a public link: guests must never see the plan.
-- What's on it is worked out in `src/lib/event-planning-sheet.ts` (`daySheet`, `daySheetText`): the schedule with who runs each time, what each person brings, what they do that day, the place with its address, and the notes a host picked. Never add money to it: no cost, estimate, quote or who paid. Notes on a supply or a to-do stay off too, since hosts write prices there.
+- What's on it is worked out in `src/lib/event-planning-sheet.ts` (`daySheet`, `daySheetText`): the schedule with who runs each time, what each person brings, what they do that day, the place with its address, and the notes a host picked. A time names its games when its own words don't. Never add money to it: no cost, estimate, quote or who paid. Notes on a supply or a to-do stay off too, since hosts write prices there.
 - It names everyone in full, the host who prints it too. Use `nameOf`, not `label`, which says "Me".
 - Someone brings a supply when it's down to them, when they signed up for it, or when they have a to-do to get it, ticked or not. A to-do is on the sheet when it's open, and due that day or has no date.
 - Supplies still to get that nobody has aren't on it. A line above the sheet, which doesn't print, says how many.
@@ -90,10 +112,10 @@ paths:
 
 ## How a plan is saved
 
-- A plan is one row in `event_plans` and one row per thing in `event_plan_rows` (`20261218230543_event_plans.sql`): a to-do, a supply, a time, a place, a rental company, a cost, a note or a picture. `kind` says which, and `data` holds it as JSON. Each thing is its own row so two hosts changing different things at once don't undo each other.
+- A plan is one row in `event_plans` and one row per thing in `event_plan_rows` (`20261218230543_event_plans.sql`, and `20261220053125_event_plan_activities.sql` for activities, which also gave plans saved before it their activities): a to-do, a supply, a time, an activity, a place, a rental company, a cost, a note or a picture. `kind` says which, and `data` holds it as JSON. Each thing is its own row so two hosts changing different things at once don't undo each other.
 - The page makes each new row's id, so a new to-do can name a new supply in one save. It keeps the whole plan in memory, shows a change at once, and about a second later sends only the rows and fields that differ from what the server has (`planChanges`, `saveEventPlan`). After a save the page's fresh plan replaces the one on screen, unless a newer change is waiting.
 - The server cleans every row on the way in and on the way out (`cleanPlanRow`, `cleanPlanFields`, `planFromSaved`), as it does for RSVP questions. A new field goes in the type and in the cleaner, or it's dropped. An id from another event's plan is refused (`applyPlanChanges`).
-- Rows link by id inside `data`: a to-do names the supplies it covers, a place the supplies it comes with, a time the supplies it uses. A link to a row that's gone is dropped when the plan is read, so removing a supply needs no other row changed.
+- Rows link by id inside `data`: a to-do names the supplies it covers, a place the supplies it comes with, a time the activities and supplies it uses, an activity the supplies it needs. A link to a row that's gone is dropped when the plan is read, so removing a supply needs no other row changed.
 - A person on a row is a key: `host:<account id>`, `guest:<guest id>`, or a name someone typed. The page gets a name for each key (`EventPlanPage.people`). A save may only name the event's hosts and guests, or someone the plan names already. A guest taken off the event comes off the plan. Someone who stopped hosting keeps their name on what they paid for.
 - Costs are only added up and split evenly (`costLines`, `splitCosts`). Regibee never handles the money, and the Costs part says so.
 

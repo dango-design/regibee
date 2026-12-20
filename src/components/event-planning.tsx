@@ -156,6 +156,7 @@ export function EventPlanning({
       today={today}
       eventDate={shownEvent.event_date}
       startTime={shownEvent.start_time ? shownEvent.start_time.slice(0, 5) : null}
+      endTime={shownEvent.end_time ? shownEvent.end_time.slice(0, 5) : null}
       signupRows={rows}
       eventName={shownEvent.title}
       eventWhen={eventWhen(shownEvent)}

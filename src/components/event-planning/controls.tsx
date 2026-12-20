@@ -5,16 +5,17 @@
 // field. The tab then saves what changed (src/components/event-planning-panel.tsx).
 
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from "react";
-import { CalendarDays, Check, CircleDollarSign, Hash, Minus, Plus, Search, UserPlus, Users, X } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, CircleDollarSign, Hash, Minus, Plus, Search, UserPlus, Users, X } from "lucide-react";
 import { Button as AriaButton, Dialog as AriaDialog, DialogTrigger } from "react-aria-components";
 import { Button } from "@/components/ui/button";
 import { Popover } from "@/components/base/select/popover";
 import { Input } from "@/components/base/input/input";
 import { cx } from "@/lib/utils/cx";
-import { formatDollars, shortName, type PersonKey, type PlanSignupRow } from "@/lib/event-planning";
-import { initialsFor } from "@/lib/initials";
+import { daysBetween, formatDollars, shortName, timingLabel, type PersonKey, type PlanRowKind, type PlanSignupRow } from "@/lib/event-planning";
+import { planIcon, type PlanIcon } from "@/lib/plan-icons";
 import { dueChoices, dueLabel, listLines } from "@/lib/plan-quick-add";
-import { signupGoes, usePlan } from "./shared";
+import { IconTile } from "./icons";
+import { Face, signupGoes, usePlan, type PlanSpot } from "./shared";
 
 // ── Words that save themselves ───────────────────────────────
 
@@ -215,6 +216,12 @@ export function Option({ on = false, onPick, aside, children }: { on?: boolean; 
 
 // ── Dates ────────────────────────────────────────────────────
 
+/** How long before the party a date is, like "9 days before", or null with no date for the party. */
+export function useLead(due: string | null): string | null {
+  const { eventDate } = usePlan();
+  return due && eventDate ? timingLabel(daysBetween(due, eventDate)) : null;
+}
+
 /** A date to pick with one tap, or any other. */
 export function DateChip({
   what,
@@ -231,6 +238,7 @@ export function DateChip({
   face?: ReactNode;
 }) {
   const { today, eventDate } = usePlan();
+  const lead = useLead(value);
   return (
     <ChipPopover
       label={value ? `${what}: due ${dueLabel(value, today)}. Change` : `${what}: add a date`}
@@ -240,6 +248,7 @@ export function DateChip({
           <>
             <CalendarDays aria-hidden="true" className="size-4 shrink-0" />
             {value ? dueLabel(value, today) : "Date"}
+            {lead && <span className="font-normal text-tertiary">· {lead}</span>}
           </>
         )
       }
@@ -282,19 +291,6 @@ const shortDay = (date: string) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 
 // ── People ───────────────────────────────────────────────────
-
-/** A person's initials in a circle. */
-export function Face({ who, size = "size-7" }: { who: PersonKey; size?: string }) {
-  const { nameOf } = usePlan();
-  return (
-    <span
-      aria-hidden="true"
-      className={cx("flex shrink-0 items-center justify-center rounded-full bg-brand-secondary text-[11px] font-semibold text-brand-secondary", size)}
-    >
-      {initialsFor(nameOf(who))}
-    </span>
-  );
-}
 
 /** Up to three faces, overlapping. */
 export function Faces({ who }: { who: PersonKey[] }) {
@@ -620,6 +616,109 @@ function CostBox({
   );
 }
 
+// ── Links between rows ───────────────────────────────────────
+
+/**
+ * A thing on another part of the tab, like a to-do's supply. A click goes to
+ * its row there, which opens, marks itself and offers the way back to `from`.
+ */
+export function LinkedChip({ to, icon, from, done = false, aside }: { to: PlanSpot; icon: PlanIcon; from: PlanSpot; /** It's got, or done. */ done?: boolean; aside?: ReactNode }) {
+  const { go } = usePlan();
+  return (
+    <button
+      type="button"
+      onClick={() => go(to.section, to.id, from)}
+      className="group/link relative z-1 inline-flex min-h-8 max-w-full cursor-pointer items-center gap-2 rounded-xl border border-secondary bg-primary py-1 pr-2.5 pl-1 text-left text-sm font-medium text-primary outline-focus-ring transition-colors hover:border-primary hover:bg-primary_hover focus-visible:outline-2 focus-visible:outline-offset-2 max-sm:min-h-11"
+    >
+      <IconTile icon={icon} size="sm" />
+      <span className="truncate">{to.label}</span>
+      {done && <Check aria-hidden="true" className="size-4 shrink-0 text-mint-800 dark:text-mint-300" />}
+      {done && <span className="sr-only">, done</span>}
+      {aside && <span className="shrink-0 font-normal text-tertiary">{aside}</span>}
+      <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 text-fg-quaternary transition-transform group-hover/link:translate-x-0.5" />
+    </button>
+  );
+}
+
+/**
+ * Picks rows of another list to link, like the supplies a game needs. Typing
+ * finds one, or adds one that isn't on the plan yet.
+ */
+export function LinkPicker({
+  label,
+  face,
+  items,
+  value,
+  onChange,
+  onCreate,
+  find,
+}: {
+  label: string;
+  face: ReactNode;
+  items: { id: string; label: string }[];
+  value: string[];
+  onChange: (ids: string[]) => void;
+  /** Adds it to the plan and answers with its id. */
+  onCreate: (label: string) => string;
+  /** The field's name and placeholder, like "Find or add a supply". */
+  find: string;
+}) {
+  return (
+    <ChipPopover label={label} className={chip(value.length > 0)} face={face} width="w-72">
+      <LinkBox items={items} value={value} onChange={onChange} onCreate={onCreate} find={find} />
+    </ChipPopover>
+  );
+}
+
+function LinkBox({ items, value, onChange, onCreate, find }: Pick<Parameters<typeof LinkPicker>[0], "items" | "value" | "onChange" | "onCreate" | "find">) {
+  const [typed, setTyped] = useState("");
+  // Linked ones first, in the order they had when the box opened, so nothing moves under a finger.
+  const [first] = useState(value);
+  const name = typed.trim();
+  const ordered = [...items.filter((item) => first.includes(item.id)), ...items.filter((item) => !first.includes(item.id))];
+  const shown = ordered.filter((item) => item.label.toLowerCase().includes(name.toLowerCase()));
+  const known = items.some((item) => item.label.toLowerCase() === name.toLowerCase());
+  const toggle = (id: string) => onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id]);
+  const create = () => {
+    onChange([...value, onCreate(name)]);
+    setTyped("");
+  };
+  return (
+    <div className="flex flex-col py-0.5">
+      <div className="relative mx-2 mb-1">
+        <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-fg-quaternary" />
+        <input
+          aria-label={find}
+          placeholder={find}
+          value={typed}
+          maxLength={100}
+          onChange={(e) => setTyped(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || !name) return;
+            e.preventDefault();
+            if (!known && shown.length === 0) return create();
+            const match = items.find((item) => item.label.toLowerCase() === name.toLowerCase()) ?? shown[0];
+            if (!value.includes(match.id)) toggle(match.id);
+            setTyped("");
+          }}
+          className="min-h-9 w-full rounded-md border border-primary bg-primary pr-2 pl-8.5 text-md text-primary outline-hidden placeholder:text-placeholder focus:border-brand max-sm:min-h-11 sm:text-sm"
+        />
+      </div>
+      {shown.map((item) => (
+        <Option key={item.id} on={value.includes(item.id)} onPick={() => toggle(item.id)}>
+          <span className="truncate">{item.label}</span>
+        </Option>
+      ))}
+      {name && !known && (
+        <Option onPick={create}>
+          <Plus aria-hidden="true" className="size-4 shrink-0" />
+          <span className="truncate">Add "{name}"</span>
+        </Option>
+      )}
+    </div>
+  );
+}
+
 // ── Asking guests ────────────────────────────────────────────
 
 /** Puts something on the invitation's sign-up sheet, or takes it off. Guests see it, so it says so first. */
@@ -812,14 +911,15 @@ export function QuickAdd({
 }
 
 /** The first few things most parties have, each added with one tap. */
-export function Suggestions({ label, items, onAdd }: { label: string; items: string[]; onAdd: (item: string) => void }) {
+export function Suggestions({ label, items, kind, onAdd }: { label: string; items: string[]; /** What they become, for their icons. */ kind: PlanRowKind; onAdd: (item: string) => void }) {
   if (items.length === 0) return null;
   return (
     <div role="group" aria-label={label} className="flex flex-wrap gap-2">
       {items.map((item) => (
-        <button key={item} type="button" onClick={() => onAdd(item)} className={cx(chip(false), "border-dashed")}>
-          <Plus aria-hidden="true" className="size-3.5 shrink-0" />
+        <button key={item} type="button" onClick={() => onAdd(item)} className={cx(chip(false), "border-dashed pl-1.5 max-sm:pl-2")}>
+          <IconTile icon={planIcon(kind, item)} size="xs" />
           {item}
+          <Plus aria-hidden="true" className="size-3.5 shrink-0" />
         </button>
       ))}
     </div>

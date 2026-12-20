@@ -1,6 +1,6 @@
 // The hosts' Planning tab on an event: the theme, the places being considered,
-// to-dos, supplies, the day's schedule, rental quotes and costs. Only the
-// event's hosts ever see any of it.
+// to-dos, supplies, games and activities, the day's schedule, rental quotes
+// and costs. Only the event's hosts ever see any of it.
 //
 // To-dos and supplies are separate lists that link to each other. A supply is
 // a thing the party needs, and it's needed or got. A to-do is work someone
@@ -8,8 +8,12 @@
 // the games need"), and one supply can have several to-dos ("Pick up the
 // heaters", "Take the heaters back").
 //
+// An activity is a game or anything else guests do. It names the supplies it
+// needs. A time on the schedule names the activities and supplies it uses, so
+// nothing is written down twice.
+//
 // The plan is saved one row per thing (event_plan_rows): a to-do, a supply, a
-// time, a place, a rental company, a cost, a note or a picture. So two hosts
+// time, an activity, a place, a rental company, a cost, a note or a picture. So two hosts
 // changing different things don't undo each other. The page works out what
 // changed (planChanges) and the server cleans and saves only that
 // (src/lib/event-planning-server.ts).
@@ -262,15 +266,132 @@ export interface ScheduleRow {
   label: string;
   /** Who runs it. */
   who: PersonKey | null;
-  /** The supplies it uses, like a game's. */
+  /** The supplies it uses. An activity's own come through the activity (suppliesAt). */
   supplyIds: string[];
+  /** The games and activities that happen then. */
+  activityIds: string[];
+  /**
+   * When something that stays out is put away: "end" for when the party ends,
+   * or HH:MM. Null for anything that isn't left out.
+   */
+  until: string | null;
   /** The ready-made plan's name for it, or null for one a host added. */
   key: string | null;
 }
 
 /** A line of the schedule a host is adding. */
 export function newTime(time: string, label: string, id: string): ScheduleRow {
-  return { id, time, fromStart: null, label, who: null, supplyIds: [], key: null };
+  return { id, time, fromStart: null, label, who: null, supplyIds: [], activityIds: [], until: null, key: null };
+}
+
+// ── Games and activities ─────────────────────────────────────
+
+/** A game, or anything else guests do at the party. */
+export interface Activity {
+  id: string;
+  label: string;
+  /** How it works. */
+  about: string | null;
+  /** How long it takes. 0 runs all party, and null isn't set. */
+  minutes: number | null;
+  /** Who runs it. */
+  who: PersonKey | null;
+  /** The supplies it needs. */
+  supplyIds: string[];
+  /** The ready-made plan's name for it, or null for one a host added. */
+  key: string | null;
+}
+
+export function newActivity(label: string, id: string): Activity {
+  return { id, label, about: null, minutes: null, who: null, supplyIds: [], key: null };
+}
+
+/** The supplies' heading for what activities need, when a host adds one from an activity. */
+export const ACTIVITY_GROUP = "Activities";
+
+/** "15 min", "1 hr 30 min", "All party", or null when it isn't set. */
+export function lengthLabel(minutes: number | null): string | null {
+  if (minutes === null) return null;
+  if (minutes === 0) return "All party";
+  const [hours, rest] = [Math.floor(minutes / 60), minutes % 60];
+  return [hours > 0 && `${hours} hr`, rest > 0 && `${rest} min`].filter(Boolean).join(" ");
+}
+
+/** The activities that happen at a time, in its own order. */
+export function activitiesAt(row: Pick<ScheduleRow, "activityIds">, plan: Pick<EventPlan, "activities">): Activity[] {
+  return row.activityIds.map((id) => plan.activities.find((a) => a.id === id)).filter((a): a is Activity => a !== undefined);
+}
+
+/** Everything a time uses: its own supplies and its activities', each once. */
+export function suppliesAt(row: Pick<ScheduleRow, "activityIds" | "supplyIds">, plan: Pick<EventPlan, "activities" | "supplies">): Supply[] {
+  const used = new Set([...row.supplyIds, ...activitiesAt(row, plan).flatMap((a) => a.supplyIds)]);
+  return plan.supplies.filter((s) => used.has(s.id));
+}
+
+/** Who runs a time: the person on it, or whoever runs its one activity. */
+export function runsTime(row: Pick<ScheduleRow, "who" | "activityIds">, plan: Pick<EventPlan, "activities">): PersonKey | null {
+  const doing = activitiesAt(row, plan);
+  return row.who ?? (doing.length === 1 ? doing[0].who : null);
+}
+
+/** The times an activity is on the schedule, earliest first. */
+export function timesFor(activityId: string, schedule: ScheduleRow[]): ScheduleRow[] {
+  return sortSchedule(schedule.filter((row) => row.activityIds.includes(activityId)));
+}
+
+/** The plan with changes to one activity. A time named after it follows its name, and whether it runs all party. */
+export function withActivity(plan: EventPlan, id: string, change: Partial<Activity>): EventPlan {
+  const before = plan.activities.find((a) => a.id === id);
+  if (!before) return plan;
+  const { label, minutes } = change;
+  const schedule = plan.schedule.map((row) => {
+    if (!row.activityIds.includes(id) || row.label !== before.label) return row;
+    const named = label === undefined ? row : { ...row, label };
+    if (minutes === undefined || row.activityIds.length > 1) return named;
+    // One that now runs all party stays out until the end, and one that doesn't any more isn't left out.
+    return minutes === 0 ? { ...named, until: row.until ?? "end" } : before.minutes === 0 ? { ...named, until: null } : named;
+  });
+  return { ...plan, activities: plan.activities.map((a) => (a.id === id ? { ...a, ...change } : a)), schedule };
+}
+
+/**
+ * What goes from the plan along with an activity: the times that are only for
+ * it, and the supplies nothing else uses and nobody has touched.
+ */
+export function goesWithActivity(plan: EventPlan, id: string): { times: string[]; supplies: string[] } {
+  const activity = plan.activities.find((a) => a.id === id);
+  if (!activity) return { times: [], supplies: [] };
+  const times = plan.schedule.filter((row) => row.activityIds.includes(id) && row.activityIds.length === 1 && row.supplyIds.length === 0 && row.label === activity.label).map((row) => row.id);
+  const elsewhere = new Set([
+    ...plan.activities.filter((a) => a.id !== id).flatMap((a) => a.supplyIds),
+    ...plan.schedule.flatMap((row) => row.supplyIds),
+    ...plan.venues.flatMap((v) => v.comesWith),
+  ]);
+  const untouched = (s: Supply) => s.who === null && !s.got && s.cost === null && !s.askGuests;
+  const supplies = plan.supplies.filter((s) => activity.supplyIds.includes(s.id) && !elsewhere.has(s.id) && untouched(s)).map((s) => s.id);
+  return { times, supplies };
+}
+
+/** The plan without an activity, and without what goes with it. */
+export function withoutActivity(plan: EventPlan, id: string): EventPlan {
+  const { times, supplies } = goesWithActivity(plan, id);
+  return {
+    ...plan,
+    activities: plan.activities.filter((a) => a.id !== id),
+    supplies: plan.supplies.filter((s) => !supplies.includes(s.id)),
+    schedule: plan.schedule.filter((row) => !times.includes(row.id)).map((row) => ({ ...row, activityIds: row.activityIds.filter((a) => a !== id) })),
+  };
+}
+
+/** A time for one activity, named after it. One that runs all party stays out until the end. */
+export function timeForActivity(activity: Pick<Activity, "id" | "label" | "minutes">, time: string, id: string): ScheduleRow {
+  return { ...newTime(time, activity.label, id), activityIds: [activity.id], until: activity.minutes === 0 ? "end" : null };
+}
+
+/** Everyone who has something on the plan, in no special order. */
+export function planPeople(plan: Pick<EventPlan, "todos" | "supplies" | "schedule" | "activities">): PersonKey[] {
+  const named = [...plan.todos.flatMap((t) => t.who), ...[...plan.supplies, ...plan.schedule, ...plan.activities].map((row) => row.who)];
+  return [...new Set(named.filter((key): key is string => key !== null))];
 }
 
 // ── Theme, places and rental quotes ──────────────────────────
@@ -366,6 +487,7 @@ export interface EventPlan {
   pickedVenue: string | null;
   todos: Todo[];
   supplies: Supply[];
+  activities: Activity[];
   schedule: ScheduleRow[];
   quotes: RentalQuote[];
   pickedQuote: string | null;
@@ -390,6 +512,7 @@ export function emptyPlan(): EventPlan {
     pickedVenue: null,
     todos: [],
     supplies: [],
+    activities: [],
     schedule: [],
     quotes: [],
     pickedQuote: null,
@@ -495,11 +618,14 @@ export function dueDate(timing: TodoTiming, eventDate: string): string {
   return daysAfter(eventDate, -Math.round(before));
 }
 
-/** "6 weeks before", for a to-do whose party has no date yet. */
+/** More days than this are counted in weeks. */
+const MOST_DAYS = 20;
+
+/** How long before the party something is: "9 days before", or "6 weeks before" past 20 days. */
 export function timingLabel(daysBefore: number): string {
   if (daysBefore === 0) return "On the day";
   const days = Math.abs(daysBefore);
-  const span = days % 7 === 0 ? `${days / 7} ${days === 7 ? "week" : "weeks"}` : `${days} ${days === 1 ? "day" : "days"}`;
+  const span = days > MOST_DAYS ? `${Math.round(days / 7)} weeks` : `${days} ${days === 1 ? "day" : "days"}`;
   return `${span} ${daysBefore > 0 ? "before" : "after"}`;
 }
 
@@ -533,8 +659,53 @@ export function addMinutes(time: string, minutes: number): string {
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
-export function sortSchedule<T extends Pick<ScheduleRow, "time">>(rows: T[]): T[] {
-  return [...rows].sort((a, b) => a.time.localeCompare(b.time));
+/** In order of time. Things that stay out come after what else happens then, like guests arriving. */
+export function sortSchedule<T extends Pick<ScheduleRow, "time" | "until">>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => a.time.localeCompare(b.time) || Number(a.until !== null) - Number(b.until !== null));
+}
+
+/** When something left out is put away, HH:MM. Null when it isn't left out, or the party has no end time. */
+export const awayAt = (row: Pick<ScheduleRow, "until">, endTime: string | null): string | null => (row.until === "end" ? endTime : row.until);
+
+/** "Until 5:00 PM" for something left out, "All party" when the party has no end time, or null. */
+export function untilLabel(row: Pick<ScheduleRow, "until">, endTime: string | null): string | null {
+  if (row.until === null) return null;
+  const away = awayAt(row, endTime);
+  return away ? `Until ${formatClock(away)}` : "All party";
+}
+
+/** A time as the Schedule shows it: which part of the day it's in, and how many things are out around it. */
+export interface DayRow<T> {
+  row: T;
+  part: "before" | "party" | "after";
+  /** How many things put out earlier are still out when this starts, and once it has. */
+  above: number;
+  below: number;
+  /** What's put away now. */
+  away: T[];
+}
+
+/**
+ * The day in order. Something left out is one row at the time it's put out.
+ * After that it only counts in `above` and `below`, which the Schedule draws
+ * as lines down the side, until the first time at or after it's put away.
+ */
+export function dayRows<T extends Pick<ScheduleRow, "time" | "until">>(schedule: T[], startTime: string | null, endTime: string | null): DayRow<T>[] {
+  const rows = sortSchedule(schedule);
+  // A party that runs past midnight has no "after" on the same clock.
+  const ends = startTime && endTime && endTime > startTime ? endTime : null;
+  let out: T[] = [];
+  return rows.map((row, i) => {
+    const above = out.length;
+    const away = out.filter((item) => {
+      const at = awayAt(item, endTime);
+      return at !== null && at > item.time && at <= row.time;
+    });
+    out = out.filter((item) => !away.includes(item));
+    if (row.until !== null) out.push(row);
+    const part = startTime && row.time < startTime ? "before" : ends && row.time >= ends ? "after" : "party";
+    return { row, part, above, below: i === rows.length - 1 ? 0 : out.length, away };
+  });
 }
 
 // ── Costs ────────────────────────────────────────────────────
@@ -626,15 +797,16 @@ export function splitCosts(
 // ── Saving ───────────────────────────────────────────────────
 
 /** What one saved row holds (event_plan_rows.kind). */
-export type PlanRowKind = "todo" | "supply" | "time" | "venue" | "quote" | "cost" | "note" | "picture";
+export type PlanRowKind = "todo" | "supply" | "time" | "activity" | "venue" | "quote" | "cost" | "note" | "picture";
 
-export const PLAN_ROW_KINDS: PlanRowKind[] = ["todo", "supply", "time", "venue", "quote", "cost", "note", "picture"];
+export const PLAN_ROW_KINDS: PlanRowKind[] = ["todo", "supply", "time", "activity", "venue", "quote", "cost", "note", "picture"];
 
 /** The most rows of each kind one event's plan can hold. */
 export const PLAN_ROW_LIMITS: Record<PlanRowKind, number> = {
   todo: 200,
   supply: 300,
   time: 100,
+  activity: 60,
   venue: 20,
   quote: 10,
   cost: 100,
@@ -647,6 +819,7 @@ export const PLAN_ROW_FULL: Record<PlanRowKind, string> = {
   todo: `A plan can have up to ${PLAN_ROW_LIMITS.todo} to-dos.`,
   supply: `A plan can have up to ${PLAN_ROW_LIMITS.supply} supplies.`,
   time: `A schedule can have up to ${PLAN_ROW_LIMITS.time} times.`,
+  activity: `A plan can have up to ${PLAN_ROW_LIMITS.activity} activities.`,
   venue: `A plan can compare up to ${PLAN_ROW_LIMITS.venue} places.`,
   quote: `A plan can compare up to ${PLAN_ROW_LIMITS.quote} rental companies.`,
   cost: `A plan can have up to ${PLAN_ROW_LIMITS.cost} other costs.`,
@@ -692,6 +865,7 @@ export function planRows(plan: EventPlan): PlanRow[] {
   return [
     ...rowsOf("supply", plan.supplies),
     ...rowsOf("todo", plan.todos),
+    ...rowsOf("activity", plan.activities),
     ...rowsOf("time", plan.schedule),
     ...rowsOf("venue", plan.venues),
     ...rowsOf("quote", plan.quotes),
@@ -802,6 +976,9 @@ function todoTiming(value: unknown): TodoTiming | null {
 }
 
 /** A ready-made plan's choices: short texts, numbers, yes or no, and lists of short texts. Null for none. */
+/** HH:MM on a 24-hour clock, or null. */
+const clock = (value: unknown): string | null => (typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : null);
+
 function starterChoices(value: unknown): PlanStarterChoices | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const choices: PlanStarterChoices = {};
@@ -894,7 +1071,7 @@ export function cleanPlanRow(kind: PlanRowKind, raw: unknown, cleaning: PlanClea
     }
     case "time": {
       const label = text(from.label, 100);
-      const time = typeof from.time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(from.time) ? from.time : null;
+      const time = clock(from.time);
       if (!label || !time) return null;
       const row: Omit<ScheduleRow, "id"> = {
         time,
@@ -902,9 +1079,25 @@ export function cleanPlanRow(kind: PlanRowKind, raw: unknown, cleaning: PlanClea
         label,
         who: person(from.who, cleaning),
         supplyIds: ids(from.supplyIds, 60),
+        activityIds: ids(from.activityIds, 30),
+        until: from.until === "end" ? "end" : clock(from.until),
         key: rowKey(from.key),
       };
       return row;
+    }
+    case "activity": {
+      const label = text(from.label, 100);
+      if (!label) return null;
+      const minutes = within(from.minutes, 24 * 60);
+      const activity: Omit<Activity, "id"> = {
+        label,
+        about: textOrNull(from.about, 1000),
+        minutes: minutes !== null && minutes >= 0 ? minutes : null,
+        who: person(from.who, cleaning),
+        supplyIds: ids(from.supplyIds, 60),
+        key: rowKey(from.key),
+      };
+      return activity;
     }
     case "venue": {
       const name = text(from.name, 100);
@@ -999,6 +1192,7 @@ export function planFromSaved(
     supply: plan.supplies,
     todo: plan.todos,
     time: plan.schedule,
+    activity: plan.activities,
     venue: plan.venues,
     quote: plan.quotes,
     cost: plan.otherCosts,
@@ -1013,6 +1207,7 @@ export function planFromSaved(
 
   const supplies = new Set(plan.supplies.map((s) => s.id));
   const known = (list: string[]) => list.filter((id) => supplies.has(id));
+  const activities = new Set(plan.activities.map((a) => a.id));
   const asked = <T extends { askGuests: boolean; signupItemId: string | null }>(row: T): T =>
     row.askGuests && row.signupItemId && (!signupItems || signupItems.has(row.signupItemId))
       ? row
@@ -1022,7 +1217,8 @@ export function planFromSaved(
     theme: { ...saved.theme, pictures: plan.theme.pictures },
     supplies: plan.supplies.map(asked),
     todos: plan.todos.map((t) => asked({ ...t, supplyIds: known(t.supplyIds) })),
-    schedule: plan.schedule.map((r) => ({ ...r, supplyIds: known(r.supplyIds) })),
+    activities: plan.activities.map((a) => ({ ...a, supplyIds: known(a.supplyIds) })),
+    schedule: plan.schedule.map((r) => ({ ...r, supplyIds: known(r.supplyIds), activityIds: r.activityIds.filter((id) => activities.has(id)) })),
     venues: plan.venues.map((v) => ({ ...v, comesWith: known(v.comesWith) })),
     quotes: plan.quotes.map((q) => ({ ...q, prices: Object.fromEntries(Object.entries(q.prices).filter(([id]) => supplies.has(id))) })),
     pickedVenue: plan.venues.some((v) => v.id === saved.pickedVenue) ? saved.pickedVenue : null,

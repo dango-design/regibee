@@ -121,6 +121,16 @@
 @theme {
   --animate-wiggle: wiggle 0.5s ease-in-out;
   --animate-hop: hop 0.45s ease-out;
+  /* A row a link just opened, on an event's Planning tab. */
+  --animate-arrive: arrive 1.6s ease-out;
+
+  @keyframes arrive {
+    0%,
+    35% {
+      background-color: var(--color-bg-brand-secondary);
+      box-shadow: 0 0 0 8px color-mix(in srgb, var(--color-bg-brand-solid) 22%, transparent);
+    }
+  }
 
   @keyframes wiggle {
     0%,
