@@ -129,7 +129,7 @@ A preview build has the code built in, so it runs without a computer:
 npx eas-cli@latest build --profile preview --platform android
 ```
 
-Preview builds get changes over the air. When a merge to main changes the app, the **App update** workflow (`.github/workflows/mobile-update.yml`) publishes an update to the `preview` channel. The app checks each time it opens and uses a downloaded update from the next start.
+Preview builds get changes over the air. When a merge to main changes the app, the **App update** workflow (`.github/workflows/mobile-update.yml`) publishes an update to the `preview` channel. The app checks each time it opens, and again when it comes back to the front (at most every 10 minutes, `src/lib/ota-update.ts`). It opens straight away on the version it has and downloads an update in the background. Once one has downloaded, Home shows "A new version of Regibee is ready" with **Restart**, which restarts into it. Otherwise the app uses it from the next start. The banner doesn't show in the demo, or while Google Play's banner for a newer build shows.
 
 The workflow runs when a merge changes `mobile/` or one of the website files the app imports through `@shared/*`, directly or through another shared file. Its `paths` name each of those files. `scripts/check-update-paths.mjs` fails when the list is missing one, or names a file the app no longer imports, and prints the lines to add or remove. `npm run check` runs it, and so does the **App update paths** check on pull requests. So when the app starts importing a new website file, add that file to the workflow's `paths` in the same pull request.
 

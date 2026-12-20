@@ -16,6 +16,7 @@ import { useAnalyticsAccount, useScreenViews } from "@/lib/analytics";
 import { useReturnAfterSignIn } from "@/lib/account-return";
 import { AuthProvider, useSession } from "@/lib/auth";
 import { useOpenTappedNotification } from "@/lib/notifications";
+import { useOtaUpdateChecks } from "@/lib/ota-update";
 import { usePlayUpdateChecks } from "@/lib/play-update";
 import { QueryProvider } from "@/lib/query";
 import { opensDesigner } from "@/lib/event-form-parts";
@@ -66,6 +67,8 @@ function RootNavigator({ ready }: { ready: boolean }) {
   useOpenTappedNotification(Boolean(session) && ready && isReady);
   // Asks Google Play whether a newer build is out (Android only).
   usePlayUpdateChecks();
+  // Checks for an over-the-air update when the app comes back to the front.
+  useOtaUpdateChecks();
 
   useEffect(() => {
     if (ready && isReady) SplashScreen.hideAsync();

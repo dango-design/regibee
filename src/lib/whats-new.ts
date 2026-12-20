@@ -58,6 +58,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-20",
     size: "small",
+    title: "The phone app says when a new version is ready, with a Restart button",
+  },
+  {
+    date: "2026-12-20",
+    size: "small",
     title: "Report a profile, a comment, an invitation or a list to our team, and block someone from their profile",
   },
   {
