@@ -1,10 +1,11 @@
 name: Unit tests
 
-# Runs `npm test`: the tests in src/lib/*.test.ts and supabase/*.test.mts,
-# with Node's own test runner. They test functions on their own, such as the
-# gift exchange name draw and what autofill reads from a store's page, and
-# check that the account email templates in supabase/templates/ were
-# rewritten after a change. They take seconds. The website itself is tested
+# Runs `npm test`: the tests in src/lib/*.test.ts, supabase/*.test.mts and
+# scripts/*.test.mts, with Node's own test runner. They test functions on
+# their own, such as the gift exchange name draw and what autofill reads from
+# a store's page, check that the account email templates in
+# supabase/templates/ were rewritten after a change, and check that heavy
+# commands on a Mac take turns. They take seconds. The website itself is tested
 # by the End-to-end tests workflow.
 #
 # It runs on every pull request, with no `paths` under `pull_request`, so the
@@ -17,6 +18,7 @@ on:
     paths:
       - src/lib/**
       - supabase/**
+      - scripts/**
       - package.json
       - package-lock.json
       - .github/workflows/unit-tests.yml

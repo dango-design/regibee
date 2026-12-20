@@ -1,9 +1,9 @@
 // Flow captures: scripts that walk a user flow the way the end-to-end tests
 // do, and save a screenshot of every step. They use the same local Supabase,
 // test server and Mailpit inbox as the tests (see ../README.md), so they
-// can't run at the same time as a test run.
+// take turns with test runs.
 //
-//   npx playwright test --config e2e/flows/playwright.config.ts
+//   node scripts/one-at-a-time.mjs npx playwright test --config e2e/flows/playwright.config.ts
 //
 // Screenshots and a steps.json land in test-results/flows/<flow>/.
 

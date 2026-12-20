@@ -46,7 +46,16 @@ npm run test:e2e -- e2e/gift-funds.spec.ts e2e/accounts.spec.ts
 
 The whole suite takes a few minutes and keeps the computer busy, so while working on a change, run the files that cover it. The End-to-end tests check runs every file on the pull request.
 
-Only one run at a time can use port 3100. If another is going, for example in another worktree, a second one stops with "http://localhost:3100 is already used". Wait for the first to finish. `npm run e2e:db` empties the database a run is using, so wait for the port to be free before running it too.
+### One run at a time
+
+Runs on one computer take turns, across all its worktrees. While another worktree is testing, `npm run test:e2e` waits, says which worktree has the turn and for how long, and starts by itself when that run ends. `npm run e2e:db` waits the same way, because it empties the database a run is using. Don't stop another worktree's run to go sooner.
+
+- The wait can be several minutes. A Claude session should start the command in the background, so its own time limit doesn't stop the command while it waits.
+- A run that crashes, is killed or is stopped with Ctrl+C gives up its turn. Whatever it left running, such as the site's server on port 3100, is stopped first.
+- Don't copy `e2e/` to another port to get around the wait. Two runs at once slow each other down until tests hit their 60 second limit. `playwright.config.ts` refuses to start outside a turn, so run any other config that uses it through the same script: `node scripts/one-at-a-time.mjs npx playwright test --config <config>`.
+- "http://localhost:3100 is already used" means something that doesn't take turns has the port, such as a run in a worktree from before this existed. Wait for it to finish, then run again. Merging `main` into that worktree's branch adds the turns.
+
+`scripts/one-at-a-time.mjs` does this, and explains how at the top. On GitHub it does nothing, since each machine runs one thing.
 
 Add `--ui` to watch the tests run in Playwright's window, or `--headed` to see the browser.
 
@@ -129,7 +138,7 @@ These are the causes of the flaky failures seen on GitHub so far.
 `e2e/flows/` holds scripts that walk a whole user flow the way the tests do, and save a screenshot of every step, the emails included. `build-map.mjs` turns a run into one page: the screens in order, in a lane each for the host, the emails and the guest, with an arrow from each step to the next.
 
 ```bash
-npx playwright test --config e2e/flows/playwright.config.ts
+node scripts/one-at-a-time.mjs npx playwright test --config e2e/flows/playwright.config.ts
 ```
 
 ```bash
@@ -141,7 +150,7 @@ The screenshots, a `steps.json` and the page land in `test-results/flows/<flow>/
 - A flow is a file named `<flow>.flow.ts`, so the tests' own config never runs it. `event-hosting.flow.ts` (a host plans a birthday) and `baby-shower-guest.flow.ts` (a guest RSVPs, then reserves and buys a gift from the parents' registry) are the examples.
 - `flow.notes(...)` lists what the map leaves out and what was noticed along the way. Its `lanes` and `devices` rename the lanes when "Host" and "Guest" don't fit, as in the baby shower flow.
 - `flow.page(...)` saves the page, and `flow.email(...)` saves an email from Mailpit. Each takes a title and a note for the map. `after` and `via` say which step leads to this one and by which button or link.
-- Flows use the same local Supabase and port 3100 as the tests, so run one only when no test run is going.
+- Flows use the same local Supabase and port 3100 as the tests, so they take turns with them (see "One run at a time").
 
 ## Writing a test
 
