@@ -17,6 +17,7 @@ import {
   formatClock,
   formatDollars,
   likelyTotal,
+  shortName,
   sortByDue,
   sortSchedule,
   splitCosts,
@@ -167,7 +168,7 @@ function TheDay() {
           <li key={row.id} className="flex items-baseline gap-3">
             <span className="w-18 shrink-0 text-right text-tertiary tabular-nums">{formatClock(row.time)}</span>
             <span className="min-w-0 flex-1 text-primary">{row.label}</span>
-            {row.who && <span className="shrink-0 text-tertiary">{label(row.who).split(" ")[0]}</span>}
+            {row.who && <span className="max-w-2/5 shrink-0 truncate text-tertiary">{shortName(row.who, label(row.who))}</span>}
           </li>
         ))}
       </ul>

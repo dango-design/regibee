@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Popover } from "@/components/base/select/popover";
 import { Input } from "@/components/base/input/input";
 import { cx } from "@/lib/utils/cx";
-import { formatDollars, type PersonKey, type PlanSignupRow } from "@/lib/event-planning";
+import { formatDollars, shortName, type PersonKey, type PlanSignupRow } from "@/lib/event-planning";
 import { initialsFor } from "@/lib/initials";
 import { dueChoices, dueLabel, listLines } from "@/lib/plan-quick-add";
 import { signupGoes, usePlan } from "./shared";
@@ -555,7 +555,7 @@ export function CostChip({
         <>
           <CircleDollarSign aria-hidden="true" className="size-4 shrink-0" />
           {cost === null ? (estimate ? `About ${formatDollars(estimate)}` : "Cost") : formatDollars(cost)}
-          {cost !== null && paidBy && <span className="truncate font-normal text-tertiary">· {label(paidBy).split(" ")[0]}</span>}
+          {cost !== null && paidBy && <span className="truncate font-normal text-tertiary">· {shortName(paidBy, label(paidBy))}</span>}
         </>
       }
     >

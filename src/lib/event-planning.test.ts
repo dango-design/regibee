@@ -18,6 +18,7 @@ import {
   planOnDay,
   planRows,
   quoteTotal,
+  shortName,
   signupAsk,
   sortTodos,
   splitCosts,
@@ -333,4 +334,11 @@ test("something guests are asked for needs someone until enough sign up", () => 
   assert.equal(todoNeedsSomeone(asked, { ...row, names: ["Gail", "Oz"] }), false);
   assert.equal(todoNeedsSomeone({ ...asked, status: "done" }, row), false);
   assert.equal(supplyNeedsSomeone({ ...newSupply("Shade", "Canopy", A), askGuests: true }, [], row), true);
+});
+
+test("hosts and guests go by their first name, and a typed name stays whole", () => {
+  assert.equal(shortName(HOST, "Dorothy Gale"), "Dorothy");
+  assert.equal(shortName(GUEST, "Oz Diggs"), "Oz");
+  assert.equal(shortName("Dorothy, Taylor", "Dorothy, Taylor"), "Dorothy, Taylor");
+  assert.equal(shortName("The Smiths", "The Smiths"), "The Smiths");
 });

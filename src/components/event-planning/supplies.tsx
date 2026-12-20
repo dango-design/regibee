@@ -19,6 +19,7 @@ import {
   openTodosFor,
   quoteTotal,
   rentedSupplies,
+  shortName,
   sourceLabel,
   suppliedBy,
   supplyGroups,
@@ -243,7 +244,7 @@ export function SupplyRow({ supply, actions, onOpen }: { supply: Supply; actions
   const details = [
     sourceLabel(supply.source),
     supply.cost
-      ? `${formatDollars(supply.cost)}${supply.paidBy ? `, ${supply.paidBy === me ? "you" : label(supply.paidBy).split(" ")[0]} paid` : ""}`
+      ? `${formatDollars(supply.cost)}${supply.paidBy ? `, ${supply.paidBy === me ? "you" : shortName(supply.paidBy, label(supply.paidBy))} paid` : ""}`
       : guess && `about ${formatDollars(supply.estimate!)}`,
     supply.note,
   ].filter(Boolean);
@@ -370,7 +371,7 @@ function OpenSupply({ supply, actions, onClose }: { supply: Supply; actions: Sup
                   {todo.label}
                   <span className="text-tertiary">
                     {todo.due && ` · ${dueLabel(todo.due, today)}`}
-                    {todo.who.length > 0 && ` · ${todo.who.map((key) => label(key).split(" ")[0]).join(", ")}`}
+                    {todo.who.length > 0 && ` · ${todo.who.map((key) => shortName(key, label(key))).join(", ")}`}
                   </span>
                 </span>
               </button>

@@ -37,6 +37,11 @@ export function isAccountKey(key: string): boolean {
   return /^(host|guest):/.test(key);
 }
 
+/** A host's or a guest's first name. What someone typed stays whole, since it may name two people, or "The Smiths". */
+export function shortName(key: PersonKey, name: string): string {
+  return isAccountKey(key) ? name.split(" ")[0] : name;
+}
+
 // ── Supplies ─────────────────────────────────────────────────
 
 /** Where a supply comes from. "place" is set by picking a place that has it. */
