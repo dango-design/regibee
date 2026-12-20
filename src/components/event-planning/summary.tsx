@@ -93,17 +93,20 @@ export function PlanSummary() {
 }
 
 /** A heading with a link to the whole list. The link stays live for a host who can't edit. */
-function Block({ title, all, to, children }: { title: string; all?: string; to: PlanSection; children: ReactNode }) {
+function Block({ title, all, to, aside, children }: { title: string; all?: string; to: PlanSection; /** Another link beside "See all". */ aside?: ReactNode; children: ReactNode }) {
   const { go, canEdit } = usePlan();
   return (
     <section aria-label={title} className="flex flex-col gap-2">
       <div className="flex min-h-6 items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-primary">{title}</h2>
-        {all && (
-          <button type="button" onClick={() => go(to)} className={TEXT_BUTTON}>
-            {all}
-          </button>
-        )}
+        <span className="flex items-center gap-4">
+          {aside}
+          {all && (
+            <button type="button" onClick={() => go(to)} className={TEXT_BUTTON}>
+              {all}
+            </button>
+          )}
+        </span>
       </div>
       <ReadOnly on={!canEdit}>{children}</ReadOnly>
     </section>
@@ -157,11 +160,20 @@ function StillToGet() {
 }
 
 function TheDay() {
-  const { plan, me, filter, label } = usePlan();
+  const { plan, me, filter, label, go } = usePlan();
   const rows = sortSchedule(plan.schedule).filter((row) => (filter === "mine" ? row.who === me : filter === "open" ? !row.who : true));
   if (rows.length === 0) return null;
   return (
-    <Block title="The day" to="schedule" all="See all">
+    <Block
+      title="The day"
+      to="schedule"
+      all="See all"
+      aside={
+        <button type="button" onClick={() => go("sheet")} className={TEXT_BUTTON}>
+          Day-of sheet
+        </button>
+      }
+    >
       <ul aria-label="The day" className="flex flex-col gap-1.5 rounded-xl border border-secondary bg-primary px-4 py-3 text-sm">
         {rows.map((row) => (
           <li key={row.id} className="flex items-baseline gap-3">
@@ -274,7 +286,7 @@ function Notes() {
           update((p) => ({
             ...p,
             // A long one keeps all its words: the title only holds 100.
-            notes: [...p.notes, { id: newId(), title: text.slice(0, 100), body: text.length > 100 ? text : "", key: null }],
+            notes: [...p.notes, { id: newId(), title: text.slice(0, 100), body: text.length > 100 ? text : "", onSheet: false, key: null }],
           }))
         }
       />

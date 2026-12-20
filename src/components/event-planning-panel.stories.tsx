@@ -29,6 +29,7 @@ const meta: Meta<typeof EventPlanningPanel> = {
     today: "2026-11-02",
     eventDate: "2027-01-09",
     signupRows: [],
+    eventWhen: "Saturday, January 9, 2027",
     eventPlace: { name: "Remi & Max's house", address: null },
     onPutPlace: () => {},
     sceneInUse: null,
@@ -40,11 +41,11 @@ export default meta;
 type Story = StoryObj<typeof EventPlanningPanel>;
 
 export const Birthday: Story = {
-  args: { startTime: "19:00", readySetup: { eventType: "birthday", title: "Max Turns 30", facts, minutes: 180 } },
+  args: { eventName: "Max Turns 30", startTime: "19:00", readySetup: { eventType: "birthday", title: "Max Turns 30", facts, minutes: 180 } },
 };
 
 // The title says the age, so the plan is for that age: shorter, with parents
 // staying, and no food that could choke a small child.
 export const KidsBirthday: Story = {
-  args: { startTime: "10:30", readySetup: { eventType: "kids_birthday", title: "Ada's 4th Birthday", facts, minutes: null } },
+  args: { eventName: "Ada's 4th Birthday", startTime: "10:30", readySetup: { eventType: "kids_birthday", title: "Ada's 4th Birthday", facts, minutes: null } },
 };

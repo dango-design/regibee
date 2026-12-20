@@ -4,7 +4,7 @@
 // it and the supplies it uses, down a line. Only hosts see it.
 
 import { useEffect, useState } from "react";
-import { Clock, Sparkles, Trash2 } from "lucide-react";
+import { Clock, Printer, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/lib/utils/cx";
 import { USUAL_START, formatClock, newTime, sortSchedule, type ScheduleRow } from "@/lib/event-planning";
@@ -15,7 +15,7 @@ import { SectionTop, newId, usePlan } from "./shared";
 import { SuppliesChip } from "./todos";
 
 export function PlanSchedule() {
-  const { plan, update, askRemove, ready, startTime, opened, clearOpened, canEdit } = usePlan();
+  const { plan, update, askRemove, ready, startTime, opened, clearOpened, canEdit, go } = usePlan();
   const [open, setOpen] = useState<string | null>(null);
   const shown = sortSchedule(plan.schedule);
   const patch = (id: string, change: Partial<ScheduleRow>) => update((p) => ({ ...p, schedule: p.schedule.map((r) => (r.id === id ? { ...r, ...change } : r)) }));
@@ -36,6 +36,14 @@ export function PlanSchedule() {
         title="Schedule"
         sub={!startTime && plan.schedule.some((r) => r.fromStart !== null) ? `The event has no start time yet, so this starts at ${formatClock(USUAL_START)}.` : undefined}
       >
+        {shown.length > 0 && (
+          <Button variant="outline" onClick={() => go("sheet")}>
+            <span className="inline-flex items-center gap-1.5">
+              <Printer className="size-4" />
+              Day-of sheet
+            </span>
+          </Button>
+        )}
         {ready && (
           <Button variant="outline" onClick={ready.openActivities}>
             <span className="inline-flex items-center gap-1.5">

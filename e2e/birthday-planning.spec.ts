@@ -87,6 +87,43 @@ test("a kid's birthday starts with a plan for the age in its title, and changes 
   await expect.poll(async () => (await planRows(event.id)).filter((row) => row.data.key === "activity.favors").map((row) => row.data.quantity)).toEqual([20]);
 });
 
+test("a kid's birthday prints a day-of sheet on one page, with every note on it and everything handed out", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const event = await createBirthday(host.id, "kids_birthday", "Ada's 4th Birthday");
+  await signIn(page, host);
+  const setup = await openPlan(page, event.id);
+  // Outdoors with gifts opened has the longest schedule and the most notes.
+  await setup.getByRole("button", { name: "Yard or park" }).click();
+  await setup.getByRole("radio", { name: "At the party" }).click();
+  await setup.getByRole("button", { name: "Use this plan" }).click();
+  await expect.poll(() => planRows(event.id).then((rows) => rows.length)).toBeGreaterThan(40);
+  const people = ["Alex Kim", "Dorothy Gale", "Oz Diggs"];
+  const rows = await planRows(event.id);
+  await Promise.all(
+    rows
+      .filter((row) => row.kind === "supply" || row.kind === "note")
+      .map((row, i) =>
+        db
+          .from("event_plan_rows")
+          .update({ data: row.kind === "note" ? { ...row.data, onSheet: true } : { ...row.data, who: people[i % people.length] } })
+          .eq("id", row.id)
+          .then(({ error }) => expect(error).toBeNull()),
+      ),
+  );
+
+  await page.goto(`/dashboard/events/${event.id}?tab=planning&part=sheet`);
+  const sheet = page.getByRole("article", { name: /^Day-of sheet for/ });
+  await expect(sheet.getByRole("region", { name: "Schedule" }).getByRole("listitem")).toHaveCount(rows.filter((row) => row.kind === "time").length);
+  await expect(sheet.getByRole("listitem").filter({ hasText: "Guests arrive" })).toContainText("2:00 PM");
+  await expect(sheet).toContainText("Keeping little ones safe");
+  await expect(sheet).toContainText("Goody bags (10)");
+  await expect(sheet).not.toContainText("$");
+  for (const format of ["Letter", "A4"]) {
+    const pdf = (await page.pdf({ format })).toString("latin1");
+    expect(pdf.match(/\/Type\s*\/Page\b/g), format).toHaveLength(1);
+  }
+});
+
 test("an adult's birthday plan can be used as it is, and a new type of event gets its own", async ({ page, browser }) => {
   const host = await createAccount("Hal Host");
   const event = await createBirthday(host.id, "birthday", "Max Turns 30");

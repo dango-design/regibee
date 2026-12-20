@@ -20,7 +20,7 @@ paths:
 
 ## The Planning tab
 
-- Hosts plan the party on the event's Planning tab: a summary, to-dos, supplies with rental quotes, the day's schedule and costs. The places they're considering and the theme, with its board of pictures and links, open from the Summary, since each is decided once. The rules and their tests are in `src/lib/event-planning.ts`, which has no imports. The tab is `EventPlanningPanel` (`src/components/event-planning-panel.tsx`), with a file per part in `src/components/event-planning`. `EventPlanning` (`src/components/event-planning.tsx`) puts it on the real page.
+- Hosts plan the party on the event's Planning tab: a summary, to-dos, supplies with rental quotes, the day's schedule and costs. The places they're considering and the theme, with its board of pictures and links, open from the Summary, since each is decided once. The day-of sheet opens from the Schedule (`OPENS_FROM`). The rules and their tests are in `src/lib/event-planning.ts`, which has no imports. The tab is `EventPlanningPanel` (`src/components/event-planning-panel.tsx`), with a file per part in `src/components/event-planning`. `EventPlanning` (`src/components/event-planning.tsx`) puts it on the real page.
 - Only hosts ever see a plan, and guests see none of it: not the theme, the schedule or the costs. Only the host's page loader reads it (`buildEventPage`, through `getSavedPlan` and `loadEventPlan` in `src/lib/event-planning-server.ts`). A loader for guests must never read `event_plans` or `event_plan_rows`. Showing the theme or the schedule on the invitation would be a new choice for hosts, off until they turn it on.
 - Every host sees the tab. Changing the plan takes a host who can edit the event, like the sign-up sheet, which a plan can add rows to (`requireHost` in `src/lib/actions/event-planning.ts`, checked by `src/lib/event-host-roles.test.ts`). Anyone else, and the support team, gets the parts with nothing to click (`ReadOnly`). The row of parts and the Summary's links to them stay live. The Summary shuts off the rest itself, with `canEdit`.
 - The tab shows once a host starts a plan, with "Start planning" on the Overview (`PlanStarter`) or the "Planning tab" switch on Settings (`PlanningRow` in `src/components/event-settings-panel.tsx`). Both call `showPlanningTab`. An event with a ready-made plan has a card for it on its Overview in place of "Start planning" (`ReadyPlanCard`), until the day has passed. The phone app has no Planning tab yet, so its Settings has no switch.
@@ -39,6 +39,18 @@ paths:
 - A to-do that's ticked stays for a moment, then moves under Done (`useSettling`). Ticking one that covers supplies offers to mark them as got, in a toast.
 - A supply nobody brings shows whoever has an open to-do for it (`suppliedBy`), and doesn't count as having no one.
 - An empty list offers a few things most parties have, each added with one tap. An event with a ready-made plan offers that first.
+
+## The day-of sheet
+
+- One page for whoever helps on the day, who may be no host and have no account (`PlanDaySheet` in `src/components/event-planning/day-sheet.tsx`, at `?part=sheet`). It opens from the Schedule, and from "The day" on the Summary, once there's a time on the schedule.
+- A host hands it out: Print, or Share on a phone, which is "Copy as text" on a computer. It has no page of its own, and the text has no link in it. Don't add a public link: guests must never see the plan.
+- What's on it is worked out in `src/lib/event-planning-sheet.ts` (`daySheet`, `daySheetText`): the schedule with who runs each time, what each person brings, what they do that day, the place with its address, and the notes a host picked. Never add money to it: no cost, estimate, quote or who paid. Notes on a supply or a to-do stay off too, since hosts write prices there.
+- It names everyone in full, the host who prints it too. Use `nameOf`, not `label`, which says "Me".
+- Someone brings a supply when it's down to them, when they signed up for it, or when they have a to-do to get it, ticked or not. A to-do is on the sheet when it's open, and due that day or has no date.
+- Supplies still to get that nobody has aren't on it. A line above the sheet, which doesn't print, says how many.
+- The place is the invitation's, since guests go there. The plan's picked place shows only while the invitation has none.
+- A note is picked with a chip above the sheet and saved on the note (`onSheet`), off until a host turns it on. A host who can't edit prints the notes the others picked. The support team sees the sheet with Print and Copy shut off (`canShare`).
+- Printing hides the rest of the page with a `<style>` that's there only while the sheet is open (`PRINT_ONLY_THE_SHEET`). Its sizes are in `em`, and a long sheet prints in smaller type (`isFull`). A shower with 15 times, every supply handed out and every note picked fits one page, on Letter and A4. 30 times with all of that takes two.
 
 ## The ready-made plan
 

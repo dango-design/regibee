@@ -36,6 +36,7 @@ import {
   planRows,
   type EventPlan,
 } from "./event-planning.ts";
+import { daySheet, daySheetText } from "./event-planning-sheet.ts";
 import { sceneForTheme } from "./event-plan-scene.ts";
 import { eventScene } from "./event-scenes.ts";
 import { activitiesOn, activityPlan, withReadyPlan, type ReadyChoices, type ReadyPlan, type ReadyPlanKind } from "./ready-plan.ts";
@@ -320,6 +321,23 @@ test("one activity goes on a plan that wasn't made from choices, even one that t
   assert.deepEqual([simon.supplies, simon.todos, simon.groups], [[], [], []]);
   assert.deepEqual(activitiesOn(simon, KIDS_ACTIVITIES), ["simon"]);
   assert.equal(add("hunt").todos[0].supplyIds.length, 1);
+});
+
+test("the day-of sheet has a birthday's whole schedule and the notes a host picked, and no money", () => {
+  for (const ready of [use(BIRTHDAY, emptyPlan(), usual), use(KIDS_BIRTHDAY, emptyPlan(), usualKids)]) {
+    const planned = planOnDay(ready, "2027-03-06", "14:00");
+    const plan: EventPlan = {
+      ...planned,
+      supplies: planned.supplies.map((s) => ({ ...s, who: "Oz" })),
+      notes: planned.notes.map((n) => ({ ...n, onSheet: n.key === "note.allergies" })),
+    };
+    const sheet = daySheet({ plan, title: "Party", when: null, eventDate: "2027-03-06", eventPlace: { name: "Home", address: null }, signupRows: [], nameOf: (key) => key });
+    assert.equal(sheet.times.length, plan.schedule.length);
+    assert.ok(sheet.times.some((row) => row.time === "2:00 PM" && /^(Guests|Kids) arrive/.test(row.label)));
+    assert.deepEqual(sheet.notes.map((n) => n.title), ["Allergies"]);
+    assert.equal(sheet.people[0].brings.length, plan.supplies.length);
+    assert.doesNotMatch(daySheetText(sheet), /\$|\bcost|price|about \d/i);
+  }
 });
 
 test("each theme with a scene is the one the Theme part offers", () => {

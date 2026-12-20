@@ -19,7 +19,7 @@ import { putSceneOnInvitation, saveEventPlan, showPlanningTab } from "@/lib/acti
 import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import { eventDesign } from "@/lib/event-design";
 import { guestKey, headcount, hostKey, type EventPlanPage, type PlanChange, type VenueOption } from "@/lib/event-planning";
-import type { EventDetails, EventGuest } from "@/lib/events";
+import { formatEventDate, formatEventTime, type EventDetails, type EventGuest } from "@/lib/events";
 import { readyPlanFor } from "@/lib/ready-plans";
 import { storedQuestions } from "@/lib/rsvp-questions";
 import { removalNotice, type HostSignupRow } from "@/lib/signups";
@@ -27,6 +27,11 @@ import { uploadEventImage } from "@/lib/upload-event-image";
 
 /** Today's date where the host is, YYYY-MM-DD. */
 const localToday = () => new Date().toLocaleDateString("en-CA");
+
+/** "Saturday, May 2, 2026 · 2 – 5 PM PDT", or null with no date yet. */
+export function eventWhen(event: Pick<EventDetails, "event_date" | "start_time" | "end_time" | "time_zone">): string | null {
+  return event.event_date ? [formatEventDate(event.event_date), formatEventTime(event)].filter(Boolean).join(" · ") : null;
+}
 
 /** What the event's ready-made plan goes by, or null for a kind of event without one. */
 export function readyPlanSetup(
@@ -61,6 +66,7 @@ export function EventPlanning({
   signupRows,
   hasRegistry,
   canEdit,
+  canShare,
   today: fixedToday,
 }: {
   event: EventDetails;
@@ -73,6 +79,8 @@ export function EventPlanning({
   hasRegistry: boolean;
   /** False for a host who can't edit the event, and for the support team. */
   canEdit: boolean;
+  /** False for the support team. */
+  canShare: boolean;
   /** Stories pass a fixed date. */
   today?: string;
 }) {
@@ -149,6 +157,9 @@ export function EventPlanning({
       eventDate={shownEvent.event_date}
       startTime={shownEvent.start_time ? shownEvent.start_time.slice(0, 5) : null}
       signupRows={rows}
+      eventName={shownEvent.title}
+      eventWhen={eventWhen(shownEvent)}
+      canShare={canShare}
       readySetup={readySetup}
       eventPlace={eventPlace}
       onPutPlace={putPlace}

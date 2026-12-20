@@ -1,0 +1,124 @@
+// The day-of sheet: one page from the hosts' plan (src/lib/event-planning.ts)
+// for whoever helps on the day, who may be no host and have no account. A host
+// prints it or sends it as plain text. It has no page or link of its own.
+//
+// It names the schedule and who runs each time, what each person brings or
+// does that day, the place, and the notes a host picked. It never carries
+// money: no cost, estimate, quote or who paid. Notes on a supply or a to-do
+// stay off too, since hosts write prices in them.
+//
+// Only shared files here, so tests can use it.
+
+import { formatClock, sortSchedule, supplyNeedsSomeone, type EventPlan, type PersonKey, type PlanSignupRow, type Supply, type Todo } from "./event-planning.ts";
+
+export interface DaySheet {
+  title: string;
+  /** "Saturday, May 2, 2026 · 2 – 5 PM PDT", or null with no date yet. */
+  when: string | null;
+  place: { name: string; address: string[] } | null;
+  times: { id: string; time: string; label: string; who: string | null }[];
+  people: { name: string; brings: string[]; does: string[] }[];
+  notes: { id: string; title: string; body: string }[];
+  /** Supplies still to get that nobody has, which the sheet leaves out. */
+  leftOut: number;
+}
+
+export interface DaySheetInput {
+  /** The plan from `usePlan()`, with its dates and times worked out. */
+  plan: EventPlan;
+  title: string;
+  when: string | null;
+  /** The party's date, YYYY-MM-DD. */
+  eventDate: string | null;
+  /** The place on the invitation. */
+  eventPlace: { name: string | null; address: string | null };
+  signupRows: PlanSignupRow[];
+  /** A person's own name. Never "Me": someone else reads the sheet. */
+  nameOf: (key: PersonKey) => string;
+}
+
+/** Between the things one person has. Supplies have commas in their names, like "Tape, scissors and string". */
+export const LIST_DOT = " · ";
+
+const lines = (address: string | null) => (address ?? "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+
+/** The place guests were told. The plan's picked place stands in while the invitation has none. */
+function sheetPlace(plan: EventPlan, onInvitation: DaySheetInput["eventPlace"]): DaySheet["place"] {
+  const picked = plan.venues.find((v) => v.id === plan.pickedVenue);
+  const place = onInvitation.name || onInvitation.address || !picked ? onInvitation : picked;
+  const address = lines(place.address);
+  if (!place.name && address.length === 0) return null;
+  return place.name ? { name: place.name, address } : { name: address[0], address: address.slice(1) };
+}
+
+/** A to-do for the day itself: due that day, or with no date. One due before or after it isn't. */
+function isOnTheDay(todo: Todo, eventDate: string | null): boolean {
+  if (todo.timing) return todo.timing.daysBefore === 0;
+  return todo.due === null || todo.due === eventDate;
+}
+
+/** A to-do for after the party, like taking the chairs back. Whoever does it isn't the one who brings them. */
+function isAfter(todo: Todo, eventDate: string | null): boolean {
+  if (todo.timing) return todo.timing.daysBefore < 0;
+  return todo.due !== null && eventDate !== null && todo.due > eventDate;
+}
+
+const counted = (supply: Supply) => (supply.quantity !== null && supply.quantity > 1 ? `${supply.label} (${supply.quantity})` : supply.label);
+
+export function daySheet({ plan, title, when, eventDate, eventPlace, signupRows, nameOf }: DaySheetInput): DaySheet {
+  const people = new Map<string, { brings: string[]; does: string[] }>();
+  const add = (names: string[], part: "brings" | "does", what: string) => {
+    for (const name of new Set(names)) {
+      const person = people.get(name) ?? { brings: [], does: [] };
+      person[part].push(what);
+      people.set(name, person);
+    }
+  };
+  const signupFor = (item: Supply | Todo) => (item.askGuests ? signupRows.find((row) => row.id === item.signupItemId) : undefined);
+
+  let leftOut = 0;
+  for (const supply of plan.supplies) {
+    if (supply.source === "place") continue;
+    const signup = signupFor(supply);
+    // Someone who bought it still has to bring it, so a to-do counts once it's done too.
+    const doing = plan.todos.filter((t) => t.supplyIds.includes(supply.id) && !isAfter(t, eventDate)).flatMap((t) => t.who);
+    const names = signup ? signup.names : (supply.who ? [supply.who] : doing).map(nameOf);
+    // Guests see the sign-up row's own words, which already say how many when one guest brings them all.
+    add(names, "brings", signup ? signup.label : counted(supply));
+    if (names.length === 0 && supplyNeedsSomeone(supply, plan.todos, signup)) leftOut += 1;
+  }
+  for (const todo of plan.todos) {
+    if (todo.status === "done" || !isOnTheDay(todo, eventDate)) continue;
+    const signup = signupFor(todo);
+    add(signup ? signup.names : todo.who.map(nameOf), "does", todo.label);
+  }
+
+  return {
+    title,
+    when,
+    place: sheetPlace(plan, eventPlace),
+    times: sortSchedule(plan.schedule).map((row) => ({ id: row.id, time: formatClock(row.time), label: row.label, who: row.who ? nameOf(row.who) : null })),
+    people: [...people].map(([name, has]) => ({ name, ...has })).sort((a, b) => a.name.localeCompare(b.name)),
+    notes: plan.notes.filter((note) => note.onSheet).map(({ id, title: heading, body }) => ({ id, title: heading, body })),
+    leftOut,
+  };
+}
+
+/** The sheet as plain text, for a message. */
+export function daySheetText(sheet: DaySheet): string {
+  const blocks = [
+    [sheet.title, sheet.when, sheet.place?.name, sheet.place?.address.join(", ")],
+    sheet.times.length > 0 ? ["SCHEDULE", ...sheet.times.map((row) => `${row.time}: ${row.label}${row.who ? ` (${row.who})` : ""}`)] : [],
+    sheet.people.length > 0 ? ["WHO DOES WHAT"] : [],
+    ...sheet.people.map((person) => [
+      person.name,
+      person.brings.length > 0 && `Brings: ${person.brings.join(LIST_DOT)}`,
+      person.does.length > 0 && `To do: ${person.does.join(LIST_DOT)}`,
+    ]),
+    ...sheet.notes.map((note) => [note.title, note.body]),
+  ];
+  return blocks
+    .map((block) => block.filter(Boolean).join("\n"))
+    .filter(Boolean)
+    .join("\n\n");
+}

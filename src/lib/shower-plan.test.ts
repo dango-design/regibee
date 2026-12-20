@@ -174,7 +174,7 @@ test("using it again with the same choices changes nothing", () => {
 test("the hosts' own rows and theme stay", () => {
   const own = emptyPlan();
   own.theme = { name: "Bees", colors: ["#f9d94f"], note: "", pictures: [] };
-  own.notes = [{ id: newId(), title: "Parking", body: "On the street", key: null }];
+  own.notes = [{ id: newId(), title: "Parking", body: "On the street", onSheet: false, key: null }];
   const next = use(use(own, usual), { ...usual, theme: "ocean" });
   assert.equal(next.theme.name, "Bees");
   assert.deepEqual(next.theme.colors, ["#f9d94f"]);

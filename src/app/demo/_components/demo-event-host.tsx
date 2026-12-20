@@ -32,7 +32,7 @@ import { ExchangeManager, type ExchangeActions } from "@/components/exchange-man
 import { MessageGuestsDialog } from "@/components/guest-messages";
 import { MessageTimeline } from "@/components/message-timeline";
 import { SignupSheetManager, SignupSheetStarter, type SignupActions } from "@/components/signup-sheet-manager";
-import { readyPlanSetup } from "@/components/event-planning";
+import { eventWhen, readyPlanSetup } from "@/components/event-planning";
 import { EventPlanningPanel } from "@/components/event-planning-panel";
 import { emptyPlan, headcount, type EventPlan } from "@/lib/event-planning";
 import { demoPlan, demoPlanSignup } from "@/lib/demo-planning";
@@ -813,6 +813,8 @@ function HostPage({ event: saved, today, planning }: { event: DemoEvent; today: 
           needed: row.needed,
           names: row.claims.map((c) => c.name),
         }))}
+        eventName={event.title}
+        eventWhen={eventWhen(event)}
         readySetup={readyPlanSetup(event, guests, Boolean(registry))}
         eventPlace={{ name: event.location_name, address: event.location_address }}
         onPutPlace={(venue) => setEdits((current) => ({ ...current, location_name: venue.name, location_address: venue.address || null }))}
