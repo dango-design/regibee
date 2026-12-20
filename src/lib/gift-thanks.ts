@@ -27,17 +27,17 @@ export interface ThankableGift {
   buyer_email: string | null;
   /** A Secret Santa's gift: the managers don't know who gave it. */
   hide_giver?: boolean | null;
-  /** A manager typed the gift in. The giver never gave Regibee their address. */
-  recorded?: boolean;
 }
 
 /**
- * Whether a manager can thank the giver: for a gift that was given, by
- * someone who left their email. Not for a reservation, since it may still run
- * out, and not where the giver's email is one the managers shouldn't use.
+ * Whether a manager can thank the giver: for a gift that was given, with an
+ * email. Not for a reservation, since it may still run out, and not for a
+ * Secret Santa, whose name the managers don't know. A gift a manager marked
+ * counts when they typed the giver's email: the thank-you is the only email
+ * that person ever gets about it, and only when a manager sends one.
  */
 export function canThankGift(gift: ThankableGift): boolean {
-  return gift.status === "purchased" && Boolean(gift.buyer_email?.trim()) && !gift.hide_giver && !gift.recorded;
+  return gift.status === "purchased" && Boolean(gift.buyer_email?.trim()) && !gift.hide_giver;
 }
 
 /** The words as typed, cleaned up. Null sends only the heart. */

@@ -109,7 +109,7 @@ export default function MarkGiftedScreen() {
           autoCorrect={false}
           autoComplete="off"
           maxLength={RECORDED_GIFT_LIMITS.email}
-          hint="Regibee won't email them."
+          hint="Only emailed if you say thanks."
         />
         {left > 1 ? (
           <View style={{ gap: 6 }}>

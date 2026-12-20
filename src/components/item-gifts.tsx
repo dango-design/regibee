@@ -363,7 +363,7 @@ function EditGiftDialog({
                 autoComplete="off"
                 icon={Mail01}
                 maxLength={RECORDED_GIFT_LIMITS.email}
-                hint={gift.recorded ? "Regibee won't email them." : "Emails about this gift go here."}
+                hint={gift.recorded ? "Only emailed if you say thanks." : "Emails about this gift go here."}
               />
               {!detailsOnly && most > 1 && (
                 <QuantityField label="How many" max={most} value={form.quantity} onChange={(value) => set("quantity", value)} />

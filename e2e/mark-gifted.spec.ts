@@ -1,7 +1,8 @@
 // A list's manager marks any item as gifted and says who gave it
 // (src/lib/gifts.ts, 20261201082102_record_gifts.sql). It's saved as a gift,
 // so it counts like a guest's, and nobody is emailed about it, not even when
-// the item is deleted.
+// the item is deleted. Only a thank-you the owner sends reaches the giver
+// (e2e/gift-thanks.spec.ts).
 
 import { expect, test, type Page } from "./test";
 import { createAccount, createWishlist, db, signIn, uniqueEmail, waitForReact } from "./fixtures";
