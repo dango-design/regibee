@@ -136,7 +136,7 @@ function Choices({ kind, choices, set, over }: { kind: ReadyPlanKind; choices: R
                     ))}
                   </span>
                 )}
-                <span className={cx("truncate px-2.5 py-2 text-sm", on ? "font-semibold text-brand-secondary" : "text-secondary")}>{theme.name}</span>
+                <span className={cx("px-2.5 py-2 text-sm", on ? "font-semibold text-brand-secondary" : "text-secondary")}>{theme.name}</span>
               </button>
             );
           })}

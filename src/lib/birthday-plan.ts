@@ -376,7 +376,7 @@ export const KIDS_THEMES: ReadyTheme[] = [
   },
   {
     id: "simple",
-    name: "Just their favorite colors",
+    name: "Favorite colors",
     scene: null,
     colors: ["#93c4e8", "#f6cf6b", "#ff9f8a", "#a0e4d4"],
     shades: "Any colors they like",
