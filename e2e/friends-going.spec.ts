@@ -111,10 +111,17 @@ test("a signed-in guest sees which of their friends are going", async ({ page, b
     { name: "Oz D", photoUrl: null },
   ]);
 
-  // The plain event link shows only counts, so no names.
+  // Signed in, the plain event link opens Vera's own invitation, line and all.
   await page.goto(`/e/${event.slug}`);
-  await expect(page.getByRole("heading", { name: "Guest list" })).toBeVisible();
-  await expect(friendsLine(page)).toHaveCount(0);
+  await expect(friendsLine(page)).toHaveText("Glinda G and Oz D are going");
+
+  // Signed out, it shows only counts, so no names and no line.
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto(`/e/${event.slug}`);
+  await expect(visitor.getByRole("heading", { name: "Guest list" })).toBeVisible();
+  await expect(visitor.getByText("Glinda G")).toHaveCount(0);
+  await expect(friendsLine(visitor)).toHaveCount(0);
+  await visitor.context().close();
 
   // Wes is going too, and has no friends there.
   const wesPage = await (await browser.newContext()).newPage();
