@@ -10,6 +10,16 @@ const supabase = localSupabase();
 // Set by GitHub Actions (.github/workflows/e2e.yml).
 const onCI = !!process.env.CI;
 
+// Test runs on one computer take turns (scripts/one-at-a-time.mjs). A run that
+// skips that, or a copy of this folder on another port, slows every run down
+// until tests time out.
+if (!onCI && !process.env.ONE_AT_A_TIME_TURN) {
+  throw new Error(
+    "Run the tests with: npm run test:e2e -- <files>\n" +
+      "For another config: node scripts/one-at-a-time.mjs npx playwright test --config <config>",
+  );
+}
+
 export default defineConfig({
   testDir: ".",
   // Each test makes its own accounts and lists, so the tests in one file can
