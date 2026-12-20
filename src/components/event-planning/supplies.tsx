@@ -1,100 +1,130 @@
 "use client";
 
-// The supplies on the Planning tab: the things the party needs, where
-// each comes from and who brings it. A supply shows the to-dos still open for
-// it. Under the list, rental companies' prices for the rented ones.
+// The supplies on the Planning tab: the things the party needs, under
+// headings the hosts choose. Ticking one means it's got. Opening a row shows
+// where it comes from, who brings it and what it cost. Beside the list, rental
+// companies' prices, once something is rented.
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ExternalLink, ListTodo, Pencil, Sparkles, Trash2, Users } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ExternalLink, FolderInput, ListTodo, Plus, Sparkles, Store, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RowActionsMenu } from "@/components/row-actions-menu";
-import { SegmentedControl } from "@/components/segmented-control";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
-import { Input } from "@/components/base/input/input";
-import { TextArea } from "@/components/base/textarea/textarea";
 import { cx } from "@/lib/utils/cx";
 import {
   SUPPLY_SOURCES,
   formatDollars,
-  formatPlanDate,
   newSupply,
   newTodo,
   openTodosFor,
   quoteTotal,
   rentedSupplies,
+  shortName,
   sourceLabel,
+  suppliedBy,
   supplyGroups,
+  supplyNeedsSomeone,
   type RentalQuote,
   type Supply,
 } from "@/lib/event-planning";
-import {
-  AddLine,
-  Card,
-  GuestsBadge,
-  HeadcountNotice,
-  HostPicker,
-  LIST_FILTERS,
-  PeoplePicker,
-  Person,
-  SectionTop,
-  newId,
-  signupFor,
-  signupGoes,
-  usePlan,
-  type ListFilter,
-} from "./shared";
+import { SUPPLY_SUGGESTIONS, dueLabel, notYet, readSupply } from "@/lib/plan-quick-add";
+import { AskGuestsChip, ChipPopover, CostChip, CountChip, LineField, NoteField, Option, PersonChip, QuickAdd, Suggestions, chip, useStopAsking } from "./controls";
+import { EmptyList, LIST, OpenRow, ROW_BUTTON, ROW_OPEN, Row } from "./rows";
+import { Card, GuestsBadge, HeadcountNotice, SectionTop, WhoseFilter, newId, signupFor, signupGoes, usePlan, type ListFilter } from "./shared";
+
+const EMPTY_TEXT: Record<ListFilter, string> = {
+  all: "No supplies yet.",
+  mine: "You aren't bringing anything yet.",
+  open: "Everything has someone.",
+};
+
+/** The supplies the filter shows. */
+export function useShownSupplies(): Supply[] {
+  const { plan, me, filter, signupRows } = usePlan();
+  return plan.supplies.filter((supply) =>
+    filter === "mine" ? supply.who === me : filter === "open" ? supplyNeedsSomeone(supply, plan.todos, signupFor(supply, signupRows)) : true,
+  );
+}
+
+/** Changes to one supply. */
+export function useSupplies() {
+  const { plan, update, askRemove, signupRows, go } = usePlan();
+  const stopAsking = useStopAsking();
+  const patch = (id: string, change: Partial<Supply>) => update((p) => ({ ...p, supplies: p.supplies.map((s) => (s.id === id ? { ...s, ...change } : s)) }));
+  return {
+    patch,
+    ask: (supply: Supply, asking: boolean) =>
+      asking
+        ? patch(supply.id, { askGuests: true, who: null })
+        : stopAsking(supply.label, signupFor(supply, signupRows), () => patch(supply.id, { askGuests: false })),
+    addTodo: (supply: Supply) => {
+      const verb = supply.source === "rent" ? "Book" : supply.source === "borrow" ? "Pick up" : "Get";
+      const todo = { ...newTodo(`${verb} the ${supply.label.toLowerCase()}`, newId()), supplyIds: [supply.id] };
+      update((p) => ({ ...p, todos: [...p.todos, todo] }));
+      go("todos", todo.id);
+    },
+    remove: (supply: Supply) =>
+      askRemove({
+        title: `Remove "${supply.label}"?`,
+        description: signupGoes(signupFor(supply, signupRows), supply.askGuests) || "It comes off the supplies, and off any to-do that covers it.",
+        // Rows that named it are left as they are: the plan drops a link to a supply that's gone when it's read.
+        onConfirm: () =>
+          update((p) => ({
+            ...p,
+            supplies: p.supplies.filter((s) => s.id !== supply.id),
+            // A section stays after its last supply goes, until the host removes it.
+            groups: supplyGroups(p),
+          })),
+      }),
+    // The section it left stays too.
+    move: (supply: Supply, group: string) => update((p) => ({ ...p, groups: supplyGroups(p), supplies: p.supplies.map((s) => (s.id === supply.id ? { ...s, group } : s)) })),
+    groups: supplyGroups(plan),
+  };
+}
+
+export type SupplyActions = ReturnType<typeof useSupplies>;
+
+function SupplySuggestions() {
+  const { plan, update, count } = usePlan();
+  return (
+    <Suggestions
+      label="Supplies to add"
+      items={notYet(SUPPLY_SUGGESTIONS, plan.supplies).map((s) => s.label)}
+      onAdd={(item) => {
+        const found = SUPPLY_SUGGESTIONS.find((s) => s.label === item)!;
+        const each = found.perGuest && count.coming > 0;
+        update((p) => ({ ...p, supplies: [...p.supplies, { ...newSupply(found.group, item, newId()), ...(each && { quantity: count.coming, perGuest: true }) }] }));
+      }}
+    />
+  );
+}
 
 export function PlanSupplies() {
-  const { plan, update, me, signupRows, askRemove, ready, go, opened, clearOpened } = usePlan();
-  const [filter, setFilter] = useState<ListFilter>("all");
-  const [editing, setEditing] = useState<string | null>(null);
-  const allGroups = supplyGroups(plan);
+  const { plan, update, askRemove, ready, opened, clearOpened, filter, me, canEdit } = usePlan();
+  const actions = useSupplies();
+  const [open, setOpen] = useState<string | null>(null);
+  const [naming, setNaming] = useState(false);
 
-  // A link from a to-do opens its supply.
+  // A link from a to-do or the Summary opens its supply.
   useEffect(() => {
     if (!opened || !plan.supplies.some((s) => s.id === opened)) return;
-    setEditing(opened);
+    setOpen(opened);
     clearOpened();
   }, [opened, plan.supplies, clearOpened]);
 
-  const needsSomeone = (supply: Supply) => {
-    if (supply.got || supply.source === "place") return false;
-    const row = signupFor(supply, signupRows);
-    return row ? row.names.length < row.needed : !supply.who;
-  };
-  const shown = (supply: Supply) => (filter === "mine" ? supply.who === me : filter === "open" ? needsSomeone(supply) : true);
+  const shown = useShownSupplies();
   const got = plan.supplies.filter((s) => s.got).length;
+  const quoting = rentedSupplies(plan.supplies).length > 0 || plan.quotes.length > 0;
 
-  // The server keeps the sign-up sheet's row in step with the supply.
-  const save = (next: Supply) => {
-    const apply = () => {
-      update((p) => ({ ...p, supplies: p.supplies.map((s) => (s.id === next.id ? next : s)) }));
-      setEditing(null);
-    };
-    const before = plan.supplies.find((s) => s.id === next.id);
-    const signup = before && signupFor(before, signupRows);
-    // Taking it off the sheet emails the guests who signed up, so ask first.
-    if (signup && signup.names.length > 0 && !next.askGuests) {
-      askRemove({
-        title: `Stop asking guests for "${next.label}"?`,
-        description: signupGoes(signup, true),
-        confirmLabel: "Stop asking",
-        onConfirm: apply,
-      });
-    } else apply();
-  };
-
-  const addTodoFor = (supply: Supply) => {
-    const id = newId();
-    const verb = supply.source === "rent" ? "Book" : supply.source === "borrow" ? "Pick up" : "Get";
-    update((p) => ({ ...p, todos: [...p.todos, { ...newTodo(`${verb} the ${supply.label.toLowerCase()}`, id), supplyIds: [supply.id] }] }));
-    go("todos", id);
+  const add = (group: string, text: string, plain: boolean) => {
+    const typed = plain ? { label: text, quantity: null, cost: null } : readSupply(text);
+    update((p) => ({ ...p, supplies: [...p.supplies, { ...newSupply(group, typed.label, newId()), quantity: typed.quantity, cost: typed.cost, who: filter === "mine" ? me : null }] }));
   };
 
   return (
     <section aria-label="Supplies" className="flex flex-col gap-5">
-      <SectionTop title="Supplies" sub={`${got} of ${plan.supplies.length} got`}>
-        <SegmentedControl label="Show" hideLabel className="w-full sm:w-80" options={LIST_FILTERS} value={filter} onChange={setFilter} />
+      <SectionTop title="Supplies" sub={plan.supplies.length > 0 ? `${got} of ${plan.supplies.length} got` : undefined}>
+        {plan.supplies.length > 0 && <WhoseFilter />}
         {ready && (
           <Button variant="outline" onClick={ready.openActivities}>
             <span className="inline-flex items-center gap-1.5">
@@ -106,15 +136,19 @@ export function PlanSupplies() {
       </SectionTop>
       <HeadcountNotice />
 
-      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_24rem]">
-        <div className="flex min-w-0 flex-col gap-5">
-          {allGroups.map((group) => {
-            const rows = plan.supplies.filter((s) => s.group === group && shown(s));
+      <div className={cx("grid items-start gap-8", quoting ? "lg:grid-cols-[minmax(0,1fr)_24rem]" : "max-w-3xl")}>
+        <div className="flex min-w-0 flex-col gap-6">
+          {actions.groups.map((group) => {
+            const rows = shown.filter((s) => s.group === group);
             if (filter !== "all" && rows.length === 0) return null;
+            const left = rows.filter((s) => !s.got).length;
             return (
               <div key={group} className="flex flex-col gap-2">
-                <div className="flex min-h-8 items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-secondary">{group}</h3>
+                <div className="flex min-h-6 items-center justify-between gap-2">
+                  <h3 className="flex items-baseline gap-2 text-sm font-semibold text-secondary">
+                    {group}
+                    {rows.length > 0 && <span className="font-normal text-tertiary">{left === 0 ? "All got" : `${left} to get`}</span>}
+                  </h3>
                   {/* A section with supplies goes when its last one does. An empty one is only in the list of sections. */}
                   {filter === "all" && rows.length === 0 && (
                     <RowActionsMenu
@@ -130,44 +164,17 @@ export function PlanSupplies() {
                     />
                   )}
                 </div>
-                <ul className="flex flex-col divide-y divide-secondary rounded-xl border border-secondary bg-primary">
+                <ul aria-label={group} className={LIST}>
                   {rows.map((supply) =>
-                    editing === supply.id ? (
-                      <li key={supply.id} className="p-3 sm:p-4">
-                        <SupplyEditor supply={supply} onSave={save} onCancel={() => setEditing(null)} />
-                      </li>
+                    open === supply.id ? (
+                      <OpenSupply key={supply.id} supply={supply} actions={actions} onClose={() => setOpen(null)} />
                     ) : (
-                      <SupplyRow
-                        key={supply.id}
-                        supply={supply}
-                        onGot={(next) => update((p) => ({ ...p, supplies: p.supplies.map((s) => (s.id === supply.id ? { ...s, got: next } : s)) }))}
-                        onEdit={() => setEditing(supply.id)}
-                        onAddTodo={() => addTodoFor(supply)}
-                        onAskGuests={() => save({ ...supply, askGuests: !supply.askGuests, who: supply.askGuests ? supply.who : null })}
-                        onRemove={() =>
-                          askRemove({
-                            title: `Remove "${supply.label}"?`,
-                            description:
-                              signupGoes(signupFor(supply, signupRows), supply.askGuests) || "It comes off the supplies, and off any to-do that covers it.",
-                            // Rows that named it are left as they are: the plan drops a link to a supply that's gone when it's read.
-                            onConfirm: () =>
-                              update((p) => ({
-                                ...p,
-                                supplies: p.supplies.filter((s) => s.id !== supply.id),
-                                // A section stays after its last supply goes, until the host removes it.
-                                groups: supplyGroups(p),
-                              })),
-                          })
-                        }
-                      />
+                      <SupplyRow key={supply.id} supply={supply} actions={actions} onOpen={() => setOpen(supply.id)} />
                     ),
                   )}
-                  {filter === "all" && (
-                    <li className="p-2">
-                      <AddLine
-                        placeholder={`Add to ${group}`}
-                        onAdd={(label) => update((p) => ({ ...p, supplies: [...p.supplies, newSupply(group, label, newId())] }))}
-                      />
+                  {filter !== "open" && (
+                    <li>
+                      <QuickAdd label={`Add to ${group}`} hint="12 plates" read={supplyParts} onAdd={(text, plain) => add(group, text, plain)} />
                     </li>
                   )}
                 </ul>
@@ -175,195 +182,236 @@ export function PlanSupplies() {
             );
           })}
 
-          {filter !== "all" && plan.supplies.filter(shown).length === 0 && (
-            <p className="rounded-xl border border-dashed border-secondary p-6 text-center text-sm text-tertiary">
-              {filter === "mine" ? "You aren't bringing anything yet." : "Everything has someone."}
-            </p>
+          {shown.length === 0 && (filter !== "all" || actions.groups.length === 0) && (
+            <EmptyList text={EMPTY_TEXT[filter]}>{filter === "all" && canEdit && <SupplySuggestions />}</EmptyList>
           )}
 
-          {filter === "all" && (
-            <div className="max-w-sm">
-              <AddLine
-                placeholder="Add a section, like Decorations"
-                button="Add section"
-                onAdd={(name) => update((p) => ({ ...p, groups: supplyGroups({ groups: [...supplyGroups(p), name], supplies: [] }) }))}
-              />
-            </div>
-          )}
+          {filter === "all" &&
+            (naming || actions.groups.length === 0 ? (
+              <div className="rounded-xl border border-secondary bg-primary">
+                <QuickAdd
+                  label="Add a section, like Decorations"
+                  autoFocus={naming}
+                  onAdd={(name) => {
+                    update((p) => ({ ...p, groups: supplyGroups({ groups: [...supplyGroups(p), name], supplies: [] }) }));
+                    setNaming(false);
+                  }}
+                />
+              </div>
+            ) : (
+              <Button variant="ghost" className="self-start" onClick={() => setNaming(true)}>
+                <span className="inline-flex items-center gap-1.5">
+                  <Plus className="size-4" />
+                  Add a section
+                </span>
+              </Button>
+            ))}
         </div>
 
-        <RentalQuotes />
+        {quoting && <RentalQuotes />}
       </div>
     </section>
   );
 }
 
-function SupplyRow({
-  supply,
-  onGot,
-  onEdit,
-  onAddTodo,
-  onAskGuests,
-  onRemove,
-}: {
-  supply: Supply;
-  onGot: (got: boolean) => void;
-  onEdit: () => void;
-  onAddTodo: () => void;
-  onAskGuests: () => void;
-  onRemove: () => void;
-}) {
-  const { plan, me, label, count, signupRows, go } = usePlan();
-  const signup = signupFor(supply, signupRows);
-  // Once it's got, what was left to do for it no longer matters here.
-  const todos = supply.got ? [] : openTodosFor(supply.id, plan.todos);
-  const short = supply.perGuest && supply.quantity !== null && supply.quantity < count.coming && supply.source !== "place";
-  const details: ReactNode[] = [];
-  const source = sourceLabel(supply.source);
-  if (source) details.push(<span key="source">{source}</span>);
-  if (supply.perGuest && supply.quantity !== null && supply.source !== "place") {
-    details.push(
-      <span key="count" className={cx(short && "font-medium text-warning-primary")}>
-        {short ? `${count.coming} coming, ${count.coming - supply.quantity} short` : `${count.coming} coming`}
-      </span>,
-    );
-  }
-  if (supply.cost) {
-    details.push(
-      <span key="cost">
-        {formatDollars(supply.cost)}
-        {supply.paidBy && `, ${supply.paidBy === me ? "you" : label(supply.paidBy).split(" ")[0]} paid`}
-      </span>,
-    );
-  } else if (supply.estimate && !supply.askGuests && (supply.source === "buy" || supply.source === "rent" || supply.source === null)) {
-    details.push(<span key="cost">about {formatDollars(supply.estimate)}</span>);
-  }
-  if (supply.note) details.push(<span key="note">{supply.note}</span>);
+function supplyParts(text: string) {
+  const typed = readSupply(text);
+  return [
+    ...(typed.quantity !== null ? [{ key: "count", text: `× ${typed.quantity}` }] : []),
+    ...(typed.cost !== null ? [{ key: "cost", text: formatDollars(typed.cost) }] : []),
+  ];
+}
 
+function GotTick({ supply, actions, className }: { supply: Supply; actions: SupplyActions; className?: string }) {
   return (
-    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
-      <Checkbox aria-label={`Got ${supply.label}`} size="md" isSelected={supply.got} onChange={onGot} className="mt-0.5" />
-      <div className="flex min-w-0 flex-col gap-1">
-        <button type="button" onClick={onEdit} className="cursor-pointer text-left">
-          <span className={cx("block font-medium", supply.got ? "text-tertiary" : "text-primary")}>
-            {supply.label}
-            {supply.quantity !== null && <span className="font-normal text-tertiary"> × {supply.quantity}</span>}
-            {supply.got && <span className="ml-2 text-sm font-normal text-mint-800 dark:text-mint-300">Got</span>}
-          </span>
-          {details.length > 0 && (
-            <span className="flex flex-wrap gap-x-1.5 text-sm text-tertiary">
-              {details.map((detail, i) => (
-                <span key={i} className="inline-flex gap-x-1.5">
-                  {i > 0 && <span aria-hidden="true">·</span>}
-                  {detail}
-                </span>
-              ))}
-            </span>
-          )}
-        </button>
-        {todos.map((todo) => (
-          <button
-            key={todo.id}
-            type="button"
-            onClick={() => go("todos", todo.id)}
-            className="inline-flex cursor-pointer items-center gap-1.5 self-start text-left text-sm text-brand-secondary hover:underline"
-          >
-            <ListTodo aria-hidden="true" className="size-3.5 shrink-0" />
-            <span>
-              {todo.label}
-              {todo.due && `, by ${formatPlanDate(todo.due)}`}
-              {todo.who.length > 0 && ` · ${todo.who.map((key) => label(key).split(" ")[0]).join(", ")}`}
-            </span>
-          </button>
-        ))}
-      </div>
-      <div className="col-start-2 row-start-2 justify-self-start sm:col-start-3 sm:row-start-1 sm:justify-self-end">
-        {signup ? (
-          <GuestsBadge row={signup} />
-        ) : supply.who ? (
-          <button type="button" onClick={onEdit} aria-label={`${supply.label}: ${label(supply.who)} brings it. Change`} className="cursor-pointer">
-            <Person who={supply.who} />
-          </button>
-        ) : supply.source === "place" ? null : (
-          <button
-            type="button"
-            onClick={onEdit}
-            className="cursor-pointer rounded-full border border-dashed border-primary px-2.5 py-0.5 text-sm text-tertiary hover:text-primary"
-          >
-            No one yet
-          </button>
-        )}
-      </div>
-      <div className="col-start-3 row-start-1 sm:col-start-4">
-        <RowActionsMenu
-          label={`More actions for ${supply.label}`}
-          actions={[
-            { id: "edit", label: "Edit", icon: Pencil },
-            { id: "todo", label: "Add a to-do for this", icon: ListTodo },
-            { id: "guests", label: supply.askGuests ? "Stop asking guests" : "Ask guests to bring it", icon: Users },
-            { id: "remove", label: "Remove", icon: Trash2, destructive: true },
-          ]}
-          onAction={(id) => (id === "edit" ? onEdit() : id === "todo" ? onAddTodo() : id === "guests" ? onAskGuests() : onRemove())}
-        />
-      </div>
-    </li>
+    <Checkbox
+      aria-label={`Got ${supply.label}`}
+      size="md"
+      isSelected={supply.got}
+      onChange={(got) => actions.patch(supply.id, { got })}
+      className={cx("relative z-1 shrink-0 transition-transform duration-150 after:absolute after:-inset-2.5 active:scale-90", className)}
+    />
   );
 }
 
-function SupplyEditor({ supply, onSave, onCancel }: { supply: Supply; onSave: (supply: Supply) => void; onCancel: () => void }) {
-  const [label, setLabel] = useState(supply.label);
-  const [quantity, setQuantity] = useState(supply.quantity === null ? "" : String(supply.quantity));
-  const [perGuest, setPerGuest] = useState(supply.perGuest);
-  const [source, setSource] = useState(supply.source);
-  const [who, setWho] = useState(supply.who ? [supply.who] : []);
-  const [cost, setCost] = useState(supply.cost === null ? "" : String(supply.cost));
-  const [paidBy, setPaidBy] = useState(supply.paidBy);
-  const [note, setNote] = useState(supply.note ?? "");
-  const [askGuests, setAskGuests] = useState(supply.askGuests);
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!label.trim()) return;
-    const count = Math.round(Number(quantity));
-    const amount = Number(cost.replace(/[$,]/g, ""));
-    onSave({
-      ...supply,
-      label: label.trim(),
-      quantity: quantity.trim() && Number.isFinite(count) && count > 0 ? count : null,
-      perGuest: perGuest && quantity.trim() !== "",
-      source,
-      who: askGuests ? null : (who[0] ?? null),
-      cost: cost.trim() && Number.isFinite(amount) && amount > 0 ? amount : null,
-      paidBy: cost.trim() ? paidBy : null,
-      note: note.trim() || null,
-      askGuests,
-    });
-  };
-
+export function SupplyRow({ supply, actions, onOpen }: { supply: Supply; actions: SupplyActions; onOpen: () => void }) {
+  const { plan, me, label, hosts, count, signupRows } = usePlan();
+  const signup = signupFor(supply, signupRows);
+  // Nobody brings it, but someone has a to-do for it.
+  const through = supply.who || supply.got ? [] : suppliedBy(supply, plan.todos);
+  const short = !supply.got && supply.perGuest && supply.quantity !== null && supply.quantity < count.coming && supply.source !== "place";
+  const guess = supply.estimate && !supply.askGuests && (supply.source === "buy" || supply.source === "rent" || supply.source === null);
+  const details = [
+    sourceLabel(supply.source),
+    supply.cost
+      ? `${formatDollars(supply.cost)}${supply.paidBy ? `, ${supply.paidBy === me ? "you" : shortName(supply.paidBy, label(supply.paidBy))} paid` : ""}`
+      : guess && `about ${formatDollars(supply.estimate!)}`,
+    supply.note,
+  ].filter(Boolean);
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
-      <Input label="What" value={label} onChange={setLabel} isRequired autoFocus />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Input label="How many" type="number" inputMode="numeric" value={quantity} onChange={setQuantity} />
-        <Input label="Cost" inputMode="decimal" placeholder={supply.estimate ? `About ${formatDollars(supply.estimate)}` : "$"} value={cost} onChange={setCost} />
+    <Row>
+      <GotTick supply={supply} actions={actions} className="mt-2 max-sm:mt-3" />
+      <div className="flex min-h-9 min-w-0 flex-1 flex-col justify-center gap-0.5 max-sm:min-h-11">
+        <button type="button" data-row={supply.id} onClick={onOpen} className={ROW_OPEN}>
+          <span className={cx("font-medium transition-colors duration-200", supply.got ? "text-tertiary line-through" : "text-primary")}>{supply.label}</span>
+          {supply.quantity !== null && <span className="text-tertiary"> × {supply.quantity}</span>}
+        </button>
+        {!supply.got && (details.length > 0 || short) && (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm text-tertiary">
+            {details.length > 0 && <span className="max-w-full truncate">{details.join(" · ")}</span>}
+            {short && (
+              <span className="text-warning-primary">
+                {count.coming - supply.quantity!} short ·{" "}
+                <button
+                  type="button"
+                  onClick={() => actions.patch(supply.id, { quantity: count.coming })}
+                  className={cx(ROW_BUTTON, "cursor-pointer rounded-sm font-medium underline outline-focus-ring after:absolute after:-inset-2 focus-visible:outline-2")}
+                >
+                  Make it {count.coming}
+                </button>
+              </span>
+            )}
+          </div>
+        )}
       </div>
-      {quantity.trim() !== "" && <Checkbox label="One for each person coming" isSelected={perGuest} onChange={setPerGuest} />}
-      {cost.trim() !== "" && <HostPicker title="Who paid" value={paidBy} onChange={setPaidBy} />}
-      {source === "place" ? (
-        <p className="text-sm text-tertiary">Comes with the place.</p>
+      {signup ? (
+        <span className="shrink-0 self-center">
+          <GuestsBadge row={signup} />
+        </span>
       ) : (
-        <SegmentedControl label="Where it comes from" options={SUPPLY_SOURCES} value={source} onChange={setSource} className="sm:max-w-md" />
+        supply.source !== "place" &&
+        (supply.who || through.length > 0 || (!supply.got && hosts.length > 1)) && (
+          <PersonChip
+            action="Who brings it"
+            what={supply.label}
+            value={supply.who ? [supply.who] : through}
+            onChange={(who) => actions.patch(supply.id, { who: who[0] ?? null })}
+            compact
+          />
+        )
       )}
-      <Checkbox label="Ask guests to bring it" hint="It goes on the invitation's sign-up sheet." isSelected={askGuests} onChange={setAskGuests} />
-      {!askGuests && <PeoplePicker label="Who brings it" value={who} onChange={setWho} />}
-      <TextArea label="Note" value={note} onChange={setNote} rows={2} />
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit">Save</Button>
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
+    </Row>
+  );
+}
+
+function OpenSupply({ supply, actions, onClose }: { supply: Supply; actions: SupplyActions; onClose: () => void }) {
+  const { plan, label, signupRows, go, today } = usePlan();
+  const set = (change: Partial<Supply>) => actions.patch(supply.id, change);
+  const todos = openTodosFor(supply.id, plan.todos);
+  return (
+    <OpenRow
+      id={supply.id}
+      label={supply.label}
+      onClose={onClose}
+      menuLabel={`More actions for ${supply.label}`}
+      actions={[
+        { id: "todo", label: "Add a to-do for this", icon: ListTodo },
+        { id: "remove", label: "Remove", icon: Trash2, destructive: true },
+      ]}
+      onAction={(id) => (id === "todo" ? actions.addTodo(supply) : actions.remove(supply))}
+    >
+      <div className="flex items-start gap-3">
+        <GotTick supply={supply} actions={actions} className="mt-1" />
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <LineField label="Supply" value={supply.label} onSave={(name) => set({ label: name })} onEnter={onClose} required maxLength={100} className="text-lg font-semibold sm:text-md" />
+          <NoteField label="Note" value={supply.note ?? ""} onSave={(note) => set({ note: note || null })} placeholder="Add a note" maxLength={500} className="text-secondary" />
+        </div>
       </div>
-    </form>
+      <div className="flex flex-wrap gap-2 sm:pl-8">
+        <CountChip what={supply.label} quantity={supply.quantity} perGuest={supply.perGuest} onChange={set} />
+        {supply.source === "place" ? (
+          <span className="inline-flex min-h-8 items-center text-sm text-tertiary max-sm:min-h-11">Comes with the place</span>
+        ) : (
+          <SourceChip supply={supply} onChange={(source) => set({ source })} />
+        )}
+        {!supply.askGuests && supply.source !== "place" && (
+          <PersonChip action="Who brings it" what={supply.label} value={supply.who ? [supply.who] : []} onChange={(who) => set({ who: who[0] ?? null })} />
+        )}
+        <CostChip what={supply.label} cost={supply.cost} estimate={supply.estimate} paidBy={supply.paidBy} onChange={set} />
+        <AskGuestsChip what={supply.label} help="Ask guests to bring it" asking={supply.askGuests} signup={signupFor(supply, signupRows)} onAsk={(ask) => actions.ask(supply, ask)} />
+        {actions.groups.length > 1 && (
+          <ChipPopover
+            label={`${supply.label}: in ${supply.group}. Move it`}
+            className={chip(false)}
+            face={
+              <>
+                <FolderInput aria-hidden="true" className="size-4 shrink-0" />
+                <span className="truncate">{supply.group}</span>
+              </>
+            }
+          >
+            {(close) =>
+              actions.groups.map((group) => (
+                <Option
+                  key={group}
+                  on={group === supply.group}
+                  onPick={() => {
+                    if (group !== supply.group) actions.move(supply, group);
+                    close();
+                  }}
+                >
+                  <span className="truncate">{group}</span>
+                </Option>
+              ))
+            }
+          </ChipPopover>
+        )}
+      </div>
+      {todos.length > 0 && (
+        <ul aria-label="To-dos for it" className="flex flex-col gap-1 sm:pl-8">
+          {todos.map((todo) => (
+            <li key={todo.id}>
+              <button
+                type="button"
+                onClick={() => go("todos", todo.id)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm text-left text-sm text-secondary outline-focus-ring hover:underline focus-visible:outline-2 max-sm:min-h-11"
+              >
+                <ListTodo aria-hidden="true" className="size-3.5 shrink-0 text-fg-quaternary" />
+                <span>
+                  {todo.label}
+                  <span className="text-tertiary">
+                    {todo.due && ` · ${dueLabel(todo.due, today)}`}
+                    {todo.who.length > 0 && ` · ${todo.who.map((key) => shortName(key, label(key))).join(", ")}`}
+                  </span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </OpenRow>
+  );
+}
+
+function SourceChip({ supply, onChange }: { supply: Supply; onChange: (source: Supply["source"]) => void }) {
+  const source = sourceLabel(supply.source);
+  return (
+    <ChipPopover
+      label={source ? `${supply.label}: ${source}. Change where it comes from` : `${supply.label}: where it comes from`}
+      className={chip(source !== null)}
+      width="w-48"
+      face={
+        <>
+          <Store aria-hidden="true" className="size-4 shrink-0" />
+          {source ?? "Buy, rent, borrow"}
+        </>
+      }
+    >
+      {(close) =>
+        SUPPLY_SOURCES.map((choice) => (
+          <Option
+            key={choice.value}
+            on={supply.source === choice.value}
+            onPick={() => {
+              onChange(supply.source === choice.value ? null : choice.value);
+              close();
+            }}
+          >
+            {choice.label}
+          </Option>
+        ))
+      }
+    </ChipPopover>
   );
 }
 
@@ -511,10 +559,19 @@ function RentalQuotes() {
         </div>
       )}
       {plan.pickedQuote && (
-        <HostPicker title="Who pays for the rentals" value={plan.quotePaidBy} onChange={(key) => update((p) => ({ ...p, quotePaidBy: key }))} />
+        <div>
+          <PersonChip
+            action="Who pays"
+            what="Rentals"
+            value={plan.quotePaidBy ? [plan.quotePaidBy] : []}
+            onChange={(who) => update((p) => ({ ...p, quotePaidBy: who[0] ?? null }))}
+            hostsOnly
+          />
+        </div>
       )}
-      <AddLine
-        placeholder="Add a rental company"
+      <QuickAdd
+        label="Add a rental company"
+        className="-mx-4 -mb-4 border-t border-secondary"
         onAdd={(name) => update((p) => ({ ...p, quotes: [...p.quotes, { id: newId(), name, link: null, prices: {}, delivery: null }] }))}
       />
     </Card>

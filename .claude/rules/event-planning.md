@@ -2,6 +2,7 @@
 paths:
   - "src/lib/event-planning*"
   - "src/lib/event-plan-scene*"
+  - "src/lib/plan-quick-add*"
   - "src/lib/ready-plan*"
   - "src/lib/shower-plan*"
   - "src/lib/demo-planning*"
@@ -17,13 +18,25 @@ paths:
 
 ## The Planning tab
 
-- Hosts plan the party on the event's Planning tab: a summary, the theme with a board of pictures and links, the places they're considering, to-dos, supplies with rental quotes, the day's schedule and costs. The rules and their tests are in `src/lib/event-planning.ts`, which has no imports. The tab is `EventPlanningPanel` (`src/components/event-planning-panel.tsx`), with a file per part in `src/components/event-planning`. `EventPlanning` (`src/components/event-planning.tsx`) puts it on the real page.
+- Hosts plan the party on the event's Planning tab: a summary, to-dos, supplies with rental quotes, the day's schedule and costs. The places they're considering and the theme, with its board of pictures and links, open from the Summary, since each is decided once. The rules and their tests are in `src/lib/event-planning.ts`, which has no imports. The tab is `EventPlanningPanel` (`src/components/event-planning-panel.tsx`), with a file per part in `src/components/event-planning`. `EventPlanning` (`src/components/event-planning.tsx`) puts it on the real page.
 - Only hosts ever see a plan, and guests see none of it: not the theme, the schedule or the costs. Only the host's page loader reads it (`buildEventPage`, through `getSavedPlan` and `loadEventPlan` in `src/lib/event-planning-server.ts`). A loader for guests must never read `event_plans` or `event_plan_rows`. Showing the theme or the schedule on the invitation would be a new choice for hosts, off until they turn it on.
-- Every host sees the tab. Changing the plan takes a host who can edit the event, like the sign-up sheet, which a plan can add rows to (`requireHost` in `src/lib/actions/event-planning.ts`, checked by `src/lib/event-host-roles.test.ts`). Anyone else, and the support team, gets the parts with nothing to click (`ReadOnly`). The Summary and the row of parts stay live, since they only open things.
+- Every host sees the tab. Changing the plan takes a host who can edit the event, like the sign-up sheet, which a plan can add rows to (`requireHost` in `src/lib/actions/event-planning.ts`, checked by `src/lib/event-host-roles.test.ts`). Anyone else, and the support team, gets the parts with nothing to click (`ReadOnly`). The row of parts and the Summary's links to them stay live. The Summary shuts off the rest itself, with `canEdit`.
 - The tab shows once a host starts a plan, with "Start planning" on the Overview (`PlanStarter`) or the "Planning tab" switch on Settings (`PlanningRow` in `src/components/event-settings-panel.tsx`). Both call `showPlanningTab`. A baby shower's Overview has a card for its ready-made plan in place of "Start planning" (`ReadyPlanCard`), until the day has passed. The phone app has no Planning tab yet, so its Settings has no switch.
 - Turning the switch off hides the tab from every host and keeps the whole plan (`event_plans.hidden`, `20261219222544_event_plan_hidden.sql`). Rows it put on the sign-up sheet stay there, and guests can still sign up. While it's hidden, the page gets no plan (`planHidden` in its place), and the Overview offers neither "Start planning" nor the ready-made plan's card. Turning it on brings the same plan back.
 - The tab doesn't say that only hosts see it. Guests see none of the event's host page, so a line on one tab makes the others sound public.
+- The open part is in the address as `?part=`, so a reload keeps it and Back returns to the one before.
 - To-dos are listed by when they're due: past due, this week, next week, later, after the party (`todosByWhen`).
+
+## Changing things on the tab
+
+- Nothing on the tab has a Save button. A pick is kept as it's made, and words when the host leaves the field (`useDraft` in `controls.tsx`), so guests never see half a name on the sign-up sheet. Don't add a form with Save and Cancel.
+- A click on a row opens it where it is (`OpenRow` in `rows.tsx`). What hosts set most, the date and the person, can be set on the closed row too. Anything else goes in the open row, as a chip that opens a small box (`ChipPopover`). Escape closes the box, then the row, and the keyboard goes back to the row.
+- Set only the fields that changed, on the plan `update` hands you. The plan from `usePlan()` has dates and times worked out, and saving those would fix them in place.
+- The Summary is for doing things, not only for numbers. "Next up" and "Still to get" use the same rows as To-dos and Supplies.
+- An add line (`QuickAdd`) keeps the cursor after Enter, and adds each line of a pasted list. It reads what's typed (`src/lib/plan-quick-add.ts`): a date and `@name` for a to-do, a count and a price for a supply, a time for the schedule. It shows what it read before adding, with an X to keep the words as typed.
+- A to-do that's ticked stays for a moment, then moves under Done (`useSettling`). Ticking one that covers supplies offers to mark them as got, in a toast.
+- A supply nobody brings shows whoever has an open to-do for it (`suppliedBy`), and doesn't count as having no one.
+- An empty list offers a few things most parties have, each added with one tap. A baby shower offers its ready-made plan first.
 
 ## The ready-made plan
 
@@ -60,4 +73,4 @@ paths:
 
 ## The demo
 
-- The demo page has no Planning tab, and no switch for it on Settings. Its story "Ready Made Plan" shows the tab with nothing on it yet. "Planning" shows the panel with a sample plan (`src/lib/demo-planning.ts`) and no saving. There, people are plain names, and a row that asks guests gets a sign-up row in the page (`demoPlanSignup`).
+- The demo page has no Planning tab, and no switch for it on Settings. Its story "Ready Made Plan" shows the tab with nothing on it yet. "Planning" and the ones named after a part show the panel with a sample plan (`src/lib/demo-planning.ts`) and no saving. There, people are plain names, and a row that asks guests gets a sign-up row in the page (`demoPlanSignup`).

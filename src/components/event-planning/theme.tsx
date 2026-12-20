@@ -3,16 +3,17 @@
 // The theme on the Planning tab: its name and colors, a board of pictures and
 // links, and an invitation design that suits its name.
 
-import { useState, type FormEvent } from "react";
-import { Check, ExternalLink, ImagePlus, Link as LinkIcon, Pencil, Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { Check, ExternalLink, ImagePlus, Link as LinkIcon, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { RowActionsMenu } from "@/components/row-actions-menu";
-import { Input } from "@/components/base/input/input";
-import { TextArea } from "@/components/base/textarea/textarea";
 import { scenePicture } from "@/lib/event-scenes";
 import { sceneForTheme } from "@/lib/event-plan-scene";
 import type { PlanTheme, ThemePicture } from "@/lib/event-planning";
-import { Card, SectionTop, newId, usePlan } from "./shared";
+import { cx } from "@/lib/utils/cx";
+import { ChipPopover, LineField, NoteField, QuickAdd } from "./controls";
+import { Card, newId, usePlan } from "./shared";
 
 /** The theme's colors as a row of dots. */
 export function ThemeColors({ colors, size = "size-7" }: { colors: string[]; size?: string }) {
@@ -38,242 +39,255 @@ export function ThemeTile({ picture, color, className }: { picture: ThemePicture
   );
 }
 
+/** The most pictures and links a board takes (PLAN_ROW_LIMITS.picture). */
+const MOST_PICTURES = 40;
+
 export function PlanTheme() {
-  const { plan, update, askRemove, applyScene, sceneInUse } = usePlan();
+  const { plan, update, askRemove, applyScene, sceneInUse, uploadPicture, canEdit } = usePlan();
   const { theme } = plan;
-  const [editing, setEditing] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [uploading, setUploading] = useState(0);
+  const [over, setOver] = useState(false);
+  const files = useRef<HTMLInputElement>(null);
   const setTheme = (change: (theme: PlanTheme) => PlanTheme) => update((p) => ({ ...p, theme: change(p.theme) }));
+  const addPicture = (picture: Omit<ThemePicture, "id">) => setTheme((t) => ({ ...t, pictures: [...t.pictures, { id: newId(), ...picture }] }));
+  const setPicture = (id: string, change: Partial<ThemePicture>) =>
+    setTheme((t) => ({ ...t, pictures: t.pictures.map((picture) => (picture.id === id ? { ...picture, ...change } : picture)) }));
   const scene = sceneForTheme(theme.name);
 
+  const upload = async (picked: File[]) => {
+    const room = MOST_PICTURES - theme.pictures.length;
+    const pictures = picked.filter((file) => file.type.startsWith("image/")).slice(0, Math.max(room, 0));
+    if (picked.length > 0 && room <= 0) toast.error(`A board can have up to ${MOST_PICTURES} pictures and links.`);
+    if (pictures.length === 0) return;
+    setUploading((n) => n + pictures.length);
+    await Promise.all(
+      pictures.map(async (file) => {
+        const uploaded = await uploadPicture(file);
+        setUploading((n) => n - 1);
+        if ("error" in uploaded) toast.error(uploaded.error);
+        else addPicture({ src: uploaded.url, caption: "", link: null });
+      }),
+    );
+  };
+
   return (
-    <section aria-label="Theme" className="flex flex-col gap-5">
-      <SectionTop title="Theme" />
-
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="flex min-w-0 flex-col gap-6">
-          <div className="rounded-2xl border border-secondary bg-primary p-4 sm:p-5">
-            {editing ? (
-              <ThemeEditor
-                theme={theme}
-                onSave={(next) => {
-                  setTheme(() => next);
-                  setEditing(false);
-                }}
-                onCancel={() => setEditing(false)}
-              />
-            ) : (
-              <div className="flex flex-col gap-3">
-                <div className="flex items-start justify-between gap-3">
-                  <h3 className="font-display text-2xl font-semibold text-primary">{theme.name || "No theme yet"}</h3>
-                  <Button variant="outline" onClick={() => setEditing(true)}>
-                    <span className="inline-flex items-center gap-1.5">
-                      <Pencil className="size-4" />
-                      Edit
-                    </span>
-                  </Button>
-                </div>
-                <ThemeColors colors={theme.colors} />
-                {theme.note && <p className="text-sm whitespace-pre-line text-secondary">{theme.note}</p>}
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="font-semibold text-primary">Board</h3>
-              {!adding && (
-                <Button variant="outline" onClick={() => setAdding(true)}>
-                  <span className="inline-flex items-center gap-1.5">
-                    <ImagePlus className="size-4" />
-                    Add a picture or link
-                  </span>
-                </Button>
-              )}
-            </div>
-            {adding && (
-              <PictureForm
-                onAdd={(picture) => {
-                  setTheme((t) => ({ ...t, pictures: [...t.pictures, picture] }));
-                  setAdding(false);
-                }}
-                onCancel={() => setAdding(false)}
-              />
-            )}
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {theme.pictures.map((picture, i) => (
-                <li key={picture.id} className="flex flex-col gap-1.5">
-                  <ThemeTile
-                    picture={picture}
-                    color={theme.colors[i % Math.max(theme.colors.length, 1)] ?? "#e6dccf"}
-                    className="aspect-[4/3] w-full rounded-xl border border-secondary"
-                  />
-                  <div className="flex items-start justify-between gap-1">
-                    <p className="min-w-0 text-sm text-secondary">
-                      {picture.link ? (
-                        <a href={picture.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline">
-                          {picture.caption || "Link"}
-                          <ExternalLink aria-hidden="true" className="size-3 shrink-0 text-tertiary" />
-                        </a>
-                      ) : (
-                        picture.caption
-                      )}
-                    </p>
-                    <RowActionsMenu
-                      label={`More actions for ${picture.caption || "this picture"}`}
-                      actions={[{ id: "remove", label: "Remove", icon: Trash2, destructive: true }]}
-                      onAction={() =>
-                        askRemove({
-                          title: `Remove "${picture.caption || "this picture"}"?`,
-                          description: "It comes off the board.",
-                          onConfirm: () => setTheme((t) => ({ ...t, pictures: t.pictures.filter((p) => p.id !== picture.id) })),
-                        })
-                      }
+    <section aria-label="Theme" className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="flex min-w-0 flex-col gap-6">
+        <div className="flex flex-col gap-3">
+          <LineField
+            label="Theme"
+            value={theme.name}
+            onSave={(name) => setTheme((t) => ({ ...t, name }))}
+            placeholder="Name your theme"
+            maxLength={80}
+            className="font-display text-2xl font-semibold"
+          />
+          <div role="group" aria-label="Colors" className="flex flex-wrap items-center gap-2">
+            {theme.colors.map((color, i) => (
+              <ChipPopover
+                key={i}
+                label={`Color ${i + 1}: ${color}. Change`}
+                width="w-44"
+                className="size-9 cursor-pointer rounded-full border border-secondary outline-focus-ring transition-transform duration-150 hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 max-sm:size-11"
+                face={<span aria-hidden="true" className="block size-full rounded-full" style={{ backgroundColor: color }} />}
+              >
+                {(close) => (
+                  <div className="flex items-center justify-between gap-2 p-2">
+                    <input
+                      type="color"
+                      aria-label={`Color ${i + 1}`}
+                      value={color}
+                      onChange={(e) => setTheme((t) => ({ ...t, colors: t.colors.map((c, at) => (at === i ? e.target.value : c)) }))}
+                      className="h-9 w-16 cursor-pointer rounded-md border border-secondary bg-transparent p-0.5"
                     />
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        close();
+                        askRemove({
+                          title: "Remove this color?",
+                          description: "It comes off the theme.",
+                          onConfirm: () => setTheme((t) => ({ ...t, colors: t.colors.filter((_, at) => at !== i) })),
+                        });
+                      }}
+                    >
+                      Remove
+                    </Button>
                   </div>
-                </li>
-              ))}
-            </ul>
-            {theme.pictures.length === 0 && !adding && (
-              <p className="rounded-xl border border-dashed border-secondary p-6 text-center text-sm text-tertiary">
-                Add pictures and links that show the look you want.
-              </p>
+                )}
+              </ChipPopover>
+            ))}
+            {theme.colors.length < 6 && (
+              <label
+                title="Add a color"
+                className="relative flex size-9 cursor-pointer items-center justify-center rounded-full border border-dashed border-primary text-fg-quaternary outline-focus-ring hover:border-brand hover:text-brand-secondary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 max-sm:size-11"
+              >
+                <Plus aria-hidden="true" className="size-4" />
+                <NewColor onAdd={(color) => setTheme((t) => ({ ...t, colors: [...t.colors, color].slice(0, 6) }))} />
+              </label>
             )}
           </div>
+          <NoteField
+            label="About the theme"
+            value={theme.note}
+            onSave={(note) => setTheme((t) => ({ ...t, note }))}
+            placeholder="What you're picturing"
+            maxLength={1000}
+            className="text-secondary"
+          />
         </div>
 
-        {scene && (
-          <Card title="Invitation to match">
-            {/* eslint-disable-next-line @next/next/no-img-element -- a scene's own file */}
-            <img src={scenePicture(scene.id, "small")} alt="" className="aspect-[4/3] w-full rounded-xl border border-secondary object-cover" />
-            <p className="text-sm text-secondary">{scene.label}</p>
-            {sceneInUse === scene.id ? (
-              <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-secondary">
-                <Check aria-hidden="true" className="size-4" />
-                On the invitation
-              </p>
-            ) : (
-              <>
-                <Button variant="outline" className="self-start" onClick={() => applyScene(scene.id)}>
-                  Use on the invitation
-                </Button>
-                <p className="text-xs text-tertiary">Guests see it right away.</p>
-              </>
-            )}
-          </Card>
-        )}
+        <div
+          className="flex flex-col gap-3"
+          onDragOver={(e) => {
+            if (!canEdit || !e.dataTransfer.types.includes("Files")) return;
+            e.preventDefault();
+            setOver(true);
+          }}
+          onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(false)}
+          onDrop={(e) => {
+            if (!canEdit) return;
+            e.preventDefault();
+            setOver(false);
+            void upload([...e.dataTransfer.files]);
+          }}
+        >
+          <h3 className="font-semibold text-primary">Board</h3>
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {theme.pictures.map((picture, i) => (
+              <li key={picture.id} className="group relative flex flex-col gap-1">
+                <ThemeTile
+                  picture={picture}
+                  color={theme.colors[i % Math.max(theme.colors.length, 1)] ?? "#e6dccf"}
+                  className="aspect-[4/3] w-full rounded-xl border border-secondary"
+                />
+                <div className="flex items-center gap-1">
+                  <LineField
+                    label="Caption"
+                    value={picture.caption}
+                    onSave={(caption) => setPicture(picture.id, { caption })}
+                    placeholder="Add a caption"
+                    maxLength={120}
+                    className="min-w-0 flex-1 truncate text-md text-secondary sm:text-sm"
+                  />
+                  {picture.link && (
+                    <a
+                      href={picture.link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Open ${picture.caption || "this link"}`}
+                      className="flex size-8 shrink-0 items-center justify-center rounded-full text-fg-quaternary hover:bg-secondary hover:text-secondary max-sm:size-11"
+                    >
+                      <ExternalLink aria-hidden="true" className="size-4" />
+                    </a>
+                  )}
+                  <RowActionsMenu
+                    label={`More actions for ${picture.caption || "this picture"}`}
+                    actions={[{ id: "remove", label: "Remove", icon: Trash2, destructive: true }]}
+                    onAction={() =>
+                      askRemove({
+                        title: `Remove "${picture.caption || "this picture"}"?`,
+                        description: "It comes off the board.",
+                        onConfirm: () => setTheme((t) => ({ ...t, pictures: t.pictures.filter((p) => p.id !== picture.id) })),
+                      })
+                    }
+                  />
+                </div>
+              </li>
+            ))}
+            {Array.from({ length: uploading }, (_, i) => (
+              <li key={`uploading-${i}`} role="status" aria-label="Uploading a picture" className="aspect-[4/3] animate-pulse rounded-xl bg-tertiary" />
+            ))}
+            <li>
+              <button
+                type="button"
+                onClick={() => files.current?.click()}
+                className={cx(
+                  "flex aspect-[4/3] w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed text-sm font-medium outline-focus-ring transition-colors hover:border-brand hover:text-brand-secondary focus-visible:outline-2 focus-visible:outline-offset-2",
+                  over ? "border-brand bg-brand-primary text-brand-secondary" : "border-primary text-tertiary",
+                )}
+              >
+                <ImagePlus aria-hidden="true" className="size-5" />
+                Add pictures
+              </button>
+              <input
+                ref={files}
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={(e) => {
+                  void upload([...(e.target.files ?? [])]);
+                  e.target.value = "";
+                }}
+              />
+            </li>
+          </ul>
+          <div className="rounded-xl border border-secondary bg-primary">
+            <QuickAdd
+              label="Add a link"
+              hint="Paste a link"
+              onAdd={(text) => {
+                const found = text.match(/(?:https?:\/\/|www\.)\S+/i)?.[0] ?? (/^\S+\.\S{2,}$/.test(text) ? text : null);
+                if (!found) return void toast.error("Paste a link that starts with https://");
+                const link = /^https?:/i.test(found) ? found : `https://${found}`;
+                const caption = text.replace(found, "").trim();
+                addPicture({ src: null, caption: caption || siteName(link), link });
+              }}
+            />
+          </div>
+        </div>
       </div>
+
+      {scene && (
+        <Card title="Invitation to match">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a scene's own file */}
+          <img src={scenePicture(scene.id, "small")} alt="" className="aspect-[4/3] w-full rounded-xl border border-secondary object-cover" />
+          <p className="text-sm text-secondary">{scene.label}</p>
+          {sceneInUse === scene.id ? (
+            <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-secondary">
+              <Check aria-hidden="true" className="size-4" />
+              On the invitation
+            </p>
+          ) : (
+            <>
+              <Button variant="outline" className="self-start" onClick={() => applyScene(scene.id)}>
+                Use on the invitation
+              </Button>
+              <p className="text-xs text-tertiary">Guests see it right away.</p>
+            </>
+          )}
+        </Card>
+      )}
     </section>
   );
 }
 
-function ThemeEditor({ theme, onSave, onCancel }: { theme: PlanTheme; onSave: (theme: PlanTheme) => void; onCancel: () => void }) {
-  const [name, setName] = useState(theme.name);
-  const [note, setNote] = useState(theme.note);
-  const [colors, setColors] = useState(theme.colors);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    onSave({ ...theme, name: name.trim(), note: note.trim(), colors });
-  };
-  return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
-      <Input label="Theme" value={name} onChange={setName} autoFocus />
-      <div className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium text-secondary">Colors</span>
-        <div className="flex flex-wrap items-center gap-3">
-          {colors.map((color, i) => (
-            <span key={i} className="inline-flex items-center gap-1">
-              <input
-                type="color"
-                aria-label={`Color ${i + 1}`}
-                value={color}
-                onChange={(e) => setColors((list) => list.map((c, at) => (at === i ? e.target.value : c)))}
-                className="size-9 cursor-pointer rounded-full border border-secondary bg-transparent p-0"
-              />
-              {/* Not saved until Save, so it doesn't ask first. */}
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label={`Remove color ${i + 1}`}
-                className="size-7 text-tertiary"
-                onClick={() => setColors((list) => list.filter((_, at) => at !== i))}
-              >
-                <Trash2 className="size-3.5" />
-              </Button>
-            </span>
-          ))}
-          {colors.length < 6 && (
-            <Button type="button" variant="outline" onClick={() => setColors((list) => [...list, "#bcd3b5"])}>
-              Add a color
-            </Button>
-          )}
-        </div>
-      </div>
-      <TextArea label="Note" value={note} onChange={setNote} rows={2} />
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit">Save</Button>
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-    </form>
-  );
+/** "etsy.com" for a link, as its caption until a host writes one. */
+function siteName(link: string): string {
+  try {
+    return new URL(link).hostname.replace(/^www\./, "");
+  } catch {
+    return "Link";
+  }
 }
 
-function PictureForm({ onAdd, onCancel }: { onAdd: (picture: ThemePicture) => void; onCancel: () => void }) {
-  const { uploadPicture } = usePlan();
-  const [file, setFile] = useState<File | null>(null);
-  const [link, setLink] = useState("");
-  const [caption, setCaption] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const address = link.trim();
-  const linked = /^https?:\/\/\S+$/i.test(address);
-  const ready = (file !== null || linked) && (address === "" || linked);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!ready || busy) return;
-    setError(null);
-    let src: string | null = null;
-    if (file) {
-      setBusy(true);
-      const uploaded = await uploadPicture(file);
-      setBusy(false);
-      if ("error" in uploaded) {
-        setError(uploaded.error);
-        return;
-      }
-      src = uploaded.url;
-    }
-    onAdd({ id: newId(), src, caption: caption.trim(), link: linked ? address : null });
-  };
+/** The browser's own color picker. Dragging in it passes through many colors, so only the one it's left on is added. */
+function NewColor({ onAdd }: { onAdd: (color: string) => void }) {
+  const picked = useRef<string | null>(null);
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3 rounded-xl bg-secondary p-3">
-      <label className="flex flex-col gap-1.5 text-sm font-medium text-secondary">
-        Picture
-        <input
-          type="file"
-          accept="image/*"
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          className="text-sm font-normal text-secondary file:mr-3 file:cursor-pointer file:rounded-full file:border file:border-primary file:bg-primary file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-secondary"
-        />
-      </label>
-      <Input label="Link" type="url" placeholder="https://" value={link} onChange={setLink} hint={address !== "" && !linked ? "Start it with https://" : undefined} />
-      <Input label="Caption" value={caption} onChange={setCaption} />
-      {error && (
-        <p role="alert" className="text-sm text-error-primary">
-          {error}
-        </p>
-      )}
-      <div className="flex items-center gap-2">
-        <Button type="submit" disabled={!ready || busy}>
-          {busy ? "Uploading…" : "Add"}
-        </Button>
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-    </form>
+    <input
+      type="color"
+      aria-label="Add a color"
+      defaultValue="#bcd3b5"
+      onChange={(e) => {
+        picked.current = e.target.value;
+      }}
+      onBlur={() => {
+        if (picked.current) onAdd(picked.current);
+        picked.current = null;
+      }}
+      className="absolute inset-0 size-full cursor-pointer rounded-full opacity-0"
+    />
   );
 }
