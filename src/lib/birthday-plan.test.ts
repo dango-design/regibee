@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
 import {
   BIRTHDAY,
@@ -22,6 +23,7 @@ import {
   kidsPlan,
   startingBirthdayChoices,
   startingKidsChoices,
+  usualBirthdayActivities,
   type BirthdayChoices,
   type KidsChoices,
 } from "./birthday-plan.ts";
@@ -63,12 +65,12 @@ const has = (rows: { key: string | null }[], key: string) => rows.some((row) => 
 function choose<C extends ReadyChoices>(kind: ReadyPlanKind<C>, choices: C, label: string, value: string | number): C {
   const field = kind.fields(choices).find((f) => f.label === label);
   assert.ok(field, label);
-  return { ...choices, ...(field.look === "number" ? field.set(Number(value)) : field.set(String(value))) };
+  return { ...choices, ...(field.look === "number" || field.look === "hours" ? field.set(Number(value)) : field.set(String(value))) };
 }
 
 /** Every mix of choices that changes what's on an adult's plan. */
 function* everyBirthday(): Generator<BirthdayChoices> {
-  for (const { value: planner } of BIRTHDAY_PLANNERS)
+  for (const planner of BIRTHDAY_PLANNERS)
     for (const { value: place } of BIRTHDAY_PLACES)
       for (const { value: menu } of BIRTHDAY_MENUS)
         for (const { value: cooking } of BIRTHDAY_COOKING)
@@ -132,16 +134,17 @@ function checkDay(plan: ReadyPlan & { over: number }, hours: number, name: strin
   const at = (key: string) => plan.schedule.find((row) => row.key === `time.${key}`)!.fromStart;
   assert.ok(at("arrive") < at("cake") && at("cake") < at("goodbye"), name);
   // No two things at once, besides what runs all party.
-  const during = plan.schedule.filter((row) => row.fromStart >= 0 && !["time.all-party", "time.surprise"].includes(row.key)).map((row) => row.fromStart);
+  const during = plan.schedule.filter((row) => row.fromStart >= 0 && row.until === null && row.key !== "time.surprise").map((row) => row.fromStart);
   assert.equal(new Set(during).size, during.length, name);
 }
 
 test("an adult's day runs in order and ends on time with the usual activities", () => {
   for (const hours of ["2", "3", "4"])
     for (const { value: menu } of BIRTHDAY_MENUS)
-      for (const { value: planner } of BIRTHDAY_PLANNERS) {
+      for (const planner of BIRTHDAY_PLANNERS) {
         let choices = choose(BIRTHDAY, usual, "How long", hours);
-        choices = choose(BIRTHDAY, choose(BIRTHDAY, choices, "Food", menu), "Who's planning it", planner);
+        choices = { ...choose(BIRTHDAY, choices, "Food", menu), planner };
+        choices.activities = usualBirthdayActivities(choices);
         checkDay(birthdayPlan(choices), Number(hours), `${hours} hours, ${menu}, ${planner}`);
       }
 });
@@ -153,7 +156,7 @@ test("a kid's day runs in order and ends on time at every age, place and length"
         for (const gifts of ["later", "open"]) {
           let choices = choose(KIDS_BIRTHDAY, usualKids, "How old", age);
           choices = choose(KIDS_BIRTHDAY, choose(KIDS_BIRTHDAY, choices, "Where", place), "How long", hours);
-          choices = choose(KIDS_BIRTHDAY, choices, "Opening gifts", gifts);
+          choices = choose(KIDS_BIRTHDAY, choices, "Gifts", gifts);
           checkDay(kidsPlan(choices), Number(hours), `${age}, ${place}, ${hours} hours, gifts ${gifts}`);
         }
 });
@@ -189,7 +192,7 @@ test("changing the age changes what goes with it, until a host picks their own",
   assert.deepEqual([little.hours, little.parents, little.adults], [1.5, "stay", 10]);
   assert.ok(little.activities.includes("toys"));
   // A host's own number of adults stays. So do activities they picked that suit the age.
-  const own = choose(KIDS_BIRTHDAY, choose(KIDS_BIRTHDAY, usualKids, "How many adults", 6), "How old", "9-12");
+  const own = choose(KIDS_BIRTHDAY, choose(KIDS_BIRTHDAY, usualKids, "About how many adults", 6), "How old", "9-12");
   assert.equal(own.adults, 6);
   const picked = choose(KIDS_BIRTHDAY, { ...usualKids, activities: ["hunt", "simon"] }, "How old", "9-12");
   assert.deepEqual(picked.activities, ["hunt"]);
@@ -245,7 +248,7 @@ test("more people changes the amounts, and not what a host wrote", () => {
     ...first,
     supplies: first.supplies.filter((s) => s.key !== "decor.wall").map((s) => (s.id === pizzas.id ? { ...s, label: "Pizza from Oz's" } : s)),
   };
-  const next = use(KIDS_BIRTHDAY, edited, choose(KIDS_BIRTHDAY, usualKids, "How many kids", 20));
+  const next = use(KIDS_BIRTHDAY, edited, choose(KIDS_BIRTHDAY, usualKids, "About how many kids", 20));
   assert.equal(byKey(next.supplies, "food.pizza").label, "Pizza from Oz's");
   assert.ok(byKey(next.supplies, "food.pizza").quantity! > pizzas.quantity!);
   assert.equal(byKey(next.supplies, "activity.favors").quantity, 20);
@@ -319,7 +322,7 @@ test("one activity goes on a plan that wasn't made from choices, even one that t
   const add = (id: string) => withReadyPlan(emptyPlan(), activityPlan(KIDS_ACTIVITIES.find((a) => a.id === id), 12, 45), null, { newId, today: TODAY, starter: null });
   const simon = add("simon");
   assert.deepEqual([simon.supplies, simon.todos, simon.groups], [[], [], []]);
-  assert.deepEqual(activitiesOn(simon, KIDS_ACTIVITIES), ["simon"]);
+  assert.deepEqual(activitiesOn(simon), ["simon"]);
   assert.equal(add("hunt").todos[0].supplyIds.length, 1);
 });
 
@@ -331,7 +334,7 @@ test("the day-of sheet has a birthday's whole schedule and the notes a host pick
       supplies: planned.supplies.map((s) => ({ ...s, who: "Oz" })),
       notes: planned.notes.map((n) => ({ ...n, onSheet: n.key === "note.allergies" })),
     };
-    const sheet = daySheet({ plan, title: "Party", when: null, eventDate: "2027-03-06", eventPlace: { name: "Home", address: null }, signupRows: [], nameOf: (key) => key });
+    const sheet = daySheet({ plan, title: "Party", when: null, eventDate: "2027-03-06", endTime: "17:00", eventPlace: { name: "Home", address: null }, signupRows: [], nameOf: (key) => key });
     assert.equal(sheet.times.length, plan.schedule.length);
     assert.ok(sheet.times.some((row) => row.time === "2:00 PM" && /^(Guests|Kids) arrive/.test(row.label)));
     assert.deepEqual(sheet.notes.map((n) => n.title), ["Allergies"]);
@@ -366,4 +369,15 @@ test("the guess stays within what guides say a birthday costs", () => {
   assert.ok(adult({}) >= 350 && adult({}) <= 600, String(adult({})));
   assert.ok(adult({ cooking: "potluck" }) < adult({}));
   assert.ok(adult({ cooking: "order" }) > adult({}));
+});
+
+test("every activity says how it goes and has a picture that's been drawn", () => {
+  for (const activity of [...SHOWER.activities, ...BIRTHDAY_ACTIVITIES, ...KIDS_ACTIVITIES]) {
+    assert.equal(activity.how.length, 3, activity.id);
+    assert.ok(existsSync(new URL(`../../public/planning/${activity.picture}.webp`, import.meta.url)), activity.picture);
+  }
+  for (const kind of [SHOWER, BIRTHDAY, KIDS_BIRTHDAY] as ReadyPlanKind[])
+    for (const field of kind.fields(kind.start(NOTHING_YET)))
+      if (field.look === "pictures" || field.look === "many")
+        for (const { picture } of field.options) assert.ok(picture && existsSync(new URL(`../../public/planning/${picture}.webp`, import.meta.url)), `${field.label}: ${picture}`);
 });

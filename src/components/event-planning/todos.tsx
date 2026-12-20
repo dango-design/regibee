@@ -4,30 +4,24 @@
 // when it's due. A date and a person are set on the row itself. Opening a row
 // shows the rest. Finishing one offers to mark the supplies it covers as got.
 
-import { useEffect, useState } from "react";
-import { ArrowRight, CalendarPlus, Check, ChevronRight, CircleDashed, CircleDot, Flag, Package, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, CalendarPlus, Check, ChevronRight, CircleDashed, CircleDot, Flag, Package, StickyNote, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { EventTabLink } from "@/components/event-tabs";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { cx } from "@/lib/utils/cx";
-import { formatPlanDate, newTodo, timingLabel, todoNeedsSomeone, todosByWhen, type Todo } from "@/lib/event-planning";
+import { formatPlanDate, newSupply, newTodo, timingLabel, todoNeedsSomeone, todosByWhen, type Todo } from "@/lib/event-planning";
 import { TODO_SUGGESTIONS, dueLabel, notYet, readTodo } from "@/lib/plan-quick-add";
 import { TODO_TABS } from "@/lib/ready-plan";
-import { AskGuestsChip, ChipPopover, DateChip, LineField, NoteField, Option, PersonChip, QuickAdd, Suggestions, chip, useStopAsking } from "./controls";
-import { EmptyList, LIST, OpenRow, ROW_BUTTON, ROW_OPEN, Row, useSettling } from "./rows";
-import { GuestsBadge, SectionTop, WhoseFilter, newId, signupFor, signupGoes, usePlan, type ListFilter } from "./shared";
-
-// What the list says when the chosen filter shows no to-dos.
-const EMPTY_TEXT: Record<ListFilter, string> = {
-  all: "No to-dos yet.",
-  mine: "Nothing is yours yet.",
-  open: "Everything has someone.",
-};
+import { AskGuestsChip, DateChip, LineField, LinkPicker, LinkedChip, NoteField, PersonChip, QuickAdd, Suggestions, chip, useLead, useStopAsking } from "./controls";
+import { IconTile, supplyIcon, todoIcon } from "./icons";
+import { EmptyList, LIST, OpenRow, ROW_BUTTON, ROW_OPEN, Row, useOpenFromLink, useSettling } from "./rows";
+import { GuestsBadge, SectionTop, WhoseFilter, filterPerson, newId, shownBy, signupFor, signupGoes, useEmptyText, usePlan } from "./shared";
 
 /** The to-dos the filter shows. */
 export function useShownTodos(): Todo[] {
-  const { plan, me, filter, signupRows } = usePlan();
-  return plan.todos.filter((todo) => (filter === "mine" ? todo.who.includes(me) : filter === "open" ? todoNeedsSomeone(todo, signupFor(todo, signupRows)) : true));
+  const { plan, filter, signupRows } = usePlan();
+  return plan.todos.filter((todo) => shownBy(filter, todo.who, todoNeedsSomeone(todo, signupFor(todo, signupRows))));
 }
 
 /** Changes to one to-do, and what ticking one does. */
@@ -71,7 +65,7 @@ export type TodoActions = ReturnType<typeof useTodos>;
 
 /** Reads a typed line for a to-do, and adds it. */
 export function useAddTodo() {
-  const { update, today, eventDate, hosts, guests, nameOf, label, filter, me } = usePlan();
+  const { update, today, eventDate, hosts, guests, nameOf, label, filter } = usePlan();
   const people = [...hosts.map((key) => ({ key, name: nameOf(key) })), ...guests];
   const read = (text: string) => readTodo(text, { today, eventDate, people });
   return {
@@ -81,8 +75,9 @@ export function useAddTodo() {
     },
     add: (text: string, plain: boolean) => {
       const typed = plain ? { label: text, due: null, who: [] } : read(text);
-      // One added to your own list is yours.
-      const who = typed.who.length === 0 && filter === "mine" ? [me] : typed.who;
+      // One added to a person's list is theirs.
+      const person = filterPerson(filter);
+      const who = typed.who.length === 0 && person ? [person] : typed.who;
       const todo = { ...newTodo(typed.label, newId()), due: typed.due, who };
       update((p) => ({ ...p, todos: [...p.todos, todo] }));
       return todo.id;
@@ -98,26 +93,24 @@ export function TodoSuggestions() {
   const { plan, canEdit } = usePlan();
   const { suggest } = useAddTodo();
   if (!canEdit) return null;
-  return <Suggestions label="To-dos to add" items={notYet(TODO_SUGGESTIONS, plan.todos).map((s) => s.label)} onAdd={suggest} />;
+  return <Suggestions kind="todo" label="To-dos to add" items={notYet(TODO_SUGGESTIONS, plan.todos).map((s) => s.label)} onAdd={suggest} />;
 }
 
 export function PlanTodos() {
-  const { plan, filter, opened, clearOpened, today, eventDate } = usePlan();
+  const { plan, filter, today, eventDate } = usePlan();
+  const emptyText = useEmptyText("No to-dos yet.");
   const actions = useTodos();
   const { add, parts } = useAddTodo();
   const [open, setOpen] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
 
-  // A link from a supply or the Summary opens its to-do.
-  useEffect(() => {
-    if (!opened || !plan.todos.some((t) => t.id === opened)) return;
-    setOpen(opened);
-    if (plan.todos.some((t) => t.id === opened && t.status === "done")) setShowDone(true);
-    clearOpened();
-  }, [opened, plan.todos, clearOpened]);
-
   const rows = useShownTodos();
+  // A link from a supply or the Summary opens its to-do.
+  useOpenFromLink(plan.todos, rows, (id) => {
+    setOpen(id);
+    if (plan.todos.some((t) => t.id === id && t.status === "done")) setShowDone(true);
+  });
   // One that was just ticked stays where it is for a moment.
   const groups = todosByWhen(
     rows.map((todo) => ({ ...todo, todo, status: actions.settling[todo.id] ? ("todo" as const) : todo.status })),
@@ -130,9 +123,8 @@ export function PlanTodos() {
 
   return (
     <section aria-label="To-dos" className="flex max-w-3xl flex-col gap-5">
-      <SectionTop title="To-dos" sub={plan.todos.length > 0 ? `${left} open · ${plan.todos.length - left} done` : undefined}>
-        {plan.todos.length > 0 && <WhoseFilter />}
-      </SectionTop>
+      <SectionTop title="To-dos" sub={plan.todos.length > 0 ? `${left} open · ${plan.todos.length - left} done` : undefined} />
+      {plan.todos.length > 0 && <WhoseFilter />}
 
       <div className="rounded-xl border border-secondary bg-primary transition-shadow focus-within:border-brand focus-within:shadow-sm">
         <QuickAdd label="Add a to-do" hint="Order the cake friday @name" read={parts} onAdd={(text, plain) => setAdded(add(text, plain))} />
@@ -174,7 +166,7 @@ export function PlanTodos() {
       })}
 
       {rows.length === 0 && (
-        <EmptyList text={EMPTY_TEXT[filter]}>{filter === "all" && <TodoSuggestions />}</EmptyList>
+        <EmptyList text={emptyText}>{filter === "all" && <TodoSuggestions />}</EmptyList>
       )}
     </section>
   );
@@ -227,6 +219,7 @@ function TodoTick({ todo, actions, className }: { todo: Todo; actions: TodoActio
 function TodoRow({ todo, actions, onOpen }: { todo: Todo; actions: TodoActions; onOpen: () => void }) {
   const { plan, today, hosts, signupRows } = usePlan();
   const done = todo.status === "done";
+  const lead = useLead(todo.due);
   const late = isLate(todo, today);
   const signup = signupFor(todo, signupRows);
   const supplies = plan.supplies.filter((s) => todo.supplyIds.includes(s.id)).length;
@@ -234,9 +227,10 @@ function TodoRow({ todo, actions, onOpen }: { todo: Todo; actions: TodoActions; 
   const opens = !done && todo.key ? TODO_TABS[todo.key] : undefined;
   const setDue = (due: string | null) => actions.patch(todo.id, { due, timing: null });
   return (
-    <Row leaving={actions.settling[todo.id] === "leaving"}>
-      <TodoTick todo={todo} actions={actions} className="mt-2 max-sm:mt-3" />
-      <div className="flex min-h-9 min-w-0 flex-1 flex-col justify-center gap-0.5 max-sm:min-h-11">
+    <Row leaving={actions.settling[todo.id] === "leaving"} className="items-center">
+      <TodoTick todo={todo} actions={actions} />
+      <IconTile icon={todoIcon(todo)} className={cx("transition-opacity duration-200", done && "opacity-50")} />
+      <div className="flex min-h-10 min-w-0 flex-1 flex-col justify-center gap-0.5 max-sm:min-h-11">
         <button type="button" data-row={todo.id} onClick={onOpen} className={ROW_OPEN}>
           <span className={cx("font-medium transition-colors duration-200", done ? "text-tertiary line-through" : "text-primary")}>{todo.label}</span>
           {!done && todo.priority === "high" && (
@@ -255,10 +249,15 @@ function TodoRow({ todo, actions, onOpen }: { todo: Todo; actions: TodoActions; 
                 onChange={setDue}
                 className={cx(
                   ROW_BUTTON,
-                  "cursor-pointer rounded-sm outline-focus-ring after:absolute after:-inset-1.5 hover:underline focus-visible:outline-2",
+                  "cursor-pointer rounded-sm text-left outline-focus-ring after:absolute after:-inset-1.5 hover:underline focus-visible:outline-2",
                   late ? "font-medium text-error-primary" : "text-tertiary",
                 )}
-                face={late ? `Was due ${formatPlanDate(todo.due)}` : dueLabel(todo.due, today)}
+                face={
+                  <>
+                    {late ? `Was due ${formatPlanDate(todo.due)}` : dueLabel(todo.due, today)}
+                    {lead && <span className="font-normal text-tertiary"> · {lead}</span>}
+                  </>
+                }
               />
             ) : (
               todo.timing && <span>{timingLabel(todo.timing.daysBefore)}</span>
@@ -272,7 +271,8 @@ function TodoRow({ todo, actions, onOpen }: { todo: Todo; actions: TodoActions; 
             {supplies > 0 && (
               <span className="inline-flex items-center gap-1">
                 <Package aria-hidden="true" className="size-3.5" />
-                {supplies} {supplies === 1 ? "supply" : "supplies"}
+                {supplies}
+                <span className="sr-only">{supplies === 1 ? " supply" : " supplies"}</span>
               </span>
             )}
             {opens && (
@@ -281,7 +281,12 @@ function TodoRow({ todo, actions, onOpen }: { todo: Todo; actions: TodoActions; 
                 <ArrowRight aria-hidden="true" className="size-3.5" />
               </EventTabLink>
             )}
-            {todo.note && <span className="max-w-full truncate">{todo.note}</span>}
+            {todo.note && (
+              <span title={todo.note}>
+                <StickyNote aria-hidden="true" className="size-3.5" />
+                <span className="sr-only">Has a note</span>
+              </span>
+            )}
           </div>
         )}
       </div>
@@ -312,7 +317,8 @@ function TodoRow({ todo, actions, onOpen }: { todo: Todo; actions: TodoActions; 
 }
 
 function OpenTodo({ todo, actions, onClose }: { todo: Todo; actions: TodoActions; onClose: () => void }) {
-  const { plan, signupRows, go } = usePlan();
+  const { plan, signupRows } = usePlan();
+  const here = { section: "todos" as const, id: todo.id, label: todo.label };
   const set = (change: Partial<Todo>) => actions.patch(todo.id, change);
   const supplies = plan.supplies.filter((s) => todo.supplyIds.includes(s.id));
   const opens = todo.status !== "done" && todo.key ? TODO_TABS[todo.key] : undefined;
@@ -332,7 +338,8 @@ function OpenTodo({ todo, actions, onClose }: { todo: Todo; actions: TodoActions
       onAction={(id) => (id === "remove" ? actions.remove(todo) : set({ status: id === "doing" ? "doing" : "todo" }))}
     >
       <div className="flex items-start gap-3">
-        <TodoTick todo={todo} actions={actions} className="mt-1" />
+        <TodoTick todo={todo} actions={actions} className="mt-2.5" />
+        <IconTile icon={todoIcon(todo)} />
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <LineField label="To-do" value={todo.label} onSave={(label) => set({ label })} onEnter={onClose} required maxLength={140} className="text-lg font-semibold sm:text-md" />
           <NoteField label="Note" value={todo.note ?? ""} onSave={(note) => set({ note: note || null })} placeholder="Add a note" maxLength={500} className="text-secondary" />
@@ -357,22 +364,10 @@ function OpenTodo({ todo, actions, onClose }: { todo: Todo; actions: TodoActions
         />
       </div>
       {supplies.length > 0 && (
-        <ul aria-label="Supplies it covers" className="flex flex-wrap gap-x-4 gap-y-1 sm:pl-8">
+        <ul aria-label="Supplies it covers" className="flex flex-wrap gap-2 sm:pl-8">
           {supplies.map((supply) => (
-            <li key={supply.id}>
-              <button
-                type="button"
-                onClick={() => go("supplies", supply.id)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm text-sm text-secondary outline-focus-ring hover:underline focus-visible:outline-2 max-sm:min-h-11"
-              >
-                {supply.got ? (
-                  <Check aria-hidden="true" className="size-3.5 text-mint-800 dark:text-mint-300" />
-                ) : (
-                  <Package aria-hidden="true" className="size-3.5 text-fg-quaternary" />
-                )}
-                {supply.label}
-                {supply.got && <span className="sr-only">, got</span>}
-              </button>
+            <li key={supply.id} className="max-w-full">
+              <LinkedChip to={{ section: "supplies", id: supply.id, label: supply.label }} from={here} icon={supplyIcon(supply)} done={supply.got} />
             </li>
           ))}
         </ul>
@@ -387,31 +382,42 @@ function OpenTodo({ todo, actions, onClose }: { todo: Todo; actions: TodoActions
   );
 }
 
-/** The supplies a to-do covers, or a time uses. */
-export function SuppliesChip({ what, value, onChange, empty = "Supplies", some }: { what: string; value: string[]; onChange: (ids: string[]) => void; empty?: string; /** What it says with some picked, in place of "2 supplies". */ some?: (count: number) => string }) {
-  const { plan } = usePlan();
-  if (plan.supplies.length === 0) return null;
+/** The supplies a to-do covers, or a time, an activity or a place has. One that isn't on the plan yet can be added here, under `group`. */
+export function SuppliesChip({
+  what,
+  value,
+  onChange,
+  empty = "Supplies",
+  some,
+  group = "Other",
+}: {
+  what: string;
+  value: string[];
+  onChange: (ids: string[]) => void;
+  empty?: string;
+  /** What it says with some picked, in place of "2 supplies". */
+  some?: (count: number) => string;
+  group?: string;
+}) {
+  const { plan, update } = usePlan();
   return (
-    <ChipPopover
+    <LinkPicker
       label={`${what}: choose its supplies`}
-      className={chip(value.length > 0)}
+      find="Find or add a supply"
+      items={plan.supplies}
+      value={value}
+      onChange={onChange}
+      onCreate={(label) => {
+        const id = newId();
+        update((p) => ({ ...p, supplies: [...p.supplies, newSupply(group, label, id)] }));
+        return id;
+      }}
       face={
         <>
           <Package aria-hidden="true" className="size-4 shrink-0" />
           {value.length === 0 ? empty : some ? some(value.length) : `${value.length} ${value.length === 1 ? "supply" : "supplies"}`}
         </>
       }
-    >
-      <div className="flex flex-col py-0.5">
-        {plan.supplies.map((supply) => {
-          const on = value.includes(supply.id);
-          return (
-            <Option key={supply.id} on={on} onPick={() => onChange(on ? value.filter((id) => id !== supply.id) : [...value, supply.id])}>
-              <span className="truncate">{supply.label}</span>
-            </Option>
-          );
-        })}
-      </div>
-    </ChipPopover>
+    />
   );
 }

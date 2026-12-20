@@ -57,6 +57,31 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-20",
+    size: "small",
+    title: "Your event's Planning tab has a new look, a list of games and activities, and a schedule that shows what stays out all party",
+    // The app has no Planning tab yet.
+    app: false,
+  },
+  {
+    date: "2026-12-20",
+    size: "big",
+    icon: "event",
+    title: "Map where everything goes",
+    body: "Your event's schedule now has a map. Start from a shape like a house and yard, place tables, chairs and food, then pick a time and move them. It lists what to move, and when.",
+    // The app has no Planning tab yet.
+    app: false,
+  },
+  {
+    date: "2026-12-20",
+    size: "big",
+    icon: "checklist",
+    title: "Make the ready-made plan yours",
+    body: "The plan for a baby shower or a birthday now goes a step at a time, with pictures. Pick any invitation design as the look, see how each game goes, and move things around on the day's timeline.",
+    // The app has no Planning tab yet.
+    app: false,
+  },
+  {
+    date: "2026-12-20",
     size: "big",
     icon: "checklist",
     title: "Birthdays come planned too",

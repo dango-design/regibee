@@ -28,13 +28,22 @@ import {
   FOOD,
   SEATING,
   TABLEWARE,
+  activityKey,
+  activityRow,
+  activityTime,
   dollars,
   fives,
   labelOf,
   people,
+  hostsField,
+  partyHours,
   pickOption,
+  readShared,
+  storedChoices,
+  tuned,
   type Option,
   type ReadyActivity,
+  type ReadyActivityRow,
   type ReadyChoices,
   type ReadyNote,
   type ReadyPlan,
@@ -45,12 +54,14 @@ import {
   type ReadyTime,
   type ReadyTodo,
 } from "./ready-plan.ts";
+import { lookForScene, lookOf, readLook } from "./plan-looks.ts";
 
 export const FOOD_SAFETY_CHECKED = "2026-12-19";
 
 // ── The choices ──────────────────────────────────────────────
 
-export type ShowerPlanner = "parents" | "others" | "surprise";
+/** Who's hosting. A surprise is hosted by friends or family. */
+export type ShowerPlanner = "parents" | "others" | "both" | "surprise";
 export type ShowerPlace = "home" | "outdoors" | "hall" | "restaurant";
 export type ShowerMenu = "bites" | "brunch" | "meal" | "dessert";
 export type ShowerCooking = "make" | "order" | "potluck";
@@ -59,7 +70,8 @@ export type ShowerGifts = "open" | "later" | "none";
 export interface ShowerChoices extends ReadyChoices {
   /** Everyone there, the hosts and the guest of honor included. */
   people: number;
-  hours: 2 | 3 | 4;
+  /** 2 or 3, or the party's own length from 4 up. A longer one only has more time to talk at the end. */
+  hours: number;
   planner: ShowerPlanner;
   place: ShowerPlace;
   menu: ShowerMenu;
@@ -70,31 +82,25 @@ export interface ShowerChoices extends ReadyChoices {
   /** Activity ids, from SHOWER_ACTIVITIES. */
   activities: string[];
   favors: boolean;
-  /** A theme's id, from SHOWER_THEMES. */
-  theme: string;
 }
 
-export const PLANNER_OPTIONS: Option<ShowerPlanner>[] = [
-  { value: "others", label: "Friends or family" },
-  { value: "parents", label: "The parents" },
-  { value: "surprise", label: "It's a surprise" },
-];
+export const SHOWER_PLANNERS: ShowerPlanner[] = ["others", "parents", "both", "surprise"];
 export const PLACE_OPTIONS: Option<ShowerPlace>[] = [
-  { value: "home", label: "At home" },
-  { value: "outdoors", label: "Yard or park" },
-  { value: "hall", label: "A hall" },
-  { value: "restaurant", label: "A restaurant" },
+  { value: "home", label: "At a home", picture: "place-home" },
+  { value: "outdoors", label: "Park or yard", picture: "place-outdoors" },
+  { value: "hall", label: "Hall or event space", picture: "place-hall" },
+  { value: "restaurant", label: "A restaurant", picture: "place-restaurant" },
 ];
-export const HOURS_OPTIONS: Option<"2" | "3" | "4">[] = [
-  { value: "2", label: "2 hours" },
-  { value: "3", label: "3 hours" },
-  { value: "4", label: "4 hours" },
+export const HOURS_OPTIONS = [
+  { value: 2, label: "2 hours" },
+  { value: 3, label: "3 hours" },
+  { value: 4, label: "4+ hours", open: true },
 ];
 export const MENU_OPTIONS: Option<ShowerMenu>[] = [
-  { value: "bites", label: "Light bites" },
-  { value: "brunch", label: "Brunch" },
-  { value: "meal", label: "A meal" },
-  { value: "dessert", label: "Dessert" },
+  { value: "bites", label: "Light bites", picture: "food-bites" },
+  { value: "brunch", label: "Brunch", picture: "food-brunch" },
+  { value: "meal", label: "A meal", picture: "food-meal" },
+  { value: "dessert", label: "Dessert", picture: "food-dessert" },
 ];
 export const COOKING_OPTIONS: Option<ShowerCooking>[] = [
   { value: "make", label: "We make it" },
@@ -102,18 +108,18 @@ export const COOKING_OPTIONS: Option<ShowerCooking>[] = [
   { value: "potluck", label: "Potluck" },
 ];
 export const GIFTS_OPTIONS: Option<ShowerGifts>[] = [
-  { value: "open", label: "At the party" },
-  { value: "later", label: "Afterward" },
-  { value: "none", label: "No gifts" },
+  { value: "open", label: "Open them at the party", picture: "gifts-open" },
+  { value: "later", label: "Open them later", picture: "gifts-later", sub: "Guests leave them wrapped" },
+  { value: "none", label: "No gifts", picture: "gifts-none", sub: "Say so on the invitation" },
 ];
 
-/** "20 people · At home · Light bites · 3 hours" */
+/** "20 people · At a home · Light bites · 3 hours" */
 export function choicesLine(choices: ShowerChoices): string {
   return [
     `${choices.people} people`,
     labelOf(PLACE_OPTIONS, choices.place),
     choices.place === "restaurant" ? null : choices.cooking === "potluck" ? "Potluck" : labelOf(MENU_OPTIONS, choices.menu),
-    `${choices.hours} hours`,
+    choices.hours >= 4 ? "4+ hours" : `${choices.hours} hours`,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -223,6 +229,8 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
     kind: "easy",
     minutes: 0,
     about: "Guests finish lines like \"I hope you love…\" on a card. The parents keep them.",
+    how: ["Put the cards and pens by the door, with a box.", "Guests finish a line or two, like \"I hope you laugh at…\"", "The parents read them after the party."],
+    picture: "wishes",
     pens: true,
     needs: (people) => [{ label: "Wish cards and a box", quantity: people, estimate: 12 }],
   },
@@ -232,6 +240,8 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
     kind: "easy",
     minutes: 0,
     about: "Everyone guesses the baby's birth date, time and weight. The closest wins once the baby is here.",
+    how: ["Set out the cards, with the due date on them.", "Guests write a birth date, a time and a weight.", "Once the baby is here, the closest guess wins."],
+    picture: "stats",
     pens: true,
     needs: (people) => [{ label: "Guess cards", quantity: people, estimate: 5 }],
   },
@@ -241,6 +251,8 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
     kind: "easy",
     minutes: 0,
     about: "Guests bring a children's book with a note inside. The baby starts out with a small library.",
+    how: ["Ask for a book in place of a card on the invitation.", "Guests write a note inside the cover.", "Put a basket by the gifts for them."],
+    picture: "books",
     needs: () => [
       { label: "Basket for the books", quantity: null, source: "have" },
       { label: "Bookplate stickers", quantity: null, estimate: 8 },
@@ -253,6 +265,8 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
     kind: "easy",
     minutes: 0,
     about: "A guest who brings a pack of diapers gets a raffle ticket.",
+    how: ["Tell guests on the invitation.", "Everyone who brings diapers gets a ticket.", "Draw one at the end."],
+    picture: "raffle",
     prize: true,
     needs: () => [{ label: "Raffle tickets and a bowl", quantity: null, estimate: 6 }],
     todo: { label: "Tell guests about the diaper raffle", daysBefore: 35, note: "Add a line to the invitation. Ask for a mix of sizes, not only newborn." },
@@ -263,6 +277,8 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
     kind: "easy",
     minutes: 0,
     about: "A plain wall or a backdrop, good light and a few props.",
+    how: ["Hang the backdrop near a window.", "Leave the props in a basket.", "Ask one person to take the first few, so others join in."],
+    picture: "photos",
     needs: () => [{ label: "Backdrop and props", quantity: null, estimate: 20 }],
   },
   {
@@ -271,6 +287,8 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
     kind: "easy",
     minutes: 30,
     about: "Guests draw on plain bodysuits for the baby to wear.",
+    how: ["Put cardboard in each bodysuit, so the ink stays on one side.", "Guests draw. Simple shapes look best.", "Set the ink later with an iron, as the markers say to."],
+    picture: "onesies",
     needs: (people) => [
       { label: "Plain bodysuits, from 3 to 24 months", quantity: people, estimate: people * 3 },
       { label: "Fabric markers", quantity: teams(people), estimate: teams(people) * 6 },
@@ -283,6 +301,8 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
     kind: "easy",
     minutes: 20,
     about: "Each guest draws a page for one letter. Bind them into the baby's first ABC book.",
+    how: ["Hand out the pages, one letter each.", "Guests draw something that starts with it.", "Bind the pages. Draw any letters left over yourself."],
+    picture: "alphabet",
     needs: (people) => [
       { label: "Cardstock pages, one for each letter", quantity: 26, estimate: 8 },
       { label: "Markers", quantity: teams(people), estimate: teams(people) * 4 },
@@ -295,6 +315,8 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
     kind: "easy",
     minutes: 15,
     about: "Guests write a note on a diaper for the parents to read at 3 AM.",
+    how: ["Give everyone a diaper and share the markers.", "They write a joke or a kind word on the outside.", "Stack them up for the parents to take home."],
+    picture: "diaper-notes",
     needs: (people) => [
       { label: "Diapers", quantity: people, estimate: Math.max(10, Math.round(people * 0.4)) },
       { label: "Permanent markers", quantity: teams(people), estimate: teams(people) * 1.5 },
@@ -306,6 +328,8 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
     kind: "easy",
     minutes: 20,
     about: "Guests fill a jar from buckets of flowers and take it home, so you can skip favors.",
+    how: ["Set out buckets of flowers, one kind in each.", "Guests fill a jar and tie a ribbon on it.", "They take it home."],
+    picture: "bouquets",
     needs: (people) => [
       { label: "Flower stems", quantity: people * 5, estimate: people * 5 },
       { label: "Jars", quantity: people, estimate: people * 1.5 },
@@ -318,6 +342,8 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
     kind: "game",
     minutes: 0,
     about: "Everyone gets a clothespin. Say \"baby\" and whoever hears it takes yours.",
+    how: ["Everyone clips on a clothespin as they arrive.", "Catch someone saying \"baby\" and you take theirs.", "The most clothespins at the end wins."],
+    picture: "clothespins",
     prize: true,
     needs: (people) => [{ label: "Clothespins", quantity: people, estimate: 6 }],
   },
@@ -327,6 +353,8 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
     kind: "game",
     minutes: 0,
     about: "Guess how many candies are in the jar. The closest takes it home.",
+    how: ["Count the candy as you fill the jar. Write the number down.", "Guests write a guess and their name.", "The closest guess takes the jar home."],
+    picture: "jar",
     pens: true,
     needs: () => [{ label: "Big jar, candy to fill it and slips of paper", quantity: null, estimate: 18 }],
     todo: { label: "Count the candy for the jar", daysBefore: 2 },
@@ -337,6 +365,8 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
     kind: "game",
     minutes: 0,
     about: "Guests fill a card with gifts they expect, and mark them off as the gifts are opened.",
+    how: ["Guests fill a card with gifts they expect.", "They mark each one as it's opened.", "The first to get a line wins."],
+    picture: "bingo",
     pens: true,
     prize: true,
     withGifts: true,
@@ -348,6 +378,8 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
     kind: "game",
     minutes: 10,
     about: "Show eight baby things, like wipes and a thermometer. The closest total wins.",
+    how: ["Hold up eight baby things, one at a time.", "Guests write what they think each one costs.", "Add them up. The closest total wins."],
+    picture: "price",
     pens: true,
     prize: true,
     needs: (people) => [
@@ -361,6 +393,8 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
     kind: "game",
     minutes: 15,
     about: "Match each guest to their baby photo.",
+    how: ["Ask guests for a baby photo two weeks before.", "Pin the photos up with a number on each.", "Guests match names to numbers. The most right wins."],
+    picture: "baby-faces",
     pens: true,
     prize: true,
     needs: (people) => [{ label: "Printed baby photos and answer cards", quantity: people, estimate: 10 }],
@@ -372,6 +406,8 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
     kind: "game",
     minutes: 10,
     about: "Two minutes to write a baby name for every letter. The most names wins.",
+    how: ["Hand out sheets with A to Z down the side.", "Set a timer for two minutes.", "The most names wins. Read out the best ones."],
+    picture: "names",
     pens: true,
     prize: true,
     needs: (people) => [{ label: "Name sheets, A to Z", quantity: people, estimate: 5 }],
@@ -382,6 +418,8 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
     kind: "game",
     minutes: 15,
     about: "Play ten seconds of songs with \"baby\" in them.",
+    how: ["Play ten seconds of a song with \"baby\" in it.", "Guests write the title and who sings it.", "Play ten songs. The most right wins."],
+    picture: "songs",
     pens: true,
     prize: true,
     needs: (people) => [
@@ -396,6 +434,8 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
     kind: "game",
     minutes: 15,
     about: "Taste from unlabeled jars and write down each flavor.",
+    how: ["Take the labels off and number the jars.", "Guests taste each one with a clean spoon.", "They write down the flavor. The most right wins."],
+    picture: "baby-food",
     pens: true,
     prize: true,
     needs: (people) => [
@@ -410,6 +450,8 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
     kind: "game",
     minutes: 10,
     about: "One person from each team drinks juice from a baby bottle. First to finish wins.",
+    how: ["Fill a baby bottle with juice for each team.", "One person from each team drinks on \"go\".", "The first to finish wins for the team."],
+    picture: "bottle-race",
     prize: true,
     needs: (people) => [
       { label: "Baby bottles", quantity: teams(people), estimate: teams(people) * 4 },
@@ -422,6 +464,8 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
     kind: "game",
     minutes: 10,
     about: "Change a doll's diaper against the clock, or blindfolded.",
+    how: ["Put a doll, a diaper and wipes on a table.", "Two people race, or go blindfolded.", "The fastest diaper that stays on wins."],
+    picture: "diaper-race",
     prize: true,
     needs: () => [
       { label: "Dolls to change", quantity: 2, source: "borrow" },
@@ -430,22 +474,17 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
   },
 ];
 
+/** An activity's key on the plan. Its supplies' keys add a number: "activity.wishes.1". */
 const activityFor = (id: string) => SHOWER_ACTIVITIES.find((activity) => activity.id === id);
 
-/** What a party of each length has time for, with something quiet and something playful. */
-const USUAL_ACTIVITIES: Record<ShowerChoices["hours"], string[]> = {
-  2: ["wishes", "clothespins", "price"],
-  3: ["wishes", "clothespins", "price", "diaper-notes"],
-  4: ["wishes", "clothespins", "price", "diaper-notes", "baby-faces"],
-};
-
-export const usualActivities = (hours: ShowerChoices["hours"]): string[] => USUAL_ACTIVITIES[hours];
+/** What a party of each length has time for, with something quiet and something playful. After three hours people just talk. */
+export const usualActivities = (hours: number): string[] => (hours < 3 ? ["wishes", "clothespins", "price"] : ["wishes", "clothespins", "price", "diaper-notes"]);
 
 // ── Starting choices and saved ones ──────────────────────────
 
 /** Everything picked already, from what the event knows, so a host can use the plan as it is. */
 export function startingChoices({ expected, minutes, scene }: ReadyStart): ShowerChoices {
-  const hours = minutes === null ? 3 : minutes <= 150 ? 2 : minutes <= 210 ? 3 : 4;
+  const hours = minutes === null ? 3 : minutes <= 150 ? 2 : minutes <= 210 ? 3 : partyHours(minutes / 60);
   return {
     people: expected >= 5 ? people(expected) : 20,
     hours,
@@ -457,13 +496,13 @@ export function startingChoices({ expected, minutes, scene }: ReadyStart): Showe
     gifts: "open",
     activities: usualActivities(hours),
     favors: false,
-    theme: (SHOWER_THEMES.find((theme) => theme.scene !== null && theme.scene === scene) ?? SHOWER_THEMES[0]).id,
+    theme: (lookForScene(SHOWER_THEMES, scene) ?? SHOWER_THEMES[0]).id,
   };
 }
 
 /** What's saved with the plan (EventPlan.starter). */
 export function storeChoices(choices: ShowerChoices): PlanStarterChoices {
-  return { kind: "baby_shower", ...choices };
+  return storedChoices("baby_shower", choices);
 }
 
 /** Saved choices, with anything missing or unknown set to the usual, or null for a plan without any. */
@@ -472,8 +511,8 @@ export function readChoices(saved: PlanStarterChoices | null): ShowerChoices | n
   const usual = startingChoices({ expected: 0, minutes: null, scene: null });
   return {
     people: typeof saved.people === "number" ? people(saved.people) : usual.people,
-    hours: saved.hours === 2 || saved.hours === 4 ? saved.hours : 3,
-    planner: pickOption(saved.planner, PLANNER_OPTIONS, usual.planner),
+    hours: partyHours(saved.hours),
+    planner: SHOWER_PLANNERS.find((planner) => planner === saved.planner) ?? usual.planner,
     place: pickOption(saved.place, PLACE_OPTIONS, usual.place),
     menu: pickOption(saved.menu, MENU_OPTIONS, usual.menu),
     cooking: pickOption(saved.cooking, COOKING_OPTIONS, usual.cooking),
@@ -481,7 +520,8 @@ export function readChoices(saved: PlanStarterChoices | null): ShowerChoices | n
     gifts: pickOption(saved.gifts, GIFTS_OPTIONS, usual.gifts),
     activities: Array.isArray(saved.activities) ? saved.activities.filter((id) => activityFor(id)) : [],
     favors: saved.favors === true,
-    theme: SHOWER_THEMES.some((theme) => theme.id === saved.theme) ? String(saved.theme) : usual.theme,
+    theme: readLook(SHOWER_THEMES, saved.theme, usual.theme),
+    ...readShared(saved),
   };
 }
 
@@ -544,6 +584,9 @@ const ORDERED = 2.5;
 
 const POTLUCK_MAIN: Record<ShowerMenu, string> = { bites: "Finger food to share", brunch: "Brunch dish to share", meal: "Main dish to share", dessert: "Dessert to share" };
 
+/** How long opening this many guests' gifts takes. */
+const giftMinutes = (count: number) => Math.min(Math.max(fives(count * 1.25), 20), 60);
+
 /** The minutes each menu takes to eat. Dessert is eaten with the cake. */
 const EATING: Record<ShowerMenu, number> = { bites: 30, brunch: 40, meal: 45, dessert: 0 };
 const MENU_TIME: Record<ShowerMenu, string> = { bites: "Food", brunch: "Brunch", meal: "Everyone eats", dessert: "Dessert" };
@@ -560,8 +603,10 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
   const potluck = !restaurant && cooking === "potluck";
   const making = !restaurant && cooking === "make";
   const ordering = !restaurant && cooking === "order";
-  const theme = SHOWER_THEMES.find((t) => t.id === choices.theme) ?? SHOWER_THEMES[0];
+  const theme = lookOf(SHOWER_THEMES, choices);
   const activities = SHOWER_ACTIVITIES.filter((a) => choices.activities.includes(a.id) && (!a.withGifts || gifts === "open"));
+  // The parents are hosting, alone or with others.
+  const parents = planner === "parents" || planner === "both";
   const honor = planner === "parents" ? "you" : "the guest of honor";
 
   const supplies: ReadySupply[] = [];
@@ -652,7 +697,7 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
 
   // ── Activities ──
   const activityKeys: string[] = [];
-  const needsOf = new Map<string, string[]>();
+  const doing: ReadyActivityRow[] = [];
   for (const activity of activities) {
     const keys = activity.needs(n).map((need, i) =>
       supply(`activity.${activity.id}.${i + 1}`, ACTIVITIES, need.label, {
@@ -663,7 +708,7 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
         note: `For ${activity.name.charAt(0).toUpperCase()}${activity.name.slice(1)}`,
       }),
     );
-    needsOf.set(activity.id, keys);
+    doing.push(activityRow(activity, keys));
     activityKeys.push(...keys);
     if (activity.todo) todo(`activity.${activity.id}`, activity.todo.daysBefore, activity.todo.label, { note: activity.todo.note });
   }
@@ -694,7 +739,7 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
   else if (restaurant) todo("place.restaurant", 52, "Book a private room or a long table", { priority: "high", note: "Ask about the minimum spend, a set menu, bringing a cake, and decorating." });
   else if (place === "outdoors") todo("place.outdoors", 52, "Choose the spot", { priority: "high", note: "Look for shade, power and a bathroom close by. Many parks need a permit for a group." });
   else todo("place.home", 52, "Decide whose home", { priority: "high", note: "Think about steps, parking, the bathroom and room to sit." });
-  todo("guests", 49, "Make the guest list", { note: planner === "parents" ? undefined : "Check it with the parents' families, so nobody is left out." });
+  todo("guests", 49, "Make the guest list", { note: parents ? undefined : "Check it with the parents' families, so nobody is left out." });
   todo("budget", 49, "Agree on a budget and who pays for what", { note: "The Costs part adds it up and splits it." });
   if (gifts === "none") todo("no-gifts", 37, "Say \"No gifts\" on the invitation");
   else if (planner === "surprise") {
@@ -728,12 +773,15 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
   if (gifts === "open" && planner !== "parents") todo("gift-log", -1, "Give the parents the list of who gave what");
   if (place === "outdoors") todo("return", -1, "Take back what you rented and borrowed", { supplies: seating });
   else if (place === "home") todo("return", -2, "Take back what you borrowed", { supplies: seating });
-  if (planner === "parents") todo("thanks", -14, gifts === "none" ? "Thank everyone who came" : "Send the thank-yous");
-  else todo("thanks", -3, "Thank everyone who helped");
+  if (parents) todo("thanks", -14, gifts === "none" ? "Thank everyone who came" : "Send the thank-yous");
+  if (planner === "both") todo("thanks-helpers", -3, "Thank everyone who helped");
+  else if (!parents) todo("thanks", -3, "Thank everyone who helped");
 
   // ── The day ──
   const schedule: ReadyTime[] = [];
-  const at = (key: string, fromStart: number, label: string, uses: string[] = []) => schedule.push({ key: `time.${key}`, fromStart, label, supplies: uses });
+  // An activity's supplies come with the activity, so they aren't named again here.
+  const at = (key: string, fromStart: number, label: string, uses: string[] = [], playing: ReadyActivity[] = []) =>
+    schedule.push({ key: `time.${key}`, fromStart, label, supplies: uses, activities: playing.map((a) => activityKey(a.id)), until: null });
   at("setup", restaurant ? -30 : place === "hall" ? -90 : -150, restaurant ? "Put out the decorations" : "Set up the room, the food table and the gift table", decor);
   if (!restaurant) at("cake-pickup", place === "hall" ? -75 : -120, "Pick up the cake", ["food.cake"]);
   if (ordering) at("food-pickup", -60, "Food arrives, or someone picks it up", food);
@@ -747,33 +795,31 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
   const arrival = planner === "surprise" ? 40 : 20;
   const cakeTime = menu === "dessert" ? 30 : 10;
   // One to two minutes a gift, and some guests give one together.
-  const giftTime = gifts === "open" ? Math.min(Math.max(fives(n * 1.25), 20), 60) : 0;
+  const giftTime = gifts === "open" ? giftMinutes(n) : 0;
   const busy = arrival + EATING[menu] + timed.reduce((sum, a) => sum + a.minutes, 0) + cakeTime + giftTime + 10;
-  const spare = Math.max(end - busy, 0);
+  // A party of four hours or more runs like one of three, and ends with time to talk.
+  const spare = Math.max(Math.min(end, 180) - busy, 0);
   // Time left over goes to arriving and eating first, then to talking.
   const arriving = arrival + (spare >= 30 ? 10 : 0);
   const longerMeal = EATING[menu] > 0 ? fives(Math.min(spare / 2, 15)) : 0;
 
   at("arrive", 0, planner === "surprise" ? "Guests arrive and hide" : "Guests arrive and get a drink");
   if (planner === "surprise") at("surprise", 30, "The guest of honor arrives");
-  if (allParty.length > 0) {
-    const names = `All party long: ${allParty.map((a) => a.name).join(", ")}`;
-    at("all-party", arriving - 10, names.length <= 100 ? names : "Start the activities that run all party", allParty.flatMap((a) => needsOf.get(a.id) ?? []));
-  }
+  schedule.push(...allParty.map((activity) => activityTime(activity, 0)));
   let now = arriving;
   if (EATING[menu] > 0) {
     at("food", now, MENU_TIME[menu], restaurant ? ["food.restaurant"] : food);
     now += EATING[menu] + longerMeal;
   }
   for (const activity of timed) {
-    at(`activity.${activity.id}`, now, activity.name, needsOf.get(activity.id));
+    schedule.push(activityTime(activity, now));
     now += activity.minutes;
   }
   at("cake", now, menu === "dessert" ? "Dessert, cake and a toast" : "Cake and a toast", menu === "dessert" ? ["food.cake", ...food] : ["food.cake"]);
   now += cakeTime;
   if (gifts === "open") {
     const bingo = activities.find((a) => a.withGifts);
-    at("gifts", now, bingo ? `Open gifts and play ${bingo.name}` : "Open gifts", [...(bingo ? (needsOf.get(bingo.id) ?? []) : []), "day.gift-log"]);
+    at("gifts", now, bingo ? `Open gifts and play ${bingo.name}` : "Open gifts", ["day.gift-log"], bingo ? [bingo] : []);
     now += giftTime;
   }
   const goodbye = Math.max(end - 10, now);
@@ -812,6 +858,7 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
     groups: [FOOD, TABLEWARE, SEATING, DECOR, ACTIVITIES, DAY_BOX].filter((group) => supplies.some((s) => s.group === group)),
     supplies,
     todos: todos.sort((a, b) => b.daysBefore - a.daysBefore),
+    activities: doing,
     schedule: schedule.sort((a, b) => a.fromStart - b.fromStart),
     notes,
     over: Math.max(now + 10 - end, 0),
@@ -825,6 +872,8 @@ const activitiesFor = (choices: ShowerChoices) => SHOWER_ACTIVITIES.filter((a) =
 export const SHOWER: ReadyPlanKind<ShowerChoices> = {
   id: "baby_shower",
   title: "Your shower, already planned",
+  intro: "Here's a baby shower planned from the invitations to the thank-yous. Use it as a guide. Change anything now, or anytime later.",
+  occasion: "baby",
   favorsLabel: "Favors for guests to take home",
   themes: SHOWER_THEMES,
   activities: SHOWER_ACTIVITIES,
@@ -832,7 +881,7 @@ export const SHOWER: ReadyPlanKind<ShowerChoices> = {
   start: startingChoices,
   read: readChoices,
   store: storeChoices,
-  plan: showerPlan,
+  plan: (choices) => tuned(showerPlan(choices), choices),
   line: choicesLine,
   players: (choices) => choices.people,
   resize: (choices, count) => {
@@ -840,27 +889,28 @@ export const SHOWER: ReadyPlanKind<ShowerChoices> = {
     return next === null ? null : { choices: { ...choices, people: next }, coming: String(count.coming), planned: String(choices.people) };
   },
   fields: (choices) => [
-    { look: "number", label: "How many people", value: choices.people, min: 2, max: 200, set: (people) => ({ people }) },
-    { look: "chips", label: "Who's planning it", options: PLANNER_OPTIONS, value: choices.planner, set: (value) => ({ planner: value as ShowerPlanner }) },
-    { look: "chips", label: "Where", options: PLACE_OPTIONS, value: choices.place, set: (value) => ({ place: value as ShowerPlace }) },
+    { look: "pictures", step: "basics", label: "Where", options: PLACE_OPTIONS, value: choices.place, set: (value) => ({ place: value as ShowerPlace }) },
+    { look: "number", step: "basics", label: "About how many people", value: choices.people, min: 2, max: 200, set: (people) => ({ people }) },
     {
-      look: "segments",
+      look: "hours",
+      step: "basics",
       label: "How long",
       options: HOURS_OPTIONS,
-      value: String(choices.hours),
+      value: choices.hours,
       // A longer or shorter party gets the usual activities for it, until a host picks their own.
-      set: (value) => {
-        const hours = Number(value) as ShowerChoices["hours"];
+      set: (hours) => {
         const usual = JSON.stringify(choices.activities) === JSON.stringify(usualActivities(choices.hours));
         return { hours, ...(usual && { activities: usualActivities(hours) }) };
       },
     },
-    { look: "chips", label: "Food", options: MENU_OPTIONS, value: choices.menu, set: (value) => ({ menu: value as ShowerMenu }) },
+    hostsField(choices.planner, { value: "parents", label: "The parents", picture: "host-parents" }, (planner) => ({ planner })),
+    { look: "pictures", step: "food", label: "Food", options: MENU_OPTIONS, value: choices.menu, set: (value) => ({ menu: value as ShowerMenu }) },
     ...(choices.place === "restaurant"
       ? []
       : [
           {
             look: "segments" as const,
+            step: "food" as const,
             label: "Who makes it",
             options: COOKING_OPTIONS,
             value: choices.cooking,
@@ -871,6 +921,13 @@ export const SHOWER: ReadyPlanKind<ShowerChoices> = {
                 : undefined,
           },
         ]),
-    { look: "segments", label: "Opening gifts", options: GIFTS_OPTIONS, value: choices.gifts, set: (value) => ({ gifts: value as ShowerGifts }) },
+    {
+      look: "pictures",
+      step: "gifts",
+      label: "Gifts",
+      options: GIFTS_OPTIONS.map((option) => (option.value === "open" ? { ...option, sub: `Takes about ${giftMinutes(choices.people)} minutes` } : option)),
+      value: choices.gifts,
+      set: (value) => ({ gifts: value as ShowerGifts }),
+    },
   ],
 };

@@ -35,7 +35,7 @@ import { SignupSheetManager, SignupSheetStarter, type SignupActions } from "@/co
 import { eventWhen, readyPlanSetup } from "@/components/event-planning";
 import { EventPlanningPanel } from "@/components/event-planning-panel";
 import { emptyPlan, headcount, type EventPlan } from "@/lib/event-planning";
-import { demoPlan, demoPlanSignup } from "@/lib/demo-planning";
+import { demoPlan, demoPlanSignup, demoPlanWithMap } from "@/lib/demo-planning";
 import { eventDesign, storedDesign, withScene } from "@/lib/event-design";
 import { addDays } from "@/lib/demo-data";
 import { DEMO_ME_ID, demoEvents, findDemoEvent, isDemoHost, type DemoEvent } from "@/lib/demo-events";
@@ -504,7 +504,7 @@ export function DemoEventHost({
 }: {
   eventId: string;
   /** Adds the Planning tab with a sample plan, or with nothing on it yet. Only its stories set this: the demo page has none. */
-  planning?: boolean | "empty";
+  planning?: boolean | "empty" | "map";
 }) {
   const today = useDemoToday();
   const event = findDemoEvent(today, { id: eventId });
@@ -513,7 +513,7 @@ export function DemoEventHost({
   return <HostPage key={event.id} event={event} today={today} planning={planning} />;
 }
 
-function HostPage({ event: saved, today, planning }: { event: DemoEvent; today: string; planning: boolean | "empty" }) {
+function HostPage({ event: saved, today, planning }: { event: DemoEvent; today: string; planning: boolean | "empty" | "map" }) {
   // What was changed on this page. It's gone after a reload, like the rest of the demo.
   const [edits, setEdits] = useState<Partial<DemoEvent>>({});
   const event: DemoEvent = { ...saved, ...edits };
@@ -543,9 +543,9 @@ function HostPage({ event: saved, today, planning }: { event: DemoEvent; today: 
   };
   const [exclusions, setExclusions] = useState(event.exclusions);
   const [planShown, setPlanShown] = useState(planning !== false);
-  const [plan, setPlan] = useState(() => (planning === "empty" ? emptyPlan() : demoPlan(today, event.event_date)));
+  const [plan, setPlan] = useState(() => (planning === "empty" ? emptyPlan() : planning === "map" ? demoPlanWithMap(today, event.event_date) : demoPlan(today, event.event_date)));
   // The plan's story starts with a sheet, for the things its plan asks guests for.
-  const [sheet, setSheet] = useState(() => (planning === true ? demoPlanSignup(event.id, today, plan, event.signup) : event.signup));
+  const [sheet, setSheet] = useState(() => (planning === true || planning === "map" ? demoPlanSignup(event.id, today, plan, event.signup) : event.signup));
   const [messages, setMessages] = useState(event.messages);
   const [writing, setWriting] = useState(false);
   const [hosts, setHosts] = useState(event.hosts);
@@ -807,6 +807,7 @@ function HostPage({ event: saved, today, planning }: { event: DemoEvent; today: 
         today={today}
         eventDate={event.event_date}
         startTime={event.start_time ? event.start_time.slice(0, 5) : null}
+        endTime={event.end_time ? event.end_time.slice(0, 5) : null}
         signupRows={(sheet ? signupRowsForHost(sheet, guests) : []).map((row) => ({
           id: row.id,
           label: row.label,

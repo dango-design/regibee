@@ -68,6 +68,7 @@ const planningPart = (part: string): Story => ({
 });
 export const PlanningToDos: Story = planningPart("todos");
 export const PlanningSupplies: Story = planningPart("supplies");
+export const PlanningActivities: Story = planningPart("activities");
 export const PlanningSchedule: Story = planningPart("schedule");
 // The sheet for whoever helps on the day, to print or copy.
 export const PlanningDaySheet: Story = planningPart("sheet");
@@ -76,3 +77,24 @@ export const PlanningDaySheetOnAPhone: Story = {
   globals: { viewport: { value: "mobile1" } },
   parameters: { ...PlanningDaySheet.parameters, chromatic: { modes: PHONE_MODES } },
 };
+
+// The Schedule as a map. The first shows the shapes a host starts from. The
+// rest have a place drawn, and things that move as the day goes.
+const withMap = { eventId: "baby-shower", planning: "map" as const };
+export const PlanningMapStart: Story = planningPart("map");
+export const PlanningMap: Story = {
+  ...planningPart("map"),
+  args: withMap,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /Gifts.*to move/ }));
+    // The click scrolls to the button, and the site's header would then cover the map.
+    window.scrollTo({ top: 0, behavior: "instant" });
+  },
+};
+export const PlanningMapDark: Story = { ...PlanningMap, parameters: { ...PlanningMap.parameters, theme: "dark" } };
+export const PlanningMapOnAPhone: Story = {
+  ...PlanningMap,
+  globals: { viewport: { value: "mobile1" } },
+  parameters: { ...PlanningMap.parameters, chromatic: { modes: PHONE_MODES } },
+};
+export const PlanningDaySheetWithMaps: Story = { ...PlanningDaySheet, args: withMap };

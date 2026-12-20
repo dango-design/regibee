@@ -12,15 +12,17 @@ import {
   type EventPlan,
 } from "./event-planning.ts";
 import { sceneForTheme } from "./event-plan-scene.ts";
-import { eventScene } from "./event-scenes.ts";
-import { TODO_TABS, activitiesOn, activityPlan, isDoneAlready, withReadyPlan } from "./ready-plan.ts";
+import { EVENT_SCENES, eventScene } from "./event-scenes.ts";
+import { PLAIN_LOOKS, SCENES_WITH_WORDS, lookOf, sceneLooks } from "./plan-looks.ts";
+import { TODO_TABS, activitiesOn, activityPlan, dayParts, isDoneAlready, withLength, withMove, withPartAfter, withReadyPlan, withRow } from "./ready-plan.ts";
 import {
   COOKING_OPTIONS,
   GIFTS_OPTIONS,
   MENU_OPTIONS,
   PLACE_OPTIONS,
-  PLANNER_OPTIONS,
+  SHOWER_PLANNERS,
   SHOWER_ACTIVITIES,
+  SHOWER,
   SHOWER_THEMES,
   peopleToPlanFor,
   readChoices,
@@ -49,7 +51,7 @@ const has = (rows: { key: string | null }[], key: string) => rows.some((row) => 
 
 /** Every mix of choices that changes what's on the plan. */
 function* everyChoice(): Generator<ShowerChoices> {
-  for (const { value: planner } of PLANNER_OPTIONS)
+  for (const planner of SHOWER_PLANNERS)
     for (const { value: place } of PLACE_OPTIONS)
       for (const { value: menu } of MENU_OPTIONS)
         for (const { value: cooking } of COOKING_OPTIONS)
@@ -62,7 +64,7 @@ test("every mix of choices makes a plan that saves as it is", () => {
   for (const choices of everyChoice()) {
     const plan = use(emptyPlan(), choices);
     const name = JSON.stringify(choices);
-    const keys = [...plan.supplies, ...plan.todos, ...plan.schedule, ...plan.notes].map((row) => row.key);
+    const keys = [...plan.supplies, ...plan.todos, ...plan.activities, ...plan.schedule, ...plan.notes].map((row) => row.key);
     assert.equal(new Set(keys).size, keys.length, `${name}: two rows share a key`);
     // The server cleans each row. Nothing is cut short, dropped or changed.
     for (const { kind, data } of planRows(planOnDay(plan, "2027-03-06", "14:00"))) assert.deepEqual(cleanPlanRow(kind, data), data, name);
@@ -72,7 +74,9 @@ test("every mix of choices makes a plan that saves as it is", () => {
     // Each link is to a supply that's there.
     const ready = showerPlan(choices);
     const supplies = new Set(ready.supplies.map((s) => s.key));
-    for (const row of [...ready.todos, ...ready.schedule]) for (const key of row.supplies) assert.ok(supplies.has(key), `${name}: ${row.key} names ${key}`);
+    const activities = new Set(ready.activities.map((a) => a.key));
+    for (const row of ready.schedule) for (const key of row.activities) assert.ok(activities.has(key), `${name}: ${row.key} names ${key}`);
+    for (const row of [...ready.todos, ...ready.schedule, ...ready.activities]) for (const key of row.supplies) assert.ok(supplies.has(key), `${name}: ${row.key} names ${key}`);
   }
 });
 
@@ -85,7 +89,7 @@ test("the plan reads back the same once it's saved", () => {
 });
 
 test("the day runs in order and ends on time with the usual activities", () => {
-  for (const hours of [2, 3, 4] as const) {
+  for (const hours of [2, 3, 4, 6]) {
     for (const { value: menu } of MENU_OPTIONS) {
       const plan = showerPlan({ ...usual, hours, menu, activities: usualActivities(hours) });
       assert.equal(plan.over, 0, `${hours} hours, ${menu}`);
@@ -197,10 +201,12 @@ test("each theme with a scene is the one the Theme part offers", () => {
 
 test("one activity goes on a plan that wasn't made from choices", () => {
   const plan = withReadyPlan(emptyPlan(), activityPlan(SHOWER_ACTIVITIES.find((a) => a.id === "baby-food"), 12, 45), null, { newId, today: TODAY, starter: null });
-  assert.deepEqual(activitiesOn(plan, SHOWER_ACTIVITIES), ["baby-food"]);
+  assert.deepEqual(activitiesOn(plan), ["baby-food"]);
   assert.equal(plan.starter, null);
   assert.equal(plan.schedule[0].fromStart, 45);
   assert.equal(plan.todos[0].supplyIds.length, 3);
+  assert.equal(plan.activities[0].supplyIds.length, 3);
+  assert.deepEqual(plan.schedule[0].activityIds, [plan.activities[0].id]);
 });
 
 test("the choices start from what the event knows", () => {
@@ -240,4 +246,129 @@ test("the guess stays within what guides say a shower costs", () => {
   assert.ok(cost({}) >= 250 && cost({}) <= 550, String(cost({})));
   assert.ok(cost({ cooking: "potluck" }) < cost({}));
   assert.ok(cost({ cooking: "order" }) > cost({}));
+});
+
+test("taking an activity off counts the shared prizes again, and it can come back", () => {
+  const first = use(emptyPlan(), { ...usual, activities: ["clothespins", "price"] });
+  assert.equal(byKey(first.supplies, "activity.prizes").quantity, 2);
+  const without = use(first, { ...usual, activities: ["price"] });
+  assert.deepEqual(activitiesOn(without), ["price"]);
+  assert.equal(byKey(without.supplies, "activity.prizes").quantity, 1);
+  assert.ok(!has(without.supplies, "activity.clothespins.1"));
+  assert.deepEqual(activitiesOn(use(without, { ...usual, activities: ["price", "clothespins"] })).sort(), ["clothespins", "price"]);
+});
+
+test("each activity that runs all party goes out as guests arrive, on a row of its own, until the end", () => {
+  const plan = use(emptyPlan(), { ...usual, gifts: "open", activities: ["wishes", "clothespins", "photos", "price", "bingo"] });
+  const left = plan.schedule.filter((row) => row.until !== null);
+  assert.deepEqual(left.map((row) => [row.label, row.fromStart, row.until]), [["Wishes for the baby", 0, "end"], ["Photo corner", 0, "end"], ["Don't say \"baby\"", 0, "end"]]);
+  for (const row of left) assert.deepEqual(row.activityIds, [plan.activities.find((a) => a.label === row.label)!.id]);
+  // Gift bingo is played while gifts are opened, so it isn't left out.
+  assert.equal(plan.schedule.filter((row) => /bingo/i.test(row.label)).length, 1);
+});
+
+test("a party of four hours or more runs like one of three, with more time to talk at the end", () => {
+  const during = (hours: number) => dayParts(showerPlan({ ...usual, hours })).filter((part) => !["time.mingle", "time.goodbye"].includes(part.key));
+  assert.deepEqual(during(4), during(3));
+  assert.deepEqual(during(7), during(3));
+  assert.deepEqual(usualActivities(4), usualActivities(3));
+  const long = dayParts(showerPlan({ ...usual, hours: 5 }));
+  assert.equal(long.at(-2)?.key, "time.mingle");
+  // The invitation says six hours, so the goodbyes are at the end of those.
+  assert.equal(startingChoices({ expected: 0, minutes: 360, scene: null }).hours, 6);
+  assert.equal(readChoices({ kind: "baby_shower", hours: 6 })?.hours, 6);
+});
+
+test("the parents and their friends can both host, and only friends can keep it a surprise", () => {
+  const hosting = (planner: ShowerChoices["planner"]) => {
+    const field = SHOWER.fields({ ...usual, planner }).find((f) => f.label === "Who's hosting");
+    assert.ok(field?.look === "many");
+    return field;
+  };
+  assert.deepEqual(hosting("others").set("parents"), { planner: "both" });
+  assert.deepEqual(hosting("both").set("others"), { planner: "parents" });
+  assert.deepEqual(hosting("both").set("parents"), { planner: "others" });
+  // Someone always is.
+  assert.deepEqual(hosting("others").set("others"), { planner: "parents" });
+  assert.deepEqual(hosting("parents").set("parents"), { planner: "others" });
+  assert.deepEqual(hosting("surprise").set("parents"), { planner: "both" });
+  assert.equal(hosting("both").check, undefined);
+  assert.deepEqual(hosting("others").check?.set(true), { planner: "surprise" });
+
+  const todos = showerPlan({ ...usual, planner: "both" }).todos.map((t) => t.key);
+  assert.ok(todos.includes("todo.thanks") && todos.includes("todo.thanks-helpers"));
+  assert.ok(!todos.includes("todo.wishes"));
+});
+
+test("every invitation picture is a look, with words of its own", () => {
+  assert.equal(SCENES_WITH_WORDS, EVENT_SCENES.length);
+  const looks = sceneLooks(SHOWER_THEMES, "baby");
+  assert.equal(looks.length, EVENT_SCENES.length);
+  for (const look of [...looks, ...PLAIN_LOOKS]) {
+    assert.equal(lookOf(SHOWER_THEMES, { theme: look.id }).name, look.name);
+    assert.equal(readChoices({ kind: "baby_shower", theme: look.id })?.theme, look.id);
+    const plan = use(emptyPlan(), { ...usual, theme: look.id });
+    for (const { kind, data } of planRows(planOnDay(plan, null, null))) assert.deepEqual(cleanPlanRow(kind, data), data, look.name);
+    if (look.scene) assert.equal(sceneForTheme(look.name)?.id, look.scene, look.name);
+    // A kid's party can have any of them.
+    assert.doesNotMatch(`${look.table.label} ${look.wall.label}`, /candle|votive|tea light/i, look.name);
+  }
+  assert.equal(startingChoices({ expected: 0, minutes: null, scene: "print-desert" }).theme, "print-desert");
+  const own = lookOf(SHOWER_THEMES, { theme: "own", ownName: "Wildflowers", ownColors: ["#112233"] });
+  assert.deepEqual([own.name, own.colors], ["Wildflowers", ["#112233"]]);
+});
+
+test("a host can change how long things take, and the time left over goes to talking", () => {
+  const before = dayParts(SHOWER.plan(usual));
+  const talk = (parts: typeof before) => parts.find((part) => part.key === "time.mingle")?.minutes ?? 0;
+  const cake = before.find((part) => part.key === "time.cake")!;
+  const longer = withLength(usual, "time.cake", cake.minutes + 10);
+  const after = dayParts(SHOWER.plan(longer));
+  assert.equal(after.find((part) => part.key === "time.cake")?.minutes, cake.minutes + 10);
+  assert.equal(talk(after), Math.max(talk(before) - 10, 0));
+  // It still ends when it did, until there's no time left to take.
+  assert.equal(SHOWER.plan(longer).schedule.find((row) => row.key === "time.cleanup")?.fromStart, 180);
+  assert.ok(SHOWER.plan(withLength(usual, "time.food", 150)).over > 60);
+});
+
+test("a host can move a part of the day, and add one between two others", () => {
+  const parts = dayParts(SHOWER.plan(usual));
+  const keys = (choices: ShowerChoices) => dayParts(SHOWER.plan(choices)).map((part) => part.key);
+  const i = parts.findIndex((part) => part.key === "time.gifts");
+  const moved = keys(withMove(usual, parts, "time.gifts", -1));
+  assert.equal(moved[i - 1], "time.gifts");
+  assert.equal(moved[0], "time.arrive");
+  assert.equal(moved.at(-1), "time.goodbye");
+  // The first one that moves has nowhere earlier to go.
+  assert.equal(withMove(usual, parts, "time.food", -1), usual);
+  const added = keys(withPartAfter({ ...usual, activities: [...usual.activities, "songs"] }, parts, "time.activity.songs", "time.cake"));
+  assert.equal(added[added.indexOf("time.cake") + 1], "time.activity.songs");
+});
+
+test("what a host leaves out is gone from the plan and its links, and comes back", () => {
+  const without = withRow(withRow(usual, "food.cake", false), "todo.playlist", false);
+  const plan = SHOWER.plan(without);
+  assert.ok(!has(plan.supplies, "food.cake") && !has(plan.todos, "todo.playlist"));
+  for (const row of [...plan.todos, ...plan.schedule]) assert.ok(!row.supplies.includes("food.cake"), row.key);
+  // Saved, read back and put on the event.
+  const saved = cleanPlanFields({ starter: storeChoices(withLength(without, "time.cake", 25)) }).starter!;
+  const read = readChoices(saved)!;
+  assert.deepEqual([read.off, read.lengths], [["food.cake", "todo.playlist"], ["time.cake:25"]]);
+  assert.deepEqual(storeChoices(withRow(withRow(without, "food.cake", true), "todo.playlist", true)), storeChoices(usual));
+});
+
+test("every activity says how it goes", () => {
+  for (const activity of SHOWER_ACTIVITIES) assert.ok(activity.how.length === 3 && activity.picture, activity.id);
+});
+
+test("what stays out all party is no part of the day to time or move, and stays out when the day changes", () => {
+  const all = (choices: ShowerChoices) => SHOWER.plan(choices).schedule.filter((row) => row.until !== null).map((row) => [row.key, row.fromStart, row.until]);
+  const parts = dayParts(SHOWER.plan(usual));
+  assert.equal(all(usual).length, 2);
+  assert.ok(!parts.some((part) => all(usual).some(([key]) => key === part.key)));
+  assert.ok(parts.every((part) => part.minutes > 0));
+  for (const choices of [withLength(usual, "time.cake", 30), withMove(usual, parts, "time.gifts", -1)]) assert.deepEqual(all(choices), all(usual));
+  // A supply the host leaves out comes off the activity that needs it too.
+  const without = SHOWER.plan(withRow(usual, "activity.wishes.1", false));
+  assert.ok(!without.activities.some((activity) => activity.supplies.includes("activity.wishes.1")));
 });

@@ -98,7 +98,7 @@ test("a host starts a plan, and a supply and its to-do are still there after a r
   await open.getByRole("button", { name: "Get the folding chairs: who does it" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Me" }).click();
   await page.keyboard.press("Escape");
-  await open.getByRole("button", { name: "Done" }).click();
+  await open.getByRole("button", { name: "Close" }).click();
   await saved(page);
 
   const rows = await planRows(event.id);
@@ -171,7 +171,7 @@ test("asking guests for a supply puts it on the sign-up sheet, and taking it bac
   const canopy = await openRow(page, "Pop-up canopy");
   await canopy.getByRole("button", { name: "Pop-up canopy: ask guests to bring it" }).click();
   await page.getByRole("button", { name: "Ask guests to bring it", exact: true }).click();
-  await canopy.getByRole("button", { name: "Done" }).click();
+  await canopy.getByRole("button", { name: "Close" }).click();
   await saved(page);
 
   // The event gets a sign-up sheet with the supply's row, and its tab.
@@ -219,7 +219,7 @@ test("a picked place goes on the invitation only when the host says so", async (
   await page.getByRole("textbox", { name: "Add a place" }).press("Enter");
   await page.getByRole("textbox", { name: "Address" }).fill("200 Poppy Lane, San Jose");
   await page.getByRole("textbox", { name: "Fits about" }).fill("60");
-  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Pick this place" }).click();
   await saved(page);
 
@@ -275,14 +275,19 @@ test("a baby shower starts with a ready-made plan that follows its date and keep
   await see.click();
 
   const setup = page.getByRole("region", { name: "Ready-made plan" });
-  await setup.getByRole("button", { name: "Yard or park" }).click();
-  await expect(setup.getByText("Choose the spot")).toBeVisible();
+  await setup.getByRole("button", { name: "Park or yard" }).click();
+  // The times come from the invitation's start.
+  await expect(setup.getByRole("button", { name: "3 hours" })).toContainText("2 – 5 PM");
+  await setup.getByRole("textbox", { name: "About how many people" }).fill("24");
+  await setup.getByRole("button", { name: "See the whole plan" }).click();
+  await setup.getByRole("button", { name: /^To-dos/ }).click();
+  await expect(page.getByRole("dialog").getByText("Choose the spot")).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
   // Changing a choice saves nothing yet.
   expect(await planRows(event.id)).toEqual([]);
-  await setup.getByRole("spinbutton", { name: "How many people" }).fill("24");
   await setup.getByRole("button", { name: "Use this plan" }).click();
   await saved(page);
-  await expect(page.getByText("24 people · Yard or park · Light bites · 3 hours")).toBeVisible();
+  await expect(page.getByText("24 people · Park or yard · Light bites · 3 hours")).toBeVisible();
 
   const rows = await planRows(event.id);
   const named = (key: string) => rows.find((row) => row.data.key === key)!;
@@ -312,20 +317,200 @@ test("a baby shower starts with a ready-made plan that follows its date and keep
   await expect(page.getByRole("button", { name: /11:00 AM\s*Guests arrive/ })).toBeVisible();
   await openPart(page, "Summary");
   await page.getByRole("button", { name: "Change the plan" }).click();
-  await setup.getByRole("spinbutton", { name: "How many people" }).fill("30");
+  // Later on it opens as the whole plan. A card opens its choices.
+  await setup.getByRole("button", { name: /^The basics 24 people/ }).click();
+  const people = page.getByRole("dialog").getByRole("textbox", { name: "About how many people" });
+  await people.fill("30");
+  await people.press("Enter");
+  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
   await setup.getByRole("button", { name: "Update the plan" }).click();
   await saved(page);
   const after = (await planRows(event.id)).filter((row) => row.data.key === "seat.chairs");
   expect(after).toHaveLength(1);
   expect(after[0]).toMatchObject({ id: chairs.id, data: { label: "White chairs", quantity: 30 } });
 
-  // An activity brings what it needs.
-  await openPart(page, "Supplies");
-  await page.getByRole("button", { name: "Activity ideas" }).click();
+  // An activity brings what it needs, and its time on the schedule.
+  await openPart(page, "Activities");
+  await page.getByRole("button", { name: "Ideas" }).click();
   await page.getByRole("button", { name: "Add Guess the baby food" }).click();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("checkbox", { name: "Got Jars of baby food" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const food = await openRow(page, "Guess the baby food");
+  await expect(food.getByRole("button", { name: /Jars of baby food/ })).toBeVisible();
+  await expect(food.getByRole("list", { name: "When it is and what it needs" }).getByRole("button", { name: /^\d+:\d\d [AP]M$/ })).toBeVisible();
   await saved(page);
+
+  // Removing it takes all of that off again.
+  await food.getByRole("button", { name: "More actions for Guess the baby food" }).click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+  await saved(page);
+  await expect.poll(async () => (await planRows(event.id)).filter((row) => String(row.data.key).includes("baby-food"))).toEqual([]);
+});
+
+test("a game is written once: the schedule and its supplies link to it, and a link lands on its row", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const other = await createAccount("Cleo Cohost");
+  const { event } = await createShower(host.id);
+  const ids = { chairs: randomUUID(), book: randomUUID() };
+  expect((await db.from("event_plans").insert({ event_id: event.id, supply_groups: ["Seating"] })).error).toBeNull();
+  expect((await db.from("event_hosts").insert({ event_id: event.id, user_id: other.id, role: "edit" })).error).toBeNull();
+  const row = (id: string, kind: string, position: number, data: object) => ({ id, event_id: event.id, kind, position, data });
+  const { error } = await db.from("event_plan_rows").insert([
+    // Enough of them that the linked one starts out of sight.
+    ...Array.from({ length: 25 }, (_, i) => row(randomUUID(), "supply", i, { group: "Seating", label: `Thing ${i + 1}`, who: `host:${host.id}` })),
+    row(ids.chairs, "supply", 25, { group: "Seating", label: "Folding chairs", who: `host:${other.id}` }),
+    ...Array.from({ length: 25 }, (_, i) => row(randomUUID(), "todo", 26 + i, { label: `Job ${i + 1}` })),
+    row(ids.book, "todo", 51, { label: "Book the rentals", who: [`host:${host.id}`], supplyIds: [ids.chairs] }),
+  ]);
+  expect(error).toBeNull();
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=planning`);
+
+  // Only mine: the chairs, which are Cleo's, aren't in it.
+  await openPart(page, "To-dos");
+  await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Me" }).click();
+  await expect(page.locator("[data-row]")).toHaveCount(1);
+  await (await openRow(page, "Book the rentals")).getByRole("button", { name: /^Folding chairs/ }).click();
+  // The link opens the chairs in view, whatever the filter was, and leads back.
+  const chairs = page.getByRole("group", { name: "Folding chairs", exact: true });
+  await expect(chairs).toBeInViewport({ ratio: 1 });
+  await expect(chairs).toBeFocused();
+  await chairs.getByRole("button", { name: "Back to Book the rentals" }).click();
+  await expect(page.getByRole("group", { name: "Book the rentals", exact: true })).toBeInViewport({ ratio: 1 });
+
+  // A save after changing parts leaves the page where it is. Next would scroll it to the top.
+  await page.getByRole("checkbox", { name: "Job 20 is done" }).scrollIntoViewIfNeeded();
+  const before = await page.evaluate(() => window.scrollY);
+  expect(before).toBeGreaterThan(200);
+  await page.getByRole("checkbox", { name: "Job 20 is done" }).click({ force: true });
+  await expect.poll(async () => (await planRows(event.id)).find((r) => r.data.label === "Job 20")!.data.status).toBe("done");
+  // The page's answer comes back just after the save.
+  await saved(page);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
+
+  // A game, with a supply added from it.
+  await openPart(page, "Activities");
+  await page.getByRole("textbox", { name: "Add a game or activity" }).fill("Trivia 20 min");
+  await page.getByRole("textbox", { name: "Add a game or activity" }).press("Enter");
+  const trivia = await openRow(page, "Trivia");
+  await trivia.getByRole("button", { name: "Trivia: choose its supplies" }).click();
+  await page.getByRole("textbox", { name: "Find or add a supply" }).fill("Question cards");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(trivia.getByRole("button", { name: /^Question cards/ })).toBeVisible();
+
+  // The schedule offers it, and shows what it uses without anyone typing it again.
+  await openPart(page, "Schedule");
+  await page.getByRole("group", { name: "Activities to add" }).getByRole("button", { name: "Trivia" }).click();
+  const time = page.getByRole("group", { name: "Trivia", exact: true });
+  await expect(time.getByRole("list", { name: "What it uses" }).getByRole("button", { name: /^(Trivia|Question cards)/ })).toHaveCount(2);
+
+  // "Saved" may still be from the change before, so wait for the last row itself.
+  await expect.poll(async () => (await planRows(event.id)).some((r) => r.kind === "time")).toBe(true);
+  const rows = await planRows(event.id);
+  const game = rows.find((r) => r.kind === "activity")!;
+  const cards = rows.find((r) => r.data.label === "Question cards")!;
+  expect(game.data).toMatchObject({ label: "Trivia", minutes: 20, supplyIds: [cards.id] });
+  expect(rows.find((r) => r.kind === "time")!.data).toMatchObject({ label: "Trivia", activityIds: [game.id], supplyIds: [], until: null });
+
+  // Something that runs all party goes out at the start and stays out, until a time the host picks.
+  await openPart(page, "Activities");
+  await page.getByRole("textbox", { name: "Add a game or activity" }).fill("Photo corner");
+  await page.getByRole("textbox", { name: "Add a game or activity" }).press("Enter");
+  await (await openRow(page, "Photo corner")).getByRole("button", { name: "Photo corner: how long" }).click();
+  await page.getByRole("button", { name: "All party" }).click();
+  await openPart(page, "Schedule");
+  await page.getByRole("group", { name: "Activities to add" }).getByRole("button", { name: "Photo corner" }).click();
+  const photos = page.getByRole("group", { name: "Photo corner", exact: true });
+  await photos.getByRole("button", { name: "Photo corner: stays out. All party. Change" }).click();
+  await page.getByLabel("Until", { exact: true }).fill("16:00");
+  await page.keyboard.press("Escape");
+  await photos.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("list", { name: "The party" }).getByText("Until 4:00 PM")).toBeVisible();
+  await expect
+    .poll(async () => (await planRows(event.id)).find((r) => r.kind === "time" && r.data.label === "Photo corner")?.data)
+    .toMatchObject({ time: "14:00", until: "16:00" });
+});
+
+test("a host can go through the plan a step at a time and make it theirs", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const { event } = await createShower(host.id);
+  expect((await db.from("event_plans").insert({ event_id: event.id })).error).toBeNull();
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=planning`);
+  const setup = page.getByRole("region", { name: "Ready-made plan" });
+  const next = setup.getByRole("button", { name: "Next" });
+  await waitForReact(next);
+
+  // The parents and their friends host together, so it can't be a surprise.
+  await expect(setup.getByRole("checkbox", { name: "It's a surprise" })).toBeVisible();
+  await setup.getByRole("checkbox", { name: "The parents" }).click();
+  await expect(setup.getByRole("checkbox", { name: "Friends or family" })).toBeChecked();
+  await expect(setup.getByRole("checkbox", { name: "It's a surprise" })).toHaveCount(0);
+
+  // Any invitation picture can be the look, not only the ones for babies.
+  await next.click();
+  await setup.getByRole("button", { name: "All 46 pictures" }).click();
+  await setup.getByRole("button", { name: "Show all 46" }).click();
+  await setup.getByRole("button", { name: "Desert sunset" }).click();
+  await setup.getByRole("checkbox", { name: /Use it on the invitation too/ }).click({ force: true });
+
+  await next.click();
+  await setup.getByRole("checkbox", { name: /Mini quiches/ }).click();
+
+  // A game says how it goes before anyone adds it.
+  await next.click();
+  await setup.getByRole("button", { name: "Open them later" }).click();
+  await setup.getByRole("button", { name: /^Show \d+ more/ }).click();
+  await setup.getByRole("button", { name: "How Name that tune works" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Play ten seconds of a song");
+  await page.getByRole("dialog").getByRole("button", { name: "Add it" }).click();
+
+  // The day: gifts are off it, and a longer cake takes its time from the talking.
+  await next.click();
+  const day = setup.getByRole("list", { name: "The day" });
+  await expect(day).toContainText("Name that tune");
+  await expect(day).not.toContainText("Open gifts");
+  const cake = day.getByRole("button", { name: /^Cake and a toast/ });
+  await expect(cake).toContainText("10 min");
+  await cake.click();
+  for (let i = 0; i < 3; i++) await day.getByRole("button", { name: "5 minutes more" }).click();
+  await expect(cake).toContainText("25 min");
+  await day.getByRole("button", { name: "Earlier" }).click();
+  await setup.getByRole("button", { name: "Use this plan" }).click();
+  await saved(page);
+
+  const rows = await planRows(event.id);
+  const named = (key: string) => rows.find((row) => row.data.key === key)?.data;
+  expect(named("food.quiches")).toBeUndefined();
+  expect(named("time.gifts")).toBeUndefined();
+  expect(named("activity.songs.2")).toBeTruthy();
+  expect(named("decor.wall")).toMatchObject({ label: "Paper suns and cactuses to hang" });
+  expect(named("todo.thanks-helpers")).toBeTruthy();
+  const at = (key: string) => Number(named(key)!.fromStart);
+  expect(at("time.cake")).toBeLessThan(at("time.activity.songs"));
+  expect(at("time.activity.songs") - at("time.cake")).toBe(25);
+  // It still ends when the plan says.
+  expect(at("time.cleanup")).toBe(180);
+  await expect.poll(async () => (await db.from("events").select("design").eq("id", event.id).single()).data!.design?.scene).toBe("print-desert");
+
+  // It all comes back when the plan is opened again.
+  await page.reload();
+  const change = page.getByRole("button", { name: "Change the plan" });
+  await waitForReact(change);
+  await change.click();
+  await setup.getByRole("button", { name: /^The look Desert sunset/ }).click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: /Desert sunset/ })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+  await setup.getByRole("button", { name: /^Things to get/ }).click();
+  const quiches = page.getByRole("dialog").getByRole("checkbox", { name: /Mini quiches/ });
+  await expect(quiches).not.toBeChecked();
+  await quiches.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+  await setup.getByRole("button", { name: "Update the plan" }).click();
+  await expect(async () => expect((await planRows(event.id)).some((row) => row.data.key === "food.quiches")).toBe(true)).toPass();
 });
 
 test("guests see nothing of the plan", async ({ page, browser }) => {
@@ -355,9 +540,10 @@ test("a potluck's dishes go on the sign-up sheet only when the host says so, and
   await page.goto(`/dashboard/events/${event.id}?tab=planning`);
 
   const setup = page.getByRole("region", { name: "Ready-made plan" });
-  const potluck = setup.getByRole("radio", { name: "Potluck" });
-  await waitForReact(potluck);
-  await potluck.click();
+  const foodStep = setup.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: "Food" });
+  await waitForReact(foodStep);
+  await foodStep.click();
+  await setup.getByRole("radio", { name: "Potluck" }).click();
   await setup.getByRole("checkbox", { name: /Put the dishes on the sign-up sheet/ }).click({ force: true });
   await setup.getByRole("button", { name: "Use this plan" }).click();
   await saved(page);
@@ -373,7 +559,9 @@ test("a potluck's dishes go on the sign-up sheet only when the host says so, and
 
   // Guests may have taken one, so ordering food instead leaves them where they are.
   await page.getByRole("button", { name: "Change the plan" }).click();
-  await setup.getByRole("radio", { name: "Order it" }).click();
+  await setup.getByRole("button", { name: /^Food Light bites/ }).click();
+  await page.getByRole("dialog").getByRole("radio", { name: "Order it" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
   await setup.getByRole("button", { name: "Update the plan" }).click();
   await saved(page);
   await expect(async () => expect((await planRows(event.id)).some((row) => row.data.key === "food.quiches")).toBe(true)).toPass();

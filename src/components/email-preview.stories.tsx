@@ -73,13 +73,12 @@ const sampleGiftLink = "https://regibee.com/r/remi-and-max/gift/6f1c2a4e-8b3d-4c
 
 // The offer of an account at the end of a guest's confirmation, for one who has none.
 const sampleGiftOffer = {
-  question: "Want a wishlist of your own?",
-  rest: "to make your own wishlist.",
+  after: "to keep track of this gift and start your own wishlist.",
   signupUrl: "https://regibee.com/signup?redirect=%2Fdashboard%2Fnew&email=glinda%40example.com&name=Glinda",
 };
 const sampleRsvpOffer = {
-  question: "Planning something too?",
-  rest: "to make your own invitation.",
+  before: "Planning something too?",
+  after: "to make your own invitation.",
   signupUrl: "https://regibee.com/signup?redirect=%2Fdashboard%2Fnew%3Ffirst%3Devents&email=glinda%40example.com&name=Glinda",
 };
 

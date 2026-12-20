@@ -17,11 +17,18 @@ test("an RSVP's offer leads to the guest's own invitation, and still names the E
   assert.ok(offer.benefits.includes("Find this event on your Events tab"));
 });
 
-test("a gift's offer leads to the guest's own wishlist, and never names the Events tab", () => {
+test("a gift's offer starts from the gift, leads to the guest's own wishlist, and never names the Events tab", () => {
   const offer = accountOffer("gift");
+  assert.equal(offer.title, "Keep track of this gift and start your own wishlist");
   assert.equal(offer.startAt, "/dashboard/new");
-  assert.ok(offer.benefits.includes("See every gift you've given in one place"));
+  assert.ok(offer.benefits.includes("See your reservations, gifts and thank-yous in one place"));
   assert.ok(!offer.benefits.some((line) => line.includes("Events tab")));
+});
+
+test("the gift offer's title says these gifts for more than one, and an RSVP's never changes", () => {
+  assert.equal(accountOffer("gift", 1).title, "Keep track of this gift and start your own wishlist");
+  assert.equal(accountOffer("gift", 2).title, "Keep track of these gifts and start your own wishlist");
+  assert.equal(accountOffer("rsvp", 2).title, "Planning something too?");
 });
 
 test("a meal train, an event with no occasion and an unknown one aren't asked about planning something", () => {

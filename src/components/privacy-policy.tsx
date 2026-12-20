@@ -258,7 +258,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           our support team see those addresses: the family&apos;s invitation page and other guests don&apos;t,
           and each copy goes on its own, so nobody in the family sees another&apos;s address. You and your co-hosts
           can also plan the event on its Planning tab: a theme with pictures you upload and links, the places
-          you&apos;re considering, to-dos, supplies, a schedule, rental prices, costs with who paid, and notes. If you use a
+          you&apos;re considering, to-dos, supplies, a schedule, a simple map of where things go, rental prices, costs with who paid, and notes. If you use a
           ready-made plan, we keep what you picked for it, such as how many people, what kind of food and, for a kid&apos;s party, their age group.
           Only the event&apos;s hosts and our support team see the plan. Guests don&apos;t, except for a supply
           or a to-do you put on the sign-up sheet. We only add the costs up and don&apos;t handle the money. We keep a copy of each

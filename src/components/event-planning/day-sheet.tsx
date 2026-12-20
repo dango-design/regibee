@@ -13,8 +13,10 @@ import { ReadOnly } from "@/components/read-only";
 import { useCopiedNotice } from "@/components/share-item-button";
 import { LIST_DOT, daySheet, daySheetText, type DaySheet } from "@/lib/event-planning-sheet";
 import { USUAL_START, formatClock } from "@/lib/event-planning";
+import { mapTimes } from "@/lib/event-planning-map";
 import { cx } from "@/lib/utils/cx";
 import { chip } from "./controls";
+import { MAP_IN_PRINT, VenueBoard } from "./map-board";
 import { EmptyList } from "./rows";
 import { SectionTop, TEXT_BUTTON, usePlan } from "./shared";
 
@@ -34,15 +36,16 @@ const PRINT_ONLY_THE_SHEET = `
     margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important;
   }
   [data-day-sheet], [data-day-sheet] * { color: #000 !important; background: none !important; border-color: #bbb !important; }
+  ${MAP_IN_PRINT}
 }`;
 
 export function PlanDaySheet() {
-  const { plan, update, hosts, nameOf, eventDate, startTime, eventPlace, eventName, eventWhen, signupRows, canEdit, canShare, go, setFilter } = usePlan();
+  const { plan, update, hosts, nameOf, eventDate, startTime, endTime, eventPlace, eventName, eventWhen, signupRows, canEdit, canShare, go, setFilter } = usePlan();
   const sheet = useMemo(
-    () => daySheet({ plan, title: eventName, when: eventWhen, eventDate, eventPlace, signupRows, nameOf }),
-    [plan, eventName, eventWhen, eventDate, eventPlace, signupRows, nameOf],
+    () => daySheet({ plan, title: eventName, when: eventWhen, eventDate, endTime, eventPlace, signupRows, nameOf }),
+    [plan, eventName, eventWhen, eventDate, endTime, eventPlace, signupRows, nameOf],
   );
-  const empty = sheet.times.length === 0 && sheet.people.length === 0;
+  const empty = sheet.times.length === 0 && sheet.people.length === 0 && sheet.maps.length === 0;
 
   return (
     <section aria-label="Day-of sheet" className="flex max-w-3xl flex-col gap-5">
@@ -183,7 +186,12 @@ function Sheet({ sheet }: { sheet: DaySheet }) {
                 <span className="w-[4.8em] shrink-0 text-right font-semibold tabular-nums">{row.time}</span>
                 {/* On a phone, who runs it goes under what it is. */}
                 <span className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-[1em]">
-                  <span className="min-w-0 wrap-anywhere max-sm:w-full">{row.label}</span>
+                  <span className="min-w-0 wrap-anywhere max-sm:w-full">
+                    {row.label}
+                    {row.until && <span className="text-secondary">, {row.until}</span>}
+                    {row.plays.length > 0 && <span className="text-secondary">: {row.plays.join(", ")}</span>}
+                    {row.where && <span className="text-secondary"> · {row.where}</span>}
+                  </span>
                   {row.who && <span className="min-w-0 wrap-anywhere text-secondary">{row.who}</span>}
                 </span>
               </li>
@@ -217,7 +225,38 @@ function Sheet({ sheet }: { sheet: DaySheet }) {
           ))}
         </section>
       )}
+
+      {sheet.maps.length > 0 && <SheetMaps maps={sheet.maps} />}
     </article>
+  );
+}
+
+/** A map for each time something moves, with what to move. They start a page of their own, so the rest still fits on one. */
+function SheetMaps({ maps }: { maps: DaySheet["maps"] }) {
+  const { plan } = usePlan();
+  const times = mapTimes(plan);
+  return (
+    <section aria-label="What goes where" className="print:break-before-page">
+      <h4 className={HEADING}>What goes where</h4>
+      <ul className="grid gap-[1.6em] sm:grid-cols-2 print:grid-cols-2">
+        {maps.map((map) => (
+          <li key={map.index} className="flex break-inside-avoid flex-col gap-[0.5em]">
+            {map.index >= 0 && <p className="font-semibold">{map.heading}</p>}
+            {/* The list under it says the same in words. */}
+            <div aria-hidden="true">
+              <VenueBoard plan={plan} times={times} index={map.index} className="text-[0.7em]" />
+            </div>
+            <ul className="text-secondary">
+              {map.moves.map((move) => (
+                <li key={move.key} className="wrap-anywhere">
+                  <span className="font-medium text-primary">{move.what}:</span> {move.how}
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

@@ -17,8 +17,8 @@ test("a gift given signed out shows under Given once the guest signs in with tha
   await dialog.getByRole("button", { name: "I bought it" }).click();
   await dialog.getByRole("button", { name: "Yes, I bought it" }).click();
   await expect(dialog.getByRole("heading", { name: "Thank you!" })).toBeVisible();
-  // The thank-you offers an account that starts a wishlist, with the name and email filled in.
-  const signUp = dialog.getByRole("link", { name: "Make your own wishlist" });
+  // The thank-you offers an account that goes on to start a wishlist, with the name and email filled in.
+  const signUp = dialog.getByRole("link", { name: "Create a free account" });
   const href = new URL((await signUp.getAttribute("href"))!, "http://localhost");
   expect(href.pathname).toBe("/signup");
   expect(href.searchParams.get("redirect")).toBe("/dashboard/new");
@@ -27,7 +27,7 @@ test("a gift given signed out shows under Given once the guest signs in with tha
   await dialog.getByRole("button", { name: "Done" }).click();
   // On a later visit to the list, the card stays until it's closed.
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Want a wishlist of your own?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Keep track of this gift and start your own wishlist" })).toBeVisible();
 
   // A gift to a fund with Gil's email, a gift the owner recorded with it (Gil
   // never gave it to Regibee), and one released, which isn't Gil's anymore.
@@ -75,7 +75,7 @@ test("a gift given signed out shows under Given once the guest signs in with tha
   // Signed in, the list offers no account.
   await page.goto(`/r/${registry.slug}`);
   await expect(page.getByText(item.title).first()).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Want a wishlist of your own?" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Keep track of this gift and start your own wishlist" })).toHaveCount(0);
 });
 
 test("a signed-out guest's RSVP offers an account until they close it", async ({ page }) => {

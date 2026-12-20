@@ -52,20 +52,28 @@ test("a kid's birthday starts with a plan for the age in its title, and changes 
   // Four years old: parents stay, and the fruit is cut small.
   await expect(setup.getByRole("button", { name: "3 to 5" })).toHaveAttribute("aria-pressed", "true");
   await expect(setup.getByRole("radio", { name: "Stay" })).toBeChecked();
+  const step = (name: string) => setup.getByRole("navigation", { name: "Steps" }).getByRole("button", { name }).click();
+  await step("Food");
   await expect(setup.getByText("Cut it into pieces half an inch or smaller for anyone under 4.")).toBeVisible();
-  await expect(setup.getByRole("button", { name: "Photo scavenger hunt" })).toHaveCount(0);
+  await step("Gifts and games");
+  await setup.getByRole("button", { name: /^Show \d+ more/ }).click();
+  await expect(setup.getByRole("button", { name: "Add Photo scavenger hunt" })).toHaveCount(0);
+  await step("The basics");
 
   // An older kid gets a longer party, drop-off and other things to do.
   await setup.getByRole("button", { name: "9 to 12" }).click();
-  await expect(setup.getByRole("button", { name: "2½ hours" })).toHaveAttribute("aria-pressed", "true");
+  await expect(setup.getByRole("button", { name: /2½ hours/ })).toHaveAttribute("aria-pressed", "true");
   await expect(setup.getByRole("radio", { name: "Drop off" })).toBeChecked();
-  await expect(setup.getByRole("spinbutton", { name: "How many adults" })).toHaveValue("3");
-  await expect(setup.getByRole("button", { name: "Photo scavenger hunt" })).toBeVisible();
-  await setup.getByRole("spinbutton", { name: "How many kids" }).fill("12");
+  await expect(setup.getByRole("textbox", { name: "About how many adults" })).toHaveValue("3");
+  const kids = setup.getByRole("textbox", { name: "About how many kids" });
+  await kids.fill("12");
+  await kids.press("Enter");
+  await step("Gifts and games");
+  await expect(setup.getByRole("button", { name: "Add Photo scavenger hunt" })).toBeVisible();
   expect(await planRows(event.id)).toEqual([]);
 
   await setup.getByRole("button", { name: "Use this plan" }).click();
-  await expect(page.getByText("12 kids and 3 adults · Ages 9 to 12 · At home · Pizza · 2½ hours")).toBeVisible();
+  await expect(page.getByText("12 kids and 3 adults · Ages 9 to 12 · At a home · Pizza · 2½ hours")).toBeVisible();
   await expect.poll(() => planRows(event.id).then((rows) => rows.length)).toBeGreaterThan(40);
   const rows = await planRows(event.id);
   const named = (key: string) => rows.find((row) => row.data.key === key)!;
@@ -82,7 +90,11 @@ test("a kid's birthday starts with a plan for the age in its title, and changes 
   const change = page.getByRole("button", { name: "Change the plan" });
   await waitForReact(change);
   await change.click();
-  await setup.getByRole("spinbutton", { name: "How many kids" }).fill("20");
+  await setup.getByRole("button", { name: /^The basics 12 kids/ }).click();
+  const more = page.getByRole("dialog").getByRole("textbox", { name: "About how many kids" });
+  await more.fill("20");
+  await more.press("Enter");
+  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
   await setup.getByRole("button", { name: "Update the plan" }).click();
   await expect.poll(async () => (await planRows(event.id)).filter((row) => row.data.key === "activity.favors").map((row) => row.data.quantity)).toEqual([20]);
 });
@@ -93,8 +105,9 @@ test("a kid's birthday prints a day-of sheet on one page, with every note on it 
   await signIn(page, host);
   const setup = await openPlan(page, event.id);
   // Outdoors with gifts opened has the longest schedule and the most notes.
-  await setup.getByRole("button", { name: "Yard or park" }).click();
-  await setup.getByRole("radio", { name: "At the party" }).click();
+  await setup.getByRole("button", { name: "Park or yard" }).click();
+  await setup.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: "Gifts and games" }).click();
+  await setup.getByRole("button", { name: "Open them at the party" }).click();
   await setup.getByRole("button", { name: "Use this plan" }).click();
   await expect.poll(() => planRows(event.id).then((rows) => rows.length)).toBeGreaterThan(40);
   const people = ["Alex Kim", "Dorothy Gale", "Oz Diggs"];
@@ -129,9 +142,10 @@ test("an adult's birthday plan can be used as it is, and a new type of event get
   const event = await createBirthday(host.id, "birthday", "Max Turns 30");
   await signIn(page, host);
   const setup = await openPlan(page, event.id);
-  await expect(setup.getByText("If there's alcohol")).toBeVisible();
+  await setup.getByRole("button", { name: "See the whole plan" }).click();
+  await expect(setup.getByRole("button", { name: /^Good to know/ })).toContainText("If there's alcohol");
   await setup.getByRole("button", { name: "Use this plan" }).click();
-  await expect(page.getByText("20 people · At home · Light bites · 3 hours")).toBeVisible();
+  await expect(page.getByText("20 people · At a home · Light bites · 3 hours")).toBeVisible();
   await expect.poll(() => planRows(event.id).then((rows) => rows.length)).toBeGreaterThan(40);
   const before = await planRows(event.id);
   const key = (rows: typeof before, name: string) => rows.find((row) => row.data.key === name);
