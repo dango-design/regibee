@@ -19,7 +19,8 @@
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getGiftExchange, getSignupSheet } from "@/lib/events-server";
-import { sendDayBeforeReminders } from "@/lib/email";
+import { dayBeforeReminderEmail, sendDayBeforeReminders } from "@/lib/email";
+import { keepSentEmails } from "@/lib/sent-emails-server";
 import { sendAutomaticReminder } from "@/lib/event-sends-server";
 import { sendExchangeAssignments } from "@/lib/event-email";
 import { dayBeforeSubject, emailedGuestIds, familyEmails } from "@/lib/event-updates";
@@ -110,30 +111,47 @@ async function remindDayBefore(event: EventDetails, only?: Set<string>): Promise
     supabaseAdmin.auth.admin.getUserById(event.owner_id),
   ]);
   const claims = sheet ? claimsByGuest(sheet) : new Map();
-  const { sent, unsent } = await sendDayBeforeReminders({
+  const reminded = (g: (typeof going)[number]) => ({
+    name: g.greeting,
+    email: g.email,
+    token: g.token,
+    profile_id: g.profile_id,
+    signups: g.covers.flatMap((c) => (claims.get(c.id) ?? []).map(describeClaim)),
+  });
+  const { sent, to, unsent } = await sendDayBeforeReminders({
     event,
     hostName,
     replyTo: owner.data.user?.email ?? null,
-    guests: going.map((g) => ({
-      name: g.greeting,
-      email: g.email,
-      token: g.token,
-      profile_id: g.profile_id,
-      signups: g.covers.flatMap((c) => (claims.get(c.id) ?? []).map(describeClaim)),
-    })),
+    guests: going.map(reminded),
   });
   const missed = new Set(unsent);
   await saveRetry(event.id, "day_before", event.event_date, going.filter((g) => missed.has(g.email)).map((g) => g.id));
   if (sent === 0) return NONE;
-  await supabaseAdmin.from("event_messages").insert({
+  // An address that bounced too often is skipped wherever it is in the list,
+  // so this goes by who the email went to, not by the first ones.
+  const emailed = new Set(to);
+  const reached = going.filter((g) => emailed.has(g.email));
+  const { data: saved } = await supabaseAdmin.from("event_messages").insert({
     event_id: event.id,
     sent_by: null,
     kind: "reminder",
     audience: "going",
     subject: dayBeforeSubject(event.title).slice(0, 150),
     recipients: sent,
-    guest_ids: emailedGuestIds(going, sent),
-  });
+    guest_ids: emailedGuestIds(reached, reached.length),
+  }).select("id").single();
+  if (saved) {
+    await keepSentEmails(
+      { messageId: saved.id as string },
+      { subject: dayBeforeSubject(event.title), from: `${hostName} via Regibee` },
+      () =>
+        reached.map((g) => ({
+          html: dayBeforeReminderEmail(event, hostName, reminded(g), true).html,
+          guestIds: [g.id, ...g.covers.map((c) => c.id)],
+          greeting: null,
+        })),
+    );
+  }
   return { events: 1, emails: sent };
 }
 

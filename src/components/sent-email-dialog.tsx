@@ -1,8 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { answerFrom } from "@/lib/action-answer";
 import { cx } from "@/lib/utils/cx";
+
+/** The copy Regibee kept of a sent email, as one guest got it. */
+export interface SavedEmail {
+  subject: string;
+  /** "Maya via Regibee" */
+  from: string;
+  html: string;
+}
 
 /** One person an email went to, and how it went for them. */
 export interface EmailRecipient {
@@ -27,10 +37,38 @@ export interface SentEmail {
   recipientsNote?: string | null;
   /** Anything else about it, like where it shows on the invitation. */
   notes?: string[];
-  /** The email as guests got it, or null when only its words were kept. */
+  /**
+   * The email drawn from the event as it is now, or null when only its words
+   * were kept. With `openSaved`, it shows only when there's no copy.
+   */
   html: string | null;
   /** Its words, when there's no email to show. */
   body?: string | null;
+  /** Loads the copy Regibee kept. `email` is null for one from before copies were kept. */
+  openSaved?: () => Promise<{ error: null; email: SavedEmail | null } | { error: string }>;
+}
+
+const REDRAWN = "Sent before Regibee kept copies of emails, so it shows the event's details as they are now.";
+const NOT_LOADED = "The email as it was sent didn't load. This one shows the event's details as they are now.";
+
+/** The email to show: the copy once it's here, or the drawn one with a note that says so. "loading" until then. */
+function useSavedCopy(email: SentEmail | null): SentEmail | "loading" | null {
+  const [answer, setAnswer] = useState<{ to: SentEmail; saved: SavedEmail | null; failed: boolean } | null>(null);
+  useEffect(() => {
+    if (!email?.openSaved) return;
+    let stale = false;
+    void answerFrom(email.openSaved()).then((result) => {
+      if (!stale) setAnswer({ to: email, saved: result.error === null ? (result.email ?? null) : null, failed: result.error !== null });
+    });
+    return () => {
+      stale = true;
+    };
+  }, [email]);
+  if (!email?.openSaved) return email;
+  if (answer?.to !== email) return "loading";
+  if (answer.saved) return { ...email, ...answer.saved };
+  // Words alone don't change with the event, so they need no note.
+  return email.html ? { ...email, notes: [...(email.notes ?? []), answer.failed ? NOT_LOADED : REDRAWN] } : email;
 }
 
 /**
@@ -85,7 +123,7 @@ function RecipientList({ recipients }: { recipients: EmailRecipient[] }) {
  * read, with who it's from, who got it and how it went for each of them.
  */
 export function SentEmailDialog({
-  email,
+  email: opened,
   onClose,
   children,
 }: {
@@ -95,6 +133,8 @@ export function SentEmailDialog({
   /** Buttons under the details. */
   children?: ReactNode;
 }) {
+  const ready = useSavedCopy(opened);
+  const email = ready === "loading" ? opened : ready;
   return (
     <Dialog open={email !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent size="wider" className="ph-no-capture">
@@ -105,7 +145,15 @@ export function SentEmailDialog({
               <DialogDescription>{`${email.kind} · ${email.when}`}</DialogDescription>
             </DialogHeader>
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
-              {email.html ? (
+              {ready === "loading" ? (
+                // As tall as the email, so the details beside it don't move.
+                <div className="flex h-[70dvh] items-center justify-center rounded-xl border border-secondary text-sm text-tertiary max-lg:order-2">
+                  <p role="status" className="inline-flex items-center gap-2">
+                    <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                    Loading the email…
+                  </p>
+                </div>
+              ) : email.html ? (
                 <iframe
                   title="The email"
                   srcDoc={`${email.html}<style>a{pointer-events:none}</style>`}

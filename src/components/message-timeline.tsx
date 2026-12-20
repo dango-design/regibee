@@ -55,6 +55,7 @@ import {
   formatDay,
   messageTo,
   sendHtml,
+  type OpenSavedEmail,
   type SentEmailContext,
 } from "@/components/sent-email";
 import { SentEmailDialog, type SentEmail } from "@/components/sent-email-dialog";
@@ -183,6 +184,7 @@ export function MessageTimeline({
   role = "owner",
   actions: overrides,
   sendActions,
+  openSaved,
   onWrite,
   now,
 }: {
@@ -216,6 +218,8 @@ export function MessageTimeline({
   role?: EventHostRole;
   actions?: Partial<TimelineActions>;
   sendActions?: Partial<SendActions>;
+  /** Opens the copy Regibee kept of an email that went. Without it, the page draws the email. */
+  openSaved?: OpenSavedEmail;
   /** Writes a message without the composer. */
   onWrite?: () => void;
   /** Stories pass a fixed time. */
@@ -343,7 +347,7 @@ export function MessageTimeline({
   const tagName = (id: string | null) => tags.find((t) => t.id === id)?.name ?? null;
   const reachOf = (message: EventMessage) => updateReach(message, guests, { guestsOnly });
 
-  const emails: SentEmailContext = { event, guests, setup, details, hostName, tags, signedUp, guestsOnly };
+  const emails: SentEmailContext = { event, guests, setup, details, hostName, tags, signedUp, guestsOnly, openSaved };
   const showSend = (send: EventSendSummary, message: EventMessage | null = null) => setViewing(emailFromSend(emails, send, message));
   const showMessage = (message: EventMessage) => setViewing(emailFromMessage(emails, message));
 

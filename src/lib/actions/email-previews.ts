@@ -42,6 +42,7 @@ import {
 } from "@/lib/event-updates";
 import { formatEventDate } from "@/lib/events";
 import { isOccasionId, occasionFor } from "@/lib/occasions";
+import { loadSentEmail } from "@/lib/sent-emails-server";
 
 // Emails as they'd be sent, for the previews hosts see before sending
 // (src/components/email-pane.tsx and the phone app's EmailPreview). They use
@@ -70,8 +71,8 @@ async function hostOf(eventId: string, need: "edit" | "guests" = "edit") {
 
 /**
  * A host's message to guests (sendEventMessage). It says the same to each
- * guest. With `messageId`, one that already went, in the name of the host who
- * sent it.
+ * guest. With `messageId`, one that already went: the copy Regibee kept, or
+ * without one, drawn in the name of the host who sent it.
  */
 export async function previewEventMessage(
   eventId: string,
@@ -79,6 +80,11 @@ export async function previewEventMessage(
 ): Promise<Result> {
   const host = await hostOf(eventId, "guests");
   if (host.error !== null) return { error: host.error };
+  const kept =
+    typeof input?.messageId === "string" && isUuid(input.messageId)
+      ? await loadSentEmail(eventId, { messageId: input.messageId }, null)
+      : null;
+  if (kept) return { error: null, ...kept };
   const { data: sent } =
     typeof input?.messageId === "string" && isUuid(input.messageId)
       ? await supabaseAdmin.from("event_messages").select("sent_by").eq("event_id", eventId).eq("id", input.messageId).maybeSingle()

@@ -2,13 +2,22 @@
 // then the event's manage page as its owner sees it, read only. See
 // "Support view" in CLAUDE.md.
 
+import type { ComponentProps } from "react";
 import Link from "next/link";
 import { EventManageView } from "@/components/event-manage-view";
 import type { EventPageData } from "@/lib/events-page-types";
 import type { SupportPerson } from "@/lib/support";
 import { SupportFacts, SupportPage, supportDate, supportDateTime } from "./support-parts";
 
-export function SupportEventView({ page, owner }: { page: EventPageData; owner: SupportPerson }) {
+export function SupportEventView({
+  page,
+  owner,
+  openSentEmail,
+}: {
+  page: EventPageData;
+  owner: SupportPerson;
+  openSentEmail?: ComponentProps<typeof EventManageView>["openSentEmail"];
+}) {
   const { event } = page;
   return (
     <>
@@ -47,7 +56,7 @@ export function SupportEventView({ page, owner }: { page: EventPageData; owner: 
         <h2 className="mt-8 text-lg font-semibold text-primary">What the owner sees</h2>
       </SupportPage>
 
-      <EventManageView data={page} readOnly />
+      <EventManageView data={page} readOnly openSentEmail={openSentEmail} />
     </>
   );
 }

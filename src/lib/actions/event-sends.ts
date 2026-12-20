@@ -49,6 +49,8 @@ import {
   sendTargets,
   underTestLimit,
 } from "@/lib/event-sends-server";
+import { loadSentEmail, type EmailSource, type SavedEmail } from "@/lib/sent-emails-server";
+import { getSupportViewer, recordSupportView } from "@/lib/support";
 import { looksLikeEmail, normalizeEmail } from "@/lib/email-address";
 import { NO_TESTS_LEFT } from "@/lib/account-levels";
 import { noEmailsMessage, reserveEmails, settleEmails } from "@/lib/email-budget";
@@ -350,8 +352,36 @@ export async function setGuestInviteMethod(eventId: string, guestId: string, met
 }
 
 /**
+ * A sent email as a guest got it, for any of the event's hosts and the
+ * support team. `email` is null when Regibee kept no copy, as for one sent
+ * before it kept them. The page then draws it from the event as it is now.
+ * Without `guestId`, it's as one of its guests got it.
+ */
+export async function openSentEmail(
+  eventId: string,
+  which: { sendId?: string | null; messageId?: string | null; guestId?: string | null },
+): Promise<Result<{ email: SavedEmail | null }>> {
+  const { user, error } = await requireAccount();
+  if (error || !user) return { error: error ?? "You need an account to do this." };
+  const id = (value: unknown) => (typeof value === "string" && isUuid(value) ? value : null);
+  const [event, sendId, messageId] = [id(eventId), id(which?.sendId), id(which?.messageId)];
+  const source: EmailSource | null = sendId ? { sendId } : messageId ? { messageId } : null;
+  const notFound = { error: "That email wasn't found, or you can't see it." };
+  if (!event || !source) return notFound;
+  if (!(await getEventForManager(event, user.id))) {
+    const support = await getSupportViewer();
+    const { data: found } = support ? await supabaseAdmin.from("events").select("owner_id").eq("id", event).maybeSingle() : { data: null };
+    if (!support || !found) return notFound;
+    await recordSupportView({ supportUserId: support.id, what: "event", accountId: found.owner_id as string, eventId: event });
+  }
+  return { error: null, email: await loadSentEmail(event, source, id(which.guestId)) };
+}
+
+/**
  * The email a send would be, as one guest would get it, for the phone app's
- * preview. The website draws its own from the page's data.
+ * preview. The website draws its own from the page's data. One that went is
+ * the copy Regibee kept, when there is one, so app builds from before
+ * openSentEmail show it too.
  */
 export async function previewEventSend(
   eventId: string,
@@ -372,6 +402,10 @@ export async function previewEventSend(
   if (!isSendKind(input?.kind)) return { error: "Pick what to send." };
   const { event } = found;
   const send = typeof input.sendId === "string" && isUuid(input.sendId) ? await getSend(eventId, input.sendId) : null;
+  if (send?.status === "sent") {
+    const kept = await loadSentEmail(eventId, { sendId: send.id }, input.guestId && isUuid(input.guestId) ? input.guestId : null);
+    if (kept) return { error: null, subject: kept.subject, html: kept.html };
+  }
   const sender = send ? send.created_by : input.automatic ? null : user.id;
   const [{ context, gifts, exchange, signupTitle }, hostName, guests] = await Promise.all([
     loadSendContext(event),

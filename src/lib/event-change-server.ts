@@ -7,7 +7,8 @@
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getEventGuests, getSignupSheet } from "@/lib/events-server";
-import { sendEventChangeEmails } from "@/lib/email";
+import { eventChangeEmail, sendEventChangeEmails } from "@/lib/email";
+import { keepSentEmails } from "@/lib/sent-emails-server";
 import { noEmailsMessage, reserveEmails, settleEmails } from "@/lib/email-budget";
 import { notEnoughLeftMessage } from "@/lib/account-levels";
 import { withStopped } from "@/lib/email-bounces";
@@ -77,7 +78,15 @@ export async function sendChangeNotice(
     console.warn(`[events] Didn't email a change to ${recipients.length} guests: over the email limit or the check failed.`);
     recipients = [];
   }
-  const { sent, emails, error } =
+  const emailed = (g: (typeof recipients)[number]) => ({
+    name: g.greeting,
+    email: g.email,
+    token: g.token,
+    rsvp_status: g.rsvp_status,
+    profile_id: g.profile_id,
+    signedUp: g.covers.some((c) => signedUp.has(c.id)),
+  });
+  const { sent, emails, error, to } =
     recipients.length > 0
       ? await sendEventChangeEmails({
           before,
@@ -85,16 +94,9 @@ export async function sendChangeNotice(
           parts,
           hostName,
           replyTo: sender.email,
-          guests: recipients.map((g) => ({
-            name: g.greeting,
-            email: g.email,
-            token: g.token,
-            rsvp_status: g.rsvp_status,
-            profile_id: g.profile_id,
-            signedUp: g.covers.some((c) => signedUp.has(c.id)),
-          })),
+          guests: recipients.map(emailed),
         })
-      : { sent: 0, emails: 0, error: null };
+      : { sent: 0, emails: 0, error: null, to: [] };
   await settleEmails(reservation, emails);
   // Nothing went out, so the host tries again rather than posting it twice.
   if (overLimit === "refuse" && sent === 0 && error) return { error };
@@ -105,7 +107,7 @@ export async function sendChangeNotice(
   // (eventChangeEmail), so the others aren't named as reached.
   const helpersOnly = hidesAddressUntilSignup(nextEvent.event_type) && parts.every((part) => part === "place");
   const reached = helpersOnly ? recipients.filter((g) => g.covers.some((c) => signedUp.has(c.id))) : recipients;
-  const { error: saveError } = await supabaseAdmin.from("event_messages").insert({
+  const { data: saved, error: saveError } = await supabaseAdmin.from("event_messages").insert({
     event_id: nextEvent.id,
     sent_by: sender.id,
     kind: "change",
@@ -114,11 +116,20 @@ export async function sendChangeNotice(
     body: changeNotice(parts, when),
     recipients: sent,
     guest_ids: emailedGuestIds(reached, sent),
-  });
+  }).select("id").single();
   if (saveError) {
     console.error("[events] Failed to save a change notice:", saveError);
     if (sent > 0) return { error: `Emailed to ${sent}, but it couldn't be posted on the invitation.` };
     return { error: "It wasn't posted. Try again." };
+  }
+  const change = { before, after: nextEvent, parts, hostName };
+  const gone = reached.filter((g) => to.includes(g.email)).flatMap((g) => {
+    const email = eventChangeEmail(change, emailed(g), true);
+    return email ? [{ ...email, guestIds: [g.id, ...g.covers.map((c) => c.id)], greeting: null }] : [];
+  });
+  if (gone[0]) {
+    // Everyone's subject is the same.
+    await keepSentEmails({ messageId: saved.id as string }, { subject: gone[0].subject, from: `${hostName} via Regibee` }, () => gone);
   }
   if (error) return { error: `${error} ${sent} sent.` };
   return { error: null, sent };

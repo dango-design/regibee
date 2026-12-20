@@ -15,7 +15,7 @@ import type { EventMessage } from "@shared/event-updates";
 import type { EventPageData } from "@shared/events-page-types";
 import { recipientsLine, sendRecipients } from "@shared/recipients";
 
-import { ActionEmailPreview, EmailPreview } from "@/components/event/email-preview";
+import { ActionEmailPreview, EmailPreview, SentEmailCopy, useSentEmail } from "@/components/event/email-preview";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { Card, EmptyState, ErrorState, IconButton, LoadingState, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
@@ -87,11 +87,14 @@ function SendEmail({ data, send, only }: { data: EventPageData; send: EventSendS
   // A message a host wrote also shows on the invitation.
   const message = data.messages.find((m) => m.send_id === send.id);
   const sender = send.senderName ?? data.sendSetup?.hostName;
+  const shownId = recipients.find((r) => r.result !== "Skipped")?.id ?? null;
+  const went = send.status === "sent";
+  const kept = useSentEmail(data.event.id, went ? { sendId: send.id, guestId: shownId } : null);
   return (
     <Details
-      subject={send.content.subject || defaultSendSubject(send.kind, data.event.title)}
+      subject={(typeof kept === "object" && kept.subject) || send.content.subject || defaultSendSubject(send.kind, data.event.title)}
       line={`${sendKindLabel(send.kind)} · ${sendWhen(send, true)}`}
-      from={sender ? `${sendFromName(send.content, sender)} via Regibee` : null}
+      from={typeof kept === "object" ? kept.from : sender ? `${sendFromName(send.content, sender)} via Regibee` : null}
       to={only ? null : send.to ? groupLabel(send.to, data) : recipients.length === 0 ? recipientsLine([], send.sentCount) : null}
       recipients={recipients}
       notes={[
@@ -101,8 +104,22 @@ function SendEmail({ data, send, only }: { data: EventPageData; send: EventSendS
         (!only && send.error) || "",
       ].filter(Boolean)}
     >
-      <EmailPreview eventId={data.event.id} kind={send.kind} content={send.content} guestId={recipients.find((r) => r.result !== "Skipped")?.id ?? null} sendId={send.id} />
+      <SentEmailCopy email={kept}>
+        <EmailPreview eventId={data.event.id} kind={send.kind} content={send.content} guestId={shownId} sendId={send.id} />
+        {went && typeof kept === "string" ? <RedrawnNote failed={kept === "failed"} /> : null}
+      </SentEmailCopy>
     </Details>
+  );
+}
+
+/** Under an email with no copy, which the website drew from the event as it is now. */
+function RedrawnNote({ failed }: { failed: boolean }) {
+  return (
+    <Text variant="footnote" tone="tertiary">
+      {failed
+        ? "The email as it was sent didn't load. This one shows the event's details as they are now."
+        : "Sent before Regibee kept copies of emails, so it shows the event's details as they are now."}
+    </Text>
   );
 }
 
@@ -114,11 +131,27 @@ function MessageEmail({ data, message, only }: { data: EventPageData; message: E
     .map((g) => ({ id: g.id, name: g.name, result: null, bad: false }));
   const audience = audienceLabel(message);
   const sender = message.sender_name ?? data.sendSetup?.hostName;
+  const kept = useSentEmail(
+    event.id,
+    message.recipients > 0 ? { messageId: message.id, guestId: only ?? recipients[0]?.id ?? null } : null,
+  );
+  // Only a host's own message can be drawn again. Only a host who can send messages can ask the server for it.
+  const redrawn =
+    message.kind === "message" && canManageGuests(pageRole(data)) ? (
+      <ActionEmailPreview
+        action="emailPreviews.previewEventMessage"
+        args={[event.id, { subject: message.subject, body: message.body ?? "", messageId: message.id }]}
+      />
+    ) : message.body?.trim() ? (
+      <Card>
+        <Text variant="callout">{message.body}</Text>
+      </Card>
+    ) : null;
   return (
     <Details
-      subject={message.subject}
+      subject={typeof kept === "object" ? kept.subject : message.subject}
       line={`${MESSAGE_KIND_LABELS[message.kind]} · Sent ${formatDay(message.created_at)}`}
-      from={sender ? `${sender} via Regibee` : null}
+      from={typeof kept === "object" ? kept.from : sender ? `${sender} via Regibee` : null}
       to={
         only
           ? null
@@ -134,17 +167,7 @@ function MessageEmail({ data, message, only }: { data: EventPageData; message: E
           : "",
       ].filter(Boolean)}
     >
-      {/* Only a host's own message can be drawn again. Only a host who can send messages can ask the server for it. */}
-      {message.kind === "message" && canManageGuests(pageRole(data)) ? (
-        <ActionEmailPreview
-          action="emailPreviews.previewEventMessage"
-          args={[event.id, { subject: message.subject, body: message.body ?? "", messageId: message.id }]}
-        />
-      ) : message.body?.trim() ? (
-        <Card>
-          <Text variant="callout">{message.body}</Text>
-        </Card>
-      ) : null}
+      <SentEmailCopy email={kept}>{redrawn}</SentEmailCopy>
     </Details>
   );
 }

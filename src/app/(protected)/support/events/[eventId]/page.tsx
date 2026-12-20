@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SupportEventView } from "@/components/support/support-event";
+import { openSentEmail } from "@/lib/actions/event-sends";
 import { loadEventPageForSupport } from "@/lib/events-page";
 import { loadEventFactsForSupport, recordSupportView, requireSupport } from "@/lib/support";
 
@@ -23,5 +24,5 @@ export default async function SupportEventPage({ params }: { params: Promise<{ e
   // Recorded before anything is shown. If it can't be saved, the page fails.
   await recordSupportView({ supportUserId: support.id, what: "event", accountId: page.event.owner_id, eventId });
 
-  return <SupportEventView page={page} owner={owner} />;
+  return <SupportEventView page={page} owner={owner} openSentEmail={openSentEmail} />;
 }

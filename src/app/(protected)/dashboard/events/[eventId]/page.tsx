@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { EventManageView } from "@/components/event-manage-view";
+import { openSentEmail } from "@/lib/actions/event-sends";
 import { loadEventPage } from "@/lib/events-page";
 import { hostedEventTitle } from "@/lib/page-titles-server";
 import { getViewer } from "@/lib/viewer";
@@ -25,5 +26,5 @@ export default async function ManageEventPage({
   if (!data) notFound();
 
   // The support team's page for an event shows the same view, read only.
-  return <EventManageView data={data} image={image} />;
+  return <EventManageView data={data} image={image} openSentEmail={openSentEmail} />;
 }

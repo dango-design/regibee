@@ -11,7 +11,8 @@
 import { designCardUrl } from "@/lib/share-links-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getEventGuests, getEventHosts, getEventRegistries, getGiftExchange, getSignupSheet, type EventRegistry } from "@/lib/events-server";
-import { sendEventInvitations } from "@/lib/email";
+import { guestInvitationHtml, sendEventInvitations } from "@/lib/email";
+import { keepDesignPicture, keepSentEmails } from "@/lib/sent-emails-server";
 import { withStopped } from "@/lib/email-bounces";
 import { eventEmailColors } from "@/lib/event-email-colors";
 import { MAX_MESSAGES_PER_DAY, familyEmails } from "@/lib/event-updates";
@@ -24,6 +25,8 @@ import { sendResult } from "@/lib/guest-table";
 import {
   cleanSendContent,
   guestsInGroup,
+  greetingName,
+  hostsOnCard,
   isSendKind,
   messagePosting,
   openSendContent,
@@ -33,6 +36,7 @@ import {
   replyNames,
   sendAudience,
   sendForViewer,
+  sendFromName,
   sendSubject,
   type EventSendSummary,
   type SendContent,
@@ -334,7 +338,8 @@ async function runSend(
   });
   const content = cleanSendContent(send.content, send.kind, context);
   const replies = await sendReplies(event, content, { id: userId, email: replyTo });
-  const { sentTokens, emails, error, unsent } = await sendEventInvitations({
+  const designUrl = designCardUrl(event);
+  const invitations: Parameters<typeof sendEventInvitations>[0] = {
     event,
     exchange: exchange as GiftExchange | null,
     signupTitle: signups?.sheet.title ?? null,
@@ -349,8 +354,9 @@ async function runSend(
       profile_id: r.profile_id,
       people: [r, ...r.covers.filter((c) => c.id !== r.id)].map((p) => ({ name: p.name, kid: p.is_kid })),
     })),
-    send: { id: send.id, kind: send.kind, content, designUrl: designCardUrl(event), gifts, colors: eventEmailColors(event), replyNames: replies.replyNames },
-  });
+    send: { id: send.id, kind: send.kind, content, designUrl, gifts, colors: eventEmailColors(event), replyNames: replies.replyNames },
+  };
+  const { sentTokens, emails, error, unsent } = await sendEventInvitations(invitations);
   if (reservation) await settleEmails(reservation, emails);
 
   const sentTokenSet = new Set(sentTokens);
@@ -383,6 +389,22 @@ async function runSend(
       .from("event_send_guests")
       .upsert(reached.map((g) => ({ send_id: send.id, guest_id: g.id, event_id: event.id, sent_at: at })));
     if (historyError) console.error("[sends] Failed to save who a send reached:", historyError.message);
+    const coveredBy = new Map(recipients.map((r) => [r.id, r.covers.map((c) => c.id)]));
+    await keepSentEmails(
+      { sendId: send.id },
+      { subject: sendSubject(send.kind, content, event.title), from: `${sendFromName(content, hostName)} via Regibee` },
+      async (slot) => {
+        // The template leaves "Hosted by" off the picture the same way (cardUrl in src/lib/email-templates.ts).
+        const picture = content.hero === "design" ? await keepDesignPicture(event.id, hostsOnCard(content) ? designUrl : `${designUrl}&hosts=0`) : null;
+        return invitations.guests
+          .filter((guest) => sentTokenSet.has(guest.token))
+          .map((guest) => ({
+            html: guestInvitationHtml(invitations, guest, { slot, designUrl: picture }),
+            guestIds: [guest.id, ...(coveredBy.get(guest.id) ?? [])],
+            greeting: greetingName(guest.name, guest.people),
+          }));
+      },
+    );
     if ((send.kind === "invitation" || send.kind === "save_the_date") && send.created_by) {
       track("event_invites_sent", { userId: send.created_by }, { count: reached.length });
     }
