@@ -288,12 +288,12 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
               you&apos;re considering, to-dos, supplies, a schedule, rental prices, costs with who paid, and notes. If you use a
               ready-made plan, we keep what you picked for it, such as how many people, what kind of food and, for a kid&apos;s party, their age group.
               Only the event&apos;s hosts and our support team see the plan. Guests don&apos;t, except for a supply
-              or a to-do you put on the sign-up sheet. We only add the costs up and never handle the money. We keep a copy of each email you send guests, and of the ones
-              Regibee sends them about a new date, time or place and the day before, with who it went to, so
-              you and your co-hosts can open it as the guest got it, whatever you change later. A copy has the
-              event&apos;s details from that day, the name it greeted and, in the day-before reminder, what the guest
-              signed up for. It doesn&apos;t have their RSVP link. We delete the copies when you delete the event,
-              and what we kept about a guest&apos;s copy when you remove the guest. We show the messages on the event&apos;s page, with a line when its date, time or place changes, so
+              or a to-do you put on the sign-up sheet. We only add the costs up and never handle the money. We keep a copy of each
+              email you send guests, and of the ones Regibee sends them about a new date, time or place and the day
+              before, with who it went to, so you and your co-hosts can open it as the guest got it, whatever you
+              change later. A copy has the event&apos;s details from that day, the name it greeted and, in the
+              day-before reminder, what the guest signed up for. It doesn&apos;t have their RSVP link. We delete the
+              copies when you delete the event, and the name a copy greeted when you remove that guest. We show the messages on the event&apos;s page, with a line when its date, time or place changes, so
               guests without email see them too. You can link
               registries to it, yours or anyone else&apos;s you have the link to, and we email a registry&apos;s
               owners when you link it. Guests opening the event&apos;s link see its details. Event pages are hidden
