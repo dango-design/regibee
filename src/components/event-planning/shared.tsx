@@ -13,7 +13,7 @@ import type { EventPlan, Headcount, PersonKey, PlanSignupRow, Supply, Todo, Venu
 import { peopleToPlanFor, type ShowerChoices } from "@/lib/shower-plan";
 import type { PhotoUploadResult } from "@/lib/upload-registry-photo";
 
-export type PlanSection = "setup" | "summary" | "theme" | "place" | "todos" | "supplies" | "schedule" | "costs";
+export type PlanSection = "setup" | "summary" | "theme" | "place" | "todos" | "supplies" | "schedule" | "sheet" | "costs";
 
 export interface PlanContextValue {
   /** The plan with its dates and times worked out from the party's (planOnDay). */
@@ -40,6 +40,11 @@ export interface PlanContextValue {
   /** When the party starts, HH:MM. */
   startTime: string | null;
   signupRows: PlanSignupRow[];
+  /** The event's title, and when it is in words, for the day-of sheet. */
+  eventName: string;
+  eventWhen: string | null;
+  /** False for the support team, who look but don't copy anything out. */
+  canShare: boolean;
   /** Opens another part of the tab, and a row on it when given, like a supply's to-do. */
   go: (section: PlanSection, rowId?: string) => void;
   /** The row `go` asked for. Its list opens it, then calls `clearOpened`. */

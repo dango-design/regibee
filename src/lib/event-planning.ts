@@ -354,6 +354,8 @@ export interface PlanNote {
   id: string;
   title: string;
   body: string;
+  /** A host put it on the day-of sheet (src/lib/event-planning-sheet.ts). */
+  onSheet: boolean;
   /** The ready-made plan's name for it, or null for one a host added. */
   key: string | null;
 }
@@ -942,7 +944,7 @@ export function cleanPlanRow(kind: PlanRowKind, raw: unknown, cleaning: PlanClea
     case "note": {
       const title = text(from.title, 100);
       if (!title) return null;
-      const note: Omit<PlanNote, "id"> = { title, body: text(from.body, 4000), key: rowKey(from.key) };
+      const note: Omit<PlanNote, "id"> = { title, body: text(from.body, 4000), onSheet: from.onSheet === true, key: rowKey(from.key) };
       return note;
     }
     case "picture": {

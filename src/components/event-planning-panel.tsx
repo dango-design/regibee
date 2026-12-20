@@ -3,7 +3,7 @@
 // The hosts' Planning tab (src/lib/event-planning.ts). Its parts are in
 // src/components/event-planning: a summary to work from, to-dos, supplies with
 // rental quotes, the schedule and costs. The theme and the places being
-// considered open from the summary. The open part is in the address as ?part=.
+// considered open from the summary, and the day-of sheet from the schedule. The open part is in the address as ?part=.
 // A baby shower starts with a ready-made plan (src/lib/shower-plan.ts): while
 // nothing is on the plan, the Summary shows it, filled in, to use or change.
 //
@@ -47,6 +47,7 @@ import {
 import type { PhotoUploadResult } from "@/lib/upload-registry-photo";
 import { ActivitiesDialog } from "./event-planning/activities";
 import { PlanCosts } from "./event-planning/costs";
+import { PlanDaySheet } from "./event-planning/day-sheet";
 import { PlanPlace } from "./event-planning/place";
 import { ReadyPlanSetup } from "./event-planning/ready-plan";
 import { PlanSchedule } from "./event-planning/schedule";
@@ -82,6 +83,11 @@ export interface EventPlanningPanelProps {
   startTime: string | null;
   /** The sign-up sheet's rows, for what guests were asked for. */
   signupRows: PlanSignupRow[];
+  /** The event's title, and when it is in words, for the day-of sheet. */
+  eventName: string;
+  eventWhen: string | null;
+  /** False for the support team, who look but don't copy anything out. */
+  canShare?: boolean;
   /** For a baby shower, what its ready-made plan goes by. Null for other events. */
   shower?: { facts: ShowerFacts; minutes: number | null } | null;
   /** The place the invitation shows now. */
@@ -95,7 +101,7 @@ export interface EventPlanningPanelProps {
   onChange?: (plan: EventPlan) => void;
 }
 
-/** The parts in the row at the top. The place and the theme are each decided once, so they open from the Summary. */
+/** The parts in the row at the top. */
 const SECTIONS: { id: PlanSection; label: string }[] = [
   { id: "summary", label: "Summary" },
   { id: "todos", label: "To-dos" },
@@ -104,11 +110,15 @@ const SECTIONS: { id: PlanSection; label: string }[] = [
   { id: "costs", label: "Costs" },
 ];
 
-const FROM_SUMMARY: PlanSection[] = ["place", "theme"];
+/**
+ * The parts that open from another one, and which. The place and the theme are
+ * each decided once, so they open from the Summary.
+ */
+const OPENS_FROM: Partial<Record<PlanSection, PlanSection>> = { place: "summary", theme: "summary", sheet: "schedule" };
 
 /** The part named in the address as ?part=, so a reload keeps it and Back returns to the one before. */
 function readPart(value: string | null | undefined): PlanSection {
-  return [...SECTIONS.map((s) => s.id), ...FROM_SUMMARY].find((id) => id === value) ?? "summary";
+  return [...SECTIONS.map((s) => s.id), ...(Object.keys(OPENS_FROM) as PlanSection[])].find((id) => id === value) ?? "summary";
 }
 
 /** How long the tab waits after the last change before it saves, so typing a price is one save. */
@@ -142,6 +152,9 @@ export function EventPlanningPanel({
   eventDate,
   startTime,
   signupRows,
+  eventName,
+  eventWhen,
+  canShare = true,
   shower = null,
   eventPlace,
   onPutPlace,
@@ -320,6 +333,9 @@ export function EventPlanningPanel({
       eventDate,
       startTime,
       signupRows,
+      eventName,
+      eventWhen,
+      canShare,
       go,
       opened,
       clearOpened,
@@ -331,7 +347,7 @@ export function EventPlanningPanel({
       applyScene: onUseScene,
       uploadPicture,
     };
-  }, [plan, update, people, hosts, me, canEdit, filter, guests, count, today, eventDate, startTime, signupRows, go, opened, clearOpened, ready, eventPlace, onPutPlace, sceneInUse, onUseScene, uploadPicture]);
+  }, [plan, update, people, hosts, me, canEdit, filter, guests, count, today, eventDate, startTime, signupRows, eventName, eventWhen, canShare, go, opened, clearOpened, ready, eventPlace, onPutPlace, sceneInUse, onUseScene, uploadPicture]);
 
   // An activity adds what it takes to the supplies, a time to the schedule and
   // a to-do. On a ready-made plan, the cake and the gifts move to make room.
@@ -349,6 +365,7 @@ export function EventPlanningPanel({
   };
   // With nothing on the plan, the Summary offers the ready-made one. The other parts work as ever.
   const starting = ready !== null && isEmptyPlan(stored);
+  const from = SECTIONS.find((s) => s.id === OPENS_FROM[section]);
 
   return (
     <PlanContext.Provider value={value}>
@@ -357,7 +374,7 @@ export function EventPlanningPanel({
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <nav ref={partsRow} aria-label="Planning" className="scrollbar-hide -mx-4 flex max-w-[100vw] gap-1 overflow-x-auto px-4 sm:mx-0 sm:px-0">
             {SECTIONS.map((item) => {
-              const on = item.id === (SECTIONS.some((s) => s.id === section) ? section : "summary");
+              const on = item.id === (SECTIONS.some((s) => s.id === section) ? section : (from?.id ?? "summary"));
               return (
                 <button
                   key={item.id}
@@ -384,15 +401,17 @@ export function EventPlanningPanel({
           </span>
         </div>
 
-        {FROM_SUMMARY.includes(section) && (
-          <button type="button" onClick={() => go("summary")} className={cx(TEXT_BUTTON, "-mb-2 inline-flex items-center gap-1.5 self-start text-tertiary")}>
+        {from && (
+          <button type="button" onClick={() => go(from.id)} className={cx(TEXT_BUTTON, "-mb-2 inline-flex items-center gap-1.5 self-start text-tertiary")}>
             <ArrowLeft aria-hidden="true" className="size-4" />
-            Summary
+            {from.label}
           </button>
         )}
         {/* The Summary's links to the other parts stay live for a host who can't edit. It shuts off the rest itself. */}
         {section === "summary" && !(starting && canEdit) && <PlanSummary />}
         {ready && canEdit && (section === "setup" || (section === "summary" && starting)) && <ReadyPlanSetup ready={ready} />}
+        {/* A host who can't edit the plan can still print it. The sheet shuts off the rest itself. */}
+        {section === "sheet" && <PlanDaySheet />}
         <ReadOnly on={!canEdit}>
           {section === "theme" && <PlanTheme />}
           {section === "place" && <PlanPlace />}

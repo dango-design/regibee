@@ -189,8 +189,8 @@ export function withReadyPlan(
   const notes = mergeRows(plan.notes, next.notes, old.notes, {
     fields: ({ title, body }) => ({ title, body }),
     fieldsBefore: ({ title, body }) => ({ title, body }),
-    touched: () => false,
-    make: (ready) => ({ id: newId(), ...ready }),
+    touched: (n) => n.onSheet,
+    make: (ready) => ({ id: newId(), onSheet: false, ...ready }),
   });
 
   // Headings the old plan added go once nothing is under them.
