@@ -56,6 +56,7 @@ import { giftsTabLabel } from "@/lib/event-gifts";
 import { eventTabs, type EventTab } from "@/lib/event-tabs";
 import { usuallyHasGifts } from "@/lib/occasions";
 import { planAgainEvent } from "@/lib/plan-again";
+import { readyPlanFor } from "@/lib/ready-plans";
 import { answerCounts } from "@/lib/rsvp-questions";
 import { hostedByText } from "@/lib/shown-hosts";
 import { ReadOnly } from "@/components/read-only";
@@ -116,9 +117,9 @@ export function EventManageView({
   const hasGifts = registries.length > 0 || listRequests.length > 0 || Boolean(event.gift_note);
   const usualGifts = usuallyHasGifts(event.event_type);
   const canStartPlan = !data.plan && !data.planHidden && !viewOnly && !readOnly;
-  // A baby shower's plan comes filled in (src/lib/shower-plan.ts). One that has passed has nothing left to plan.
-  const hasReadyPlan =
-    event.event_type === "baby_shower" && !event.cancelled_at && !eventHasPassed(event, today ?? dateIn(event.time_zone, new Date()));
+  // Some events' plans come filled in (src/lib/ready-plans.ts). One that has passed has nothing left to plan.
+  const readyPlan =
+    !event.cancelled_at && !eventHasPassed(event, today ?? dateIn(event.time_zone, new Date())) ? readyPlanFor(event.event_type) : null;
   const requests = data.requests ?? [];
   const waiting = requests.filter((r) => r.rsvp_status === "requested").length;
   const tabs = eventTabs({
@@ -177,8 +178,8 @@ export function EventManageView({
         role={role}
         signupStarter={!signupSheet && !viewOnly && !readOnly ? <SignupSheetStarter eventId={event.id} /> : undefined}
         // Not while the tab is hidden: Settings brings that plan back.
-        planStarter={canStartPlan && !hasReadyPlan ? <PlanStarter eventId={event.id} /> : undefined}
-        readyPlan={canStartPlan && hasReadyPlan ? <PlanStarter eventId={event.id} ready /> : undefined}
+        planStarter={canStartPlan && !readyPlan ? <PlanStarter eventId={event.id} /> : undefined}
+        readyPlan={canStartPlan && readyPlan ? <PlanStarter eventId={event.id} readyTitle={readyPlan.title} /> : undefined}
         hostChoices={hosts.map((h) => ({ userId: h.userId, name: h.name, isOwner: h.isOwner, isYou: h.userId === data.viewerId, publicId: h.publicId }))}
         linkable={data.linkable}
         registries={registries}

@@ -12,7 +12,7 @@ import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { cx } from "@/lib/utils/cx";
 import { formatPlanDate, newTodo, timingLabel, todoNeedsSomeone, todosByWhen, type Todo } from "@/lib/event-planning";
 import { TODO_SUGGESTIONS, dueLabel, notYet, readTodo } from "@/lib/plan-quick-add";
-import { TODO_TABS } from "@/lib/shower-plan";
+import { TODO_TABS } from "@/lib/ready-plan";
 import { AskGuestsChip, ChipPopover, DateChip, LineField, NoteField, Option, PersonChip, QuickAdd, Suggestions, chip, useStopAsking } from "./controls";
 import { EmptyList, LIST, OpenRow, ROW_BUTTON, ROW_OPEN, Row, useSettling } from "./rows";
 import { GuestsBadge, SectionTop, WhoseFilter, newId, signupFor, signupGoes, usePlan, type ListFilter } from "./shared";

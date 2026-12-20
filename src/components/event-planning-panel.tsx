@@ -3,9 +3,10 @@
 // The hosts' Planning tab (src/lib/event-planning.ts). Its parts are in
 // src/components/event-planning: a summary to work from, to-dos, supplies with
 // rental quotes, the schedule and costs. The theme and the places being
-// considered open from the summary, and the day-of sheet from the schedule. The open part is in the address as ?part=.
-// A baby shower starts with a ready-made plan (src/lib/shower-plan.ts): while
-// nothing is on the plan, the Summary shows it, filled in, to use or change.
+// considered open from the summary, and the day-of sheet from the schedule.
+// The open part is in the address as ?part=. A baby shower and a birthday start
+// with a ready-made plan (src/lib/ready-plans.ts): while nothing is on the plan,
+// the Summary shows it, filled in, to use or change.
 //
 // A change shows at once and is saved a moment later: the tab works out which
 // rows and fields differ from what the server has (planChanges) and sends only
@@ -32,18 +33,8 @@ import {
   type PlanSignupRow,
   type VenueOption,
 } from "@/lib/event-planning";
-import { withReadyPlan } from "@/lib/ready-plan";
-import {
-  activitiesOn,
-  activityPlan,
-  isDoneAlready,
-  readChoices,
-  showerPlan,
-  startingChoices,
-  storeChoices,
-  type ShowerChoices,
-  type ShowerFacts,
-} from "@/lib/shower-plan";
+import { activitiesOn, activityPlan, isDoneAlready, withReadyPlan, type ReadyChoices, type ReadyFacts } from "@/lib/ready-plan";
+import { planFromStarter, readyPlanFor } from "@/lib/ready-plans";
 import type { PhotoUploadResult } from "@/lib/upload-registry-photo";
 import { ActivitiesDialog } from "./event-planning/activities";
 import { PlanCosts } from "./event-planning/costs";
@@ -58,6 +49,15 @@ import { PlanTheme } from "./event-planning/theme";
 import { PlanTodos } from "./event-planning/todos";
 
 export type SavePlan = (changes: PlanChange[]) => Promise<{ error: string | null; missed?: number }>;
+
+/** What an event's ready-made plan goes by (readyPlanSetup in src/components/event-planning.tsx). */
+export interface ReadySetup {
+  eventType: string;
+  title: string;
+  facts: ReadyFacts;
+  /** How long the party is, when it has an end time. */
+  minutes: number | null;
+}
 
 export interface EventPlanningPanelProps {
   /** The plan as the server has it. A newer one replaces what the tab shows, unless a change is still being saved. */
@@ -88,8 +88,8 @@ export interface EventPlanningPanelProps {
   eventWhen: string | null;
   /** False for the support team, who look but don't copy anything out. */
   canShare?: boolean;
-  /** For a baby shower, what its ready-made plan goes by. Null for other events. */
-  shower?: { facts: ShowerFacts; minutes: number | null } | null;
+  /** For an event with a ready-made plan, what the plan goes by. Null for other events. */
+  readySetup?: ReadySetup | null;
   /** The place the invitation shows now. */
   eventPlace: { name: string | null; address: string | null };
   onPutPlace: (venue: VenueOption) => void;
@@ -155,7 +155,7 @@ export function EventPlanningPanel({
   eventName,
   eventWhen,
   canShare = true,
-  shower = null,
+  readySetup = null,
   eventPlace,
   onPutPlace,
   sceneInUse,
@@ -291,23 +291,24 @@ export function EventPlanningPanel({
   }, []);
 
   // ── The ready-made plan ──
-  const choices = useMemo(() => (shower ? readChoices(stored.starter) : null), [shower, stored.starter]);
+  const kind = readySetup ? readyPlanFor(readySetup.eventType) : null;
+  const choices = useMemo(() => kind?.read(stored.starter) ?? null, [kind, stored.starter]);
   const ready: ReadyPlanContext | null = useMemo(() => {
-    if (!shower) return null;
-    const isDone: ReadyPlanContext["isDone"] = (todo) => isDoneAlready(todo.key, shower.facts);
-    const made = (on: EventPlan, next: ShowerChoices) => {
-      const had = readChoices(on.starter);
-      return withReadyPlan(on, showerPlan(next), had && showerPlan(had), { newId, today, starter: storeChoices(next) });
-    };
+    if (!kind || !readySetup) return null;
+    const isDone: ReadyPlanContext["isDone"] = (todo) => isDoneAlready(todo.key, readySetup.facts);
+    const made = (on: EventPlan, next: ReadyChoices) =>
+      withReadyPlan(on, kind.plan(next), planFromStarter(on.starter), { newId, today, starter: kind.store(next) });
+    const { minutes, title } = readySetup;
     return {
+      kind,
       choices,
-      start: choices ?? startingChoices({ expected: count.coming + count.waiting, minutes: shower.minutes, scene: sceneInUse }),
+      start: choices ?? kind.start({ expected: count.coming + count.waiting, count, minutes, scene: sceneInUse, title }),
       preview: (next) => withDone(planOnDay(made(stored, next), eventDate, startTime), isDone),
       use: (next) => update((p) => made(p, next)),
       openActivities: () => setActivitiesOpen(true),
       isDone,
     };
-  }, [shower, choices, stored, count, sceneInUse, eventDate, startTime, today, update]);
+  }, [kind, readySetup, choices, stored, count, sceneInUse, eventDate, startTime, today, update]);
 
   // What the tab shows: dates and times from the party's own, and to-dos the event has done already.
   const plan = useMemo(() => {
@@ -351,12 +352,12 @@ export function EventPlanningPanel({
 
   // An activity adds what it takes to the supplies, a time to the schedule and
   // a to-do. On a ready-made plan, the cake and the gifts move to make room.
-  const planFor = choices?.people ?? Math.max(count.coming, 1);
+  const planFor = kind && choices ? kind.players(choices) : Math.max(count.coming, 1);
   const addActivity = (id: string) => {
     if (ready && choices) return ready.use({ ...choices, activities: [...choices.activities, id] });
     // They go one after another, 45 minutes in.
     const taken = plan.schedule.filter((row) => row.key?.startsWith("time.activity.")).length * 15;
-    update((p) => withReadyPlan(p, activityPlan(id, planFor, 45 + taken), null, { newId, today, starter: p.starter }));
+    update((p) => withReadyPlan(p, activityPlan(kind?.activities.find((a) => a.id === id), planFor, 45 + taken), null, { newId, today, starter: p.starter }));
   };
 
   const counts: Partial<Record<PlanSection, number>> = {
@@ -422,7 +423,16 @@ export function EventPlanningPanel({
         </ReadOnly>
       </div>
 
-      {shower && <ActivitiesDialog open={activitiesOpen} onOpenChange={setActivitiesOpen} people={planFor} added={activitiesOn(plan)} onAdd={addActivity} />}
+      {ready && (
+        <ActivitiesDialog
+          open={activitiesOpen}
+          onOpenChange={setActivitiesOpen}
+          activities={ready.kind.activitiesFor(ready.start)}
+          people={planFor}
+          added={activitiesOn(plan, ready.kind.activities)}
+          onAdd={addActivity}
+        />
+      )}
 
       <ConfirmActionDialog
         open={removing !== null}
