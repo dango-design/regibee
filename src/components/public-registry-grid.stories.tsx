@@ -106,9 +106,7 @@ export const SharedItemMissing: Story = {
 
 // What a guest sees on each kind of item. The bassinet is reserved by this
 // guest, the blanket was given by them, the monitor is reserved by another
-// guest, the swing was given by another guest, and the bath is still open. The
-// monitor's card opens it at Target. The swing has no link, so its card opens
-// nothing.
+// guest, the swing was given by another guest, and the bath is still open.
 export const GiftStates: Story = {
   args: {
     parentName: "Remi & Max",

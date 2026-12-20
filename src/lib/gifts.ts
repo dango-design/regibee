@@ -739,6 +739,17 @@ export function guestItemStatus(
 }
 
 /**
+ * What an item's window says when a guest opens one with nothing left to give.
+ * `kind` is its tag's kind. It never says which guest: the card does, where
+ * guests may see that.
+ */
+export function takenItemText(kind: GuestItemTagKind | undefined, parentName: string): string {
+  if (kind === "parent-purchased") return `${parentName} already bought this one.`;
+  if (kind === "reserved") return "A guest reserved this one.";
+  return "Someone already gave this one.";
+}
+
+/**
  * Whether an item goes after the ones a guest can still give, at the end of
  * its category: nothing is left to do on it, and it isn't the guest's own
  * gift, which stays where they found it.

@@ -110,14 +110,12 @@ test("marking a bought item as gifted covers it and stops covers, and unmarking 
   expect(await choicesOf(item.id)).toMatchObject({ is_parent_purchased: false, guests_can_cover: true, marked_gifted: false });
 });
 
-test("a guest can still open an item at its store after it's bought", async ({ page, browser, context }) => {
+test("a guest can still see an item and its store after it's bought", async ({ page, browser }) => {
   const owner = await createAccount("Remi Owner");
   const { registry, item } = await createWishlist(owner.id);
   const url = "https://www.target.com/p/reading-lamp/-/A-00000001";
   await db.from("registry_items").update({ external_url: url }).eq("id", item.id);
   const { data: list } = await db.from("registries").select("slug").eq("id", registry.id).single();
-  // The test never loads the real store.
-  await context.route("https://www.target.com/**", (route) => route.fulfill({ body: "The store's page" }));
 
   // The guest says they bought it. Their gift's details have the link.
   await page.goto(`/r/${list!.slug}`);
@@ -134,16 +132,17 @@ test("a guest can still open an item at its store after it's bought", async ({ p
   await page.getByRole("button", { name: "View your gift" }).click();
   await expect(dialog.getByRole("link", { name: /^See it at Target/ })).toHaveAttribute("href", url);
 
-  // For anyone else it's gifted, and a click on the card opens the store.
+  // For anyone else it's gifted. A click on the card opens its details, with
+  // the store link.
   const visitor = await browser.newContext();
-  await visitor.route("https://www.target.com/**", (route) => route.fulfill({ body: "The store's page" }));
   const otherGuest = await visitor.newPage();
   await otherGuest.goto(`/r/${list!.slug}`);
   await expect(otherGuest.getByText("Gifted", { exact: true })).toBeVisible();
-  await expect(otherGuest.getByRole("link", { name: /^See it at Target/ })).toHaveAttribute("href", url);
-  const opened = visitor.waitForEvent("page");
-  const title = (await otherGuest.getByRole("heading", { name: item.title }).boundingBox())!;
-  await otherGuest.mouse.click(title.x + 5, title.y + 5);
-  await expect(await opened).toHaveURL(url);
+  const title = (await otherGuest.getByRole("button", { name: item.title, exact: true }).boundingBox())!;
+  // Above the title is the photo, so this click is on the card and not the button.
+  await otherGuest.mouse.click(title.x + 40, title.y - 60);
+  const details = otherGuest.getByRole("dialog", { name: item.title });
+  await expect(details.getByText("Someone already gave this one.")).toBeVisible();
+  await expect(details.getByRole("link", { name: "See it at Target" })).toHaveAttribute("href", url);
   await visitor.close();
 });

@@ -1,7 +1,6 @@
 import { ExternalLink } from "lucide-react";
 import { classifyStoreLink } from "@/lib/retailers";
 import { formatPrice } from "@/lib/money";
-import { cx } from "@/lib/utils/cx";
 
 /** A link's host, like "babyletto.com", for a store we don't know by name. */
 export function hostName(url: string): string {
@@ -12,25 +11,26 @@ export function hostName(url: string): string {
   }
 }
 
+/** "See it at Target". */
+export function seeAtStoreLabel(url: string): string {
+  return `See it at ${classifyStoreLink(url)?.store.name ?? hostName(url)}`;
+}
+
 /**
- * Opens an item's page at its store, for looking and not for giving: on an
- * item that's already bought, and in a guest's "Your gift". It never asks
- * "Did you buy it?" afterwards, as the gift dialog's Shop button does. The app
- * says the same (mobile/src/components/public-list).
+ * Opens an item's page at its store, for looking and not for giving. It never
+ * asks "Did you buy it?" afterwards, as the gift dialog's Shop button does.
+ * The app says the same (mobile/src/components/public-list).
  */
-export function SeeAtStoreLink({ url, itemTitle, className }: { url: string; itemTitle: string; className?: string }) {
-  const label = `See it at ${classifyStoreLink(url)?.store.name ?? hostName(url)}`;
+function SeeAtStoreLink({ url, itemTitle }: { url: string; itemTitle: string }) {
+  const label = seeAtStoreLabel(url);
   return (
     <a
       href={url}
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`${label}: ${itemTitle}`}
-      className={cx(
-        // 44px tall on phones, like the dialogs' text buttons.
-        "inline-flex min-w-0 items-center justify-center gap-1.5 text-sm font-medium text-brand-tertiary underline-offset-2 hover:underline max-sm:min-h-11",
-        className,
-      )}
+      // 44px tall on phones, like the dialogs' text buttons.
+      className="inline-flex min-w-0 items-center justify-center gap-1.5 text-sm font-medium text-brand-tertiary underline-offset-2 hover:underline max-sm:min-h-11"
     >
       <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
       <span className="min-w-0 break-words">{label}</span>

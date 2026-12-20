@@ -76,7 +76,8 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-20",
     size: "small",
-    title: "Open something on a list at its store even after it's been bought",
+    title: "Click something on a list to see its details and its store, even after it's been bought",
+    app: { title: "Tap something on a list to see its details and its store, even after it's been bought" },
   },
   {
     date: "2026-12-19",

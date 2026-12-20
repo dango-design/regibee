@@ -24,6 +24,7 @@ import {
   leftToMarkGifted,
   fundsPosition,
   guestItemStatus,
+  takenItemText,
   hidesReservations,
   itemAsRevealed,
   itemProgress,
@@ -273,6 +274,12 @@ test("the owner's notice says when an event is hiding gifts", () => {
   const guestView = reservationsHiddenText({ level: "hidden", someRevealed: true });
   assert.equal(guestView.title, "New reservations are hidden from you");
   assert.equal(guestView.revealed, null);
+});
+
+test("an item with nothing left to give says who has it, without a guest's name", () => {
+  assert.equal(takenItemText("gifted", "Remi & Max"), "Someone already gave this one.");
+  assert.equal(takenItemText("reserved", "Remi & Max"), "A guest reserved this one.");
+  assert.equal(takenItemText("parent-purchased", "Remi & Max"), "Remi & Max already bought this one.");
 });
 
 // ── guestItemStatus ─────────────────────────────────────────────────────

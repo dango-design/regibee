@@ -26,7 +26,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { groupGiftPath } from "@/lib/group-gifts";
 import { CategoryNav, type CategoryNavItem } from "@/components/category-nav";
 import { ItemImage } from "@/components/item-image";
-import { SeeAtStoreLink } from "@/components/see-at-store-link";
+import { TakenItemDialog } from "@/components/taken-item-dialog";
 import { getCategorySectionId } from "@/lib/category-section-id";
 import type { PaymentMethods } from "@/lib/types";
 import { classifyStoreLink, registryStoreFor, type StoreId } from "@/lib/retailers";
@@ -612,6 +612,7 @@ function PublicItemCard({
   itemShare?: Props["itemShare"];
 }) {
   const [groupGiftOpen, setGroupGiftOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const storeLink = classifyStoreLink(item.external_url);
   const store = storeLink?.store;
   const registryStoreName = showStoreRegistries
@@ -635,14 +636,13 @@ function PublicItemCard({
     (Boolean(myGroupGift) ||
       Boolean(myItemGift) ||
       (item.is_parent_purchased ? availableToGift > 0 : status.remaining > 0));
-  // With nothing left to give, the card opens the item at its store, so guests
-  // can still see what it is. An item with no link isn't clickable then.
-  const seeAtStore = !opensGift && item.external_url ? item.external_url : null;
+  // With nothing left to give, it opens the item's details, so guests can
+  // still see what it is and where it's from.
 
   return (
     <Card
       // Always relative: the click layer must never reach past its card.
-      className={`relative py-0 gap-0 rounded-2xl shadow-none ${opensGift || seeAtStore ? "clickable-card " : ""}${
+      className={`relative py-0 gap-0 rounded-2xl shadow-none clickable-card ${
         looksDone
           ? "border-tertiary"
           : item.is_parent_purchased
@@ -676,7 +676,21 @@ function PublicItemCard({
           </div>
           <div className="flex min-w-0 flex-col gap-2 items-start">
             <div className="flex w-full items-start gap-2">
-              <h3 className="min-w-0 flex-1 font-medium text-sm leading-tight">{item.title}</h3>
+              <h3 className="min-w-0 flex-1 font-medium text-sm leading-tight">
+                {!opensGift ? (
+                  // Its click area covers the whole card (card-link in globals.css).
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={() => setDetailsOpen(true)}
+                    className="card-link block w-full cursor-pointer text-left"
+                  >
+                    {item.title}
+                  </button>
+                ) : (
+                  item.title
+                )}
+              </h3>
               {itemShare && (
                 <ShareItemButton
                   path={itemSharePath(itemShare.slug, item.id)}
@@ -803,9 +817,16 @@ function PublicItemCard({
             )}
           </div>
         )}
-        {/* Its click area covers the whole card (card-link in globals.css). */}
-        {seeAtStore && <SeeAtStoreLink url={seeAtStore} itemTitle={item.title} className="card-link w-full" />}
       </CardContent>
+      {!opensGift && (
+        <TakenItemDialog
+          item={item}
+          tagKind={status.tag?.kind}
+          parentName={parentName}
+          open={detailsOpen}
+          onOpenChange={setDetailsOpen}
+        />
+      )}
     </Card>
   );
 }
