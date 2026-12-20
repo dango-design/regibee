@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { giftSightText, leastVisible, type GiftSight } from "./gift-sight.ts";
+import { giftNoticeText, giftSightText, leastVisible, messageSightText, type GiftSight } from "./gift-sight.ts";
 import { LIST_OWNER } from "./registry-copy.ts";
 
 const sight = (over: Partial<GiftSight>): GiftSight => ({ visibility: "full", eventTitle: null, secret: false, ...over });
@@ -44,6 +44,32 @@ test("an owner who sees what's been gifted doesn't see who gave it", () => {
     giftSightText("Maya", sight({ visibility: "gifted", eventTitle: "Maya's Party", secret: true })),
     "Maya can see the gift on the list, but not who it's from.",
   );
+});
+
+test("Did you buy it? says when the owner hears about it", () => {
+  assert.equal(giftNoticeText("Maya", sight({})), null);
+  assert.equal(
+    giftNoticeText("Maya", sight({ visibility: "hidden", eventTitle: "Maya's Party" })),
+    "Maya won't get notified, or see any message you add, until after Maya's Party.",
+  );
+  assert.equal(
+    giftNoticeText("Maya", sight({ visibility: "hidden" })),
+    "Maya won't get notified, or see any message you add, for now.",
+  );
+  assert.equal(
+    giftNoticeText("Maya", sight({ visibility: "gifted", eventTitle: "Maya's Party" })),
+    "Maya will see it's been bought, but won't see who it's from or any message you add until after Maya's Party.",
+  );
+  assert.equal(
+    giftNoticeText("Maya", sight({ visibility: "gifted", secret: true })),
+    "Maya will see it's been bought, but won't see any message you add for now.",
+  );
+});
+
+test("the message hint says when the owner reads it", () => {
+  assert.equal(messageSightText("Maya", sight({})), null);
+  assert.equal(messageSightText("Maya", sight({ visibility: "hidden", eventTitle: "Maya's Party" })), "Maya sees it after Maya's Party.");
+  assert.equal(messageSightText("Maya", sight({ visibility: "gifted" })), "Maya won't see it for now.");
 });
 
 test("leastVisible takes the list that hides the most", () => {
