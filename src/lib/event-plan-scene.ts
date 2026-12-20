@@ -21,6 +21,9 @@ function words(text: string): string[] {
  * only in its id.
  */
 export function sceneForTheme(theme: string): EventScene | null {
+  // A ready-made look has its scene's own name, and two scenes can share a word ("Paper sunset", "Desert sunset").
+  const exact = EVENT_SCENES.find((scene) => scene.label.toLowerCase() === theme.trim().toLowerCase());
+  if (exact) return exact;
   const wanted = new Set(words(theme));
   if (wanted.size === 0) return null;
   let best: { scene: EventScene; score: number } | null = null;

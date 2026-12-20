@@ -6,6 +6,9 @@ paths:
   - "src/lib/ready-plan*"
   - "src/lib/shower-plan*"
   - "src/lib/birthday-plan*"
+  - "src/lib/plan-looks*"
+  - "scripts/plan-pictures/**"
+  - "public/planning/**"
   - "src/lib/demo-planning*"
   - "src/lib/actions/event-planning.ts"
   - "src/lib/signup-removals-server.ts"
@@ -54,8 +57,10 @@ paths:
 
 ## The ready-made plan
 
-- A baby shower's plan and a birthday's, an adult's or a kid's, come filled in: to-dos with dates, the day's schedule, a menu, supplies, activities, a theme and notes. While nothing is on the plan, the Summary shows it whole, with every choice already made, so a host can use it as it is (`ReadyPlanSetup` in `src/components/event-planning/ready-plan.tsx`). Nothing is saved until they do. "Change the plan" on the Summary opens it again later.
+- A baby shower's plan and a birthday's, an adult's or a kid's, come filled in: to-dos with dates, the day's schedule, a menu, supplies, activities, a theme and notes. While nothing is on the plan, the Summary shows it with every choice already made, so a host can use it as it is (`ReadyPlanSetup` in `src/components/event-planning/ready-plan.tsx`). Nothing is saved until they do. "Change the plan" on the Summary opens it again later. See "The setup screen".
 - Each kind of event has a `ReadyPlanKind` (`src/lib/ready-plan.ts`): its choices, themes, activities and title, and what makes the plan from the host's choices. `src/lib/ready-plans.ts` lists them by the event's type. The tab, the setup screen and the Overview's card work from that, and name no kind of event. To add a kind, write its file and list it there.
+- "Who's hosting" can be the person the party is for, friends or family, or both (`hostsField`). It only changes a few to-dos and words. Friends or family on their own can make it a surprise, which also changes the start of the day.
+- A shower or an adult's birthday of "4+ hours" is as long as the invitation says, up to 12. A shower's runs like a three-hour one and ends with time to talk.
 - What's in a shower's is in `src/lib/shower-plan.ts` (`showerPlan`). An adult's birthday (`birthdayPlan`) and a kid's (`kidsPlan`) are in `src/lib/birthday-plan.ts`. They're fixed words and numbers, with no AI and no outside service. Each file says where its amounts, dates and health advice come from.
 - Read the pages a file names again before changing its safety advice or a dish, and move its date: the CDC's and FDA's listeria pages for a shower (`FOOD_SAFETY_CHECKED`), and the pages on choking, balloons, allergies and water for a kid's birthday (`SAFETY_CHECKED`).
 - A kid's plan never has a food that chokes on it when the guests are 5 or younger, and no latex balloons when they're 8 or younger. Each activity says which ages it's for (`ages`), and a host is only offered those. The tests check the food and the balloons.
@@ -71,6 +76,17 @@ paths:
 - Linking a registry or a wishlist emails its owners. So the plan for a surprise says to put its link in the gift note instead.
 - It never asks guests for anything by itself, except a potluck's dishes when a host ticks "Put the dishes on the sign-up sheet".
 - When more people are coming than it was made for, or clearly fewer once everyone has answered, the Summary and Supplies offer to change the amounts (`HeadcountNotice`). A kid's birthday counts kids and adults apart (`resizeKids`).
+
+## The setup screen
+
+- It goes a step at a time: the basics, the look, food, gifts and games, and the day. "Use this plan" is on every step, because a host doesn't have to decide anything now. "See the whole plan" shows all of it as cards that open the same choices, and "Change the plan" starts there. Keep words few: it replaced a page with about 800 of them.
+- A kind's `fields` say which step each choice is on (`step`) and how it looks (`look`), so the screen names no kind of event. The steps are in `ready-steps.tsx`, the day in `ready-day.tsx` and the shared pieces in `ready-parts.tsx`.
+- "How long" shows the times each length makes, from the event's start. When the plan's length isn't the invitation's, it says what the invitation says. It never changes the invitation.
+- The look can be any invitation picture, one set of colors, or the host's own name and colors (`src/lib/plan-looks.ts`). A kind's own themes have words written for it, and the other pictures get `SCENE_LOOKS`. A new scene needs a line there, and a test fails without one. Kids' parties can pick any of them, so no flames or small things in those words.
+- "Use it on the invitation too" is off until a host turns it on, since guests see it. It's done when they use the plan.
+- Every activity has a picture, a sentence (`about`) and three steps (`how`). The pictures are in `public/planning`, drawn by `scripts/plan-pictures/draw.mjs`. Show nothing on one that the plan itself rules out, such as popcorn at a small kid's party.
+- On the day's timeline a longer part is taller, but not to scale: its height goes by the square root of its minutes (`partHeight`). Four hours is under three times as tall as 30 minutes.
+- What a host changes there is saved with the choices: the rows they untick (`off`), how long a part takes (`lengths`) and the order (`order`). `tuned` (`src/lib/ready-plan.ts`) works on the finished plan, so no kind has to know about them. Time left over always goes to talking, before the goodbyes.
 
 ## How a plan is saved
 
@@ -92,4 +108,4 @@ paths:
 
 ## The demo
 
-- The demo page has no Planning tab, and no switch for it on Settings. Its story "Ready Made Plan" shows the tab with nothing on it yet. The birthdays' are in `src/components/event-planning-panel.stories.tsx`. "Planning" and the ones named after a part show the panel with a sample plan (`src/lib/demo-planning.ts`) and no saving. There, people are plain names, and a row that asks guests gets a sign-up row in the page (`demoPlanSignup`).
+- The demo page has no Planning tab, and no switch for it on Settings. Its story "Ready Made Plan" shows the tab with nothing on it yet. The setup screen's other steps are in "Components/Event Ready-Made Plans". The birthdays' are in `src/components/event-planning-panel.stories.tsx`. "Planning" and the ones named after a part show the panel with a sample plan (`src/lib/demo-planning.ts`) and no saving. There, people are plain names, and a row that asks guests gets a sign-up row in the page (`demoPlanSignup`).
