@@ -421,11 +421,12 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
 
   // The owner can hide what's been reserved from themselves (src/lib/gifts.ts).
   // When they open their own list's page, it shows only the gifts already
-  // revealed to them, the same as their dashboard. Everyone else sees what's
+  // revealed to them, the same as their dashboard. So does a co-manager while
+  // an event holds the list (heldFromManagers). Everyone else sees what's
   // taken.
-  const hideReservations = reservationsHiddenFrom(registry, viewer?.id);
+  const hideReservations = reservationsHiddenFrom(registry, viewer?.id, viewerManages);
   // At "What's been gifted", the owner sees what's taken, just not who gave it.
-  const hideStatus = giftStatusHiddenFrom(registry, viewer?.id);
+  const hideStatus = giftStatusHiddenFrom(registry, viewer?.id, viewerManages);
 
   // Only the page's own columns go out, not the list loader's extras.
   const allItems: PublicListItem[] = (items || []).map((i) => ({

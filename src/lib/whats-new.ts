@@ -58,6 +58,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-20",
     size: "small",
+    title: "When an event hides gifts, a shared wishlist's co-managers don't see them or hear about them either, until the day after",
+  },
+  {
+    date: "2026-12-20",
+    size: "small",
     title: "Report a profile, a comment, an invitation or a list to our team, and block someone from their profile",
   },
   {

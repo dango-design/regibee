@@ -33,6 +33,8 @@ import {
   ownerItemStatus,
   readReservationPrivacy,
   reservationsHiddenFrom,
+  heldFromManagers,
+  giftStatusHiddenFrom,
   settingsWithEventHold,
   settingsAfterEventHold,
   showsEverythingAfterHold,
@@ -62,12 +64,40 @@ test("reservations show by default", () => {
   assert.equal(reservationsHiddenFrom({ owner_id: OWNER, settings: {} }, OWNER), false);
 });
 
-test("hiding applies to the owner only", () => {
+test("hiding applies to the owner only, with no event holding the list", () => {
   const registry = { owner_id: OWNER, settings: { hide_reservations: true } };
   assert.equal(reservationsHiddenFrom(registry, OWNER), true);
   assert.equal(reservationsHiddenFrom(registry, MANAGER), false);
   assert.equal(reservationsHiddenFrom(registry, null), false);
   assert.equal(reservationsHiddenFrom(registry, undefined), false);
+});
+
+test("an event's hold hides gifts from co-managers too", () => {
+  const held = {
+    owner_id: OWNER,
+    settings: { gift_visibility: "hidden", hide_reservations: true, event_hold: { before: "full", since: "2026-12-01T00:00:00Z" } },
+  };
+  assert.equal(heldFromManagers(held.settings), true);
+  assert.equal(reservationsHiddenFrom(held, MANAGER, true), true);
+  assert.equal(giftStatusHiddenFrom(held, MANAGER, true), true);
+  // Only when the caller knows they manage it: a guest still sees what's taken.
+  assert.equal(giftStatusHiddenFrom(held, MANAGER), false);
+
+  // Hidden by the owner's own choice, with no event holding it.
+  const chosen = { owner_id: OWNER, settings: { gift_visibility: "hidden", hide_reservations: true } };
+  assert.equal(reservationsHiddenFrom(chosen, MANAGER, true), false);
+
+  // The owner chose to see gifts during the hold.
+  const overridden = {
+    owner_id: OWNER,
+    settings: {
+      gift_visibility: "full",
+      hide_reservations: false,
+      event_hold: { before: "hidden", since: "2026-12-01T00:00:00Z", overridden_at: "2026-12-02T00:00:00Z" },
+    },
+  };
+  assert.equal(heldFromManagers(overridden.settings), false);
+  assert.equal(reservationsHiddenFrom(overridden, MANAGER, true), false);
 });
 
 test("a list kept for a child always shows reservations", () => {
