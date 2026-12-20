@@ -38,6 +38,8 @@ export interface GuestItemActions {
   openGift: (item: PublicListItem, step: GiftStep) => void;
   /** Opens the cover sheet, for an item the owners bought. */
   cover: (item: PublicListItem) => void;
+  /** Opens the details of an item with nothing left to give. */
+  details: (item: PublicListItem) => void;
   /** Opens one of the guest's own group gifts. */
   openGroupGift: (token: string) => void;
   /** Sends the item's own link (@shared/item-share). Unset on a private list. */
@@ -109,9 +111,13 @@ export const GuestItemCard = memo(function GuestItemCard({
     }
   }
 
+  // With nothing left to give, the card opens the item's details, so guests
+  // can still see what it is. The website's card does the same.
+  const seeDetails = onPress ? undefined : () => actions.details(item);
+
   return (
     // Not one accessible element: screen readers keep the card's own buttons.
-    <Card accessible={false} onPress={onPress} style={[{ gap: spacing.md, opacity: s.looksDone ? 0.7 : 1, padding: spacing.md }, style]}>
+    <Card accessible={false} onPress={onPress ?? seeDetails} style={[{ gap: spacing.md, opacity: s.looksDone ? 0.7 : 1, padding: spacing.md }, style]}>
       <View style={{ flexDirection: "row", gap: spacing.md }}>
         <Pressable
           accessibilityRole={item.external_url ? "link" : undefined}
@@ -128,7 +134,8 @@ export const GuestItemCard = memo(function GuestItemCard({
         </Pressable>
         <View style={{ flex: 1, gap: 4 }}>
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.sm }}>
-            <Text variant="subhead" style={{ flex: 1, fontWeight: "600" }}>
+            {/* With no buttons on the card, the title is what a screen reader opens it with. */}
+            <Text variant="subhead" style={{ flex: 1, fontWeight: "600" }} accessibilityRole={seeDetails ? "button" : undefined} onPress={seeDetails}>
               {item.title}
             </Text>
             {actions.share ? (

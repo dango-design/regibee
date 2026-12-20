@@ -90,6 +90,12 @@ export const UPDATES: Update[] = [
     app: false,
   },
   {
+    date: "2026-12-20",
+    size: "small",
+    title: "Click something on a list to see its details and its store, even after it's been bought",
+    app: { title: "Tap something on a list to see its details and its store, even after it's been bought" },
+  },
+  {
     date: "2026-12-19",
     size: "small",
     title: "Print or share a one-page sheet for whoever helps on the day, from your event's Planning tab",

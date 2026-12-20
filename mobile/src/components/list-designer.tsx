@@ -33,7 +33,7 @@ import type { RegistryDetail } from "@/lib/types";
 // needs, as on the website.
 const PHOTO_MAX_SIDE = 2000;
 
-const NO_ACTIONS: GuestItemActions = { openGift: () => {}, cover: () => {}, openGroupGift: () => {} };
+const NO_ACTIONS: GuestItemActions = { openGift: () => {}, cover: () => {}, details: () => {}, openGroupGift: () => {} };
 
 /** Mount it to open it: it starts from what's saved. */
 export function ListDesigner({ detail, onClose }: { detail: RegistryDetail; onClose: () => void }) {

@@ -23,7 +23,9 @@ import { formatPrice } from "@/lib/format";
 import { useCoverItem, useReleaseGift, type EventLink } from "@/lib/public-list-data";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
+import type { ItemShop } from "./gift-sheet";
 import { PaymentOptions } from "./payment-options";
+import { SeeAtStoreButton } from "./see-at-store-button";
 import { ErrorLine, SheetFrame } from "./sheet-frame";
 import { midSentence } from "@shared/registry-copy";
 
@@ -32,6 +34,7 @@ type Step = "pay" | "done" | "details" | "release";
 export function CoverSheet({
   item,
   page,
+  shop,
   gift: giftProp,
   availableToGift,
   link,
@@ -39,6 +42,7 @@ export function CoverSheet({
 }: {
   item: PublicListItem;
   page: PublicListPageData;
+  shop: ItemShop;
   /** This guest's gift on the item, which opens the sheet at "Your gift". */
   gift: MyItemGift | null;
   /** How many are left for guests to give. */
@@ -134,6 +138,7 @@ export function CoverSheet({
           {page.coverAction ?? "Gift it by covering the cost directly to them."}
         </Text>
         <ItemPhoto item={item} />
+        <SeeAtStoreButton item={item} shop={shop} />
         <View style={{ gap: spacing.md }}>
           <View style={{ borderRadius: radius.md, backgroundColor: theme.surfaceAlt, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: 2 }}>
             <Text variant="caption" tone="tertiary">
@@ -220,6 +225,7 @@ export function CoverSheet({
           {gift && gift.quantity > 1 ? ` (×${gift.quantity})` : ""}. {parentName} can see it&apos;s from {fromWhom}.
         </Text>
         <ItemPhoto item={item} />
+        <SeeAtStoreButton item={item} shop={shop} />
         <Button title="Done" onPress={onClose} />
         <Button title="Undo this gift" variant="ghost" size="medium" onPress={goToRelease} />
       </>
