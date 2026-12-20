@@ -8,7 +8,6 @@ import type { SentEmail } from "@/components/sent-email-dialog";
 import { eventInvitationHtml, guestMessageHtml } from "@/lib/email-templates";
 import {
   defaultSendSubject,
-  greetingName,
   guestsInGroup,
   replyNames,
   sendFromName,
@@ -25,10 +24,8 @@ import {
 } from "@/lib/event-updates";
 import type { EventGuest } from "@/lib/events";
 import type { SendSetup } from "@/lib/events-page-types";
-import { canEmail } from "@/lib/guest-emails";
-import { hadAnswered } from "@/lib/guest-sent-emails";
+import { hadAnswered, readerOf } from "@/lib/guest-sent-emails";
 import type { GuestTag } from "@/lib/guest-tags";
-import { familyOf, reachGreeting } from "@/lib/households";
 import { sendToLabel } from "@/lib/message-timeline";
 import { namesOf, recipientsLine, sendRecipients } from "@/lib/recipients";
 
@@ -88,22 +85,6 @@ function messageNotes(message: EventMessage, { guests, guestsOnly }: SentEmailCo
   ].filter(Boolean);
 }
 
-/**
- * Whose address the email that reached `guest` went to, and how it greets
- * them. Someone with no address of their own got it through a family member,
- * whose email names both (reachFamilies in src/lib/households.ts).
- */
-function readerOf(send: EventSendSummary, guest: EventGuest, everyone: readonly EventGuest[]): { to: EventGuest; greeting: string } {
-  const family = familyOf(guest, everyone).filter((g) => send.results?.[g.id]);
-  const to = canEmail(guest) ? guest : (family.find((g) => canEmail(g)) ?? guest);
-  const covers = [to, ...family.filter((g) => g.id !== to.id && !canEmail(g))];
-  const greeting = greetingName(
-    reachGreeting({ to, covers }),
-    covers.map((g) => ({ name: g.name, kid: g.is_kid })),
-  );
-  return { to, greeting };
-}
-
 /** A composer email, greeting one guest. `beforeRsvp` draws it as a guest who hasn't replied gets it, who may not see the full address. */
 export function sendHtml(
   from: SendSetup,
@@ -153,7 +134,7 @@ export function emailFromSend(
   // Each guest's email has their own name. For everyone's, this shows the first one's who got it.
   const firstId = recipients.find((r) => r.result !== "Skipped")?.id;
   const shown = only ?? guests.find((g) => g.id === firstId);
-  const reader = shown && readerOf(send, shown, guests);
+  const reader = shown && readerOf(shown, guests, send.status === "sent" ? Object.keys(send.results ?? {}) : send.guestIds);
   const sentAt = send.status === "sent" ? (send.sentAt ?? send.createdAt) : null;
   const beforeRsvp = !reader || !hadAnswered(reader.to, { kind: send.kind, sentAt });
   const gone = !only && send.status === "sent" && everyone.length > 0 ? send.sentCount - reached : 0;

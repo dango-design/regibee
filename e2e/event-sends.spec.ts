@@ -1015,3 +1015,51 @@ test("the full address waits for the RSVP, on the invitation, in the email and i
     await expect(dialog).toBeHidden();
   }
 });
+
+test("a child's sent email shows the address the relative it went to saw", async ({ page }) => {
+  const host = await createAccount("Anna Host");
+  const { event, guests } = await createShower(host.id, ["Maria Garcia", "Sofia Garcia"]);
+  const [maria, sofia] = guests;
+  const street = "1450 Sunnyside Ave";
+  await db
+    .from("events")
+    .update({ location_address: `${street}\nBerkeley, CA 94703`, hide_address: true, address_after_rsvp: true })
+    .eq("id", event.id)
+    .throwOnError();
+  // Maria said yes. Sofia has no address and no answer, so her email goes to Maria.
+  const answered = new Date().toISOString();
+  await db.from("event_guests").update({ household_id: maria.id, rsvp_status: "yes", responded_at: answered }).eq("id", maria.id).throwOnError();
+  await db.from("event_guests").update({ household_id: maria.id, email: null, is_kid: true }).eq("id", sofia.id).throwOnError();
+
+  // The host picks only Sofia, so the send names only her.
+  await signIn(page, host);
+  const { data: session } = await createClient(localSupabase().apiUrl, localSupabase().anonKey, { auth: { persistSession: false } }).auth.signInWithPassword(host);
+  const call = async (action: string, args: unknown[]) => {
+    const res = await page.request.post("/api/app/action", {
+      headers: { authorization: `Bearer ${session.session!.access_token}` },
+      data: { action, args },
+    });
+    expect(res.ok()).toBe(true);
+    return (await res.json()).result;
+  };
+  await call("events.sendEventInvites", [event.id, [sofia.id]]);
+  const invitation = await waitForEmail(maria.email, `You're invited: ${event.title}`);
+  expect(invitation.html).toContain(street);
+  expect(invitation.html).toContain("Maria and Sofia");
+
+  const { data: send } = await db.from("event_sends").select("id, content, guest_ids").eq("event_id", event.id).single().throwOnError();
+  expect(send.guest_ids).toEqual([sofia.id]);
+  const drawn = await call("eventSends.previewEventSend", [event.id, { kind: "invitation", content: send.content, sendId: send.id, guestId: sofia.id }]);
+  expect(drawn.html).toContain(street);
+  expect(drawn.html).toContain("Maria and Sofia");
+
+  await page.goto(`/dashboard/events/${event.id}?tab=messages`);
+  const dialog = page.getByRole("dialog");
+  await expect(async () => {
+    await page.getByRole("button", { name: "Invitation", exact: true }).click();
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const shown = dialog.frameLocator('iframe[title="The email"]').locator("body");
+  await expect(shown).toContainText("Maria and Sofia");
+  await expect(shown).toContainText(street);
+});

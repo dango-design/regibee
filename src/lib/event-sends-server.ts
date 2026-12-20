@@ -652,6 +652,11 @@ async function sendHistory(sendIds: string[]): Promise<HistoryRow[]> {
   return rows;
 }
 
+/** The guests a send is recorded as reaching. Check first that the send belongs to the event (getSend). */
+export async function reachedBySend(sendId: string): Promise<string[]> {
+  return (await sendHistory([sendId])).map((row) => row.guest_id);
+}
+
 /**
  * The event's sends for the Messages tab, messages included, newest first,
  * with how each one went, and what this viewer can do with each (sendForViewer in
