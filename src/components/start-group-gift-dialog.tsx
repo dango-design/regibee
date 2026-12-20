@@ -129,7 +129,7 @@ export function StartGroupGiftDialog({
                 maxLength={PAYBACK_NOTE_MAX}
                 value={payback}
                 onChange={setPayback}
-                hint="Regibee never holds the money."
+                hint="Regibee doesn't handle the money."
               />
               {eventTitle && (
                 <p className="text-sm text-tertiary">

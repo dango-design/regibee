@@ -177,7 +177,7 @@ export default function NewRegistryScreen() {
               Payments and sales tax (optional)
             </Text>
             <Text variant="footnote" tone="tertiary">
-              Gift givers pay you directly. Regibee never handles money.
+              Gift givers pay you directly. Regibee doesn&apos;t handle the money.
             </Text>
             <Field label="Venmo" value={venmo} onChangeText={setVenmo} placeholder="@your-venmo" autoCapitalize="none" autoCorrect={false} />
             <Field

@@ -1,7 +1,7 @@
 // How guests pay the list's owners, and the zip code for sales tax. The
 // payment fields have one Save. The zip code is a row that opens a sheet,
 // since it rarely changes, and the sales tax switch saves as soon as it's
-// turned. Regibee never handles money.
+// turned. Regibee doesn't handle the money.
 
 import { useState } from "react";
 import { View } from "react-native";
@@ -57,7 +57,7 @@ function PaymentMethods({ detail }: { detail: RegistryDetail }) {
       <View style={{ gap: 4 }}>
         <Text variant="headline">Payment methods</Text>
         <Text variant="footnote" tone="secondary">
-          Gift givers pay you directly. Regibee never handles money.
+          Gift givers pay you directly. Regibee doesn&apos;t handle the money.
         </Text>
       </View>
       <Field label="Venmo" value={venmo} onChangeText={setVenmo} placeholder="@your-venmo" {...plain} />

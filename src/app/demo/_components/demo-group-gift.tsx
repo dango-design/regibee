@@ -153,7 +153,7 @@ export function DemoGroupGift({ token, as = "visitor" }: { token: string; as?: D
           basePath="/demo"
         />
         <p className="mx-auto mt-10 max-w-2xl text-center text-sm text-tertiary">
-          Regibee never holds the money: everyone pays the organizer back directly.
+          Regibee doesn&apos;t handle the money: everyone pays the organizer back directly.
         </p>
       </main>
     </DemoGuestShell>

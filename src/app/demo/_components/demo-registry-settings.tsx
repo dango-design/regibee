@@ -278,7 +278,7 @@ export function DemoRegistrySettings({ registryId }: { registryId: string }) {
             <Card id="payment-methods" className={SECTION_SCROLL_MARGIN}>
               <CardHeader>
                 <SectionTitle sectionId="payment-methods">Payment methods</SectionTitle>
-                <CardDescription>Gift givers pay you directly. Regibee never handles money.</CardDescription>
+                <CardDescription>Gift givers pay you directly. Regibee doesn&apos;t handle the money.</CardDescription>
               </CardHeader>
               <CardContent>
                 <form onSubmit={submitWith(payment.save)} className="space-y-4">

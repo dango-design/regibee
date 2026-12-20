@@ -156,7 +156,7 @@ export default function FundScreen() {
             {editingMethods ? (
               <View style={{ padding: spacing.lg, gap: spacing.lg }}>
                 <Text variant="footnote" tone="tertiary">
-                  Guests pay you directly. Regibee never handles money.
+                  Guests pay you directly. Regibee doesn&apos;t handle the money.
                 </Text>
                 <Field label="Venmo" value={venmo} onChangeText={setVenmo} placeholder="@your-venmo" autoCapitalize="none" autoCorrect={false} />
                 <Field

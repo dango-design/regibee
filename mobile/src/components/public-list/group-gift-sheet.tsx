@@ -124,7 +124,7 @@ export function GroupGiftSheet({
         placeholder="Venmo @your-name"
         maxLength={PAYBACK_NOTE_MAX}
         autoCapitalize="none"
-        hint="Regibee never holds the money."
+        hint="Regibee doesn't handle the money."
       />
       {eventTitle ? (
         <Text variant="footnote" tone="tertiary">
