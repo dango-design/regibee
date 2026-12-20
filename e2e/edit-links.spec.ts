@@ -13,6 +13,9 @@ async function signedOutPage(browser: Browser) {
 }
 
 test("an edit link opens the guest page for people who don't manage the list", async ({ page, browser }) => {
+  // It opens about 20 pages as three people. On GitHub it takes 35 to 56
+  // seconds, and on a slow machine it went past the usual limit of 60.
+  test.setTimeout(120_000);
   const owner = await createAccount("Maya Owner");
   const friend = await createAccount("Fay Friend");
   const { registry } = await createWishlist(owner.id);
