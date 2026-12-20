@@ -58,6 +58,15 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-20",
     size: "big",
+    icon: "event",
+    title: "Map where everything goes",
+    body: "Your event's schedule now has a map. Start from a shape like a house and yard, place tables, chairs and food, then pick a time and move them. It lists what to move, and when.",
+    // The app has no Planning tab yet.
+    app: false,
+  },
+  {
+    date: "2026-12-20",
+    size: "big",
     icon: "checklist",
     title: "Birthdays come planned too",
     body: "A birthday's Overview now has a full plan ready, for an adult or a kid: to-dos with dates, a schedule, food, games and supplies. A kid's plan goes by their age.",

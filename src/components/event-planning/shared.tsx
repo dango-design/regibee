@@ -13,7 +13,7 @@ import type { EventPlan, Headcount, PersonKey, PlanSignupRow, Supply, Todo, Venu
 import type { ReadyChoices, ReadyPlanKind } from "@/lib/ready-plan";
 import type { PhotoUploadResult } from "@/lib/upload-registry-photo";
 
-export type PlanSection = "setup" | "summary" | "theme" | "place" | "todos" | "supplies" | "schedule" | "sheet" | "costs";
+export type PlanSection = "setup" | "summary" | "theme" | "place" | "todos" | "supplies" | "schedule" | "map" | "sheet" | "costs";
 
 export interface PlanContextValue {
   /** The plan with its dates and times worked out from the party's (planOnDay). */

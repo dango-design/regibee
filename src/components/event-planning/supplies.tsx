@@ -66,7 +66,12 @@ export function useSupplies() {
     remove: (supply: Supply) =>
       askRemove({
         title: `Remove "${supply.label}"?`,
-        description: signupGoes(signupFor(supply, signupRows), supply.askGuests) || "It comes off the supplies, and off any to-do that covers it.",
+        description: [
+          signupGoes(signupFor(supply, signupRows), supply.askGuests) || "It comes off the supplies, and off any to-do that covers it.",
+          plan.things.some((t) => t.supplyId === supply.id) && "It comes off the map too.",
+        ]
+          .filter(Boolean)
+          .join(" "),
         // Rows that named it are left as they are: the plan drops a link to a supply that's gone when it's read.
         onConfirm: () =>
           update((p) => ({

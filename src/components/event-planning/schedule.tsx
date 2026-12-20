@@ -1,21 +1,24 @@
 "use client";
 
 // The day's schedule on the Planning tab: each time, what happens, who runs
-// it and the supplies it uses, down a line. Only hosts see it.
+// it, where on the map and the supplies it uses, down a line. Only hosts see
+// it. The same day on a map is in map.tsx.
 
 import { useEffect, useState } from "react";
-import { Clock, Printer, Sparkles, Trash2 } from "lucide-react";
+import { Clock, Map as MapIcon, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ReadOnly } from "@/components/read-only";
 import { cx } from "@/lib/utils/cx";
 import { USUAL_START, formatClock, newTime, sortSchedule, type ScheduleRow } from "@/lib/event-planning";
 import { TIME_SUGGESTIONS, nextTime, notYet, readTime } from "@/lib/plan-quick-add";
 import { LineField, PersonChip, QuickAdd, Suggestions } from "./controls";
 import { EmptyList, LIST, OpenRow, ROW_OPEN, Row } from "./rows";
-import { SectionTop, newId, usePlan } from "./shared";
+import { AreaChip, ScheduleTop } from "./schedule-top";
+import { newId, usePlan } from "./shared";
 import { SuppliesChip } from "./todos";
 
 export function PlanSchedule() {
-  const { plan, update, askRemove, ready, startTime, opened, clearOpened, canEdit, go } = usePlan();
+  const { plan, update, askRemove, ready, startTime, opened, clearOpened, canEdit } = usePlan();
   const [open, setOpen] = useState<string | null>(null);
   const shown = sortSchedule(plan.schedule);
   const patch = (id: string, change: Partial<ScheduleRow>) => update((p) => ({ ...p, schedule: p.schedule.map((r) => (r.id === id ? { ...r, ...change } : r)) }));
@@ -32,19 +35,8 @@ export function PlanSchedule() {
 
   return (
     <section aria-label="Schedule" className="flex max-w-3xl flex-col gap-5">
-      <SectionTop
-        title="Schedule"
-        sub={!startTime && plan.schedule.some((r) => r.fromStart !== null) ? `The event has no start time yet, so this starts at ${formatClock(USUAL_START)}.` : undefined}
-      >
-        {shown.length > 0 && (
-          <Button variant="outline" onClick={() => go("sheet")}>
-            <span className="inline-flex items-center gap-1.5">
-              <Printer className="size-4" />
-              Day-of sheet
-            </span>
-          </Button>
-        )}
-        {ready && (
+      <ScheduleTop view="schedule">
+        {ready && canEdit && (
           <Button variant="outline" onClick={ready.openActivities}>
             <span className="inline-flex items-center gap-1.5">
               <Sparkles className="size-4" />
@@ -52,63 +44,65 @@ export function PlanSchedule() {
             </span>
           </Button>
         )}
-      </SectionTop>
+      </ScheduleTop>
 
-      {shown.length === 0 && (
-        <EmptyList text="Nothing on the schedule yet.">
-          {canEdit && (
-            <Suggestions
-              label="Times to add"
-              items={notYet(TIME_SUGGESTIONS, plan.schedule).map((s) => s.label)}
-              onAdd={(item) => {
-                const { fromStart } = TIME_SUGGESTIONS.find((s) => s.label === item)!;
-                // Its time follows the party's start until a host sets one.
-                update((p) => ({ ...p, schedule: [...p.schedule, { ...newTime(startTime ?? USUAL_START, item, newId()), fromStart }] }));
+      <ReadOnly on={!canEdit} className="flex flex-col gap-5">
+        {shown.length === 0 && (
+          <EmptyList text="Nothing on the schedule yet.">
+            {canEdit && (
+              <Suggestions
+                label="Times to add"
+                items={notYet(TIME_SUGGESTIONS, plan.schedule).map((s) => s.label)}
+                onAdd={(item) => {
+                  const { fromStart } = TIME_SUGGESTIONS.find((s) => s.label === item)!;
+                  // Its time follows the party's start until a host sets one.
+                  update((p) => ({ ...p, schedule: [...p.schedule, { ...newTime(startTime ?? USUAL_START, item, newId()), fromStart }] }));
+                }}
+              />
+            )}
+          </EmptyList>
+        )}
+
+        <ul aria-label="The day" className={cx(LIST, "divide-y-0 py-1")}>
+          {shown.map((row, i) =>
+            open === row.id ? (
+              <OpenTime
+                key={row.id}
+                row={row}
+                onPatch={(change) => patch(row.id, change)}
+                onClose={() => setOpen(null)}
+                onRemove={() =>
+                  askRemove({
+                    title: `Remove "${row.label}"?`,
+                    description: "It comes off the schedule.",
+                    onConfirm: () => update((p) => ({ ...p, schedule: p.schedule.filter((r) => r.id !== row.id) })),
+                  })
+                }
+              />
+            ) : (
+              <TimeRow key={row.id} row={row} first={i === 0} last={i === shown.length - 1} onPatch={(change) => patch(row.id, change)} onOpen={() => setOpen(row.id)} />
+            ),
+          )}
+          <li className={cx(shown.length > 0 && "mt-1 border-t border-secondary")}>
+            <QuickAdd
+              label="Add a time"
+              hint="3:30 Cake"
+              read={(text) => [{ key: "time", text: formatClock(read(text).time) }]}
+              onAdd={(text, plain) => {
+                const typed = read(text);
+                update((p) => ({ ...p, schedule: [...p.schedule, newTime(typed.time, plain ? text : typed.label, newId())] }));
               }}
             />
-          )}
-        </EmptyList>
-      )}
-
-      <ul aria-label="The day" className={cx(LIST, "divide-y-0 py-1")}>
-        {shown.map((row, i) =>
-          open === row.id ? (
-            <OpenTime
-              key={row.id}
-              row={row}
-              onPatch={(change) => patch(row.id, change)}
-              onClose={() => setOpen(null)}
-              onRemove={() =>
-                askRemove({
-                  title: `Remove "${row.label}"?`,
-                  description: "It comes off the schedule.",
-                  onConfirm: () => update((p) => ({ ...p, schedule: p.schedule.filter((r) => r.id !== row.id) })),
-                })
-              }
-            />
-          ) : (
-            <TimeRow key={row.id} row={row} first={i === 0} last={i === shown.length - 1} onPatch={(change) => patch(row.id, change)} onOpen={() => setOpen(row.id)} />
-          ),
-        )}
-        <li className={cx(shown.length > 0 && "mt-1 border-t border-secondary")}>
-          <QuickAdd
-            label="Add a time"
-            hint="3:30 Cake"
-            read={(text) => [{ key: "time", text: formatClock(read(text).time) }]}
-            onAdd={(text, plain) => {
-              const typed = read(text);
-              update((p) => ({ ...p, schedule: [...p.schedule, newTime(typed.time, plain ? text : typed.label, newId())] }));
-            }}
-          />
-        </li>
-      </ul>
+          </li>
+        </ul>
+      </ReadOnly>
     </section>
   );
 }
 
 function TimeRow({ row, first, last, onPatch, onOpen }: { row: ScheduleRow; first: boolean; last: boolean; onPatch: (change: Partial<ScheduleRow>) => void; onOpen: () => void }) {
   const { plan, hosts } = usePlan();
-  const supplies = plan.supplies.filter((s) => row.supplyIds.includes(s.id));
+  const under = [plan.areas.find((a) => a.id === row.areaId)?.name, plan.supplies.filter((s) => row.supplyIds.includes(s.id)).map((s) => s.label).join(", ")];
   return (
     <Row className="py-0">
       <button type="button" data-row={row.id} onClick={onOpen} className={cx(ROW_OPEN, "flex flex-1 items-stretch gap-3")}>
@@ -120,7 +114,7 @@ function TimeRow({ row, first, last, onPatch, onOpen }: { row: ScheduleRow; firs
         </span>
         <span className="min-w-0 flex-1 py-2.5">
           <span className="block leading-6 font-medium text-primary">{row.label}</span>
-          {supplies.length > 0 && <span className="block truncate text-sm text-tertiary">{supplies.map((s) => s.label).join(", ")}</span>}
+          {under.some(Boolean) && <span className="block truncate text-sm text-tertiary">{under.filter(Boolean).join(" · ")}</span>}
         </span>
       </button>
       {(row.who || hosts.length > 1) && (
@@ -133,6 +127,7 @@ function TimeRow({ row, first, last, onPatch, onOpen }: { row: ScheduleRow; firs
 }
 
 function OpenTime({ row, onPatch, onClose, onRemove }: { row: ScheduleRow; onPatch: (change: Partial<ScheduleRow>) => void; onClose: () => void; onRemove: () => void }) {
+  const { plan, go } = usePlan();
   // What's in the field while it's typed. The list sorts by time, so it's kept once the host leaves the field.
   const [time, setTime] = useState(row.time);
   const keep = () => {
@@ -149,8 +144,11 @@ function OpenTime({ row, onPatch, onClose, onRemove }: { row: ScheduleRow; onPat
         onClose();
       }}
       menuLabel={`More actions for ${row.label}`}
-      actions={[{ id: "remove", label: "Remove", icon: Trash2, destructive: true }]}
-      onAction={onRemove}
+      actions={[
+        { id: "map", label: "Show on the map", icon: MapIcon },
+        { id: "remove", label: "Remove", icon: Trash2, destructive: true },
+      ]}
+      onAction={(id) => (id === "map" ? go("map", row.id) : onRemove())}
     >
       <div className="flex flex-wrap items-center gap-3">
         <span className="relative flex items-center">
@@ -177,6 +175,7 @@ function OpenTime({ row, onPatch, onClose, onRemove }: { row: ScheduleRow; onPat
       <div className="flex flex-wrap gap-2">
         <PersonChip action="Who runs it" what={row.label} value={row.who ? [row.who] : []} onChange={(who) => onPatch({ who: who[0] ?? null })} />
         <SuppliesChip what={row.label} value={row.supplyIds} onChange={(supplyIds) => onPatch({ supplyIds })} empty="Supplies it uses" />
+        {plan.areas.length > 0 && <AreaChip what={row.label} value={row.areaId} onChange={(areaId) => onPatch({ areaId })} />}
       </div>
     </OpenRow>
   );
