@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseSupportSearch } from "./support-search.ts";
+import { containsPattern, parseSupportSearch } from "./support-search.ts";
 
 test("finds a list's slug in a pasted link", () => {
   assert.deepEqual(parseSupportSearch("https://www.regibee.com/r/remi-max-abcdefghjkmn?tab=gifts"), {
@@ -31,4 +31,10 @@ test("empty or one-letter searches find nothing", () => {
   assert.equal(parseSupportSearch("   "), null);
   assert.equal(parseSupportSearch(undefined), null);
   assert.equal(parseSupportSearch("j"), null);
+});
+
+test("a title search matches % and _ as themselves", () => {
+  assert.equal(containsPattern("Baby"), "%Baby%");
+  assert.equal(containsPattern("50% off_now"), "%50\\% off\\_now%");
+  assert.equal(containsPattern("a\\b"), "%a\\\\b%");
 });

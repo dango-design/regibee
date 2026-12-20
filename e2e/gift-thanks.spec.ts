@@ -1,14 +1,15 @@
 // A list's manager thanks someone for a gift (src/lib/gift-thanks.ts): the
 // giver gets an email, and a push if they have the app, and sees it beside the
 // gift on Saved → Given. Nothing lets an owner thank someone for a gift they
-// hid from themselves, or reach a giver whose address they shouldn't have.
+// hid from themselves, or reach a giver whose address they shouldn't have. A
+// gift a manager marked can be thanked when they typed the giver's email.
 
 import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "./test";
 import { createAccount, createWishlist, db, signIn, uniqueEmail } from "./fixtures";
 import { localSupabase } from "./local-supabase";
 import { emailsTo, linkCalled, waitForEmail } from "./mailbox";
-import { addPhone, waitForPush } from "./pushes";
+import { addPhone, pushesTo, waitForPush } from "./pushes";
 
 type Account = Awaited<ReturnType<typeof createAccount>>;
 
@@ -111,7 +112,42 @@ test("a heart alone goes out from the item's own window", async ({ page }) => {
   await waitForEmail(giverEmail, `Remi Owner says thank you for “${item.title}”`);
 });
 
-test("a gift the owner hid, a reservation, a Secret Santa's and one a manager typed in can't be thanked", async ({ page }) => {
+test("a gift the owner marked can be thanked by email, without the owner's note or a push", async ({ page }) => {
+  const owner = await createAccount("Remi Owner");
+  const giver = await createAccount("June Grandma");
+  const phone = await addPhone(giver.id);
+  const { registry, item } = await createWishlist(owner.id);
+  await db.from("registry_items").update({ quantity_fulfilled: 1 }).eq("id", item.id);
+  const giftId = await giveGift(item.id, {
+    buyer_name: "June Grandma",
+    buyer_email: giver.email,
+    message: "Opened at the party",
+    recorded_by: owner.id,
+  });
+
+  await signIn(page, owner);
+  await page.goto(`/dashboard/registry/${registry.id}?tab=purchases`);
+  const dialog = page.getByRole("dialog", { name: "Thank June Grandma" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Say thanks to June Grandma" }).click();
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await dialog.getByRole("textbox", { name: /^Message/ }).fill("We love it.");
+  await dialog.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("You said thanks")).toBeVisible();
+
+  const email = await waitForEmail(giver.email, `Remi Owner says thank you for “${item.title}”`);
+  expect(email.html).toContain("We love it.");
+  // The note is the owner's own, not something June wrote.
+  expect(email.html).not.toContain("Opened at the party");
+  expect(email.html).toContain("Remi Owner added your gift to");
+  expect(await thanksFor(giftId)).toEqual([{ name: "Remi Owner", body: "We love it.", author_id: owner.id }]);
+  // The push would open Saved → Given, which doesn't show marked gifts.
+  await page.waitForTimeout(1000);
+  expect(await pushesTo(phone)).toHaveLength(0);
+});
+
+test("a gift the owner hid, a reservation and a Secret Santa's can't be thanked", async ({ page }) => {
   const owner = await createAccount("Remi Owner");
   const stranger = await createAccount("Stan Stranger");
   const giverEmail = uniqueEmail("glinda");
@@ -123,7 +159,8 @@ test("a gift the owner hid, a reservation, a Secret Santa's and one a manager ty
       reserved_until: new Date(Date.now() + 86_400_000).toISOString(),
     }),
     secret: await giveGift(item.id, { buyer_email: giverEmail, hide_giver: true }),
-    recorded: await giveGift(item.id, { buyer_email: giverEmail, recorded_by: owner.id }),
+    // Marked by the owner, but with no email to send it to.
+    recorded: await giveGift(item.id, { buyer_email: null, recorded_by: owner.id }),
   };
   for (const id of Object.values(gifts)) {
     expect((await thankAs(owner, id, registry.id)).error).toContain("can't be thanked");

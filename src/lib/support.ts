@@ -20,7 +20,7 @@ import type { GroupGiftStatus, GroupGiftView, GroupGiftViewer } from "@/lib/grou
 import { GIFT_IDEA_COLUMNS, toGiftIdea, type GiftIdea, type GiftIdeaRow } from "@/lib/gift-ideas";
 import { loadItemsForLists } from "@/lib/list-items";
 import { profilePath } from "@/lib/profile-link";
-import { parseSupportSearch } from "@/lib/support-search";
+import { containsPattern, parseSupportSearch } from "@/lib/support-search";
 import type { PersonalEventType, RegistryType } from "@/lib/types";
 import type { EventType, RsvpStatus } from "@/lib/events";
 
@@ -103,10 +103,25 @@ export interface SupportListResult {
   createdAt: string;
 }
 
+export interface SupportEventResult {
+  id: string;
+  title: string;
+  eventType: EventType;
+  eventDate: string | null;
+  ownerId: string;
+  ownerName: string | null;
+  cancelled: boolean;
+  createdAt: string;
+}
+
 export interface SupportSearchResults {
   accounts: SupportAccountResult[];
   lists: SupportListResult[];
+  events: SupportEventResult[];
 }
+
+/** At most this many lists, and this many events, owned by the accounts a search found. */
+const MAX_OWNED_RESULTS = 50;
 
 type AccountRow = { id: string; email: string | null; full_name: string | null; email_confirmed_at: string | null; created_at: string };
 type ListRow = {
@@ -144,38 +159,126 @@ function toListResult(row: ListRow): SupportListResult {
 }
 
 /**
- * Accounts and lists matching what was typed: part of an email, a name or a
- * list's title, or a pasted /r/ or /u/ link. Null when the account isn't on
- * the support team.
+ * Accounts, lists and events matching what was typed: part of an email, a
+ * name, a list's title or an event's title, or a pasted /r/ or /u/ link.
+ * Each account found brings the lists and events it owns, so searching for
+ * a person finds "Baby Nguyen" and their shower too. Null when the account
+ * isn't on the support team.
  */
 export async function searchForSupport(query: string): Promise<SupportSearchResults | null> {
   if (!(await getSupportViewer())) return null;
   const search = parseSupportSearch(query);
-  if (!search) return { accounts: [], lists: [] };
+  if (!search) return { accounts: [], lists: [], events: [] };
 
   if (search.kind === "list") {
     const { data, error } = await supabaseAdmin.rpc("support_find_lists", { p_query: search.slug });
     if (error) throw error;
-    return { accounts: [], lists: ((data ?? []) as ListRow[]).map(toListResult) };
+    return { accounts: [], lists: ((data ?? []) as ListRow[]).map(toListResult), events: [] };
   }
 
   if (search.kind === "profile") {
     const { data: profile } = await supabaseAdmin.from("profiles").select("id").eq("public_id", search.publicId).maybeSingle();
-    if (!profile) return { accounts: [], lists: [] };
+    if (!profile) return { accounts: [], lists: [], events: [] };
     const account = await loadAccountSummary(profile.id as string);
-    return { accounts: account ? [account] : [], lists: [] };
+    if (!account) return { accounts: [], lists: [], events: [] };
+    const owned = await ownedByAccounts([account]);
+    return { accounts: [account], ...owned };
   }
 
-  const [accounts, lists] = await Promise.all([
+  const [accounts, lists, events] = await Promise.all([
     supabaseAdmin.rpc("support_find_accounts", { p_query: search.text }),
     supabaseAdmin.rpc("support_find_lists", { p_query: search.text }),
+    supabaseAdmin
+      .from("events")
+      .select(EVENT_RESULT_COLUMNS)
+      .ilike("title", containsPattern(search.text))
+      .order("created_at", { ascending: false })
+      .limit(25),
   ]);
   if (accounts.error) throw accounts.error;
   if (lists.error) throw lists.error;
+  if (events.error) throw events.error;
+  const foundAccounts = ((accounts.data ?? []) as AccountRow[]).map(toAccountResult);
+  const owned = await ownedByAccounts(foundAccounts);
+  const eventsByTitle = await withOwnerNames((events.data ?? []) as EventRow[], foundAccounts);
   return {
-    accounts: ((accounts.data ?? []) as AccountRow[]).map(toAccountResult),
-    lists: ((lists.data ?? []) as ListRow[]).map(toListResult),
+    accounts: foundAccounts,
+    lists: mergeNewestFirst(((lists.data ?? []) as ListRow[]).map(toListResult), owned.lists),
+    events: mergeNewestFirst(eventsByTitle, owned.events),
   };
+}
+
+const EVENT_RESULT_COLUMNS = "id, title, event_type, event_date, owner_id, cancelled_at, created_at";
+type EventRow = {
+  id: string;
+  title: string;
+  event_type: EventType;
+  event_date: string | null;
+  owner_id: string;
+  cancelled_at: string | null;
+  created_at: string;
+};
+
+/** The lists and events the accounts own, with the owner's name on each. */
+async function ownedByAccounts(
+  accounts: SupportAccountResult[],
+): Promise<{ lists: SupportListResult[]; events: SupportEventResult[] }> {
+  if (accounts.length === 0) return { lists: [], events: [] };
+  const ids = accounts.map((a) => a.id);
+  const names = new Map(accounts.map((a) => [a.id, a.name]));
+  const [lists, events] = await Promise.all([
+    supabaseAdmin
+      .from("registries")
+      .select("id, title, slug, owner_id, is_private, is_public, created_at")
+      .in("owner_id", ids)
+      .order("created_at", { ascending: false })
+      .limit(MAX_OWNED_RESULTS),
+    supabaseAdmin
+      .from("events")
+      .select(EVENT_RESULT_COLUMNS)
+      .in("owner_id", ids)
+      .order("created_at", { ascending: false })
+      .limit(MAX_OWNED_RESULTS),
+  ]);
+  if (lists.error) throw lists.error;
+  if (events.error) throw events.error;
+  return {
+    lists: ((lists.data ?? []) as Omit<ListRow, "owner_name">[]).map((row) =>
+      toListResult({ ...row, owner_name: names.get(row.owner_id) ?? null }),
+    ),
+    events: ((events.data ?? []) as EventRow[]).map((row) => toEventResult(row, names.get(row.owner_id) ?? null)),
+  };
+}
+
+/** Events with their owners' names, looking up the ones not already known. */
+async function withOwnerNames(rows: EventRow[], known: SupportAccountResult[]): Promise<SupportEventResult[]> {
+  const names = new Map<string, string | null>(known.map((a) => [a.id, a.name]));
+  const missing = [...new Set(rows.map((r) => r.owner_id))].filter((id) => !names.has(id));
+  if (missing.length > 0) {
+    const { data } = await supabaseAdmin.from("profiles").select("id, full_name").in("id", missing);
+    for (const p of data ?? []) names.set(p.id as string, (p.full_name as string | null) ?? null);
+  }
+  return rows.map((row) => toEventResult(row, names.get(row.owner_id) ?? null));
+}
+
+function toEventResult(row: EventRow, ownerName: string | null): SupportEventResult {
+  return {
+    id: row.id,
+    title: row.title,
+    eventType: row.event_type,
+    eventDate: row.event_date,
+    ownerId: row.owner_id,
+    ownerName,
+    cancelled: Boolean(row.cancelled_at),
+    createdAt: row.created_at,
+  };
+}
+
+/** Both lists together, each row once, newest first. */
+function mergeNewestFirst<T extends { id: string; createdAt: string }>(a: T[], b: T[]): T[] {
+  const byId = new Map<string, T>();
+  for (const row of [...a, ...b]) if (!byId.has(row.id)) byId.set(row.id, row);
+  return [...byId.values()].sort((x, y) => y.createdAt.localeCompare(x.createdAt));
 }
 
 async function loadAccountSummary(userId: string): Promise<SupportAccountResult | null> {
