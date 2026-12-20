@@ -9,6 +9,7 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import {
+  Alert,
   Platform,
   Pressable,
   RefreshControl,
@@ -45,9 +46,12 @@ import { ProfileAvatar } from "@/components/profile-avatar";
 import { FollowControl } from "@/components/profile/follow-control";
 import { FriendsInCommon } from "@/components/profile/friends-in-common";
 import { ProfileHeaderSheet } from "@/components/profile/profile-header-sheet";
+import { HeaderMenu } from "@/components/header-menu";
+import { ReportSheet } from "@/components/report-sheet";
 import { GiftProfileDetails, hasGiftProfileDetails } from "@/components/public-list/hero";
 import { Button, Card, EmptyState, haptic, IconButton, LoadingState, Pill, Text } from "@/components/ui";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
+import { runAction } from "@/lib/api";
 import { errorMessage } from "@/lib/data";
 import { column, Grid, useWideWindow, WIDE_PAGE_WIDTH } from "@/lib/layout";
 import { useProfilePage } from "@/lib/profile-data";
@@ -100,6 +104,7 @@ function Profile({ data, page }: { data: ProfilePageData; page: ReturnType<typeo
   const update = useUpdateStatus(page, pull.refreshing);
   const [scrolled, setScrolled] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const scroller = useRef<ScrollViewInstance>(null);
   const eventsTop = useRef(0);
   const bodyTop = useRef(0);
@@ -108,6 +113,22 @@ function Profile({ data, page }: { data: ProfilePageData; page: ReturnType<typeo
   const name = displayName({ full_name: data.fullName });
   const tones = listHeader(data.header).color[theme.dark ? "dark" : "light"];
   const next = nextUp({ birthday: giftProfile.birthday, lists: registries }, today);
+  // Signed in, and not blocked yet: Follow turns into Unblock then.
+  const canBlock = !isOwnProfile && relation.state !== "signed-out" && relation.state !== "blocked";
+  // The same words as the website's (ProfileActionsMenu in src/components/report-dialog.tsx).
+  const block = () =>
+    Alert.alert(`Block ${name}?`, "You'll stop following each other. They can't ask to follow you or find you in search.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Block",
+        style: "destructive",
+        onPress: () =>
+          runAction("follows.blockUser", data.publicId).then(
+            () => page.refetch(),
+            (e) => Alert.alert("Couldn't block", errorMessage(e)),
+          ),
+      },
+    ]);
   const showsAbout = hasGiftProfileDetails(giftProfile);
   const pill = { bg: tones.bg, ink: tones.ink };
 
@@ -198,10 +219,31 @@ function Profile({ data, page }: { data: ProfilePageData; page: ReturnType<typeo
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
               {isOwnProfile ? <IconButton icon="paintbrush" accessibilityLabel="Header" onPress={() => setPicking(true)} /> : null}
               <IconButton icon="share" accessibilityLabel="Share this profile's link" onPress={share} />
+              {/* Report and Block, rarely used, so the "…" is see-through until scrolled. */}
+              {!isOwnProfile ? (
+                <HeaderMenu
+                  accessibilityLabel={`More actions for ${name}`}
+                  title={name}
+                  color={scrolled ? theme.textTertiary : seeThrough(tones.ink)}
+                  choices={[
+                    { label: "Report", icon: "flag", onPress: () => setReporting(true) },
+                    ...(canBlock ? [{ label: "Block", icon: "block" as const, destructive: true, onPress: block }] : []),
+                  ]}
+                />
+              ) : null}
             </View>
           ),
         }}
       />
+      {!isOwnProfile ? (
+        <ReportSheet
+          visible={reporting}
+          onClose={() => setReporting(false)}
+          target={{ kind: "profile", profile: data.publicId }}
+          name={name}
+          onBlock={canBlock ? block : null}
+        />
+      ) : null}
       <ScrollView
         ref={scroller}
         style={{ backgroundColor: theme.background }}
@@ -433,3 +475,8 @@ const styles = StyleSheet.create({
   badge: { position: "absolute", top: spacing.md, right: spacing.md },
   eventIcon: { width: 44, height: 44, borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
 });
+
+/** A #rrggbb color at 60%, for a "…" that shouldn't draw the eye. */
+function seeThrough(color: string): string {
+  return /^#[0-9a-f]{6}$/i.test(color) ? `${color}99` : color;
+}

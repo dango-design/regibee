@@ -4,6 +4,7 @@
 // A client component because the search field takes its icon as a component,
 // which a server component can't hand to it.
 
+import Link from "next/link";
 import { Search } from "lucide-react";
 import { Input } from "@/components/base/input/input";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,12 @@ export function SupportSearch({ query, results }: { query: string; results: Supp
   const nothing = results && results.accounts.length === 0 && results.lists.length === 0;
   return (
     <SupportPage recorded={false}>
-      <h1 className="font-display text-display-xs font-semibold text-primary">Find an account or list</h1>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h1 className="font-display text-display-xs font-semibold text-primary">Find an account or list</h1>
+        <Link href="/support/reports" className="text-sm font-medium text-brand-secondary hover:underline">
+          Reports
+        </Link>
+      </div>
       <p className="mt-1 text-sm text-tertiary">
         Search by email, name or list title, or paste a list&apos;s or profile&apos;s link. Each account or list you
         open is recorded.

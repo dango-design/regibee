@@ -136,6 +136,7 @@ on:
       - src/lib/registry-copy.ts
       - src/lib/registry-listing.ts
       - src/lib/registry-photos.ts
+      - src/lib/reports.ts
       - src/lib/retailers.ts
       - src/lib/reveal.ts
       - src/lib/rsvp-questions.ts

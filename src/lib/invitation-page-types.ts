@@ -262,6 +262,8 @@ export interface InvitationPageData {
   guestToken: string | null;
   /** The link had a token that's no longer on the guest list. */
   staleToken: boolean;
+  /** The viewer hosts the event, so the invitation offers no Report. Missing from older servers. */
+  viewerIsHost?: boolean;
   /**
    * Add-to-calendar links, when the event has a date. `ics` is a path on the
    * website, such as "/e/<slug>/calendar".

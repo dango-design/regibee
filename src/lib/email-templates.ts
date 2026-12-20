@@ -1615,3 +1615,41 @@ export function thanksReminderHtml(opts: {
     footer: `You're getting this because you manage ${escapeHtml(opts.registryTitle)} on Regibee. ${emailLink(opts.settingsUrl, "Turn off gift emails")}`,
   });
 }
+
+/**
+ * Sent to the support team when someone reports a profile, a comment, an
+ * invitation or a list (src/lib/actions/reports.ts). It says what was
+ * reported, why and what it said when it was reported, and never who the
+ * reporter is: their account shows on the support page, and a reply goes to
+ * them when they were signed in.
+ */
+export function reportReceivedHtml(opts: {
+  /** "a comment", "a profile" and so on. */
+  what: string;
+  reason: string;
+  note: string | null;
+  /** The person's name, the list's or event's title, and the comment's words, when there are any. */
+  facts: { label: string; value: string }[];
+  reportsUrl: string;
+  /** The reporter was signed in, so a reply reaches them. */
+  canReply: boolean;
+}): string {
+  const rows = [{ label: "Reason", value: opts.reason }, ...(opts.note ? [{ label: "Note", value: opts.note }] : []), ...opts.facts]
+    .map(
+      (row) =>
+        `<tr><td style="padding:4px 16px 4px 0;vertical-align:top;color:${EMAIL_MUTED};white-space:nowrap;">${escapeHtml(row.label)}</td><td style="padding:4px 0;vertical-align:top;">${multiline(row.value)}</td></tr>`,
+    )
+    .join("\n");
+  return emailLayout({
+    preheader: `${opts.reason}${opts.note ? `: ${opts.note.slice(0, 80)}` : ""}`,
+    heading: `Someone reported ${opts.what}`,
+    body: `
+      <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 20px;">
+      ${rows}
+      </table>
+      ${emailButton(opts.reportsUrl, "See the report")}`,
+    footer: opts.canReply
+      ? "Reply to this email to write to the person who sent the report."
+      : "The person who sent this report wasn't signed in, so there's nobody to reply to.",
+  });
+}

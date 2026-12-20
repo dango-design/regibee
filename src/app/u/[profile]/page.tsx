@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Nav } from "@/components/nav";
 import { FollowButton } from "@/components/follow-button";
 import { PublicProfile } from "@/components/public-profile";
+import { ProfileActionsMenu } from "@/components/report-dialog";
 import { PoweredByFooter } from "@/components/site-footer";
 import { getViewerRelation } from "@/lib/viewer";
 import { listHeader } from "@/lib/list-headers";
@@ -69,6 +70,14 @@ export default async function ProfilePage({
           publicNote={page.publicNote}
           giftProfile={page.giftProfile}
           showBirthday={Boolean(page.giftProfile.birthday)}
+          moreAction={
+            <ProfileActionsMenu
+              publicId={page.publicId}
+              name={displayName({ full_name: page.fullName })}
+              // Signed in, and not blocked yet: Follow turns into Unblock then.
+              canBlock={relation.state !== "signed-out" && relation.state !== "blocked"}
+            />
+          }
           followAction={
             <FollowButton
               publicId={page.publicId}

@@ -15,7 +15,9 @@ import { useRef, useState } from "react";
 import { Platform, RefreshControl, Share, View, type ScrollViewInstance } from "react-native";
 
 import { InvitationBody, InvitationEffects, PictureBehind, useInvitationBackdrop } from "@/components/invitation/invitation-body";
+import { HeaderMenu } from "@/components/header-menu";
 import { KeyboardScrollView } from "@/components/keyboard";
+import { ReportSheet } from "@/components/report-sheet";
 import { Button, EmptyState, IconButton, LoadingState } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { useInvitationPage } from "@/lib/events-data";
@@ -43,6 +45,7 @@ export default function InvitationScreen() {
   const [replyY, setReplyY] = useState(0);
   // The reply sits inside the sections, which start at sectionsY.
   const [sectionsY, setSectionsY] = useState(0);
+  const [reporting, setReporting] = useState(false);
 
   if (!data) {
     if (!page.isError) return <LoadingState />;
@@ -73,9 +76,25 @@ export default function InvitationScreen() {
         options={{
           title: data.event.title,
           ...updatingHeader(update, theme.textSecondary),
-          headerRight: () => <IconButton icon="share" accessibilityLabel="Share the event link" onPress={share} />,
+          headerRight: () => (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <IconButton icon="share" accessibilityLabel="Share the event link" onPress={share} />
+              {/* Report, rarely used, in a quiet "…" (the website's is in the footer). */}
+              {!data.viewerIsHost ? (
+                <HeaderMenu
+                  accessibilityLabel="More actions for this invitation"
+                  title={data.event.title}
+                  color={theme.textTertiary}
+                  choices={[{ label: "Report", icon: "flag", onPress: () => setReporting(true) }]}
+                />
+              ) : null}
+            </View>
+          ),
         }}
       />
+      {!data.viewerIsHost ? (
+        <ReportSheet visible={reporting} onClose={() => setReporting(false)} target={{ kind: "event", slug: data.slug }} />
+      ) : null}
       {/* The host's photo or a scene, when one is behind it all. The scroll view is transparent then. */}
       <PictureBehind page={data} />
       <KeyboardScrollView

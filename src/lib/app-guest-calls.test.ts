@@ -105,6 +105,8 @@ test("the guest list holds only what the website's guest pages call", () => {
     "registry.releaseGift",
     "registry.reserveItem",
     "registry.suggestItem",
+    // Anyone who can see something can report it, as on the website.
+    "reports.sendReport",
   ]);
   // The website asks for an account to start a group gift, so a guest can't.
   assert.equal(GUEST_ACTIONS.includes("groupGifts.startGroupGift"), false);

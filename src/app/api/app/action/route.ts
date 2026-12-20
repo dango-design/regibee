@@ -25,6 +25,7 @@ import * as places from "@/lib/actions/places";
 import * as profile from "@/lib/actions/profile";
 import * as pushes from "@/lib/actions/pushes";
 import * as registry from "@/lib/actions/registry";
+import * as reports from "@/lib/actions/reports";
 import * as saved from "@/lib/actions/saved";
 import * as signups from "@/lib/actions/signups";
 import * as tax from "@/lib/actions/tax";
@@ -77,6 +78,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   profile,
   pushes,
   registry,
+  reports,
   saved,
   signups,
   tax,

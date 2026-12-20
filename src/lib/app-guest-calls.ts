@@ -76,6 +76,9 @@ export const GUEST_ACTIONS: readonly string[] = [
   "groupGifts.pledgeToGroupGift",
   "groupGifts.changePledge",
   "groupGifts.withdrawPledge",
+  // Anyone who can see a profile, an invitation, a list or a comment can
+  // report it, signed in or out. It's limited by the address it comes from.
+  "reports.sendReport",
 ];
 
 export type AppCaller = "account" | "guest" | "nobody";

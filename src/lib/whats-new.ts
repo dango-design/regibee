@@ -58,6 +58,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-20",
     size: "small",
+    title: "Report a profile, a comment, an invitation or a list to our team, and block someone from their profile",
+  },
+  {
+    date: "2026-12-20",
+    size: "small",
     title: "Your event's Planning tab has a new look, a list of games and activities, and a schedule that shows what stays out all party",
     // The app has no Planning tab yet.
     app: false,

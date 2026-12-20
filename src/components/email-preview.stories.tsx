@@ -16,6 +16,7 @@ import {
   cashFundContributionOwnerHtml,
   newSuggestionOwnerHtml,
   addressRequestOwnerHtml,
+  reportReceivedHtml,
   addressSentGuestHtml,
   giftThanksHtml,
   commentRepliesHtml,
@@ -1520,5 +1521,27 @@ export const AuthPasswordChanged: Story = {
   args: {
     subject: AUTH_NOTIFICATIONS.password_changed.subject,
     html: AUTH_NOTIFICATIONS.password_changed.html(),
+  },
+};
+
+// ── Reports ──────────────────────────────────────────────────
+
+/** Someone reported a comment. It goes to the support team, with the reporter as reply-to when signed in. */
+export const SupportReportReceived: Story = {
+  args: {
+    subject: "New report: a comment, harassment or hate",
+    to: "contact@regibee.com",
+    html: reportReceivedHtml({
+      what: "a comment",
+      reason: "Harassment or hate",
+      note: "This keeps happening.",
+      facts: [
+        { label: "Comment", value: "A comment someone shouldn't have posted." },
+        { label: "Written by", value: "Theo Marsh" },
+        { label: "On", value: "Backyard movie night" },
+      ],
+      reportsUrl: "https://regibee.com/support/reports",
+      canReply: true,
+    }),
   },
 };

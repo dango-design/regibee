@@ -186,12 +186,14 @@ export function TermsOfUse({ nav }: { nav: React.ReactNode }) {
       <Section id="enforcement">
         <List>
           <li>
-            <Term>Tell us.</Term> Email <ContactEmail /> if you see something that breaks these rules. Say where it is and
-            what&apos;s wrong. If someone is in danger, call your local emergency number first.
+            <Term>Tell us.</Term> If you see something that breaks these rules, report it: use Report in the
+            &ldquo;…&rdquo; menu on a profile or a comment, or at the bottom of an invitation or a list. Or email{" "}
+            <ContactEmail /> and say where it is and what&apos;s wrong. The person you report isn&apos;t told who
+            reported them. If someone is in danger, call your local emergency number first.
           </li>
           <li>
-            <Term>What you can do yourself.</Term> You can block someone from your list of followers, and an event&apos;s
-            hosts can delete any comment on it.
+            <Term>What you can do yourself.</Term> You can block someone from their profile or your list of followers,
+            and an event&apos;s hosts can delete any comment on it.
           </li>
           <li>
             <Term>What we can do.</Term> If we believe someone has broken these terms, or put other people or Regibee at
