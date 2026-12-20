@@ -285,7 +285,7 @@
   <section>
     <h2>How it was made</h2>
     <p>A Playwright script walks the flow the way the end-to-end tests do and saves each step. Run it again after a change and the map shows the new pages.</p>
-    <p><code>npx playwright test --config e2e/flows/playwright.config.ts</code></p>
+    <p><code>node scripts/one-at-a-time.mjs npx playwright test --config e2e/flows/playwright.config.ts</code></p>
     <p><code id="build-cmd"></code></p>
   </section>
 </div>

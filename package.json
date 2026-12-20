@@ -13,8 +13,8 @@
     "extension:build": "node extension/build.mjs",
     "extension:dev": "node extension/build.mjs --dev --watch",
     "test:extension": "npm run extension:build && node extension/build.mjs --grant-elfster && playwright test --config extension/test/playwright.config.ts",
-    "e2e:db": "bash e2e/db.sh",
-    "test:e2e": "playwright test --config e2e/playwright.config.ts",
+    "e2e:db": "node scripts/one-at-a-time.mjs bash e2e/db.sh",
+    "test:e2e": "node scripts/one-at-a-time.mjs playwright test --config e2e/playwright.config.ts",
     "test:screenshots": "playwright test --config story-screenshots/playwright.config.ts",
     "screenshots:accept": "node story-screenshots/accept.mjs",
     "screenshots:view": "node story-screenshots/view.mjs",
@@ -22,7 +22,7 @@
     "fonts:update": "node src/assets/fonts/update.mjs",
     "check:migrations": "node supabase/check-migrations.mjs",
     "auth-emails": "node supabase/auth-emails.mts",
-    "test": "node --test src/lib/*.test.ts supabase/*.test.mts"
+    "test": "node --test src/lib/*.test.ts supabase/*.test.mts scripts/*.test.mts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
