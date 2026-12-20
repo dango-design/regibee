@@ -58,6 +58,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-20",
     size: "small",
+    title: "Say thanks for a gift you marked as gifted, when you added the giver's email",
+  },
+  {
+    date: "2026-12-20",
+    size: "small",
     title: "Your event's Planning tab has a new look, a list of games and activities, and a schedule that shows what stays out all party",
     // The app has no Planning tab yet.
     app: false,

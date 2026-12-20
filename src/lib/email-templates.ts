@@ -503,8 +503,15 @@ export function giftThanksHtml(opts: {
   giftMessage?: string | null;
   /** Null when the list is private now. */
   list: { title: string; url: string } | null;
+  /** A manager marked the gift, so the giver didn't give it on Regibee. */
+  recorded?: boolean;
 }): string {
   const quantity = opts.quantity ?? 1;
+  const sender = escapeHtml(opts.senderName);
+  const where = opts.list ? escapeHtml(opts.list.title) : null;
+  const why = opts.recorded
+    ? `${sender} added your gift to ${where ?? "their list"} on Regibee.`
+    : `you gave ${where ? `a gift from ${where}` : "this gift"} on Regibee.`;
   return emailLayout({
     preheader: opts.body?.slice(0, 120) || `For “${opts.giftTitle}”.`,
     eyebrow: opts.list?.title,
@@ -515,9 +522,7 @@ export function giftThanksHtml(opts: {
       ${emailItemCard({ title: opts.giftTitle, imageUrl: opts.imageUrl, details: quantity > 1 ? `${quantity} of them` : null })}
       ${opts.giftMessage ? `<p style="${EMAIL_SMALL_STYLE}">You wrote: “${multiline(opts.giftMessage)}”</p>` : ""}
       ${emailLinks([{ href: opts.list?.url, label: "See the list" }])}`,
-    footer: `Reply to this email to reach ${escapeHtml(opts.senderName)}. You're getting this because you gave ${
-      opts.list ? `a gift from ${escapeHtml(opts.list.title)}` : "this gift"
-    } on Regibee.`,
+    footer: `Reply to this email to reach ${sender}. You're getting this because ${why}`,
   });
 }
 

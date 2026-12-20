@@ -14,8 +14,9 @@ import { requireAccount } from "@/lib/require-account";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 // A list's manager thanks someone for a gift (src/lib/gift-thanks.ts). The
-// giver typed their address on the list's page, and the manager writes what
-// goes to it, so the email counts against the manager's daily emails.
+// giver typed their address on the list's page, or a manager typed it when
+// marking the gift, and the manager writes what goes to it, so the email
+// counts against the manager's daily emails.
 
 const ALREADY = "Someone already said thanks for this gift. Reload the page to see it.";
 
@@ -56,7 +57,8 @@ export async function sendGiftThanks(
   }
 
   track("gift_thanked", { userId: user.id }, { with_words: cleaned.body !== null });
-  after(async () => {
+  // The push opens Saved → Given, which leaves out gifts a manager marked.
+  if (!gift.recorded) after(async () => {
     const address = gift.giverEmail.toLowerCase();
     const giver = (await accountsByEmail([address])).get(address);
     if (giver && giver !== user.id) {
