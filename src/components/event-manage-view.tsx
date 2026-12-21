@@ -122,10 +122,13 @@ export function EventManageView({
   const usualGifts = usuallyHasGifts(event.event_type);
   // A co-host who can plan starts one too (canPlan in src/lib/event-host-roles.ts).
   const canChangePlan = !readOnly && canPlan(role);
-  const canStartPlan = !data.plan && !data.planHidden && canChangePlan;
-  // Some events' plans come filled in (src/lib/ready-plans.ts). One that has passed has nothing left to plan.
+  // Some events' plans come filled in (src/lib/ready-plans.ts). The Overview
+  // offers one until a host starts the plan, or shows or hides the tab. One
+  // that has passed has nothing left to plan.
   const readyPlan =
-    !event.cancelled_at && !eventHasPassed(event, today ?? dateIn(event.time_zone, new Date())) ? readyPlanFor(event.event_type) : null;
+    data.plan && data.planStarted === false && canChangePlan && !event.cancelled_at && !eventHasPassed(event, today ?? dateIn(event.time_zone, new Date()))
+      ? readyPlanFor(event.event_type)
+      : null;
   const requests = data.requests ?? [];
   const waiting = requests.filter((r) => r.rsvp_status === "requested").length;
   const tabs = eventTabs({
@@ -185,9 +188,7 @@ export function EventManageView({
         viewOnly={viewOnly}
         role={role}
         signupStarter={!signupSheet && !viewOnly && !readOnly ? <SignupSheetStarter eventId={event.id} /> : undefined}
-        // Not while the tab is hidden: Settings brings that plan back.
-        planStarter={canStartPlan && !readyPlan ? <PlanStarter eventId={event.id} /> : undefined}
-        readyPlan={canStartPlan && readyPlan ? <PlanStarter eventId={event.id} readyTitle={readyPlan.title} /> : undefined}
+        readyPlan={readyPlan ? <PlanStarter eventId={event.id} readyTitle={readyPlan.title} /> : undefined}
         hostChoices={hosts.map((h) => ({ userId: h.userId, name: h.name, isOwner: h.isOwner, isYou: h.userId === data.viewerId, publicId: h.publicId }))}
         linkable={data.linkable}
         registries={registries}

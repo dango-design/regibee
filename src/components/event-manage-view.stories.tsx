@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import type { EventPageData } from "@/lib/events-page-types";
+import { emptyPlan } from "@/lib/event-planning";
 import { exchangeStatus, guestForHost } from "@/lib/events";
 import { sampleEvent, sampleExchange, sampleGuests, sampleJoinRequests, sampleMessageSends, sampleSendSetup, sampleSends } from "@/lib/event-sample-data";
 import { PHONE_MODES } from "@/stories/viewports";
@@ -47,6 +48,10 @@ const page = {
   groups: [],
   listRequests: [],
   signupSheet: null,
+  // No host has started a plan, so the Planning tab is empty, as the server sends it.
+  plan: { plan: emptyPlan(), people: {} },
+  planHidden: false,
+  planStarted: false,
   mealTrain: false,
   questions: [],
   audienceCounts: { going: 2, going_maybe: 3, not_declined: 4 },

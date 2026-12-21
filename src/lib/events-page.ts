@@ -63,7 +63,7 @@ import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { getRsvpChanges } from "@/lib/rsvp-changes-server";
 import { claimsByGuest, describeClaim, hidesAddressUntilSignup, signupForPreview, signupRowsForHost, withAddressFor } from "@/lib/signups";
 import { claimsThatEmail } from "@/lib/signup-removals";
-import { getSavedPlan, loadEventPlan } from "@/lib/event-planning-server";
+import { getSavedPlan, loadEventPlan, NO_PLAN_YET } from "@/lib/event-planning-server";
 import { canAddGuests, canEditEvent, canManageGuests, changeableGuestIds, type EventHostRole } from "@/lib/event-host-roles";
 import { linkedProfiles, readShownHosts, type LinkablePerson } from "@/lib/shown-hosts";
 import { orderGuests } from "@/lib/guest-order";
@@ -250,6 +250,7 @@ async function buildEventPage(
       // Which answers a host set, and who (src/lib/rsvp-changes.ts).
       getRsvpChanges(event.id, viewer.id),
       // The hosts' plan, when one of them has started it. This page is only built for hosts.
+      // Without one the Planning tab still shows, empty.
       getSavedPlan(event.id),
     ]);
   // In the hosts' order, each family together (src/lib/guest-order.ts).
@@ -334,7 +335,7 @@ async function buildEventPage(
     // What each guest gave, as far as this host may see (src/lib/guest-gifts.ts).
     // A co-host who can only view has no details to open.
     addsGuests ? loadGuestGifts(event, registries.map((r) => r.id), viewer.id) : { byGuest: new Map(), info: null },
-    savedPlan && !savedPlan.hidden ? loadEventPlan(event.id, savedPlan, { hosts, guests: allGuests, signupSheet }) : null,
+    savedPlan?.hidden ? null : loadEventPlan(event.id, savedPlan ?? NO_PLAN_YET, { hosts, guests: allGuests, signupSheet }),
   ]);
 
   return {
@@ -393,6 +394,7 @@ async function buildEventPage(
     signupsByGuest,
     plan,
     planHidden: savedPlan?.hidden ?? false,
+    planStarted: savedPlan !== null,
     guestGifts: gifts.info,
     mealTrain: hidesAddressUntilSignup(event.event_type),
     questions: storedQuestions(event.rsvp_questions),

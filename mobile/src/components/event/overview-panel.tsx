@@ -57,7 +57,6 @@ export function OverviewPanel({
   onEdit,
   onPreview,
   signupStarter,
-  planStarter,
   readyPlan,
 }: {
   data: EventPageData;
@@ -77,8 +76,6 @@ export function OverviewPanel({
   onPreview: () => void;
   /** "Add a sign-up sheet", for an event without one. */
   signupStarter?: ReactNode;
-  /** "Start planning", for an event whose hosts haven't started a plan. */
-  planStarter?: ReactNode;
   /** The card for a ready-made plan, for an event that has one and hasn't started a plan. */
   readyPlan?: ReactNode;
 }) {
@@ -372,13 +369,12 @@ export function OverviewPanel({
         </Text>
       </Card>
 
-      {(!viewOnly && (!hasGiftsTab || signupStarter)) || planStarter ? (
+      {!viewOnly && (!hasGiftsTab || signupStarter) ? (
         <View style={{ gap: spacing.sm, alignItems: "flex-start" }}>
           {!viewOnly && !hasGiftsTab ? (
             <Button title="Add a gift list or note" icon="gift" size="small" variant="ghost" onPress={() => onEdit("gifts")} />
           ) : null}
           {signupStarter}
-          {planStarter}
         </View>
       ) : null}
     </View>

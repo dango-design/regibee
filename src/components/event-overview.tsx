@@ -60,7 +60,6 @@ export function EventOverview({
   viewOnly,
   role,
   signupStarter,
-  planStarter,
   readyPlan,
   hostChoices,
   linkable,
@@ -87,8 +86,6 @@ export function EventOverview({
   role: EventHostRole;
   /** "Add a sign-up sheet", for an event without one. */
   signupStarter?: ReactNode;
-  /** "Start planning", for an event whose hosts haven't started a plan. */
-  planStarter?: ReactNode;
   /** The card for a ready-made plan, for an event that has one and hasn't started a plan. */
   readyPlan?: ReactNode;
   /** The event's hosts, for its "Hosted by" line. Without them, as in the demo, it's a text box. */
@@ -236,8 +233,7 @@ export function EventOverview({
 
         <EventDetailsCard event={event} hosts={hostChoices} linkable={linkable} mealTrain={mealTrain} />
 
-        {/* A co-host who can plan but not edit gets only "Start planning" here (canPlan). */}
-        {((!viewOnly && (!hasGiftsTab || signupStarter)) || planStarter) && (
+        {!viewOnly && (!hasGiftsTab || signupStarter) && (
           <div className="flex flex-col items-start gap-2">
             {!viewOnly && !hasGiftsTab && (
               <Link
@@ -249,7 +245,6 @@ export function EventOverview({
               </Link>
             )}
             {signupStarter}
-            {planStarter}
           </div>
         )}
       </aside>

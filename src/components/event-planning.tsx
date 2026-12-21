@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowRight, ListChecks } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -150,11 +150,11 @@ export function EventPlanning({
 }
 
 /**
- * "Start planning" on the Overview, for an event with no plan yet. It gives
- * the page its Planning tab. For an event with a ready-made plan, the starter
- * is a card with that plan's title (`readyTitle`).
+ * The Overview's card for an event with a ready-made plan, until a host starts
+ * the plan. "See the plan" starts it, which takes the card away, and opens the
+ * Planning tab.
  */
-export function PlanStarter({ eventId, readyTitle }: { eventId: string; readyTitle?: string }) {
+export function PlanStarter({ eventId, readyTitle }: { eventId: string; readyTitle: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const [busy, setBusy] = useState(false);
@@ -168,19 +168,7 @@ export function PlanStarter({ eventId, readyTitle }: { eventId: string; readyTit
     }
     router.push(`${pathname}?tab=planning`);
   };
-  if (readyTitle) return <ReadyPlanCard title={readyTitle} busy={busy} onStart={start} />;
-  // A small link, like the others beside it: many events need no plan.
-  return (
-    <button
-      type="button"
-      disabled={busy}
-      onClick={start}
-      className="inline-flex cursor-pointer items-center gap-1.5 self-start text-sm font-medium text-tertiary hover:text-primary disabled:opacity-60 max-sm:min-h-11"
-    >
-      <ListChecks aria-hidden="true" className="size-4" />
-      {busy ? "Starting…" : "Start planning"}
-    </button>
-  );
+  return <ReadyPlanCard title={readyTitle} busy={busy} onStart={start} />;
 }
 
 /** The Overview's card for a ready-made plan. */

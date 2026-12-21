@@ -169,13 +169,19 @@ export interface EventPageData {
   listRequests: PendingListRequest[];
   signupSheet: { sheet: SignupSheet; rows: HostSignupRow[] } | null;
   /**
-   * The hosts' plan (src/lib/event-planning.ts), or null until a host starts
-   * one and while the Planning tab is hidden. Only hosts ever get it. Missing
-   * from older servers.
+   * The hosts' plan (src/lib/event-planning.ts), or null while the Planning
+   * tab is hidden. An event whose hosts haven't started one gets an empty
+   * plan, so the tab shows. Only hosts ever get it. Missing from older servers.
    */
   plan?: EventPlanPage | null;
   /** A host hid the Planning tab. The plan is still saved. */
   planHidden?: boolean;
+  /**
+   * A host has started the plan, or shown or hidden the tab. Until then the
+   * Overview offers a ready-made plan, for an event that has one. Missing from
+   * older servers.
+   */
+  planStarted?: boolean;
   /**
    * What the guests' details can say about gifts: whether some are hidden
    * from this host, and whether they see every list (src/lib/guest-gifts.ts).
