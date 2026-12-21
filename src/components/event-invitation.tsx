@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { HostedByGroup } from "@/components/hosted-by-group";
 import {
   Ban,
   CalendarDays,
@@ -195,7 +196,8 @@ function nth(n: number) {
 
 /**
  * "Hosted by" and the names, each host who asked for it linked to their
- * profile (src/lib/shown-hosts.ts). Without links, the saved text.
+ * profile (src/lib/shown-hosts.ts). A name for several people opens a list
+ * of them (HostedByGroup). Without links, the saved text.
  */
 function HostedBy({ event }: { event: InvitationEvent }) {
   const people = event.hosted_by_people;
@@ -206,6 +208,8 @@ function HostedBy({ event }: { event: InvitationEvent }) {
       {joinedParts(people).map((part, i) =>
         typeof part === "string" ? (
           <Fragment key={i}>{part}</Fragment>
+        ) : part.people && part.people.length > 1 ? (
+          <HostedByGroup key={i} name={part.name} people={part.people} />
         ) : part.href ? (
           <a
             key={i}

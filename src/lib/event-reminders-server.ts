@@ -30,6 +30,7 @@ import { daysUntil, retryStillUseful, type ReminderKind } from "@/lib/event-remi
 import { RECENT_REMINDER_DAYS, skippedIds } from "@/lib/message-timeline";
 import { claimsByGuest, describeClaim } from "@/lib/signups";
 import type { EventDetails, EventGuest, GiftExchange } from "@/lib/events";
+import { emailName } from "@/lib/shown-hosts";
 
 export interface ReminderJobResult {
   /** Events that got a reminder. */
@@ -162,7 +163,8 @@ async function remindDayBefore(event: EventDetails, only?: Set<string>): Promise
 }
 
 async function hostNameOf(event: EventDetails): Promise<string> {
-  if (event.hosted_by) return event.hosted_by;
+  const named = emailName(event);
+  if (named) return named;
   const { data } = await supabaseAdmin.from("profiles").select("full_name").eq("id", event.owner_id).single();
   return data?.full_name?.trim() || "Your host";
 }

@@ -63,6 +63,28 @@ export const UPDATES: Update[] = [
   },
   {
     date: "2026-12-20",
+    size: "big",
+    title: "Say who's hosting your way",
+    body: 'One name on "Hosted by", like "the soon-to-be grandparents", can link to several people, and guests can follow them from the invitation. You can also pick the name your emails come from.',
+    icon: "event",
+  },
+  {
+    date: "2026-12-20",
+    size: "small",
+    title: '"Can plan" lets a co-host change the Planning tab without touching the guests or the event',
+  },
+  {
+    date: "2026-12-20",
+    size: "small",
+    title: 'Only the people on "Hosted by" show as hosts in an invitation\'s comments',
+  },
+  {
+    date: "2026-12-20",
+    size: "small",
+    title: "The phone app says when a new version is ready, with a Restart button",
+  },
+  {
+    date: "2026-12-20",
     size: "small",
     title: "Your event's Planning tab is in the phone app too: to-dos, supplies, activities, the schedule and costs",
     app: { title: "Plan your event here too: to-dos, supplies, activities, the schedule and costs, on its Planning tab" },

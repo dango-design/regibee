@@ -7,6 +7,9 @@
 // - "view": sees the event's page, its guest list with answers, messages and
 //   comments, and can leave. Changes nothing, invites nobody and messages
 //   nobody.
+// - "plan": also changes anything on the Planning tab (src/lib/event-planning.ts):
+//   to-dos, supplies, activities, the schedule, costs and the map. Can't put
+//   the plan's place or scene on the invitation, which changes the event.
 // - "add_guests": adds guests, and edits, invites, reminds and removes the
 //   ones they added (event_guests.invited_by). Sees everyone else's guests as
 //   a "view" co-host does.
@@ -17,7 +20,7 @@
 //   to someone else.
 
 /** A co-host's role, as event_hosts.role and event_host_invites.role store it. */
-export type CoHostRole = "view" | "add_guests" | "manage_guests" | "edit";
+export type CoHostRole = "view" | "plan" | "add_guests" | "manage_guests" | "edit";
 
 /** The viewer's part in an event: its owner, or a co-host with a role. */
 export type EventHostRole = "owner" | CoHostRole;
@@ -25,12 +28,13 @@ export type EventHostRole = "owner" | CoHostRole;
 /** The roles, from the one that does the least. `hint` says what it does, where the host picks one. */
 export const CO_HOST_ROLES: { value: CoHostRole; label: string; hint: string }[] = [
   { value: "view", label: "Can view", hint: "See the guests and RSVPs" },
+  { value: "plan", label: "Can plan", hint: "Change the plan, not the guests" },
   { value: "add_guests", label: "Can add guests", hint: "Manage only guests they add" },
   { value: "manage_guests", label: "Can manage guests", hint: "Every guest, and messages" },
   { value: "edit", label: "Can edit", hint: "Every guest, and the event" },
 ];
 
-const RANK: Record<EventHostRole, number> = { view: 0, add_guests: 1, manage_guests: 2, edit: 3, owner: 4 };
+const RANK: Record<EventHostRole, number> = { view: 0, plan: 1, add_guests: 2, manage_guests: 3, edit: 4, owner: 5 };
 
 /**
  * A role as it's stored or sent. Nothing at all reads as "edit", as every
@@ -61,6 +65,7 @@ export function roleChanges(current: CoHostRole, name: string): { role: CoHostRo
     { role: "edit", label: "Let them edit", done: `${name} can edit now` },
     { role: "manage_guests", label: "Let them manage guests", done: `${name} can manage guests now` },
     { role: "add_guests", label: "Let them add guests", done: `${name} can add guests now` },
+    { role: "plan", label: "Let them plan", done: `${name} can plan now` },
     { role: "view", label: "Change to view only", done: `${name} can only view now` },
   ];
   return changes.filter((change) => change.role !== current);
@@ -79,6 +84,11 @@ export function canEditEvent(role: EventHostRole | null | undefined): boolean {
 /** Whether this host can change every guest, answer requests to join, and send messages and comments. */
 export function canManageGuests(role: EventHostRole | null | undefined): boolean {
   return atLeast(role, "manage_guests");
+}
+
+/** Whether this host can change the Planning tab. */
+export function canPlan(role: EventHostRole | null | undefined): boolean {
+  return atLeast(role, "plan");
 }
 
 /** Whether this host can add guests, and change at least the ones they added. */
@@ -130,6 +140,7 @@ export const NOT_YOUR_GUEST_ERROR = "You can only change guests you added.";
 
 /** What a server action says to a co-host whose role can't do it. */
 export function roleError(role: EventHostRole): string {
+  if (role === "plan") return "You can change the plan but not the guests or the event. Ask the host to let you do more.";
   if (role === "add_guests") return "You can only add guests and change the ones you added. Ask the host to let you do more.";
   if (role === "manage_guests") return "You can manage the guests but not change the event. Ask the host to let you edit.";
   return VIEW_ONLY_ERROR;
@@ -140,6 +151,8 @@ export function roleNotice(role: EventHostRole): string | null {
   switch (role) {
     case "view":
       return "You can see this event but not change it. Ask the owner if you need to edit.";
+    case "plan":
+      return "You can change the plan, but not the guests or the event. Ask the owner if you need to do more.";
     case "add_guests":
       return "You can add guests and change the ones you added. Ask the owner if you need to do more.";
     case "manage_guests":
@@ -154,6 +167,8 @@ export function roleInviteNote(role: CoHostRole): string | null {
   switch (role) {
     case "view":
       return "You'll see the guest list and RSVPs, but won't be able to change the event.";
+    case "plan":
+      return "You'll be able to change the plan, and see the guest list and RSVPs.";
     case "add_guests":
       return "You'll be able to add guests and manage the ones you add.";
     case "manage_guests":

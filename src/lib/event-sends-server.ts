@@ -49,6 +49,7 @@ import {
 } from "@/lib/event-sends";
 import type { EventHostRole } from "@/lib/event-host-roles";
 import { exchangeKind, type EventDetails, type EventGuest, type GiftExchange } from "@/lib/events";
+import { emailName } from "@/lib/shown-hosts";
 
 /** A row of event_sends. */
 export interface SendRow {
@@ -96,9 +97,17 @@ export function sendContextFor(
   };
 }
 
-/** The host's name on the email: "Hosted by", or the sender's own name. */
-export async function senderName(event: Pick<EventDetails, "hosted_by" | "owner_id">, userId: string | null): Promise<string> {
-  if (event.hosted_by) return event.hosted_by;
+/** What the name on an event's emails is worked out from (emailName in src/lib/shown-hosts.ts). */
+type NamedEvent = Pick<EventDetails, "hosted_by" | "owner_id"> & Partial<Pick<EventDetails, "email_name" | "hosts_shown">>;
+
+/**
+ * The host's name on the email: the name the hosts picked for their emails,
+ * or the "Hosted by" line, or its first name when it's long (emailName), or
+ * the sender's own name.
+ */
+export async function senderName(event: NamedEvent, userId: string | null): Promise<string> {
+  const named = emailName(event);
+  if (named) return named;
   const { data } = await supabaseAdmin
     .from("profiles")
     .select("full_name")
@@ -113,11 +122,11 @@ export async function senderName(event: Pick<EventDetails, "hosted_by" | "owner_
  * Nobody (null) is Regibee itself, which sends in the owner's name.
  */
 export async function senderNames(
-  event: Pick<EventDetails, "hosted_by" | "owner_id">,
+  event: NamedEvent,
   userIds: readonly (string | null)[],
 ): Promise<(userId: string | null) => string> {
-  const { hosted_by } = event;
-  if (hosted_by) return () => hosted_by;
+  const named = emailName(event);
+  if (named) return () => named;
   const ids = [...new Set(userIds.map((id) => id ?? event.owner_id))];
   const { data } = ids.length > 0 ? await supabaseAdmin.from("profiles").select("id, full_name").in("id", ids) : { data: [] };
   const names = new Map((data ?? []).map((p) => [p.id as string, (p.full_name as string | null)?.trim()]));
@@ -690,7 +699,7 @@ export async function reachedBySend(sendId: string): Promise<string[]> {
  * src/lib/event-sends.ts).
  */
 export async function getEventSends(
-  event: Pick<EventDetails, "id" | "hosted_by" | "owner_id">,
+  event: NamedEvent & Pick<EventDetails, "id">,
   context: SendContext,
   viewer: { id: string; role: EventHostRole },
   limit = 60,

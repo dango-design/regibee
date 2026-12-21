@@ -11,7 +11,7 @@ import { SETTING_COLUMNS, settingFieldsIn } from "@/lib/event-setting-fields";
 import { isEventType, isTimeZone, MAX_GIFT_NOTE_LENGTH, MAX_PARTY_SIZE_LIMIT, type EventDetails } from "@/lib/events";
 import { cleanPlaceId } from "@/lib/place-search";
 import { cleanQuestions } from "@/lib/rsvp-questions";
-import { readShownHosts, shownHostsProblem, type ShownHost } from "@/lib/shown-hosts";
+import { readEmailName, readShownHosts, shownHostsProblem, type ShownHost } from "@/lib/shown-hosts";
 
 export const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -167,6 +167,8 @@ export function readEventForm(
       event_type: isEventType(rawType) ? rawType : "other",
       title,
       hosted_by: text(formData, "hostedBy", 120),
+      // Missing, as from an older app build, keeps what's saved.
+      ...(formData.has("emailName") && { email_name: readEmailName(formData.get("emailName")) }),
       event_date: eventDate,
       start_time: startTime,
       end_time: endTime,

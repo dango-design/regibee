@@ -24,6 +24,7 @@ import {
 import type { EventDetails } from "@/lib/events";
 import { withoutHiddenComments } from "@/lib/comment-blocks";
 import { hiddenWriters, loadViewerBlocks, type GuestAccountRef, type ViewerBlocks } from "@/lib/comment-blocks-server";
+import { hostsGuestsSee } from "@/lib/shown-hosts";
 import type { GuestCommentRow } from "@/lib/guest-messages";
 
 interface ReactionRow {
@@ -141,7 +142,8 @@ export async function loadInvitationComments(
     | "guest_list_after_rsvp"
     | "feed_rsvps"
     | "feed_times"
-  >,
+  > &
+    Partial<Pick<EventDetails, "hosts_shown" | "owner_id">>,
   viewer: {
     guestId: string | null;
     /** The guest's answer, on their own link. */
@@ -236,12 +238,17 @@ export async function loadInvitationComments(
     { guestId: viewer.guestId, hostId: viewer.hostId },
     blocks,
   );
+  // Only the hosts the "Hosted by" line names show as hosts (hostsGuestsSee).
+  // A co-host who helps, such as with the games, posts under their own name
+  // with no tag. An event from before the line was a list shows every host as one.
+  const onLine = event.owner_id ? hostsGuestsSee({ owner_id: event.owner_id, hosts_shown: event.hosts_shown }) : null;
+  const shownAsHost = (authorId: string | null) => Boolean(authorId) && (onLine === null || onLine.has(authorId!));
   const comments: (InvitationComment & { created_at: string })[] = rows.map((row) => ({
     id: row.id,
     name: row.name,
     body: row.body,
     created_at: row.created_at,
-    fromHost: Boolean(row.author_id),
+    fromHost: shownAsHost(row.author_id),
     mine: isMine(row),
     rsvp: shown(row.rsvp_status),
     reactions: reactions?.get(row.id) ?? [],
@@ -287,6 +294,7 @@ export async function loadInvitationComments(
     // Whoever can post can react to any comment, once reactions can be saved.
     canReact: canPost && reactions !== null,
     canReply: canPost,
+    hostTag: shownAsHost(viewer.hostId),
   };
 }
 

@@ -4,23 +4,25 @@ import { revalidatePath } from "next/cache";
 import { requireAccount } from "@/lib/require-account";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getEventForManager, getEventHosts, getSignupSheet } from "@/lib/events-server";
-import { roleError } from "@/lib/event-host-roles";
+import { canEditEvent, canPlan, roleError } from "@/lib/event-host-roles";
 import { eventDesign, storedDesign, withScene } from "@/lib/event-design";
 import { eventScene } from "@/lib/event-scenes";
 import { applyPlanChanges, setPlanShown } from "@/lib/event-planning-server";
 
 // The hosts' changes to an event's plan (src/lib/event-planning.ts). Every
-// host sees the Planning tab. Changing it takes a host who can edit the
-// event, like the sign-up sheet, which a plan can add rows to.
+// host sees the Planning tab. Changing it takes a host who can plan
+// (canPlan in src/lib/event-host-roles.ts), which includes the sign-up rows a
+// plan adds. Putting something from the plan on the invitation changes the
+// event, so that takes a host who can edit it.
 
 type Result<T = object> = ({ error: null } & T) | { error: string };
 
-async function requireHost(eventId: string) {
+async function requireHost(eventId: string, need: "plan" | "edit" = "plan") {
   const { user, error } = await requireAccount();
   if (error || !user) return { error: error ?? "You need an account to do this." } as const;
   const found = await getEventForManager(eventId, user.id);
   if (!found) return { error: "That event wasn't found, or you can't manage it." } as const;
-  if (!found.canEdit) return { error: roleError(found.role) } as const;
+  if (!canPlan(found.role) || (need === "edit" && !canEditEvent(found.role))) return { error: roleError(found.role) } as const;
   return { error: null, user, event: found.event } as const;
 }
 
@@ -67,7 +69,7 @@ export async function saveEventPlan(eventId: string, changes: unknown): Promise<
  * rest of the design stays as it is (withScene). Guests see it at once.
  */
 export async function putSceneOnInvitation(eventId: string, sceneId: string): Promise<Result> {
-  const access = await requireHost(eventId);
+  const access = await requireHost(eventId, "edit");
   if (access.error !== null) return { error: access.error };
   const scene = eventScene(sceneId);
   if (!scene) return { error: "That design wasn't found." };

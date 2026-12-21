@@ -14,7 +14,7 @@ import { Alert, AppState, type HostInstance } from "react-native";
 import type { ImagePickerAsset } from "expo-image-picker";
 
 import { eventDesign } from "@shared/event-design";
-import { canEditEvent, pageRole } from "@shared/event-host-roles";
+import { canEditEvent, canPlan, pageRole } from "@shared/event-host-roles";
 import {
   guestKey,
   headcount,
@@ -132,12 +132,12 @@ export interface PlanContextValue {
   reveal: (view: HostInstance) => void;
   /** The place on the invitation now. */
   eventPlace: { name: string | null; address: string | null };
-  /** Puts a picked place on the invitation, then asks whether to tell guests. */
-  putPlaceOnInvitation: (venue: VenueOption) => Promise<void>;
+  /** Puts a picked place on the invitation, then asks whether to tell guests. Null for a host who can only plan. */
+  putPlaceOnInvitation: ((venue: VenueOption) => Promise<void>) | null;
   /** The invitation's scene, or null. */
   sceneInUse: string | null;
-  /** Puts a scene on the invitation. Guests see it at once. */
-  applyScene: (scene: string) => Promise<void>;
+  /** Puts a scene on the invitation. Guests see it at once. Null for a host who can only plan. */
+  applyScene: ((scene: string) => Promise<void>) | null;
   /** Uploads a picture for the theme's board to the event's folder, and returns its address. */
   uploadPicture: (asset: ImagePickerAsset) => Promise<string>;
 }
@@ -176,7 +176,9 @@ export function PlanProvider({ data, reveal, children }: { data: EventPageData; 
   const fromServer = page.plan;
   const { event } = data;
   const { run } = useRunEventAction();
-  const canEdit = canEditEvent(pageRole(data)) && !event.cancelled_at;
+  // A co-host who can plan changes the plan, not only one who can edit the event.
+  const canEdit = canPlan(pageRole(data)) && !event.cancelled_at;
+  const canChangeInvitation = canEditEvent(pageRole(data)) && !event.cancelled_at;
   const [stored, setStored] = useState(fromServer);
   const [filter, setFilter] = useState<ListFilter>("all");
   const [status, setStatus] = useState<PlanContextValue["status"]>("idle");
@@ -399,12 +401,13 @@ export function PlanProvider({ data, reveal, children }: { data: EventPageData; 
       clearArrival,
       reveal: revealView,
       eventPlace,
-      putPlaceOnInvitation,
+      // These change the event, which takes a host who can edit it.
+      putPlaceOnInvitation: canChangeInvitation ? putPlaceOnInvitation : null,
       sceneInUse,
-      applyScene,
+      applyScene: canChangeInvitation ? applyScene : null,
       uploadPicture,
     };
-  }, [eventPlace, putPlaceOnInvitation, sceneInUse, applyScene, uploadPicture, section, opened, go, arrival, clearArrival, revealView, plan, stored, update, eventId, data.viewerId, data.hosts, data.guests, data.signupSheet, page.people, canEdit, count, today, eventDate, startTime, endTime, filter, ready, status]);
+  }, [canChangeInvitation, eventPlace, putPlaceOnInvitation, sceneInUse, applyScene, uploadPicture, section, opened, go, arrival, clearArrival, revealView, plan, stored, update, eventId, data.viewerId, data.hosts, data.guests, data.signupSheet, page.people, canEdit, count, today, eventDate, startTime, endTime, filter, ready, status]);
 
   return (
     <PlanContext.Provider value={value}>

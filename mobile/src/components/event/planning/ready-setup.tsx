@@ -107,7 +107,7 @@ export function ReadySetup({
   };
   const use = () => {
     haptic("success");
-    if (onInvite && look.scene && look.scene !== sceneInUse) void applyScene(look.scene);
+    if (onInvite && applyScene && look.scene && look.scene !== sceneInUse) void applyScene(look.scene);
     ready.use(choices);
     go("summary");
   };
@@ -122,7 +122,7 @@ export function ReadySetup({
 
   const steps: Record<Exclude<StepId, "day">, ReactNode> = {
     basics: <BasicsStep {...props} />,
-    look: <LookStep {...props} sceneInUse={sceneInUse} onInvite={onInvite} setOnInvite={setOnInvite} />,
+    look: <LookStep {...props} sceneInUse={sceneInUse} onInvite={onInvite} setOnInvite={applyScene ? setOnInvite : null} />,
     food: <FoodStep {...props} rows={supplyLines(FOOD)} onKeep={onKeep} />,
     gifts: <GamesStep {...props} />,
   };

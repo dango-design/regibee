@@ -12,6 +12,7 @@ import { Alert, View } from "react-native";
 
 import type { EventPageData } from "@shared/events-page-types";
 import { isEmail } from "@shared/events";
+import { accountsOnLine } from "@shared/shown-hosts";
 import {
   CO_HOST_ROLES,
   canEditEvent,
@@ -36,13 +37,15 @@ import { PhotoAskLine } from "@/components/photo-ask-line";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
 import { SITE_URL } from "@/lib/supabase";
-import { spacing } from "@/lib/theme";
+import { spacing, useTheme } from "@/lib/theme";
 
-const ROLE_ICONS = { view: "eye", add_guests: "personAdd", manage_guests: "people", edit: "edit" } as const satisfies Record<CoHostRole, string>;
+const ROLE_ICONS = { view: "eye", plan: "checklist", add_guests: "personAdd", manage_guests: "people", edit: "edit" } as const satisfies Record<CoHostRole, string>;
 
 export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () => void }) {
   const { run } = useRunEventAction();
+  const theme = useTheme();
   const { event, hosts, invites, viewerId } = data;
+  const onInvitation = accountsOnLine(event.hosts_shown);
   const viewerRole = pageRole(data);
   const canInvite = canEditEvent(viewerRole);
   const [inviting, setInviting] = useState(false);
@@ -161,13 +164,21 @@ export function HostsPanel({ data, onLeft }: { data: EventPageData; onLeft: () =
               : [];
           return (
             <View key={host.userId} style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 36 }}>
-              <Text variant="subhead" style={{ flex: 1 }}>
-                {host.name}
-                {isViewer ? " (you)" : ""}
-                <Text variant="subhead" tone="tertiary">
-                  {` · ${host.isOwner ? "Owner" : coHostRoleLabel(readCoHostRole(host.role))}`}
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text variant="subhead">
+                  {host.name}
+                  {isViewer ? " (you)" : ""}
+                  <Text variant="subhead" tone="tertiary">
+                    {` · ${host.isOwner ? "Owner" : coHostRoleLabel(readCoHostRole(host.role))}`}
+                  </Text>
                 </Text>
-              </Text>
+                {/* Who guests see as a host, so it's clear the others only help (accountsOnLine). */}
+                {onInvitation?.has(host.userId) ? (
+                  <Text variant="caption" style={{ color: theme.tint, fontWeight: "600" }}>
+                    On the invitation
+                  </Text>
+                ) : null}
+              </View>
               {choices.length > 0 ? (
                 <HeaderMenu
                   size="small"

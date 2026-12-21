@@ -11,7 +11,7 @@ import { Input } from "@/components/base/input/input";
 import { SelectField } from "@/components/base/select/select-field";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { GiftNoteField } from "@/components/gift-note-field";
-import { HostedByField } from "@/components/hosted-by-field";
+import { EmailNameInput, HostedByField } from "@/components/hosted-by-field";
 import { OccasionField } from "@/components/occasion-field";
 import { PlaceFields, type PlaceValue } from "@/components/place-fields";
 import { RsvpQuestionsEditor } from "@/components/rsvp-questions-editor";
@@ -150,7 +150,7 @@ export function HostedByEditor({
   linkable = [],
   onDone,
 }: Done & {
-  event: Pick<EventDetails, "hosted_by" | "hosts_shown">;
+  event: Pick<EventDetails, "hosted_by" | "hosts_shown" | "email_name">;
   /** The event's hosts, who can be on the line as accounts. Without them, as in the demo, it's a text box. */
   hosts?: Omit<EventFormHost, "path">[];
   /** Who else a name can link to. */
@@ -160,18 +160,23 @@ export function HostedByEditor({
   const [shown, setShown] = useState<ShownHost[]>(() =>
     startingShownHosts(event, hosts ?? [], linkable),
   );
+  const [fromName, setFromName] = useState(event.email_name ?? "");
   const clean = readShownHosts(shown) ?? [];
-  const hint = hosts ? "Emails to guests come from these names." : "Emails to guests come from this name.";
+  const line = hosts ? hostedByText(clean) : typed;
   return (
     <SettingForm
-      settings={hosts ? { hostedBy: hostedByText(clean), hostsShown: JSON.stringify(clean) } : { hostedBy: typed }}
+      settings={{
+        ...(hosts ? { hostedBy: line, hostsShown: JSON.stringify(clean) } : { hostedBy: typed }),
+        emailName: fromName,
+      }}
       onDone={onDone}
     >
       {hosts ? (
-        <HostedByField value={shown} onChange={setShown} hosts={hosts} linkable={linkable} hint={hint} />
+        <HostedByField value={shown} onChange={setShown} hosts={hosts} linkable={linkable} />
       ) : (
-        <Input label="Hosted by (optional)" value={typed} onChange={setTyped} maxLength={120} hint={hint} />
+        <Input label="Hosted by (optional)" value={typed} onChange={setTyped} maxLength={120} />
       )}
+      <EmailNameInput value={fromName} onChange={setFromName} hostedBy={line} hostsShown={hosts ? clean : null} />
     </SettingForm>
   );
 }

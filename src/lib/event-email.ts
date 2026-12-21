@@ -20,6 +20,7 @@ import { resolveRegistryLink } from "./events-server";
 import { FROM, fromHost, hostReplyTo } from "./email-senders";
 import { pushToGuests, type GuestPush, type PushGuest } from "./guest-push-server";
 import { exchangeDrawPush, exchangeReminderPush, exchangeWishlistPush } from "./push";
+import { emailName } from "@/lib/shown-hosts";
 
 // Emails about co-hosts, linked registries and gift exchanges. The invitation
 // and RSVP emails are in email.ts. Both send through mailer.ts, which uses
@@ -337,7 +338,7 @@ export async function notifyGiverOfWishlist(
     if (!giftee || !(giftee.wishlist_url || giftee.gift_ideas)) return;
     if (!giver?.email || !giver.in_exchange) return;
     const owner = await supabaseAdmin.auth.admin.getUserById(event.owner_id as string);
-    const hostName = (event.hosted_by as string | null) || (await nameOf(event.owner_id as string));
+    const hostName = emailName(event as EventDetails) || (await nameOf(event.owner_id as string));
     await sendExchangeAssignments({
       event: event as EventDetails,
       exchange: exchange as GiftExchange,

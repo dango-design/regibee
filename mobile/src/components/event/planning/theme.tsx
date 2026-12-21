@@ -202,7 +202,7 @@ export function PlanTheme() {
                 On the invitation
               </Text>
             </View>
-          ) : canEdit ? (
+          ) : applyScene ? (
             <View style={{ gap: spacing.xs, alignItems: "flex-start" }}>
               <Button
                 title={applying ? "Saving…" : "Use on the invitation"}

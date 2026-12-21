@@ -181,7 +181,7 @@ const FIRST_LOOKS = 12;
 const groupOf = (look: ReadyTheme, occasion: HeaderOccasion): LookGroup =>
   look.id === OWN_LOOK ? "own" : PLAIN_LOOKS.some((plain) => plain.id === look.id) ? "plain" : eventScene(look.scene)?.suits.includes(occasion) ? occasion : look.scene ? "all" : occasion;
 
-export function LookStep({ kind, choices, set, sceneInUse, onInvite, setOnInvite }: StepProps & { sceneInUse: string | null; onInvite: boolean; setOnInvite: (on: boolean) => void }) {
+export function LookStep({ kind, choices, set, sceneInUse, onInvite, setOnInvite }: StepProps & { sceneInUse: string | null; onInvite: boolean; setOnInvite: ((on: boolean) => void) | null }) {
   const look = lookOf(kind.themes, choices);
   const [group, setGroup] = useState<LookGroup>(() => groupOf(look, kind.occasion));
   const [all, setAll] = useState(false);
@@ -250,7 +250,7 @@ export function LookStep({ kind, choices, set, sceneInUse, onInvite, setOnInvite
           </p>
           {look.note && <p className="text-sm text-secondary">{look.note}</p>}
         </div>
-        {look.scene && !onInvitation(look) && (
+        {look.scene && !onInvitation(look) && setOnInvite && (
           <Checkbox size="md" label="Use it on the invitation too" hint="Guests see it once you use the plan." isSelected={onInvite} onChange={setOnInvite} className="sm:ml-auto" />
         )}
       </div>

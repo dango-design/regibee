@@ -26,7 +26,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { deletePhrase } from "@shared/delete-confirmation";
 import { eventBandLook } from "@shared/event-design";
-import { canEditEvent, pageRole, roleNotice } from "@shared/event-host-roles";
+import { canEditEvent, canPlan, pageRole, roleNotice } from "@shared/event-host-roles";
 import { giftsTabLabel } from "@shared/event-gifts";
 import { eventTabs, readEventTab, type EventTab } from "@shared/event-tabs";
 import { eventHasPassed } from "@shared/events";
@@ -127,7 +127,8 @@ function EventHostScreen({
   });
   // "Start planning" on the Overview, or a ready-made plan's card, until a
   // host starts a plan. An older server, and the demo, send no plan at all.
-  const canStartPlan = data.plan === null && !data.planHidden && !viewOnly;
+  // A co-host who can plan starts one too, as on the website.
+  const canStartPlan = data.plan === null && !data.planHidden && canPlan(role);
   const readyPlan = canStartPlan && !cancelled && !eventHasPassed(event, dateIn(event.time_zone)) ? readyPlanFor(event.event_type) : null;
   const [tab, setTab] = useState<EventTab>(() => readEventTab(startTab, tabs));
   const [opened, setOpened] = useState<EventTab[]>(() => [readEventTab(startTab, tabs)]);

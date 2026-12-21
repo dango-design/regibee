@@ -4,6 +4,7 @@ import { expect, userEvent, within } from "storybook/test";
 import { HostedByField } from "./hosted-by-field";
 import type { LinkablePerson, ShownHost } from "@/lib/shown-hosts";
 import { sampleFormHosts, sampleLinkable, sampleShownHosts } from "@/stories/sample-hosts";
+import { waitForAnimations } from "@/stories/settle";
 import { PHONE_MODES } from "@/stories/viewports";
 
 /** The field with its own state, so a story can add, move and take people off. */
@@ -15,7 +16,6 @@ function Field({ start, linkable = sampleLinkable }: { start: ShownHost[]; linka
       onChange={setValue}
       hosts={sampleFormHosts}
       linkable={linkable}
-      hint="Emails to guests come from these names."
     />
   );
 }
@@ -48,11 +48,35 @@ export const CoHostSomeoneElseAndYou: Story = {
 export const LinkingAName: Story = {
   args: { start: [{ name: "The Hostess with the Mostest" }] },
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole("button", { name: /Profile for The Hostess/ }));
+    await userEvent.click(canvas.getByRole("button", { name: /Profiles for The Hostess/ }));
     const body = within(document.body);
-    await userEvent.click(await body.findByRole("option", { name: "Linda Chen" }));
-    await expect(canvas.getByRole("button", { name: /Profile for The Hostess/ })).toHaveTextContent("Linda Chen");
+    const linda = await body.findByRole("option", { name: "Linda Chen" });
+    await waitForAnimations();
+    await userEvent.click(linda);
+    await userEvent.keyboard("{Escape}");
+    await expect(canvas.getByRole("button", { name: /Profiles for The Hostess/ })).toHaveTextContent("Linda Chen");
     await expect(canvas.getByRole("textbox", { name: "Name" })).toHaveValue("The Hostess with the Mostest");
+  },
+};
+
+/**
+ * One name for two people: "the soon-to-be grandparents" links to Dana, who
+ * co-hosts, and to Linda, whom Sandra follows. On the invitation the name
+ * opens a list of both.
+ */
+export const OneNameForTwoPeople: Story = {
+  args: { start: [{ name: "the soon-to-be grandparents" }, { name: "Maya and Sam" }] },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /Profiles for the soon-to-be grandparents/ }));
+    const body = within(document.body);
+    const dana = await body.findByRole("option", { name: "Dana Reyes" });
+    await waitForAnimations();
+    await userEvent.click(dana);
+    await userEvent.click(await body.findByRole("option", { name: "Linda Chen" }));
+    await userEvent.keyboard("{Escape}");
+    await expect(canvas.getByRole("button", { name: /Profiles for the soon-to-be grandparents/ })).toHaveTextContent(
+      "Dana Reyes & Linda Chen",
+    );
   },
 };
 
@@ -68,7 +92,7 @@ export const ChoosingAProfile: Story = {
     })),
   },
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole("button", { name: /Profile for The Hostess/ }));
+    await userEvent.click(canvas.getByRole("button", { name: /Profiles for The Hostess/ }));
     const body = within(document.body);
     await userEvent.type(await body.findByRole("searchbox", { name: "Search people" }), "cl");
     await expect(body.getByRole("option", { name: "Cleo" })).toBeInTheDocument();

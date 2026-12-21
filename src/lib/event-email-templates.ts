@@ -49,6 +49,7 @@ export function coHostInviteSubject(inviterName: string, eventTitle: string): st
 /** What each role lets a co-host do, in their invitation. */
 const CO_HOST_INVITE_LINES: Record<CoHostRole, string> = {
   view: "You'll see the guest list and RSVPs as they come in. You won't be able to change the event or message guests.",
+  plan: "You can change the plan: the to-dos, supplies, games, schedule and costs. You'll see the guest list and RSVPs, but won't be able to change the guests or the event.",
   add_guests:
     "You can add guests, send them invitations and reminders, and change the ones you added. You'll see everyone's RSVPs as they come in.",
   manage_guests:

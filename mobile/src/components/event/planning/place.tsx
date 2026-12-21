@@ -185,12 +185,12 @@ function PlaceCard({ venue, picked, onPick, onEdit, onRemove }: { venue: VenueOp
               {onInvitation ? "Picked, and on the invitation" : "Picked"}
             </Text>
           </View>
-          {!onInvitation ? (
+          {!onInvitation && putPlaceOnInvitation ? (
             <>
               <Text variant="footnote" tone="tertiary">
                 {eventPlace.name ? `The invitation says ${eventPlace.name}.` : "The invitation has no place yet."}
               </Text>
-              {canEdit ? (
+              {putPlaceOnInvitation ? (
                 <Button
                   title={putting ? "Saving…" : "Put it on the invitation"}
                   variant="secondary"
