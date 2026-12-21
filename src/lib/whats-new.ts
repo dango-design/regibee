@@ -58,6 +58,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-21",
     size: "small",
+    title: "Every event now has a Planning tab. Don't need it? Turn it off in Settings",
+  },
+  {
+    date: "2026-12-21",
+    size: "small",
     title: "The phone app's Planning tab now has the rest: places, the theme's board, rental quotes, the map and the step-by-step plan",
     app: { title: "Plan the rest of your event here too: places, the theme's board, rental quotes, the map and the step-by-step plan" },
   },
@@ -172,7 +177,7 @@ export const UPDATES: Update[] = [
     size: "big",
     icon: "checklist",
     title: "Plan your event with your co-hosts",
-    body: "\"Start planning\" on an event's Overview adds a Planning tab only hosts see: a theme, the places you're considering, to-dos, supplies, a schedule and costs. You can hide the tab from Settings.",
+    body: "An event's Planning tab, which only hosts see, holds a theme, the places you're considering, to-dos, supplies, a schedule and costs. You can hide the tab from Settings.",
     // The app has no theme or places yet. The newer line about the app says what it has.
     app: false,
   },

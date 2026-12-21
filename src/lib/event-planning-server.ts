@@ -70,6 +70,16 @@ export async function getSavedPlan(eventId: string): Promise<SavedPlan | null> {
   };
 }
 
+/**
+ * The plan of an event no host has started yet. Its Planning tab shows anyway,
+ * empty, until a host hides it. Nothing is saved until a host adds something.
+ */
+export const NO_PLAN_YET: SavedPlan = {
+  hidden: false,
+  fields: { theme: null, pickedVenue: null, pickedQuote: null, quotePaidBy: null, splitBetween: null, groups: null, starter: null },
+  rows: [],
+};
+
 /** Starts an event's plan, empty. Does nothing when it has one. */
 export async function startPlan(eventId: string): Promise<{ error: string | null }> {
   const { error } = await supabaseAdmin
@@ -83,14 +93,14 @@ export async function startPlan(eventId: string): Promise<{ error: string | null
 }
 
 /**
- * Shows the event's Planning tab or hides it, for every host. Showing it
- * starts a plan when there is none. Hiding it changes nothing on the plan.
+ * Shows the event's Planning tab or hides it, for every host. Either one
+ * starts a plan when there is none, since the tab shows until a plan says
+ * it's hidden. Hiding it changes nothing else on the plan.
  */
 export async function setPlanShown(eventId: string, shown: boolean): Promise<{ error: string | null }> {
-  const plans = supabaseAdmin.from("event_plans");
-  const { error } = shown
-    ? await plans.upsert({ event_id: eventId, hidden: false }, { onConflict: "event_id" })
-    : await plans.update({ hidden: true }).eq("event_id", eventId);
+  const { error } = await supabaseAdmin
+    .from("event_plans")
+    .upsert({ event_id: eventId, hidden: !shown }, { onConflict: "event_id" });
   if (error) {
     console.error("[planning] Failed to show or hide the Planning tab:", error);
     return { error: shown ? "The Planning tab wasn't added. Try again." : "The Planning tab wasn't hidden. Try again." };

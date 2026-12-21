@@ -1,8 +1,7 @@
-// "Start planning" on an event's Overview, for an event whose hosts haven't
-// started a plan. It gives the event its Planning tab
-// (eventPlanning.showPlanningTab) and opens it. For an event with a
-// ready-made plan, the starter is a card with that plan's title. The website's
-// are PlanStarter and ReadyPlanCard (src/components/event-planning.tsx).
+// The card on an event's Overview for a ready-made plan, until a host starts
+// the plan. "See the plan" starts it (eventPlanning.showPlanningTab), which
+// takes the card away, and opens the Planning tab. The website's are
+// PlanStarter and ReadyPlanCard (src/components/event-planning.tsx).
 
 import { useState } from "react";
 import { View } from "react-native";
@@ -12,7 +11,7 @@ import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
 import { spacing } from "@/lib/theme";
 
-export function PlanStarter({ eventId, readyTitle, onStarted }: { eventId: string; readyTitle?: string; onStarted: () => void }) {
+export function PlanStarter({ eventId, readyTitle, onStarted }: { eventId: string; readyTitle: string; onStarted: () => void }) {
   const { run } = useRunEventAction();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,27 +32,18 @@ export function PlanStarter({ eventId, readyTitle, onStarted }: { eventId: strin
       {error}
     </Text>
   ) : null;
-  if (readyTitle) {
-    return (
-      <Card style={{ gap: spacing.md }}>
-        <View style={{ gap: 4 }}>
-          <Text variant="title" accessibilityRole="header">
-            {readyTitle}
-          </Text>
-          <Text variant="subhead" tone="secondary">
-            To-dos with dates, the day's schedule, a menu, activities and a shopping list. Change what you like.
-          </Text>
-        </View>
-        <Button title="See the plan" size="medium" loading={busy} onPress={start} style={{ alignSelf: "flex-start" }} />
-        {failed}
-      </Card>
-    );
-  }
-  // A small link, like the others beside it: many events need no plan.
   return (
-    <View style={{ gap: spacing.xs }}>
-      <Button title={busy ? "Starting…" : "Start planning"} icon="checklist" size="small" variant="ghost" disabled={busy} onPress={start} />
+    <Card style={{ gap: spacing.md }}>
+      <View style={{ gap: 4 }}>
+        <Text variant="title" accessibilityRole="header">
+          {readyTitle}
+        </Text>
+        <Text variant="subhead" tone="secondary">
+          To-dos with dates, the day's schedule, a menu, activities and a shopping list. Change what you like.
+        </Text>
+      </View>
+      <Button title="See the plan" size="medium" loading={busy} onPress={start} style={{ alignSelf: "flex-start" }} />
       {failed}
-    </View>
+    </Card>
   );
 }

@@ -77,8 +77,8 @@ test("a host starts a plan, and a supply and its to-do are still there after a r
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}`);
 
-  // No plan yet, so no tab. The Overview offers one.
-  await expect(page.getByRole("link", { name: "Planning" })).toHaveCount(0);
+  // No plan yet, but the tab is there. The Overview offers the ready-made plan.
+  await expect(page.getByRole("link", { name: "Planning" })).toBeVisible();
   const start = page.getByRole("button", { name: "See the plan" });
   await waitForReact(start);
   await start.click();
@@ -568,19 +568,27 @@ test("a potluck's dishes go on the sign-up sheet only when the host says so, and
   expect(await sheet()).toEqual(asked);
 });
 
-test("hiding the Planning tab from Settings keeps the plan, and showing it brings everything back", async ({ page }) => {
+test("the Planning tab shows from the start, hiding it from Settings keeps the plan, and showing it brings everything back", async ({ page }) => {
   const host = await createAccount("Hal Host");
   const { event } = await createShower(host.id);
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=settings`);
 
-  // With no plan yet, the switch starts one.
+  // The tab shows before anyone starts a plan.
   const planningTab = page.getByRole("link", { name: "Planning" });
   const toggle = page.getByRole("switch", { name: "Planning tab" });
   await waitForReact(toggle);
-  await expect(toggle).not.toBeChecked();
+  await expect(toggle).toBeChecked();
+  await expect(planningTab).toBeVisible();
+
+  // Hiding it with nothing planned is saved too.
+  await toggle.click({ force: true });
+  await expect(planningTab).toHaveCount(0);
+  const hidden = async () => (await db.from("event_plans").select("hidden").eq("event_id", event.id).maybeSingle()).data;
+  await expect.poll(hidden).toEqual({ hidden: true });
   await toggle.click({ force: true });
   await expect(planningTab).toBeVisible();
+  await expect.poll(hidden).toEqual({ hidden: false });
   await planningTab.click();
   await addSupply(page, "Seating", "Folding chairs");
 

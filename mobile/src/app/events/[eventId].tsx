@@ -125,11 +125,13 @@ function EventHostScreen({
     comments: Boolean(data.comments),
     planning: Boolean(data.plan),
   });
-  // "Start planning" on the Overview, or a ready-made plan's card, until a
-  // host starts a plan. An older server, and the demo, send no plan at all.
-  // A co-host who can plan starts one too, as on the website.
-  const canStartPlan = data.plan === null && !data.planHidden && canPlan(role);
-  const readyPlan = canStartPlan && !cancelled && !eventHasPassed(event, dateIn(event.time_zone)) ? readyPlanFor(event.event_type) : null;
+  // A ready-made plan's card on the Overview, until a host starts the plan,
+  // or shows or hides the tab. An older server, and the demo, send no plan
+  // at all. A co-host who can plan starts one too, as on the website.
+  const readyPlan =
+    data.plan && data.planStarted === false && canPlan(role) && !cancelled && !eventHasPassed(event, dateIn(event.time_zone))
+      ? readyPlanFor(event.event_type)
+      : null;
   const [tab, setTab] = useState<EventTab>(() => readEventTab(startTab, tabs));
   const [opened, setOpened] = useState<EventTab[]>(() => [readEventTab(startTab, tabs)]);
   // A tab can go, such as Sign-ups when its sheet is deleted: show the Overview then.
@@ -254,7 +256,6 @@ function EventHostScreen({
         onEdit={edit}
         onPreview={() => openSite(publicUrl)}
         signupStarter={!data.signupSheet && !viewOnly ? <SignupStarter eventId={event.id} /> : undefined}
-        planStarter={canStartPlan && !readyPlan ? <PlanStarter eventId={event.id} onStarted={() => openTab("planning")} /> : undefined}
         readyPlan={readyPlan ? <PlanStarter eventId={event.id} readyTitle={readyPlan.title} onStarted={() => openTab("planning")} /> : undefined}
       />
     ),

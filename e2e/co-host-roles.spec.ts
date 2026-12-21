@@ -119,12 +119,17 @@ test("a co-host who can plan starts and changes the plan, but not the guests or 
   await signIn(page, coHost);
   await page.goto(`/dashboard/events/${event.id}`);
   await expect(page.getByText("You can change the plan, but not the guests or the event.")).toBeVisible();
-  await waitForReact(page.getByRole("button", { name: "Start planning" }));
-  await page.getByRole("button", { name: "Start planning" }).click();
-  await page.waitForURL(`**/dashboard/events/${event.id}?tab=planning`);
-  await expect
-    .poll(async () => (await db.from("event_plans").select("hidden").eq("event_id", event.id).maybeSingle()).data)
-    .toEqual({ hidden: false });
+  // The Planning tab is there before anyone starts a plan, and nothing is saved by opening it.
+  const planningTab = page.getByRole("link", { name: "Planning" });
+  await waitForReact(planningTab);
+  await planningTab.click();
+  await expect(page).toHaveURL(/tab=planning/);
+  await expect(page.getByRole("navigation", { name: "Planning" })).toBeVisible();
+  const plan = async () => (await db.from("event_plans").select("hidden").eq("event_id", event.id).maybeSingle()).data;
+  expect(await plan()).toBeNull();
+  const { token: planToken } = await accessToken(coHost);
+  expect((await runAction(request, planToken, "eventPlanning.showPlanningTab", [event.id, true])).error).toBeNull();
+  expect(await plan()).toEqual({ hidden: false });
 
   // The guest list is to look at.
   await page.goto(`/dashboard/events/${event.id}?tab=guests`);
