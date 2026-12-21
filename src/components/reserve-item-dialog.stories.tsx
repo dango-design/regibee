@@ -79,6 +79,17 @@ const openWith =
 
 // First screen when clicking "Gift this": shop first without any form or
 // premature reservation. Lists with a shipping address let guests reserve to view it.
+// The list hides gifts from its owner until after the guest's event.
+const hiddenUntilParty: Story["decorators"] = [
+  (Story) => (
+    <GiftSightProvider
+      value={{ list: { visibility: "hidden", eventTitle: "Maya's 30th Birthday", secret: false }, items: {} }}
+    >
+      <Story />
+    </GiftSightProvider>
+  ),
+];
+
 export const Reserve: Story = {
   args: { item: soundMachine, hasShippingAddress: true },
   parameters: {
@@ -251,6 +262,31 @@ export const ReturnedLongName: Story = {
   },
 };
 
+// Back from the store on a list that hides gifts: says Maya isn't told yet.
+export const ReturnedHidden: Story = {
+  args: { item: soundMachine, parentName: "Maya" },
+  decorators: hiddenUntilParty,
+  play: async (context) => {
+    await openWith(/gift this/i)!(context);
+    const link = screen.getByRole("link", { name: /shop at amazon/i });
+    link.addEventListener("click", (e) => e.preventDefault(), { once: true });
+    await context.userEvent.click(link);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await screen.findByText(/won't get notified, or see any message you add, until after Maya's 30th Birthday/);
+  },
+};
+
+// The bought form on a list that hides gifts: the message field says when Maya reads it.
+export const AlreadyBoughtHidden: Story = {
+  args: { item: soundMachine, parentName: "Maya" },
+  decorators: hiddenUntilParty,
+  play: async (context) => {
+    await openWith(/gift this/i)!(context);
+    await context.userEvent.click(screen.getByRole("button", { name: /i already bought this/i }));
+    await screen.findByText("Maya sees it after Maya's 30th Birthday.");
+  },
+};
+
 // The guest bought it (either beforehand or right after returning from the store).
 export const AlreadyBought: Story = {
   parameters: {
@@ -340,15 +376,7 @@ export const Confirm: Story = {
 // The list hides gifts from its owner until after the guest's event.
 export const ConfirmHidden: Story = {
   args: { item: soundMachine, gift: reserved, initialStep: "confirm", parentName: "Maya" },
-  decorators: [
-    (Story) => (
-      <GiftSightProvider
-        value={{ list: { visibility: "hidden", eventTitle: "Maya's 30th Birthday", secret: false }, items: {} }}
-      >
-        <Story />
-      </GiftSightProvider>
-    ),
-  ],
+  decorators: hiddenUntilParty,
   play: async () => {
     await screen.findByText(/won't see your gift until the day after Maya's 30th Birthday/);
   },

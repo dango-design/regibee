@@ -31,14 +31,30 @@ const nextConfig: NextConfig = {
   },
   // PostHog's API paths end in a slash, which Next.js would otherwise redirect.
   skipTrailingSlashRedirect: true,
+  // The photo check (src/lib/photo-filter-server.ts) runs TensorFlow.js with
+  // its WebAssembly backend, which reads its .wasm files from its own folder,
+  // and the model's weights load from nsfwjs's folder. Left out of the
+  // bundle, they load from node_modules as they are.
+  serverExternalPackages: ["nsfwjs", "@tensorflow/tfjs", "@tensorflow/tfjs-backend-wasm"],
   // The pictures of invitations, lists and profiles read their fonts from disk
   // (src/lib/share-card-server.tsx), so they go in each one's function. An
   // invitation's also reads the scene behind it (src/lib/scene-card-server.tsx).
   outputFileTracingIncludes: {
+    // Any page's server actions can save a photo, and the app's
+    // /api/app/action runs them too.
+    "/**": [
+      "./node_modules/@tensorflow/tfjs-backend-wasm/dist/*.wasm",
+      "./node_modules/nsfwjs/dist/models/mobilenet_v2_mid/**",
+    ],
     "/api/event-card/[file]": ["./src/assets/fonts/card/**", "./public/scenes/*-wide.webp"],
     "/api/list-card/[file]": ["./src/assets/fonts/card/**", "./public/scenes/*-wide.webp"],
     "/api/group-gift-card": ["./src/assets/fonts/card/**"],
     "/api/profile-card/[file]": ["./src/assets/fonts/card/**"],
+  },
+  // nsfwjs ships three models, and only MobileNetV2Mid is used. The other two
+  // would add 34 MB to every function.
+  outputFileTracingExcludes: {
+    "/**": ["./node_modules/nsfwjs/dist/models/inception_v3/**", "./node_modules/nsfwjs/dist/models/mobilenet_v2/**"],
   },
 };
 
