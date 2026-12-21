@@ -82,6 +82,22 @@ type Story = StoryObj<typeof EventComments>;
  */
 export const WithReactions: Story = {};
 
+/**
+ * A comment with a blocked word isn't posted, and the box says which word
+ * (see "Filtering" in .claude/rules/reports.md).
+ */
+export const BlockedWord: Story = {
+  args: {
+    postAction: fn(async () => ({ error: 'Take out "fucking" and try again.' })),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole("textbox", { name: "Write a comment" }), "This is fucking great");
+    await userEvent.click(canvas.getByRole("button", { name: "Post" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent('Take out "fucking" and try again.');
+  },
+};
+
 /** The guest opens the picker and adds 🎉 to the host's comment. */
 export const AddAReaction: Story = {
   play: async ({ canvasElement, args }) => {

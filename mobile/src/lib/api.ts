@@ -10,11 +10,14 @@
 // website lets anyone use (src/lib/app-guest-calls.ts on the website): the
 // loaders with no token, and the actions with a guest's anonymous session.
 
+import { isAuthSessionMissingError } from "@supabase/supabase-js";
+
 import { isGuestAction, isGuestLoader } from "@shared/app-guest-calls";
 import { SIGNUP_SOURCE_HEADER } from "@shared/signup-source";
 
+import { signOut } from "@/lib/auth";
 import { currentSignupSource } from "@/lib/signup-source";
-import { guestSupabase, SITE_URL, supabase } from "@/lib/supabase";
+import { guestSupabase, sessionCheckClient, SITE_URL, supabase } from "@/lib/supabase";
 
 /** An error to show people as it is: the server's own words. */
 export class ApiError extends Error {}
@@ -45,16 +48,45 @@ async function guestAccessToken(): Promise<string> {
   return made.data.session.access_token;
 }
 
-/** The token for a call: the account's, or a guest's when the call is one guests may make. */
-async function tokenFor(call: { loader: string } | { action: string }): Promise<string | null> {
+/** The token for a call, and whether it's the account's or a guest's (null for none). */
+async function tokenFor(call: { loader: string } | { action: string }): Promise<{ token: string | null; account: boolean }> {
   const token = await accountToken();
-  if (token) return token;
-  if ("loader" in call && isGuestLoader(call.loader)) return null;
-  if ("action" in call && isGuestAction(call.action)) return guestAccessToken();
+  if (token) return { token, account: true };
+  if ("loader" in call && isGuestLoader(call.loader)) return { token: null, account: false };
+  if ("action" in call && isGuestAction(call.action)) return { token: await guestAccessToken(), account: false };
   throw new ApiError(SIGNED_OUT);
 }
 
-async function post(path: string, body: unknown, token: string | null): Promise<Record<string, unknown>> {
+// One check at a time per token: Home sends several requests at once.
+const sessionChecks = new Map<string, Promise<boolean>>();
+
+/**
+ * Call when the website refuses the account's token (401). Signing out on
+ * another device can end this phone's session too, and the phone only finds
+ * out when its token runs out, up to an hour later. Until then every screen
+ * says "Sign in first." So this asks Supabase about the session, and when it
+ * has ended, signs this phone out, which shows the sign-in screen. Returns
+ * whether it did. Any other answer, such as no connection, leaves the phone
+ * signed in.
+ */
+export function signOutIfSessionEnded(token: string): Promise<boolean> {
+  let check = sessionChecks.get(token);
+  if (!check) {
+    check = (async () => {
+      const { error } = await sessionCheckClient().auth.getUser(token);
+      if (!isAuthSessionMissingError(error)) return false;
+      // Removes this phone's push token while the token still works for that.
+      await signOut();
+      return true;
+    })()
+      .catch(() => false)
+      .finally(() => sessionChecks.delete(token));
+    sessionChecks.set(token, check);
+  }
+  return check;
+}
+
+async function post(path: string, body: unknown, { token, account }: { token: string | null; account: boolean }): Promise<Record<string, unknown>> {
   let response: Response;
   try {
     response = await fetch(`${SITE_URL}${path}`, {
@@ -73,6 +105,7 @@ async function post(path: string, body: unknown, token: string | null): Promise<
   }
   const json = (await response.json().catch(() => null)) as Record<string, unknown> | null;
   if (!response.ok || !json) {
+    if (response.status === 401 && account && token && (await signOutIfSessionEnded(token))) throw new ApiError(SIGNED_OUT);
     // The words src/app/api/app/action/route.ts uses for an action it doesn't have.
     if (response.status === 404 && json?.error === "Unknown action") throw new UnknownActionError("Something went wrong. Try again.");
     throw new ApiError(typeof json?.error === "string" ? json.error : "Something went wrong. Try again.");

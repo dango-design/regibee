@@ -1,3 +1,4 @@
+import { blockedWordsError } from "@/lib/content-filter";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { authenticateExtension, isRegistryManager, jsonError, readJson } from "@/lib/extension-server";
@@ -65,6 +66,10 @@ export async function POST(request: Request) {
     taken.add(item.key);
     toAdd.push(item);
   }
+
+  // The words a guest sees on the list (see "Filtering" in .claude/rules/reports.md).
+  const refusedWord = blockedWordsError(toAdd.map((item) => item.title));
+  if (refusedWord) return jsonError(refusedWord, 400);
 
   if (toAdd.length === 0) {
     const empty: AddResponse = { added: [], skipped };

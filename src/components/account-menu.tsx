@@ -56,7 +56,10 @@ export function AccountMenu({ account, basePath, demo }: { account: NavAccount; 
       // thing on most pages that needs it in the browser, so it loads on the
       // click.
       const { createClient } = await import("@/utils/supabase/client");
-      await createClient().auth.signOut();
+      // "local" ends only this browser's session. Without it, Supabase ends the
+      // account's sessions everywhere, and the phone app's requests then fail
+      // with "Sign in first." The app signs out the same way.
+      await createClient().auth.signOut({ scope: "local" });
     }
     router.push("/");
     router.refresh();

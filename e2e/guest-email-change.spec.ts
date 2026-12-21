@@ -1,5 +1,6 @@
 // A guest on their own link sees their name and email locked, asks the host
 // for a new email, and the host approves it. "Not you?" opens the plain link.
+// Signed in, the plain link opens the guest's own invitation.
 
 import { randomUUID } from "node:crypto";
 import { expect, test } from "./test";
@@ -80,6 +81,47 @@ test("Not you? opens the event's plain link", async ({ page }) => {
   await page.getByRole("link", { name: "Not you?" }).click();
   await page.waitForURL((url) => url.pathname === `/e/${event.slug}` && !url.search);
   // The plain link asks for a name and email of their own.
+  const going = page.getByRole("button", { name: "Going" });
+  await waitForReact(going);
+  await going.click();
+  await expect(page.getByRole("textbox", { name: "Your name" })).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Your name" })).toHaveValue("");
+});
+
+test("signed in, the plain link opens the guest's own invitation", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const fiyero = await createAccount("Fiyero Tigelaar");
+  const { event } = await createEvent(host.id, fiyero.email);
+
+  await signIn(page, fiyero);
+  await page.goto(`/e/${event.slug}`);
+  // Their name and email, locked, as on their own link. "Not you?" would
+  // only open the same invitation again.
+  const name = page.getByRole("textbox", { name: "Your name" });
+  await expect(name).toHaveValue("Fiyero Tigelaar");
+  await expect(name).toBeDisabled();
+  await expect(page.getByRole("textbox", { name: "Email" })).toHaveValue(fiyero.email);
+  await expect(page.getByRole("link", { name: "Not you?" })).toHaveCount(0);
+  // The address stays the plain link, so copying it never shares their token.
+  expect(new URL(page.url()).search).toBe("");
+
+  // Their answer goes on their own row.
+  const going = page.getByRole("button", { name: "Going" });
+  await waitForReact(going);
+  await going.click();
+  await page.getByRole("button", { name: /^Send RSVP/ }).click();
+  await expect
+    .poll(async () => (await db.from("event_guests").select("rsvp_status").eq("event_id", event.id)).data)
+    .toEqual([{ rsvp_status: "yes" }]);
+});
+
+test("signed in without a row, the plain link asks for a name", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const stranger = await createAccount("Stan Stranger");
+  const { event } = await createEvent(host.id, uniqueEmail("fiyero"));
+
+  await signIn(page, stranger);
+  await page.goto(`/e/${event.slug}`);
   const going = page.getByRole("button", { name: "Going" });
   await waitForReact(going);
   await going.click();

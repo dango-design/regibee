@@ -113,6 +113,53 @@ test("signed in, the app opens on Home", async () => {
   expect(screen).toHaveSegments(HOME);
 });
 
+/**
+ * The website refuses the phone's token, as it does after the account signed
+ * out everywhere from another device. Supabase answers whether the session
+ * still exists: `ended` or not.
+ */
+function refuseToken(ended: boolean) {
+  const checks: string[] = [];
+  globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.startsWith("http://site.test/api/app/")) {
+      return new Response(JSON.stringify({ error: "Sign in first." }), { status: 401 });
+    }
+    if (url === "http://supabase.test/auth/v1/user") {
+      checks.push(new Headers(init?.headers).get("Authorization") ?? "");
+      return ended
+        ? new Response(JSON.stringify({ code: 403, error_code: "session_not_found", msg: "Session not found" }), { status: 403 })
+        : new Response(JSON.stringify({ id: "test-user", aud: "authenticated", app_metadata: {}, user_metadata: {}, created_at: "2100-01-01T00:00:00Z" }), { status: 200 });
+    }
+    if (url.startsWith("http://supabase.test/auth/v1/logout")) {
+      return new Response(JSON.stringify({ code: 403, error_code: "session_not_found", msg: "Session not found" }), { status: 403 });
+    }
+    return answer(input, init);
+  }) as typeof fetch;
+  return checks;
+}
+
+test("a session ended on another device signs the phone out", async () => {
+  const checks = refuseToken(true);
+  await saveSession();
+  await openApp();
+  expect(await screen.findByRole("button", { name: "Sign in" }, { timeout: 10_000 })).toBeOnTheScreen();
+  expect(screen).toHaveSegments(SIGN_IN);
+  expect(await Storage.getItem("sb-supabase-auth-token")).toBeNull();
+  // Home's requests were refused together, and Supabase was asked once.
+  expect(checks).toEqual(["Bearer test-token"]);
+});
+
+test("a refused token with a live session leaves the phone signed in", async () => {
+  refuseToken(false);
+  await saveSession();
+  await openApp();
+  // Each tab that loaded says so: the screen people saw in December 2026.
+  expect((await screen.findAllByText("Sign in first.", {}, { timeout: 10_000 })).length).toBeGreaterThan(0);
+  expect(screen).toHaveSegments(HOME);
+  expect(await Storage.getItem("sb-supabase-auth-token")).not.toBeNull();
+});
+
 test("a tapped notification opens the guest's own invitation", async () => {
   const tap = {
     actionIdentifier: "default",

@@ -107,6 +107,12 @@ export interface RsvpGuest {
   email?: string | null;
   /** The email came from their Regibee account, so they can't ask to change it (src/lib/guest-email-change.ts). */
   emailFromAccount?: boolean;
+  /**
+   * This guest is the signed-in viewer: the row linked to their account, or
+   * the one with their confirmed email. The form leaves out "Not you?", which
+   * would only open the same invitation again. Missing from older servers.
+   */
+  yours?: boolean;
   /** A new email they asked for, waiting for a host. */
   requestedEmail?: string | null;
   /**

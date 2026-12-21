@@ -50,9 +50,23 @@ export const guestSupabase = createClient(supabaseUrl, supabaseAnonKey, {
  * signed in with its own session.
  */
 export function passwordCheckClient() {
+  return unsavedClient("regibee-password-check");
+}
+
+/**
+ * A client that saves nothing, for asking whether the account's session has
+ * ended (signOutIfSessionEnded in src/lib/api.ts). Asked on the main client,
+ * an ended session is dropped at once, before signing out can remove this
+ * phone's push token.
+ */
+export function sessionCheckClient() {
+  return unsavedClient("regibee-session-check");
+}
+
+function unsavedClient(storageKey: string) {
   return createClient(supabaseUrl!, supabaseAnonKey!, {
     auth: {
-      storageKey: "regibee-password-check",
+      storageKey,
       persistSession: false,
       autoRefreshToken: false,
       detectSessionInUrl: false,
