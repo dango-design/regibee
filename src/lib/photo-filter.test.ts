@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { REFUSE_AT, isStoreImage, photoRefused, uploadedPhotoPath } from "./photo-filter.ts";
+import { ITEM_LINK_REFUSE_AT, REFUSE_AT, isStoreImage, photoRefused, uploadedPhotoPath } from "./photo-filter.ts";
 
 const scores = (porn: number, hentai: number, sexy = 0) => ({
   Drawing: 0,
@@ -20,6 +20,14 @@ test("refuses a photo the model is sure is porn, drawn or photographed", () => {
 test("lets through a photo the model isn't sure about, and ignores its Sexy score", () => {
   assert.equal(photoRefused(scores(0.3, 0.2)), false);
   assert.equal(photoRefused(scores(0.1, 0, 0.89)), false);
+});
+
+test("holds an item's photo link to a higher line", () => {
+  // Store photos of a nursing pillow and a high chair's buckle scored about this.
+  assert.equal(photoRefused(scores(0.83, 0.02)), true);
+  assert.equal(photoRefused(scores(0.83, 0.02), ITEM_LINK_REFUSE_AT), false);
+  assert.equal(photoRefused(scores(0.9, 0.05), ITEM_LINK_REFUSE_AT), true);
+  assert.ok(ITEM_LINK_REFUSE_AT > REFUSE_AT);
 });
 
 const SUPABASE = "https://example.supabase.co";
@@ -47,6 +55,7 @@ test("knows the big stores' picture servers", () => {
   assert.equal(isStoreImage("https://m.media-amazon.com/images/I/71abc.jpg"), true);
   assert.equal(isStoreImage("https://target.scene7.com/is/image/Target/GUEST_1"), true);
   assert.equal(isStoreImage("https://i5.walmartimages.com/asr/1.jpeg"), true);
+  assert.equal(isStoreImage("https://assets.pkimgs.com/pkimgs/rk/images/dp/wcm/1/img2m.jpg"), true);
   assert.equal(isStoreImage("https://example.com/m.media-amazon.com.jpg"), false);
   assert.equal(isStoreImage("https://notmedia-amazon.com/a.jpg"), false);
   assert.equal(isStoreImage("not a url"), false);
