@@ -22,6 +22,8 @@ import {
   type ShownAnswer,
 } from "@/lib/event-guest-list";
 import type { EventDetails } from "@/lib/events";
+import { withoutHiddenComments } from "@/lib/comment-blocks";
+import { hiddenWriters, loadViewerBlocks, type GuestAccountRef, type ViewerBlocks } from "@/lib/comment-blocks-server";
 import type { GuestCommentRow } from "@/lib/guest-messages";
 
 interface ReactionRow {
@@ -42,11 +44,13 @@ export interface ReactionViewer {
  * The reactions on these comments, by comment id, as this viewer sees them.
  * Null when they couldn't be read, such as before the migration has run.
  * No guest or account ids leave the server: only names, counts and whether
- * the viewer added each one.
+ * the viewer added each one. With `blocks`, leaves out reactions from anyone
+ * a block hides (src/lib/comment-blocks.ts).
  */
 export async function loadCommentReactions(
   commentIds: string[],
   viewer: ReactionViewer,
+  blocks?: ViewerBlocks,
 ): Promise<Map<string, CommentReaction[]> | null> {
   const byComment = new Map<string, CommentReaction[]>();
   if (commentIds.length === 0) return byComment;
@@ -62,7 +66,16 @@ export async function loadCommentReactions(
     }
     return null;
   }
-  const rows = (data || []) as ReactionRow[];
+  let rows = (data || []) as ReactionRow[];
+  if (blocks) {
+    try {
+      const hidden = await hiddenWriters(blocks, rows);
+      rows = rows.filter((row) => !hidden(row));
+    } catch (err) {
+      console.error("[event comments] Failed to read who reacted:", err);
+      return null;
+    }
+  }
   for (const id of commentIds) {
     const these = rows
       .filter((row) => row.comment_id === id)
@@ -141,6 +154,10 @@ export async function loadInvitationComments(
     readOnly?: boolean;
     /** The host's own event page, which always shows times. */
     hostPage?: boolean;
+    /** The account the viewer is signed in with, when they are. A host's is hostId. */
+    accountId?: string | null;
+    /** The viewer's guest row, for the account their link belongs to. */
+    guest?: GuestAccountRef | null;
   },
 ): Promise<InvitationComments | null> {
   if (!event.allow_comments) return null;
@@ -161,7 +178,7 @@ export async function loadInvitationComments(
   const withRsvps = seesNames && event.feed_rsvps !== false;
   const showTimes = Boolean(viewer.hostPage) || event.feed_times !== false;
 
-  const [commentRead, guestRead] = await Promise.all([
+  const [commentRead, guestRead, blocks] = await Promise.all([
     supabaseAdmin
       .from("event_comments")
       .select("*")
@@ -178,15 +195,33 @@ export async function loadInvitationComments(
           .order("responded_at", { ascending: false })
           .limit(RSVPS_SHOWN)
       : Promise.resolve({ data: [], error: null }),
+    // Comments from someone either side blocked don't show (src/lib/comment-blocks.ts).
+    loadViewerBlocks({
+      accountId: viewer.hostId ?? viewer.accountId ?? null,
+      guest: viewer.guestId ? (viewer.guest ?? null) : null,
+      hostsEvent: Boolean(viewer.hostId),
+    }).catch((err) => {
+      console.error("[event comments] Failed to load blocks:", err);
+      return null;
+    }),
   ]);
   if (commentRead.error) {
     console.error("[event comments] Failed to load comments:", commentRead.error);
     return null;
   }
+  // Without the blocks, nobody can be ruled out, so show nothing.
+  if (!blocks) return null;
   if (guestRead.error) console.error("[event comments] Failed to load answers:", guestRead.error);
 
   const newest = (commentRead.data || []) as CommentRow[];
-  const rows = [...newest, ...(await loadAnsweredComments(event.id, newest))];
+  const loaded = [...newest, ...(await loadAnsweredComments(event.id, newest))];
+  let rows: CommentRow[];
+  try {
+    rows = withoutHiddenComments(loaded, await hiddenWriters(blocks, loaded));
+  } catch (err) {
+    console.error("[event comments] Failed to read who wrote the comments:", err);
+    return null;
+  }
   const byId = new Map(rows.map((row) => [row.id, row]));
   const isMine = (row: CommentRow) =>
     Boolean((viewer.guestId && row.guest_id === viewer.guestId) || (viewer.hostId && row.author_id === viewer.hostId));
@@ -199,6 +234,7 @@ export async function loadInvitationComments(
   const reactions = await loadCommentReactions(
     rows.map((row) => row.id),
     { guestId: viewer.guestId, hostId: viewer.hostId },
+    blocks,
   );
   const comments: (InvitationComment & { created_at: string })[] = rows.map((row) => ({
     id: row.id,

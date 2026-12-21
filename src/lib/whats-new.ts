@@ -68,6 +68,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-20",
     size: "small",
+    title: "Comments and reactions from someone you blocked no longer show on invitations",
+  },
+  {
+    date: "2026-12-20",
+    size: "small",
     title: "Say thanks for a gift you marked as gifted, when you added the giver's email",
   },
   {
