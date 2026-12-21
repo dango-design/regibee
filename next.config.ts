@@ -2,9 +2,12 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   // From Next.js 16.3, `next dev` adds a block of its own to AGENTS.md when a
-  // coding agent runs it. This repo's AGENTS.md and CLAUDE.md are written by
-  // hand (see CLAUDE.md), so that's turned off.
+  // coding agent runs it, and from 16.5 a second one with upgrade reminders
+  // (`agentUpgrade`, which also has `next build` check for upgrades). This
+  // repo's AGENTS.md and CLAUDE.md are written by hand (see CLAUDE.md), and
+  // upgrades are done on purpose, so both are turned off.
   agentRules: false,
+  experimental: { agentUpgrade: false },
   // The end-to-end tests run their own dev server against the local database
   // (see e2e/README.md). Its own folder keeps it from sharing compiled files,
   // which hold the Supabase address, with a dev server that uses production.
