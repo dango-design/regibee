@@ -246,7 +246,7 @@ export async function loadInvitationPage(slug: string, linkToken: string | null)
     // Everyone else in the guest's family, who they can answer for (src/lib/family-rsvp.ts).
     guestRead.then((g) => (g?.household_id ? familyOnForm(event.id, g) : [])),
     // The "Hosted by" line's links to hosts' profiles (src/lib/shown-hosts.ts).
-    getHostedByPeople(event),
+    getHostedByPeople(event, viewer?.id ?? null),
     ownTokenRead,
   ]);
   // Someone who asked to join has a link of their own, but isn't a guest

@@ -478,6 +478,12 @@ export interface InvitationComments {
   canReact?: boolean;
   /** The viewer can reply to comments. Older servers send none. */
   canReply?: boolean;
+  /**
+   * A comment the viewer posts as a host shows "Host": they're on the
+   * "Hosted by" line (accountsOnLine in src/lib/shown-hosts.ts). Older
+   * servers send none, where every host showed as one.
+   */
+  hostTag?: boolean;
 }
 
 /** A comment's text as typed, cleaned up, or an error to show. */

@@ -2,7 +2,8 @@
 // list but can't change anything, through the website, the phone app's
 // action route or the anon key. One who can add guests changes only the ones
 // they added, and one who can manage guests changes them all but not the
-// event. And the owner can hand the event to a co-host. See
+// event. One who can plan changes the plan and nothing else. And the owner
+// can hand the event to a co-host. See
 // src/lib/event-host-roles.ts.
 
 import { createClient } from "@supabase/supabase-js";
@@ -16,7 +17,7 @@ const VIEW_ONLY_ERROR = "You can view this event but not change it. Ask the host
 
 const NOT_YOUR_GUEST_ERROR = "You can only change guests you added.";
 
-async function createEventWithCoHost(role: "edit" | "manage_guests" | "add_guests" | "view") {
+async function createEventWithCoHost(role: "edit" | "manage_guests" | "add_guests" | "plan" | "view") {
   const owner = await createAccount("Hal Host");
   const coHost = await createAccount(role === "view" ? "Vera Viewer" : "Eddie Editor");
   const id = uniqueId();
@@ -109,6 +110,45 @@ test("a co-host who can only view sees the guest list but is refused every edit"
     .from("event-images")
     .upload(`${event.id}/${uniqueId()}.png`, new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }));
   expect(uploadError).not.toBeNull();
+});
+
+test("a co-host who can plan starts and changes the plan, but not the guests or the event", async ({ page, request }) => {
+  const { coHost, event, guestId } = await createEventWithCoHost("plan");
+  const PLAN_ONLY_ERROR = "You can change the plan but not the guests or the event. Ask the host to let you do more.";
+
+  await signIn(page, coHost);
+  await page.goto(`/dashboard/events/${event.id}`);
+  await expect(page.getByText("You can change the plan, but not the guests or the event.")).toBeVisible();
+  await waitForReact(page.getByRole("button", { name: "Start planning" }));
+  await page.getByRole("button", { name: "Start planning" }).click();
+  await page.waitForURL(`**/dashboard/events/${event.id}?tab=planning`);
+  await expect
+    .poll(async () => (await db.from("event_plans").select("hidden").eq("event_id", event.id).maybeSingle()).data)
+    .toEqual({ hidden: false });
+
+  // The guest list is to look at.
+  await page.goto(`/dashboard/events/${event.id}?tab=guests`);
+  await expect(page.getByText("Gail Guest")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Add guests" })).toHaveCount(0);
+
+  // The guests and the event aren't theirs to change, through the app's route either.
+  const { client, token } = await accessToken(coHost);
+  const calls: [string, unknown[]][] = [
+    ["events.setGuestRsvp", [event.id, guestId, "yes"]],
+    ["events.updateEventSettings", [event.id, { $form: { title: "Not theirs to name" } }]],
+    ["eventMessages.sendEventMessage", [event.id, { audience: "going", subject: "Hi", body: "Hello" }]],
+  ];
+  for (const [action, args] of calls) {
+    expect((await runAction(request, token, action, args)).error, action).toBe(PLAN_ONLY_ERROR);
+  }
+  const { data: guest } = await db.from("event_guests").select("rsvp_status").eq("id", guestId).single();
+  expect(guest?.rsvp_status).toBe("pending");
+
+  // A plan's board has pictures, so they can upload one to the event's folder.
+  const { error: uploadError } = await client.storage
+    .from("event-images")
+    .upload(`${event.id}/${uniqueId()}.png`, new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }));
+  expect(uploadError).toBeNull();
 });
 
 test("the owner makes a co-host the owner, and stays on as a co-host who can edit", async ({ page }) => {
@@ -267,10 +307,12 @@ test("a co-host who can manage guests changes them all, but not the event", asyn
     .single();
   if (changeError) throw changeError;
   expect((await runAction(request, token, "eventMessages.undoHeldEmail", [event.id, change.id])).error).toContain("not change the event");
+  // They can plan too, and a plan's board has pictures, so they can upload
+  // one to the event's folder. Putting it on the invitation still takes editing.
   const { error: uploadError } = await client.storage
     .from("event-images")
     .upload(`${event.id}/${uniqueId()}.png`, new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }));
-  expect(uploadError).not.toBeNull();
+  expect(uploadError).toBeNull();
 
   await signIn(page, coHost);
   await page.goto(`/dashboard/events/${event.id}?tab=guests`);

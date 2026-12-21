@@ -1,18 +1,26 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  EMAIL_NAME_FITS,
+  hostsGuestsSee,
+  MAX_PEOPLE_PER_NAME,
   MAX_SHOWN_HOSTS,
+  accountsOnLine,
+  emailName,
   hostedByPeople,
   hostedByText,
   joinedParts,
   keepOnlyHosts,
   linkChoices,
   linkKey,
+  linkKeys,
+  linkTargets,
   readShownHosts,
   shownHostsColumns,
   shownHostsProblem,
   startingShownHosts,
   withLink,
+  withLinks,
 } from "./shown-hosts.ts";
 
 const S = "11111111-1111-4111-8111-111111111111";
@@ -25,6 +33,11 @@ const HOSTS = [
   { userId: D, name: "Dana Reyes", publicId: DP },
 ];
 const LINDA = { publicId: L, name: "Linda Chen", path: `/u/linda-chen-${L}`, photoUrl: null };
+/** Tom's public id: Linda's husband, who doesn't host either. */
+const T = "m4n5p6q7r8";
+const TOM = { publicId: T, name: "Tom Chen", path: `/u/tom-chen-${T}`, photoUrl: "https://example.com/tom.jpg" };
+/** Profile paths as targets, for hostedByPeople. */
+const targets = (paths: [string, string][]) => new Map(paths.map(([key, path]) => [key, { name: key, path, photoUrl: null }]));
 
 test("names join with commas and an ampersand", () => {
   assert.equal(hostedByText([]), "");
@@ -103,7 +116,7 @@ test("an older app's save keeps the list while its text matches, and drops it on
 });
 
 test("the invitation links only accounts that asked for it and have a path", () => {
-  const paths = new Map([
+  const paths = targets([
     [D, "/u/dana-abcdefghjk"],
     [S, "/u/sandra-mnpqrstuvw"],
   ]);
@@ -138,7 +151,7 @@ test("a name links to someone who doesn't host, by their public id", () => {
     ]),
     [{ name: "The Hostess", profile: L }, { name: "Again" }, { name: "Bad" }, { user_id: D, name: "Dana", link: true }],
   );
-  assert.deepEqual(hostedByPeople([{ name: "The Hostess", profile: L }], new Map([[L, LINDA.path]])), [
+  assert.deepEqual(hostedByPeople([{ name: "The Hostess", profile: L }], linkTargets([], [LINDA])), [
     { name: "The Hostess", href: LINDA.path },
   ]);
 });
@@ -186,4 +199,113 @@ test("linking keeps a typed name, fills an empty one, and puts each account on t
   assert.deepEqual(withLink([{ user_id: D, name: "Dana", link: true }], 0, null), [{ user_id: D, name: "Dana", link: false }]);
   assert.deepEqual(withLink([{ name: "The Hostess", profile: L }], 0, null), [{ name: "The Hostess" }]);
   assert.equal(linkKey({ user_id: D, name: "Dana", link: false }), null);
+});
+
+// ── One name for several people ────────────────────────────
+
+test("one name can stand for several people, the first where older app builds read it", () => {
+  const grandparents = { user_id: S, name: "the soon-to-be grandparents", link: true, also: [{ profile: L }, { profile: T }] };
+  assert.deepEqual(readShownHosts([grandparents]), [grandparents]);
+  assert.deepEqual(linkKeys(grandparents), [S, L, T]);
+  assert.equal(linkKey(grandparents), S);
+  // A person on another name already, a repeat and junk drop out; the name stays.
+  assert.deepEqual(
+    readShownHosts([
+      { name: "Linda", profile: L },
+      { name: "the grandparents", profile: T, also: [{ profile: L }, { profile: T }, { user_id: "nope" }, { user_id: D }] },
+    ]),
+    [
+      { name: "Linda", profile: L },
+      { name: "the grandparents", profile: T, also: [{ user_id: D }] },
+    ],
+  );
+  const many = Array.from({ length: 10 }, (_, i) => ({ profile: `abcdefgh${"jkmnpqrstu"[i]}${"a"}` }));
+  assert.equal(readShownHosts([{ name: "Everyone", also: many }])![0].also!.length, MAX_PEOPLE_PER_NAME - 1);
+});
+
+test("linking a name to several people keeps their order and fills an empty name with theirs", () => {
+  const choices = linkChoices([{ name: "" }], 0, HOSTS, [LINDA, TOM]);
+  const [, dana, linda, tom] = choices;
+  assert.deepEqual(withLinks([{ name: "" }], 0, [linda, tom]), [{ name: "Linda Chen & Tom Chen", profile: L, also: [{ profile: T }] }]);
+  assert.deepEqual(withLinks([{ name: "the grandparents" }], 0, [tom, dana]), [
+    { name: "the grandparents", profile: T, also: [{ user_id: D }] },
+  ]);
+  // A host chosen here comes off the name they were on.
+  assert.deepEqual(
+    withLinks([{ name: "Dana & Linda", profile: L, also: [{ user_id: D }] }, { name: "Mom" }], 1, [dana]),
+    [{ name: "Dana & Linda", profile: L }, { user_id: D, name: "Mom", link: true }],
+  );
+  // Off: the hosts stay, unlinked, and the profiles go.
+  assert.deepEqual(withLinks([{ name: "the grandparents", profile: T, also: [{ user_id: D }] }], 0, []), [
+    { user_id: D, name: "the grandparents", link: false },
+  ]);
+  // Someone another name links to isn't offered again.
+  assert.deepEqual(
+    linkChoices([{ name: "a", profile: L, also: [{ user_id: D }] }, { name: "b" }], 1, HOSTS, [LINDA, TOM]).map((c) => c.key),
+    [S, T],
+  );
+});
+
+test("a name for several people links to the first and lists them all on the invitation", () => {
+  const line = [{ name: "the grandparents", profile: L, also: [{ profile: T }, { user_id: D }] }, { name: "Ben" }];
+  const linked = linkTargets([{ userId: D, name: "Dana Reyes", path: "/u/dana-reyes-h3j8w2rn5v" }], [LINDA, TOM]);
+  assert.deepEqual(hostedByPeople(line, linked), [
+    {
+      name: "the grandparents",
+      href: LINDA.path,
+      people: [
+        { name: "Linda Chen", href: LINDA.path, photoUrl: null },
+        { name: "Tom Chen", href: TOM.path, photoUrl: TOM.photoUrl },
+        { name: "Dana Reyes", href: "/u/dana-reyes-h3j8w2rn5v", photoUrl: null },
+      ],
+    },
+    { name: "Ben", href: null },
+  ]);
+  // Only one left who may be linked: a plain link to them.
+  assert.deepEqual(hostedByPeople(line, linkTargets([], [TOM])), [
+    { name: "the grandparents", href: TOM.path },
+    { name: "Ben", href: null },
+  ]);
+});
+
+test("someone in a group who stops hosting comes off it, and the rest stay linked", () => {
+  const line = [{ name: "the grandparents", user_id: D, link: true, also: [{ profile: L }] }];
+  assert.deepEqual(keepOnlyHosts(line, new Set([S]), new Set([L])), [{ name: "the grandparents", profile: L }]);
+  assert.deepEqual(keepOnlyHosts(line, new Set([S])), [{ name: "the grandparents" }]);
+  // A profile in a group whose account now hosts joins as a host.
+  assert.deepEqual(startingShownHosts({ hosts_shown: [{ name: "the aunts", profile: L, also: [{ profile: DP }] }] }, HOSTS, [LINDA]), [
+    { name: "the aunts", profile: L, also: [{ user_id: D }] },
+  ]);
+});
+
+test("the accounts on the line are the hosts guests see, linked or not", () => {
+  assert.equal(accountsOnLine(null), null);
+  assert.deepEqual(
+    accountsOnLine([
+      { name: "the grandparents", profile: L, also: [{ user_id: D }] },
+      { user_id: S, name: "Sandra", link: false },
+      { name: "Ben" },
+    ]),
+    new Set([D, S]),
+  );
+  assert.deepEqual(accountsOnLine([]), new Set());
+  // A line of typed names only: the owner is the host guests see.
+  assert.deepEqual(hostsGuestsSee({ owner_id: S, hosts_shown: [{ name: "Aunt Linda & Grandma Jo" }] }), new Set([S]));
+  assert.deepEqual(hostsGuestsSee({ owner_id: S, hosts_shown: [{ name: "Dana", user_id: D, link: false }] }), new Set([D]));
+  assert.equal(hostsGuestsSee({ owner_id: S, hosts_shown: null }), null);
+});
+
+test("emails come from the name the host picked, the line when it's short, or its first name", () => {
+  assert.equal(emailName({ email_name: "  The Chens  ", hosted_by: "Dana" }), "The Chens");
+  assert.equal(emailName({ hosted_by: "Dana & Ben" }), "Dana & Ben");
+  const long = "the soon-to-be grandparents & Maya and Sam";
+  assert.ok(long.length > EMAIL_NAME_FITS);
+  assert.equal(
+    emailName({ hosted_by: long, hosts_shown: [{ name: "the soon-to-be grandparents" }, { name: "Maya and Sam" }] }),
+    "The soon-to-be grandparents",
+  );
+  // An event from before the list keeps its whole line.
+  assert.equal(emailName({ hosted_by: long, hosts_shown: null }), "The soon-to-be grandparents & Maya and Sam");
+  assert.equal(emailName({ email_name: "the Chens" }), "the Chens");
+  assert.equal(emailName({ email_name: " ", hosted_by: null }), null);
 });

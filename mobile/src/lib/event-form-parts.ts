@@ -33,7 +33,7 @@ export const EVENT_FORM_PARTS: Record<EventFormPart, { title: string; fields?: E
   when: { title: "Date and time", fields: ["eventDate", "startTime", "endTime", "timeZone"] },
   where: { title: "Place", fields: ["locationName", "locationAddress", "locationPlaceId"] },
   video: { title: "Video link", fields: ["videoUrl"] },
-  hosts: { title: "Hosted by", fields: ["hostedBy", "hostsShown"] },
+  hosts: { title: "Hosted by", fields: ["hostedBy", "hostsShown", "emailName"] },
   message: { title: "Message on the invitation", fields: ["message"] },
   replyBy: { title: "RSVP deadline", fields: ["rsvpBy"] },
   guestLimit: { title: "Event guest limit", fields: ["capacity"] },

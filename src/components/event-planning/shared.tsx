@@ -71,12 +71,12 @@ export interface PlanContextValue {
   ready: ReadyPlanContext | null;
   /** The place the invitation shows now. */
   eventPlace: { name: string | null; address: string | null };
-  /** Puts a place on the invitation. The page then asks whether to tell guests. */
-  putPlaceOnInvitation: (venue: VenueOption) => void;
+  /** Puts a place on the invitation. The page then asks whether to tell guests. Null for a host who can plan but not edit the event. */
+  putPlaceOnInvitation: ((venue: VenueOption) => void) | null;
   /** The scene the invitation has now. */
   sceneInUse: string | null;
-  /** Puts a scene on the invitation. */
-  applyScene: (scene: string) => void;
+  /** Puts a scene on the invitation. Null for a host who can plan but not edit the event. */
+  applyScene: ((scene: string) => void) | null;
   /** Uploads a picture for the board and answers with its address. */
   uploadPicture: (file: File) => Promise<PhotoUploadResult>;
 }

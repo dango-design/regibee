@@ -13,7 +13,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Alert, AppState } from "react-native";
 
 import { eventDesign } from "@shared/event-design";
-import { canEditEvent, pageRole } from "@shared/event-host-roles";
+import { canPlan, pageRole } from "@shared/event-host-roles";
 import {
   guestKey,
   headcount,
@@ -132,7 +132,8 @@ export function PlanProvider({ data, children }: { data: EventPageData; children
   const fromServer = page.plan;
   const { event } = data;
   const { run } = useRunEventAction();
-  const canEdit = canEditEvent(pageRole(data)) && !event.cancelled_at;
+  // A co-host who can plan changes the plan, not only one who can edit the event.
+  const canEdit = canPlan(pageRole(data)) && !event.cancelled_at;
   const [stored, setStored] = useState(fromServer);
   const [filter, setFilter] = useState<ListFilter>("all");
   const [status, setStatus] = useState<PlanContextValue["status"]>("idle");

@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Crown, Eye, Link2, Loader2, LogOut, Pencil, Send, UserMinus, UserPlus, Users, X } from "lucide-react";
+import { Check, ClipboardList, Crown, Eye, Link2, Loader2, LogOut, Pencil, Send, UserMinus, UserPlus, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -65,9 +65,16 @@ export interface EventCoHostsProps {
   /** What the invitation email says, for its preview. Without it, there's no preview. */
   emailAbout?: EventEmailAbout;
   actions?: Partial<CoHostActions>;
+  /**
+   * The hosts on the invitation's "Hosted by" line, by user id
+   * (accountsOnLine in src/lib/shown-hosts.ts). Each says "On the invitation",
+   * so it's clear that the others manage the event without guests seeing
+   * them as hosts. Null for an event from before the line was a list.
+   */
+  onInvitation?: ReadonlySet<string> | null;
 }
 
-const ROLE_ICONS = { view: Eye, add_guests: UserPlus, manage_guests: Users, edit: Pencil } satisfies Record<CoHostRole, unknown>;
+const ROLE_ICONS = { view: Eye, plan: ClipboardList, add_guests: UserPlus, manage_guests: Users, edit: Pencil } satisfies Record<CoHostRole, unknown>;
 
 /** A host's role, for a server from before roles, where every co-host could edit. */
 function roleOf(host: { isOwner: boolean; role?: EventHostRole }): EventHostRole {
@@ -83,7 +90,7 @@ function roleOf(host: { isOwner: boolean; role?: EventHostRole }): EventHostRole
  * since it's done once or twice per event. A co-host who can't edit sees the
  * hosts and can leave.
  */
-export function EventCoHosts({ eventId, hosts, invites, viewerId, emailAbout, actions: overrides }: EventCoHostsProps) {
+export function EventCoHosts({ eventId, hosts, invites, viewerId, emailAbout, actions: overrides, onInvitation = null }: EventCoHostsProps) {
   const router = useRouter();
   const actions = { ...DEFAULT_ACTIONS, ...overrides };
   const [email, setEmail] = useState("");
@@ -228,6 +235,11 @@ export function EventCoHosts({ eventId, hosts, invites, viewerId, emailAbout, ac
                   {host.name}
                   {isViewer ? " (you)" : ""}
                   <span className="text-tertiary"> · {host.isOwner ? "Owner" : coHostRoleLabel(readCoHostRole(host.role))}</span>
+                  {onInvitation?.has(host.userId) && (
+                    <span className="ml-2 inline-block rounded-full bg-brand-primary px-2 py-0.5 align-middle text-xs font-medium text-brand-secondary">
+                      On the invitation
+                    </span>
+                  )}
                 </span>
                 <RowActionsMenu
                   label={`More actions for ${isViewer ? "you" : host.name}`}

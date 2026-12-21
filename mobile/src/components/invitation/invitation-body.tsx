@@ -33,6 +33,7 @@ import { RsvpForm, SaveTheDateCard } from "@/components/invitation/rsvp-form";
 import { ExchangeSection, GroupGiftsSection, SecretSantaCard, SignupSection, WishListsSection } from "@/components/invitation/sections";
 import { PartOutline } from "@/components/invitation/part-outline";
 import { AccentProvider } from "@/components/invitation/accent";
+import { HostedByGroups } from "@/components/invitation/hosted-by-group";
 import { confettiColors, OpeningProvider, ReplyEffectProvider } from "@/components/invitation/motion";
 import { PagePicture } from "@/components/invitation/scene";
 import { SectionGroup, SectionSurfaceProvider } from "@/components/invitation/section-surface";
@@ -182,26 +183,28 @@ export function InvitationBody({
   return (
     // The accent reaches buttons inside the sections, like the RSVP form's (accent.tsx).
     <AccentProvider value={accentColor(design)}>
-      <OpeningProvider
-        key={preview ?? undefined}
-        opening={playedOpening(design, page.event.header_pattern, page.event.image_url)}
-        slug={preview === null ? page.slug : null}
-      >
-        <InvitationHero page={page} colors={colors} top={top} />
-      </OpeningProvider>
-      {notice}
-      <InvitationTitle page={page} colors={colors} top={top} />
-      {/* The sections in the host's order. Each shows only when it has something.
-          On a background, the sections take the host's layout, opacity and
-          border (section-surface.tsx). */}
-      <PartOutline part="sections" offset={8}>
-        <SectionSurfaceProvider design={design} imageUrl={page.event.image_url} gap={spacing.xl} onLayout={onSectionsLayout}>
-          {design.sections.map((id) => (
-            <Fragment key={id}>{sections[id]}</Fragment>
-          ))}
-          <GroupGiftsSection gifts={page.groupGifts} slug={page.slug} guestToken={page.guestToken} />
-        </SectionSurfaceProvider>
-      </PartOutline>
+      <HostedByGroups>
+        <OpeningProvider
+          key={preview ?? undefined}
+          opening={playedOpening(design, page.event.header_pattern, page.event.image_url)}
+          slug={preview === null ? page.slug : null}
+        >
+          <InvitationHero page={page} colors={colors} top={top} />
+        </OpeningProvider>
+        {notice}
+        <InvitationTitle page={page} colors={colors} top={top} />
+        {/* The sections in the host's order. Each shows only when it has something.
+            On a background, the sections take the host's layout, opacity and
+            border (section-surface.tsx). */}
+        <PartOutline part="sections" offset={8}>
+          <SectionSurfaceProvider design={design} imageUrl={page.event.image_url} gap={spacing.xl} onLayout={onSectionsLayout}>
+            {design.sections.map((id) => (
+              <Fragment key={id}>{sections[id]}</Fragment>
+            ))}
+            <GroupGiftsSection gifts={page.groupGifts} slug={page.slug} guestToken={page.guestToken} />
+          </SectionSurfaceProvider>
+        </PartOutline>
+      </HostedByGroups>
     </AccentProvider>
   );
 }

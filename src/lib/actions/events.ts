@@ -174,7 +174,7 @@ import type { PhotoAsk } from "@/lib/photo-ask";
 import { photoAskFor } from "@/lib/photo-ask-server";
 import { DEFAULT_LIST_VISIBILITY } from "@/lib/list-access";
 import { insertRegistry } from "@/lib/registry-create";
-import { keepOnlyHosts, linkedProfiles, readShownHosts, shownHostsColumns, type ShownHost } from "@/lib/shown-hosts";
+import { emailName, keepOnlyHosts, linkedProfiles, peopleOf, readShownHosts, shownHostsColumns, withPeople, type ShownHost } from "@/lib/shown-hosts";
 import { DATE_PATTERN, olderBuildGroups, readEventForm, readEventSettings, text } from "@/lib/event-form-data";
 import {
   NOT_YOUR_GUEST_ERROR,
@@ -2006,8 +2006,10 @@ export async function combineGuests(eventId: string, guestIds: string[]): Promis
   return { error: null, guestId: picked[0].id };
 }
 
+/** The name these emails come from (emailName in src/lib/shown-hosts.ts), or the sender's own. */
 async function hostNameFor(event: EventDetails, userId: string): Promise<string> {
-  if (event.hosted_by) return event.hosted_by;
+  const named = emailName(event);
+  if (named) return named;
   const { data: profile } = await supabaseAdmin.from("profiles").select("full_name").eq("id", userId).single();
   return profile?.full_name?.trim() || "Your host";
 }
@@ -3308,11 +3310,21 @@ export async function copyGuestsFromEvent(
   return { error: null, added: toAdd.length, alreadyListed: source.length - toAdd.length };
 }
 
-/** The "Hosted by" line without the co-hosts who aren't coming along. Names with no account stay. */
+/**
+ * The "Hosted by" line without the co-hosts who aren't coming along. A name
+ * that was only theirs goes, and a name they shared with others stays with
+ * the others. Names with no account stay.
+ */
 function hostsLineFor(old: EventDetails, ownerId: string) {
   const shown = readShownHosts(old.hosts_shown);
   if (!shown) return { hosted_by: old.hosted_by, hosts_shown: null };
-  return shownHostsColumns(shown.filter((h) => !h.user_id || h.user_id === ownerId), null, null);
+  const line = shown.flatMap((h): ShownHost[] => {
+    const people = peopleOf(h);
+    const kept = people.filter((p) => !p.user_id || p.user_id === ownerId);
+    if (kept.length === people.length) return [h];
+    return kept.length === 0 ? [] : [withPeople(h.name, kept, h.link !== false)];
+  });
+  return shownHostsColumns(line, null, null);
 }
 
 /** Counts a list made along with an event, or from one. These start with the default access. */
@@ -3399,6 +3411,8 @@ async function copyEvent(
       title: old.title,
       // Someone on it who doesn't host the copy shows by name, with no link (src/lib/shown-hosts.ts).
       ...(bring.has("co_hosts") ? { hosted_by: old.hosted_by, hosts_shown: old.hosts_shown ?? null } : hostsLineFor(old, ownerId)),
+      // The name emails come from goes with the line, unless it named co-hosts who aren't coming along.
+      email_name: bring.has("co_hosts") ? (old.email_name ?? null) : null,
       event_date: firstSlot ? null : newDate,
       start_time: old.start_time,
       end_time: old.end_time,

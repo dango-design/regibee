@@ -23,7 +23,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { addressViewers, addressViewersText, joinMode, joinModeText, videoHost } from "@/lib/event-rsvp-rules";
 import { eventTypeLabel, formatEventDate, formatEventTime, type EventDetails } from "@/lib/events";
 import type { EventFormHost } from "@/lib/events-page-types";
-import type { LinkablePerson } from "@/lib/shown-hosts";
+import { emailName, type LinkablePerson } from "@/lib/shown-hosts";
 
 export type DetailsEvent = Pick<
   EventDetails,
@@ -31,6 +31,7 @@ export type DetailsEvent = Pick<
   | "title"
   | "hosted_by"
   | "hosts_shown"
+  | "email_name"
   | "event_date"
   | "start_time"
   | "end_time"
@@ -63,6 +64,7 @@ export function EventDetailsCard({
 }) {
   const { canEdit, shown } = useEventSettings();
   const event = shown(saved);
+  const fromName = emailName(event);
   const time = formatEventTime(event);
   const when = event.event_date ? `${formatEventDate(event.event_date)}${time ? ` · ${time}` : ""}` : null;
   const addressText = addressViewersText(addressViewers(event));
@@ -130,6 +132,13 @@ export function EventDetailsCard({
                 `Hosted by ${event.hosted_by}`
               ) : (
                 <span className="text-tertiary">No &quot;Hosted by&quot; line</span>
+              )}
+              {/* Shortened or picked, the name on emails says so: guests see it in their inbox. */}
+              {fromName && fromName !== event.hosted_by && (
+                <>
+                  <br />
+                  <span className="text-tertiary">Emails come from {fromName}</span>
+                </>
               )}
             </Detail>
           )}

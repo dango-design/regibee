@@ -38,15 +38,18 @@ import { confettiColors, MovingIcon, OpeningCover, OpeningLine, OpeningPuff, Sno
 import { PartOutline } from "./part-outline";
 import type { PanelColors } from "./colors";
 import { ON_PHOTO, sceneInk, SceneWash, SHADOW_ROOM } from "./scene";
+import { useOpenHostedByGroup } from "./hosted-by-group";
 import { openInvitationLink } from "./sections";
 import { useSectionBox } from "./section-surface";
 
 /**
  * "Hosted by" and the names, each host who asked for it linked to their
- * profile (src/lib/shown-hosts.ts). Without links, the saved text. The
+ * profile (src/lib/shown-hosts.ts). A name for several people opens a sheet
+ * of them (hosted-by-group.tsx). Without links, the saved text. The
  * names sit in the line's own text, so they wrap with it.
  */
 function HostedByText({ event }: { event: InvitationEvent }) {
+  const openGroup = useOpenHostedByGroup();
   const people = event.hosted_by_people;
   if (!people?.length) return <>Hosted by {event.hosted_by}</>;
   return (
@@ -61,7 +64,9 @@ function HostedByText({ event }: { event: InvitationEvent }) {
             accessibilityRole="link"
             onPress={() => {
               haptic();
-              openInvitationLink(part.href!);
+              // A name for several people opens a sheet of them; without one, the first one's profile.
+              if (openGroup && part.people && part.people.length > 1) openGroup(part.name, part.people);
+              else openInvitationLink(part.href!);
             }}
             style={{ textDecorationLine: "underline" }}
           >

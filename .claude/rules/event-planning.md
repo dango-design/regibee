@@ -27,7 +27,7 @@ paths:
 
 - Hosts plan the party on the event's Planning tab: a summary, to-dos, supplies with rental quotes, games and activities, the day's schedule and costs. The places they're considering and the theme, with its board of pictures and links, open from the Summary, since each is decided once. The day-of sheet opens from the Schedule, which also shows the day on a map (`OPENS_FROM`). The rules and their tests are in `src/lib/event-planning.ts`, which has no imports. The tab is `EventPlanningPanel` (`src/components/event-planning-panel.tsx`), with a file per part in `src/components/event-planning`. `EventPlanning` (`src/components/event-planning.tsx`) puts it on the real page.
 - Only hosts ever see a plan, and guests see none of it: not the theme, the schedule or the costs. Only the host's page loader reads it (`buildEventPage`, through `getSavedPlan` and `loadEventPlan` in `src/lib/event-planning-server.ts`). A loader for guests must never read `event_plans` or `event_plan_rows`. Showing the theme or the schedule on the invitation would be a new choice for hosts, off until they turn it on.
-- Every host sees the tab. Changing the plan takes a host who can edit the event, like the sign-up sheet, which a plan can add rows to (`requireHost` in `src/lib/actions/event-planning.ts`, checked by `src/lib/event-host-roles.test.ts`). Anyone else, and the support team, gets the parts with nothing to click (`ReadOnly`). The row of parts and the Summary's links to them stay live. The Summary shuts off the rest itself, with `canEdit`.
+- Every host sees the tab. Changing the plan takes a host who can plan: every co-host role but "Can view" (`canPlan`, `requireHost` in `src/lib/actions/event-planning.ts`, checked by `src/lib/event-host-roles.test.ts`). That includes the sign-up rows a plan adds and starting a plan. Putting the plan's place or scene on the invitation changes the event, so it takes a host who can edit: for anyone else the tab has no "Put it on the invitation", "Use on the invitation" or "Use it on the invitation too" (`putPlaceOnInvitation` and `applyScene` are null). A view-only co-host, and the support team, gets the parts with nothing to click (`ReadOnly`). The row of parts and the Summary's links to them stay live. The Summary shuts off the rest itself, with `canEdit`.
 - The tab shows once a host starts a plan, with "Start planning" on the Overview (`PlanStarter`) or the "Planning tab" switch on Settings (`PlanningRow` in `src/components/event-settings-panel.tsx`). Both call `showPlanningTab`. An event with a ready-made plan has a card for it on its Overview in place of "Start planning" (`ReadyPlanCard`), until the day has passed. The phone app has the same three (see "The phone app").
 - Turning the switch off hides the tab from every host and keeps the whole plan (`event_plans.hidden`, `20261219222544_event_plan_hidden.sql`). Rows it put on the sign-up sheet stay there, and guests can still sign up. While it's hidden, the page gets no plan (`planHidden` in its place), and the Overview offers neither "Start planning" nor the ready-made plan's card. Turning it on brings the same plan back.
 - The Summary opens with the countdown over the theme's picture (`Hero`): the invitation scene named like the theme (`sceneForTheme`), or the scene the invitation has. Below it are the place, the guests, the theme and the costs. Notes are folded to their titles.
@@ -78,7 +78,7 @@ paths:
 - What a thing looks like goes by the words in its name (`lookOf`), so nothing about it is saved. A supply with a plain box waits behind "Show more" in the list.
 - A supply that's removed comes off the map, and a time that's removed takes its stops with it (`tidyMap`, on every change and on reading).
 - A drag is drawn from the page's own state and is one change when it's let go, so it's one save and one Undo. Undo puts back only the rows that change touched (`undoMap`), so another host's changes stay.
-- A host who can't edit gets the map as a picture, and can still go through the times. So the Schedule and the map sit outside `ReadOnly` in the panel, and shut off the rest themselves.
+- A host who can't plan gets the map as a picture, and can still go through the times. So the Schedule and the map sit outside `ReadOnly` in the panel, and shut off the rest themselves.
 
 ## The day-of sheet
 
@@ -90,7 +90,7 @@ paths:
 - The maps start a page of their own, so the rest still fits on one. The same moves are in the text that's copied.
 - Supplies still to get that nobody has aren't on it. A line above the sheet, which doesn't print, says how many.
 - The place is the invitation's, since guests go there. The plan's picked place shows only while the invitation has none.
-- A note is picked with a chip above the sheet and saved on the note (`onSheet`), off until a host turns it on. A host who can't edit prints the notes the others picked. The support team sees the sheet with Print and Copy shut off (`canShare`).
+- A note is picked with a chip above the sheet and saved on the note (`onSheet`), off until a host turns it on. A host who can't plan prints the notes the others picked. The support team sees the sheet with Print and Copy shut off (`canShare`).
 - Printing hides the rest of the page with a `<style>` that's there only while the sheet is open (`PRINT_ONLY_THE_SHEET`). Its sizes are in `em`, and a long sheet prints in smaller type (`isFull`). A shower with 15 times, every supply handed out and every note picked fits one page, on Letter and A4. 30 times with all of that takes two.
 
 ## The ready-made plan
@@ -142,7 +142,7 @@ paths:
 - When a row stops asking, or is removed, its sign-up row goes too, and guests who had signed up get the same email as a removal on the Sign-ups tab (`tellSignupsRemoved` in `src/lib/signup-removals-server.ts`). So the tab asks first and says who gets an email (`signupGoes`).
 - Picking a place only changes the plan: its supplies count as covered. It goes on the invitation when a host clicks "Put it on the invitation", which saves through the page's settings (`EventSettingsProvider`), so the page then asks whether to tell guests. Don't change the event's place from the plan any other way.
 - The theme offers an invitation scene whose name shares a word with the theme's (`sceneForTheme` in `src/lib/event-plan-scene.ts`). "Use on the invitation" changes only the scene (`putSceneOnInvitation`, `withScene`), and guests see it at once.
-- Board pictures upload like an invitation's picture, to the event's own folder in the `event-images` bucket (`uploadEventImage`), so only a host who can edit can add one. The board shows no picture from anywhere else, and removing one deletes its file.
+- Board pictures upload like an invitation's picture, to the event's own folder in the `event-images` bucket (`uploadEventImage`), so only a host who can plan can add one (`can_manage_event`). The board shows no picture from anywhere else, and removing one deletes its file.
 - "Plan it again" doesn't copy the plan yet.
 
 ## The phone app
@@ -151,7 +151,7 @@ paths:
 - The places, the theme's board, rental quotes and the map are only on the website for now. The Summary shows the place and the theme once they're picked, with nothing to tap.
 - A row opens where it is, and a choice opens the app's sheet. The ready-made plan's choices are on one screen (`ready-setup.tsx`), built from the kind's `fields`, with no pictures or timeline.
 - The day-of sheet goes out through the phone's share sheet as text (`daySheetText`), with no money and no link, as on the website.
-- "Start planning" and the ready-made plan's card are on the app's Overview (`plan-starter.tsx`), and the "Planning tab" switch on its Settings. Both show only when the server sends `plan`, so an older server and the app's demo have neither.
+- "Start planning" and the ready-made plan's card are on the app's Overview (`plan-starter.tsx`), and the "Planning tab" switch on its Settings. As on the website, a host who can plan changes the plan and starts one (`canPlan` in `PlanProvider` and on the event screen), and the switch takes a host who can edit. Both show only when the server sends `plan`, so an older server and the app's demo have neither.
 - A change to a part on the website needs a look at the same part in the app.
 
 ## The demo

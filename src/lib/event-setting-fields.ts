@@ -13,6 +13,7 @@ export const SETTING_COLUMNS = {
   title: ["title"],
   hostedBy: ["hosted_by"],
   hostsShown: [],
+  emailName: ["email_name"],
   eventDate: ["event_date"],
   startTime: ["start_time"],
   endTime: ["end_time"],

@@ -49,6 +49,7 @@ import {
 import { getGroupForOwner, getGroupMembers, listGroupEvents, listGroupRegistries, listGroupsForOwner } from "@/lib/groups-server";
 import { listFollowedAccounts, mutualFollowIds, type FollowedAccount } from "@/lib/follows";
 import { displayName, profilePath } from "@/lib/profile-link";
+import { profilePhotoUrl } from "@/lib/profile-photos";
 import { showEmailTo } from "@/lib/guest-emails";
 import { guestFollowsFor } from "@/lib/guest-follows";
 import { accountsToCheck, guestHistories } from "@/lib/guest-history";
@@ -474,15 +475,26 @@ async function formHosts(event: EventDetails | null, viewerId: string): Promise<
       isYou: h.userId === viewerId,
       path: h.path,
       publicId: h.publicId,
+      photoUrl: h.photoUrl ?? null,
     }));
   }
   const { data: profile } = await supabaseAdmin
     .from("profiles")
-    .select("public_id, full_name")
+    .select("public_id, full_name, avatar_url")
     .eq("id", viewerId)
     .maybeSingle();
   if (!profile) return [];
-  return [{ userId: viewerId, name: displayName(profile), isOwner: true, isYou: true, path: profilePath(profile), publicId: profile.public_id }];
+  return [
+    {
+      userId: viewerId,
+      name: displayName(profile),
+      isOwner: true,
+      isYou: true,
+      path: profilePath(profile),
+      publicId: profile.public_id,
+      photoUrl: profilePhotoUrl(profile),
+    },
+  ];
 }
 
 /**
