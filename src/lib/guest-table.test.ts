@@ -7,6 +7,7 @@ import {
   familySharedFacts,
   gridSends,
   guestCounts,
+  notSentGuests,
   guestProgress,
   guestTodos,
   lastSent,
@@ -474,43 +475,59 @@ test("the emails view shows someone reached through family how the family's emai
   assert.deepEqual(familySendCell({ ...send, results: { Tully: "sent" } }, tully, everyone), { cell: "sent", via: null });
 });
 
-/** The other replies with plain spaces, since each count's words are joined with non-breaking ones. */
-const plain = (text: string | null) => text?.replaceAll("\u00a0", " ") ?? null;
-
 const counts = { attending: 70, maybeHeadcount: 5, no: 3, pending: 38, waitlist: 0, invited: 116, guests: 116 };
 
 test("guestCounts splits going into adults and children, apart from the other replies and invitations", () => {
-  const result = guestCounts({ summary: counts, kidsComing: 15, countsKids: true, spotsLeft: null });
-  assert.deepEqual({ ...result, otherReplies: plain(result.otherReplies) }, {
+  assert.deepEqual(guestCounts({ summary: counts, kidsComing: 15, countsKids: true, spotsLeft: null, notSent: 0 }), {
     going: 70,
     split: "55 adults, 15 children",
     full: false,
-    otherReplies: "5 maybe · 3 can't go · 38 no reply",
-    invitations: "All 116 sent",
+    replies: [
+      { count: 5, label: "maybe" },
+      { count: 3, label: "can't go" },
+      { count: 38, label: "no reply" },
+    ],
+    invitations: { sent: 116, total: 116, note: "All sent" },
   });
-  // A line can break between counts, never inside one.
-  assert.equal(result.otherReplies, "5\u00a0maybe · 3\u00a0can't\u00a0go · 38\u00a0no\u00a0reply");
 });
 
 test("guestCounts leaves out the split when no child is coming or children aren't counted", () => {
-  assert.equal(guestCounts({ summary: counts, kidsComing: 0, countsKids: true, spotsLeft: null }).split, null);
-  assert.equal(guestCounts({ summary: counts, kidsComing: 15, countsKids: false, spotsLeft: null }).split, null);
+  assert.equal(guestCounts({ summary: counts, kidsComing: 0, countsKids: true, spotsLeft: null, notSent: 0 }).split, null);
+  assert.equal(guestCounts({ summary: counts, kidsComing: 15, countsKids: false, spotsLeft: null, notSent: 0 }).split, null);
   assert.equal(
-    guestCounts({ summary: { ...counts, attending: 2 }, kidsComing: 1, countsKids: true, spotsLeft: null }).split,
+    guestCounts({ summary: { ...counts, attending: 2 }, kidsComing: 1, countsKids: true, spotsLeft: null, notSent: 0 }).split,
     "1 adult, 1 child",
   );
 });
 
 test("guestCounts drops zeros from the other replies and puts the waitlist first", () => {
   const some = { ...counts, maybeHeadcount: 0, no: 0, waitlist: 4 };
-  assert.equal(plain(guestCounts({ summary: some, kidsComing: 0, countsKids: false, spotsLeft: 0 }).otherReplies), "4 waiting · 38 no reply");
-  assert.equal(guestCounts({ summary: some, kidsComing: 0, countsKids: false, spotsLeft: 0 }).full, true);
+  assert.deepEqual(guestCounts({ summary: some, kidsComing: 0, countsKids: false, spotsLeft: 0, notSent: 0 }).replies, [
+    { count: 4, label: "waiting" },
+    { count: 38, label: "no reply" },
+  ]);
+  assert.equal(guestCounts({ summary: some, kidsComing: 0, countsKids: false, spotsLeft: 0, notSent: 0 }).full, true);
   const allGoing = { ...counts, maybeHeadcount: 0, no: 0, pending: 0 };
-  assert.equal(guestCounts({ summary: allGoing, kidsComing: 0, countsKids: false, spotsLeft: null }).otherReplies, null);
+  assert.deepEqual(guestCounts({ summary: allGoing, kidsComing: 0, countsKids: false, spotsLeft: null, notSent: 0 }).replies, []);
+});
+
+test("notSentGuests leaves out guests who answered, were invited another way or were added by a guest", () => {
+  const list = [
+    guest({ name: "Waiting" }),
+    guest({ name: "Emailed", invited_at: nov24 }),
+    guest({ name: "Answered", rsvp_status: "yes" }),
+    guest({ name: "InPerson", invite_method: "in_person" }),
+    guest({ name: "Brought", added_by_guest: true }),
+  ];
+  assert.deepEqual(notSentGuests(list).map((g) => g.name), ["Waiting"]);
 });
 
 test("guestCounts says how many invitations went out", () => {
-  assert.equal(guestCounts({ summary: { ...counts, invited: 98 }, kidsComing: 0, countsKids: false, spotsLeft: null }).invitations, "98 of 116 sent");
+  assert.deepEqual(guestCounts({ summary: counts, kidsComing: 0, countsKids: false, spotsLeft: null, notSent: 18 }).invitations, {
+    sent: 98,
+    total: 116,
+    note: "18 not sent yet",
+  });
   const empty = { attending: 0, maybeHeadcount: 0, no: 0, pending: 0, waitlist: 0, invited: 0, guests: 0 };
-  assert.equal(guestCounts({ summary: empty, kidsComing: 0, countsKids: false, spotsLeft: null }).invitations, null);
+  assert.equal(guestCounts({ summary: empty, kidsComing: 0, countsKids: false, spotsLeft: null, notSent: 0 }).invitations, null);
 });
