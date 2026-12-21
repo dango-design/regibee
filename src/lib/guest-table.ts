@@ -347,7 +347,14 @@ export function peopleText(guest: TableGuest, invited: number, askKids: boolean)
 
 // ── The counts above the list ────────────────────────────────
 
-/** The counts at the top of the Guests tab, in three groups. */
+/** One count in the "Other replies" group, like 5 maybe. */
+export interface ReplyCount {
+  count: number;
+  /** "maybe", "can't go", "no reply" or "waiting". */
+  label: string;
+}
+
+/** The counts at the top of the Guests tab, in three groups side by side. */
 export interface GuestCounts {
   /** People coming, children included. */
   going: number;
@@ -355,10 +362,13 @@ export interface GuestCounts {
   split: string | null;
   /** True when the guest limit is reached. */
   full: boolean;
-  /** "5 maybe · 3 can't go · 38 no reply", leaving out the zeros. Null when every guest is going. */
-  otherReplies: string | null;
-  /** "All 116 sent" or "98 of 116 sent". Null with no guests, when the page shows no counts. */
-  invitations: string | null;
+  /** Waiting, maybe, can't go and no reply, leaving out the zeros. Empty when every guest is going. */
+  replies: ReplyCount[];
+  /**
+   * How many guests have the invitation, out of all of them: everyone but the
+   * guests "Not sent" lists (notSentGuests). Null with no guests, when the page shows no counts.
+   */
+  invitations: { sent: number; total: number; note: string } | null;
 }
 
 /**
@@ -373,32 +383,34 @@ export function guestCounts(input: {
   /** The event counts children: it asks, or the host marked some guests as children. */
   countsKids: boolean;
   spotsLeft: number | null;
+  /** Guests with no invitation yet, as notSentGuests counts them, so this matches the "Not sent" filter. */
+  notSent: number;
 }): GuestCounts {
-  const { summary, kidsComing, countsKids, spotsLeft } = input;
+  const { summary, kidsComing, countsKids, spotsLeft, notSent } = input;
   const adults = summary.attending - kidsComing;
   const split =
     countsKids && kidsComing > 0
       ? `${adults} ${adults === 1 ? "adult" : "adults"}, ${kidsComing} ${kidsComing === 1 ? "child" : "children"}`
       : null;
-  const replies = [
-    summary.waitlist > 0 ? `${summary.waitlist} waiting` : null,
-    summary.maybeHeadcount > 0 ? `${summary.maybeHeadcount} maybe` : null,
-    summary.no > 0 ? `${summary.no} can't go` : null,
-    summary.pending > 0 ? `${summary.pending} no reply` : null,
-  ].filter((reply): reply is string => reply !== null);
-  const invitations =
-    summary.guests === 0
-      ? null
-      : summary.invited === summary.guests
-        ? `All ${summary.guests} sent`
-        : `${summary.invited} of ${summary.guests} sent`;
+  const replies: ReplyCount[] = [
+    { count: summary.waitlist, label: "waiting" },
+    { count: summary.maybeHeadcount, label: "maybe" },
+    { count: summary.no, label: "can't go" },
+    { count: summary.pending, label: "no reply" },
+  ].filter((reply) => reply.count > 0);
   return {
     going: summary.attending,
     split,
     full: spotsLeft === 0,
-    // Each count keeps its words together ("38 no reply"), so a narrow screen only breaks between counts.
-    otherReplies: replies.length > 0 ? replies.map((reply) => reply.replaceAll(" ", "\u00a0")).join(" · ") : null,
-    invitations,
+    replies,
+    invitations:
+      summary.guests === 0
+        ? null
+        : {
+            sent: Math.max(summary.guests - notSent, 0),
+            total: summary.guests,
+            note: notSent <= 0 ? "All sent" : `${notSent} not sent yet`,
+          },
   };
 }
 
@@ -427,10 +439,18 @@ export interface GuestTodos<G> {
   offline: G[];
 }
 
+/**
+ * Guests who still need the invitation: no reply, never sent it, not invited
+ * in person or by mail, and not added by a guest. A guest who answered has it.
+ */
+export function notSentGuests<G extends TableGuest>(guests: readonly G[]): G[] {
+  return guests.filter((g) => g.rsvp_status === "pending" && !g.invited_at && !method(g) && !g.added_by_guest);
+}
+
 export function guestTodos<G extends TableGuest>(guests: readonly G[], event: NudgeEvent, now: number = Date.now()): GuestTodos<G> {
   const pending = guests.filter((g) => g.rsvp_status === "pending");
   const isBounced = (g: G) => Boolean(g.email_stopped) || (Boolean(g.invited_at) && seenState(g) === "bounced");
-  const notSent = pending.filter((g) => !g.invited_at && !method(g) && !g.added_by_guest);
+  const notSent = notSentGuests(pending);
   const ownAddress = (g: G) => canEmail(g) && !g.email_stopped;
   // A guest with no address of their own, like a kid, is reached through
   // their family's addresses (familyEmails in src/lib/event-updates.ts).

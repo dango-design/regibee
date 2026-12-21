@@ -6,7 +6,7 @@
 // running the same server actions.
 
 import { router } from "expo-router";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Alert, Pressable, Share, StyleSheet, View } from "react-native";
 
 import { canAddGuests, canChangeGuest, canManageGuests, pageRole } from "@shared/event-host-roles";
@@ -49,6 +49,7 @@ import {
   familySeenState,
   gridSends,
   guestCounts,
+  notSentGuests,
   guestTodos,
   matchesSearch,
   nextSort,
@@ -94,16 +95,14 @@ function csvCell(value: string | number | null) {
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-/** One labelled line under the number going, like "Other replies  5 maybe · 3 can't go". */
-function CountsRow({ label, value }: { label: string; value: string }) {
+/** One of the three groups of counts at the top, with its label above it. */
+function CountsGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <View style={{ flexDirection: "row", gap: spacing.md }}>
-      <Text variant="footnote" tone="tertiary" style={{ width: 96 }}>
+    <View style={{ gap: 2 }}>
+      <Text variant="caption" tone="tertiary">
         {label}
       </Text>
-      <Text variant="footnote" tone="secondary" style={{ flex: 1 }}>
-        {value}
-      </Text>
+      {children}
     </View>
   );
 }
@@ -277,6 +276,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
     kidsComing,
     countsKids: Boolean(event.ask_kids) || guests.some((g) => g.is_kid),
     spotsLeft,
+    notSent: notSentGuests(guests).length,
   });
 
   async function attempt<R>(key: string, work: () => Promise<R>, done?: (result: R) => string | void) {
@@ -667,13 +667,13 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
 
   return (
     <View style={{ gap: spacing.lg }}>
-      {/* The counts in three groups: who's going, the other answers, and the invitations.
-          With nobody on the list yet, the empty list says so instead. */}
+      {/* The counts in three groups side by side: who's going, the other answers, and the
+          invitations. A narrow phone wraps them. With nobody on the list yet, the empty list says so instead. */}
       {allSummary.guests > 0 ? (
-        <View style={{ gap: spacing.sm }}>
-          <View style={{ gap: 2 }}>
-            <Text variant="title" style={{ fontSize: 24 }}>
-              {counts.going} going
+        <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: spacing.xl, rowGap: spacing.md }}>
+          <CountsGroup label="Going">
+            <Text variant="title" style={{ fontSize: 28, lineHeight: 34 }}>
+              {counts.going}
               {capacity || counts.full ? (
                 <Text variant="subhead" tone="tertiary" style={{ fontWeight: "500" }}>
                   {[capacity ? ` of ${capacity}` : "", counts.full ? " · Full" : ""].join("")}
@@ -681,15 +681,38 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
               ) : null}
             </Text>
             {counts.split ? (
-              <Text variant="subhead" tone="tertiary">
+              <Text variant="footnote" tone="tertiary">
                 {counts.split}
               </Text>
             ) : null}
-          </View>
-          <View style={{ gap: 2 }}>
-            {counts.otherReplies ? <CountsRow label="Other replies" value={counts.otherReplies} /> : null}
-            {counts.invitations ? <CountsRow label="Invitations" value={counts.invitations} /> : null}
-          </View>
+          </CountsGroup>
+          {counts.replies.length > 0 ? (
+            <CountsGroup label="Other replies">
+              <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: spacing.lg, rowGap: spacing.xs }}>
+                {counts.replies.map((reply) => (
+                  <View key={reply.label}>
+                    <Text variant="headline">{reply.count}</Text>
+                    <Text variant="footnote" tone="tertiary" numberOfLines={1}>
+                      {reply.label}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </CountsGroup>
+          ) : null}
+          {counts.invitations ? (
+            <CountsGroup label="Invitations">
+              <Text variant="headline">
+                {counts.invitations.sent}
+                <Text variant="footnote" tone="tertiary">
+                  {` of ${counts.invitations.total}`}
+                </Text>
+              </Text>
+              <Text variant="footnote" tone="tertiary" numberOfLines={1}>
+                {counts.invitations.note}
+              </Text>
+            </CountsGroup>
+          ) : null}
         </View>
       ) : null}
 

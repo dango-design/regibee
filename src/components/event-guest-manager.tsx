@@ -98,6 +98,7 @@ import {
   familySeenState,
   gridSends,
   guestCounts,
+  notSentGuests,
   guestTodos,
   matchesSearch,
   nextSort,
@@ -681,6 +682,7 @@ export function EventGuestManager({
     kidsComing,
     countsKids: askKids || guests.some((g) => g.is_kid),
     spotsLeft,
+    notSent: notSentGuests(guests).length,
   });
 
   const confirmCount = uninvited.length;
@@ -832,34 +834,46 @@ export function EventGuestManager({
 
   return (
     <div className="flex flex-col gap-6">
-      {/* The counts in three groups: who's going, the other answers, and the invitations.
-          With nobody on the list yet, the empty list says so instead. */}
+      {/* The counts in three groups side by side: who's going, the other answers, and the
+          invitations. On a phone they wrap. With nobody on the list yet, the empty list says so instead. */}
       {allSummary.guests > 0 && (
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <p className="text-2xl font-bold">
-              {counts.going} going
-              {capacity ? <span className="text-base font-medium text-tertiary"> of {capacity}</span> : null}
+        <div className="flex flex-wrap gap-x-8 gap-y-4 sm:flex-nowrap sm:gap-0">
+          <div className="sm:pr-6">
+            <p className="text-xs font-medium text-tertiary">Going</p>
+            <p className="flex items-baseline gap-1.5">
+              <span className="text-3xl font-bold">{counts.going}</span>
+              {capacity ? <span className="text-sm text-tertiary">of {capacity}</span> : null}
+              {counts.full && (
+                <span className="ml-1 self-center rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-secondary">
+                  Full
+                </span>
+              )}
             </p>
-            {counts.full && (
-              <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-secondary">Full</span>
-            )}
-            {counts.split && <p className="text-base text-tertiary">{counts.split}</p>}
+            {counts.split && <p className="text-sm text-tertiary">{counts.split}</p>}
           </div>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-            {counts.otherReplies && (
-              <>
-                <dt className="text-tertiary">Other replies</dt>
-                <dd className="text-secondary">{counts.otherReplies}</dd>
-              </>
-            )}
-            {counts.invitations && (
-              <>
-                <dt className="text-tertiary">Invitations</dt>
-                <dd className="text-secondary">{counts.invitations}</dd>
-              </>
-            )}
-          </dl>
+          {counts.replies.length > 0 && (
+            <div className="sm:border-l sm:border-secondary sm:px-6">
+              <p className="text-xs font-medium text-tertiary">Other replies</p>
+              <div className="mt-1 flex flex-wrap gap-x-5 gap-y-2">
+                {counts.replies.map((reply) => (
+                  <p key={reply.label} className="flex flex-col">
+                    <span className="text-xl font-semibold">{reply.count}</span>
+                    <span className="text-sm whitespace-nowrap text-tertiary">{reply.label}</span>
+                  </p>
+                ))}
+              </div>
+            </div>
+          )}
+          {counts.invitations && (
+            <div className="sm:border-l sm:border-secondary sm:pl-6">
+              <p className="text-xs font-medium text-tertiary">Invitations</p>
+              <p className="mt-1 flex items-baseline gap-1.5">
+                <span className="text-xl font-semibold">{counts.invitations.sent}</span>
+                <span className="text-sm text-tertiary">of {counts.invitations.total}</span>
+              </p>
+              <p className="text-sm whitespace-nowrap text-tertiary">{counts.invitations.note}</p>
+            </div>
+          )}
         </div>
       )}
 
