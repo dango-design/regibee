@@ -3,6 +3,7 @@ import { fireEvent, screen } from "storybook/test";
 import { CoverItemDialog, type CoverActions } from "./cover-item-dialog";
 import type { MyItemGift } from "@/lib/gifts";
 import { copyFor } from "@/lib/registry-copy";
+import { GiftSightProvider } from "./gift-sight-context";
 
 const mockActions: CoverActions = {
   give: async () => {
@@ -65,6 +66,33 @@ const openWith =
 export const Pay: Story = {
   args: { item: stroller },
   play: openWith(/gift this/i),
+};
+
+// A wishlist an event hides until after the party. The line under the message
+// says when the owner reads it.
+export const PayHidden: Story = {
+  args: {
+    item: stroller,
+    parentName: "Maya",
+    coverFlavor: copyFor({ registryType: "personal" }).coverItemFlavor("Maya"),
+    coverAction: copyFor({ registryType: "personal" }).coverItemAction,
+  },
+  decorators: [
+    (Story) => (
+      <GiftSightProvider
+        value={{ list: { visibility: "hidden", eventTitle: "Maya's 30th Birthday", secret: false }, items: {} }}
+      >
+        <Story />
+      </GiftSightProvider>
+    ),
+  ],
+  play: async (context) => {
+    await openWith(/gift this/i)!(context);
+    const hint = await screen.findByText("Maya sees it after Maya's 30th Birthday.");
+    // The message field is below the payment cards. Scroll the dialog so the
+    // picture shows the hint.
+    hint.scrollIntoView({ block: "center" });
+  },
 };
 
 // An item with a photo shows it under the title.
