@@ -6,6 +6,7 @@ import * as elfsterSync from "@/lib/actions/elfster-sync";
 import * as emailPreviews from "@/lib/actions/email-previews";
 import * as eventComments from "@/lib/actions/event-comments";
 import * as eventMessages from "@/lib/actions/event-messages";
+import * as eventPlanning from "@/lib/actions/event-planning";
 import * as eventSends from "@/lib/actions/event-sends";
 import * as events from "@/lib/actions/events";
 import * as followInvites from "@/lib/actions/follow-invites";
@@ -59,6 +60,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   emailPreviews,
   eventComments,
   eventMessages,
+  eventPlanning,
   eventSends,
   events,
   followInvites,

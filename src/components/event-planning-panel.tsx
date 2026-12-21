@@ -34,8 +34,8 @@ import {
   type PlanSignupRow,
   type VenueOption,
 } from "@/lib/event-planning";
-import { activitiesOn, activityPlan, isDoneAlready, withReadyPlan, type ReadyChoices, type ReadyFacts } from "@/lib/ready-plan";
-import { planFromStarter, readyPlanFor } from "@/lib/ready-plans";
+import { activitiesOn, activityPlan, isDoneAlready, withReadyPlan, type ReadyChoices } from "@/lib/ready-plan";
+import { planFromStarter, readyPlanFor, type ReadySetup } from "@/lib/ready-plans";
 import type { PhotoUploadResult } from "@/lib/upload-registry-photo";
 import { ActivitiesDialog, PlanActivities } from "./event-planning/activities";
 import { PlanCosts } from "./event-planning/costs";
@@ -52,14 +52,8 @@ import { PlanTodos } from "./event-planning/todos";
 
 export type SavePlan = (changes: PlanChange[]) => Promise<{ error: string | null; missed?: number }>;
 
-/** What an event's ready-made plan goes by (readyPlanSetup in src/components/event-planning.tsx). */
-export interface ReadySetup {
-  eventType: string;
-  title: string;
-  facts: ReadyFacts;
-  /** How long the party is, when it has an end time. */
-  minutes: number | null;
-}
+/** What an event's ready-made plan goes by (readyPlanSetup in src/lib/ready-plans.ts). */
+export type { ReadySetup };
 
 export interface EventPlanningPanelProps {
   /** The plan as the server has it. A newer one replaces what the tab shows, unless a change is still being saved. */

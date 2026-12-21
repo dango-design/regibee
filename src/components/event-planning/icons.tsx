@@ -11,8 +11,7 @@ import {
   Pizza, Popcorn, Puzzle, Salad, Sandwich, Scissors, ShieldAlert, Shirt, ShoppingBasket, Snowflake, Sparkles, Speaker, Sun, Tag, Tent, Trash2, Trophy, Umbrella, Undo2, Users, Utensils, Wallet, Wine,
 } from "lucide-react";
 import { cx } from "@/lib/utils/cx";
-import { activitiesAt, type Activity, type EventPlan, type ScheduleRow, type Supply, type Todo } from "@/lib/event-planning";
-import { iconFor, planIcon, type PlanIcon, type PlanIconName, type PlanTone } from "@/lib/plan-icons";
+import { activityIcon, supplyIcon, timeIcon, todoIcon, type PlanIcon, type PlanIconName, type PlanTone } from "@/lib/plan-icons";
 
 const ICONS: Record<PlanIconName, ComponentType<SVGProps<SVGSVGElement>>> = {
   apple: Apple, armchair: Armchair, baby: Baby, balloon: Balloon, blocks: Blocks, book: BookOpen, cake: Cake, calendar: CalendarDays, camera: Camera, candy: Candy, car: Car,
@@ -58,16 +57,7 @@ export function IconTile({ icon, size = "md", className }: { icon: PlanIcon; siz
 
 // ── Which icon each kind of row gets ──────────────────────
 
-export const todoIcon = (todo: Pick<Todo, "label">) => planIcon("todo", todo.label);
-export const supplyIcon = (supply: Pick<Supply, "label" | "group">) => planIcon("supply", supply.label, supply.group);
-export const activityIcon = (activity: Pick<Activity, "label">) => planIcon("activity", activity.label);
-
-/** A time named after its one activity looks like that activity. One with games in it and no icon of its own gets dice. */
-export function timeIcon(row: Pick<ScheduleRow, "label" | "activityIds">, plan: Pick<EventPlan, "activities">): PlanIcon {
-  const activities = activitiesAt(row, plan);
-  if (activities.length === 1 && activities[0].label === row.label) return activityIcon(activities[0]);
-  return iconFor(row.label) ?? (activities.length > 0 ? { name: "dice", tone: "game" } : planIcon("time", row.label));
-}
+export { activityIcon, supplyIcon, timeIcon, todoIcon };
 
 export interface PlanThing {
   id: string;
