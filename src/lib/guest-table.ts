@@ -345,6 +345,63 @@ export function peopleText(guest: TableGuest, invited: number, askKids: boolean)
   return `${coming}${of}${kids}`;
 }
 
+// ── The counts above the list ────────────────────────────────
+
+/** The counts at the top of the Guests tab, in three groups. */
+export interface GuestCounts {
+  /** People coming, children included. */
+  going: number;
+  /** "55 adults, 15 children", or null when no child is coming or the event doesn't count them. */
+  split: string | null;
+  /** True when the guest limit is reached. */
+  full: boolean;
+  /** "5 maybe · 3 can't go · 38 no reply", leaving out the zeros. Null when every guest is going. */
+  otherReplies: string | null;
+  /** "All 116 sent" or "98 of 116 sent". Null with no guests, when the page shows no counts. */
+  invitations: string | null;
+}
+
+/**
+ * Groups the counts so a host can tell them apart: who's going (adults and
+ * children), the other answers, and how many invitations went out. Maybe is
+ * counted in people, like going. Can't go, no reply and waiting count guests.
+ */
+export function guestCounts(input: {
+  summary: { attending: number; maybeHeadcount: number; no: number; pending: number; waitlist: number; invited: number; guests: number };
+  /** Children among the people going. */
+  kidsComing: number;
+  /** The event counts children: it asks, or the host marked some guests as children. */
+  countsKids: boolean;
+  spotsLeft: number | null;
+}): GuestCounts {
+  const { summary, kidsComing, countsKids, spotsLeft } = input;
+  const adults = summary.attending - kidsComing;
+  const split =
+    countsKids && kidsComing > 0
+      ? `${adults} ${adults === 1 ? "adult" : "adults"}, ${kidsComing} ${kidsComing === 1 ? "child" : "children"}`
+      : null;
+  const replies = [
+    summary.waitlist > 0 ? `${summary.waitlist} waiting` : null,
+    summary.maybeHeadcount > 0 ? `${summary.maybeHeadcount} maybe` : null,
+    summary.no > 0 ? `${summary.no} can't go` : null,
+    summary.pending > 0 ? `${summary.pending} no reply` : null,
+  ].filter((reply): reply is string => reply !== null);
+  const invitations =
+    summary.guests === 0
+      ? null
+      : summary.invited === summary.guests
+        ? `All ${summary.guests} sent`
+        : `${summary.invited} of ${summary.guests} sent`;
+  return {
+    going: summary.attending,
+    split,
+    full: spotsLeft === 0,
+    // Each count keeps its words together ("38 no reply"), so a narrow screen only breaks between counts.
+    otherReplies: replies.length > 0 ? replies.map((reply) => reply.replaceAll(" ", "\u00a0")).join(" · ") : null,
+    invitations,
+  };
+}
+
 // ── To-dos ───────────────────────────────────────────────────
 
 /** What on the guest list needs the host, each list in the guests' order. */

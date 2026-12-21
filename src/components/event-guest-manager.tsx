@@ -97,6 +97,7 @@ import {
   familySeenCounts,
   familySeenState,
   gridSends,
+  guestCounts,
   guestTodos,
   matchesSearch,
   nextSort,
@@ -675,6 +676,12 @@ export function EventGuestManager({
   const kidsComing = guests
     .filter((g) => g.rsvp_status === "yes")
     .reduce((sum, g) => sum + (g.kids_count ?? 0), 0);
+  const counts = guestCounts({
+    summary: allSummary,
+    kidsComing,
+    countsKids: askKids || guests.some((g) => g.is_kid),
+    spotsLeft,
+  });
 
   const confirmCount = uninvited.length;
 
@@ -825,25 +832,36 @@ export function EventGuestManager({
 
   return (
     <div className="flex flex-col gap-6">
-      {/* The counts, in one line: people going first, since that's what a host plans for. */}
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <p className="text-2xl font-bold">
-          {allSummary.attending} going{capacity ? <span className="text-base font-medium text-tertiary"> of {capacity}</span> : null}
-        </p>
-        <p className="text-sm text-tertiary">
-          {[
-            askKids && kidsComing > 0 ? `${kidsComing} ${kidsComing === 1 ? "child" : "children"}` : null,
-            spotsLeft === 0 ? "Full" : null,
-            allSummary.waitlist > 0 ? `${allSummary.waitlist} waiting` : null,
-            `${allSummary.maybeHeadcount} maybe`,
-            `${allSummary.no} can't go`,
-            `${allSummary.pending} no reply`,
-            `${allSummary.invited} of ${allSummary.guests} invited`,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-      </div>
+      {/* The counts in three groups: who's going, the other answers, and the invitations.
+          With nobody on the list yet, the empty list says so instead. */}
+      {allSummary.guests > 0 && (
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <p className="text-2xl font-bold">
+              {counts.going} going
+              {capacity ? <span className="text-base font-medium text-tertiary"> of {capacity}</span> : null}
+            </p>
+            {counts.full && (
+              <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-secondary">Full</span>
+            )}
+            {counts.split && <p className="text-base text-tertiary">{counts.split}</p>}
+          </div>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+            {counts.otherReplies && (
+              <>
+                <dt className="text-tertiary">Other replies</dt>
+                <dd className="text-secondary">{counts.otherReplies}</dd>
+              </>
+            )}
+            {counts.invitations && (
+              <>
+                <dt className="text-tertiary">Invitations</dt>
+                <dd className="text-secondary">{counts.invitations}</dd>
+              </>
+            )}
+          </dl>
+        </div>
+      )}
 
       {!readOnly && confirming && (
         <div className="flex flex-col gap-3 rounded-2xl bg-brand-primary p-4 sm:flex-row sm:items-center sm:justify-between">
