@@ -32,7 +32,8 @@ import { ExchangeManager, type ExchangeActions } from "@/components/exchange-man
 import { MessageGuestsDialog } from "@/components/guest-messages";
 import { MessageTimeline } from "@/components/message-timeline";
 import { SignupSheetManager, SignupSheetStarter, type SignupActions } from "@/components/signup-sheet-manager";
-import { eventWhen, readyPlanSetup } from "@/components/event-planning";
+import { eventWhen } from "@/components/event-planning";
+import { readyPlanSetup } from "@/lib/ready-plans";
 import { EventPlanningPanel } from "@/components/event-planning-panel";
 import { emptyPlan, headcount, type EventPlan } from "@/lib/event-planning";
 import { demoPlan, demoPlanSignup, demoPlanWithMap } from "@/lib/demo-planning";

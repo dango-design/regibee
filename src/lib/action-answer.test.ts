@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { getRedirectError } from "next/dist/client/components/redirect.js";
-import { RedirectType } from "next/dist/client/components/redirect-error.js";
 import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error.js";
 import { MAY_HAVE_SAVED, SITE_UPDATED, SITE_UPDATED_COPY, TRY_AGAIN, answerFrom } from "./action-answer.ts";
 
@@ -29,6 +28,6 @@ test("an action the server no longer knows says to reload, not to check", async 
 });
 
 test("a redirect still reaches Next.js", async () => {
-  const redirect = getRedirectError("/dashboard", RedirectType.push);
+  const redirect = getRedirectError("/dashboard", "push");
   await assert.rejects(answerFrom(Promise.reject<Saved>(redirect)), (thrown) => thrown === redirect);
 });

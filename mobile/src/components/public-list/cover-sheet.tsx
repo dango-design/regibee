@@ -10,7 +10,7 @@ import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 
 import { NO_CONFIRMATION_EMAIL } from "@shared/account-levels";
-import { giftSightText } from "@shared/gift-sight";
+import { giftSightText, messageSightText } from "@shared/gift-sight";
 import type { MyItemGift } from "@shared/gifts";
 import { paymentNote } from "@shared/payment-links";
 import type { PublicListItem, PublicListPageData } from "@shared/public-list-page-types";
@@ -74,6 +74,8 @@ export function CoverSheet({
   // An older server doesn't say, so the sheet leaves the sentence out.
   const giftSight = page.itemSights?.[item.id] ?? page.giftSight;
   const sight = giftSight ? giftSightText(parentName, giftSight, { paid: true }) : null;
+  // When the owner reads the message, if not with the gift.
+  const messageHint = (giftSight ? messageSightText(parentName, giftSight) : null) ?? undefined;
   const available = Math.max(availableToGift, 1);
   const amountFor = (qty: number) => (item.price ? item.price * qty : null);
   const amount = amountFor(quantity);
@@ -192,7 +194,7 @@ export function CoverSheet({
             returnKeyType="next"
             hint="We'll email you a copy."
           />
-          <Field label="Message (optional)" value={message} onChangeText={setMessage} placeholder="Congratulations!" multiline />
+          <Field label="Message (optional)" value={message} onChangeText={setMessage} placeholder="Congratulations!" multiline hint={messageHint} />
           <ErrorLine error={error} />
           <Button title={`I sent ${sentLabel(amount)}`} loading={cover.isPending} onPress={submit} />
         </View>

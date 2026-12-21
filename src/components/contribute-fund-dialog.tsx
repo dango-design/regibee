@@ -25,7 +25,7 @@ import { formatDollars, formatPrice } from "@/lib/money";
 import { fundPayAmount, paymentNote } from "@/lib/payment-links";
 import { useGiftSight } from "@/components/gift-sight-context";
 import { useGuestPrefill } from "@/components/guest-prefill-context";
-import { giftSightText } from "@/lib/gift-sight";
+import { giftSightText, messageSightText } from "@/lib/gift-sight";
 import { useAccountOffer } from "@/components/account-prompt";
 import { LIST_OWNER } from "@/lib/registry-copy";
 
@@ -63,6 +63,8 @@ export function ContributeFundDialog({
   // A guest from an event invitation: their name and email start filled in.
   const prefill = useGuestPrefill();
   const giftSight = useGiftSight();
+  // When the owner reads the message, if not with the gift.
+  const messageHint = (giftSight && messageSightText(parentName, giftSight)) || undefined;
   // Signed out: the thank-you offers a free account. Not for a secret giver,
   // whose gift is saved without their email, so no account finds it.
   const accountOffer = useAccountOffer();
@@ -259,6 +261,7 @@ export function ContributeFundDialog({
               name="message"
               placeholder="Congratulations!"
               rows={3}
+              hint={messageHint}
             />
   
             {error && <p className="text-sm text-error-primary">{error}</p>}

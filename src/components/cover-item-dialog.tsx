@@ -26,7 +26,7 @@ import {
 } from "@/lib/actions/registry";
 import { NO_CONFIRMATION_EMAIL } from "@/lib/account-levels";
 import { paymentNote } from "@/lib/payment-links";
-import { giftSightText } from "@/lib/gift-sight";
+import { giftSightText, messageSightText } from "@/lib/gift-sight";
 import type { MyItemGift } from "@/lib/gifts";
 import { useGiftSight } from "@/components/gift-sight-context";
 import { useGuestPrefill } from "@/components/guest-prefill-context";
@@ -116,6 +116,8 @@ export function CoverItemDialog({
   // What the owner sees of the gift, and who it's from.
   const giftSight = useGiftSight(item.id);
   const sight = giftSight && giftSightText(parentName, giftSight, { paid: true });
+  // When the owner reads the message, if not with the gift.
+  const messageHint = (giftSight && messageSightText(parentName, giftSight)) || undefined;
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>(giftProp ? "details" : "pay");
   const [gift, setGift] = useState<MyItemGift | null>(giftProp);
@@ -338,7 +340,7 @@ export function CoverItemDialog({
             isRequired
             hint="We'll email you a copy."
           />
-          <TextArea label="Message (optional)" name="message" placeholder="Congratulations!" rows={3} />
+          <TextArea label="Message (optional)" name="message" placeholder="Congratulations!" rows={3} hint={messageHint} />
           {errorLine}
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? "Saving..." : `I sent ${sentLabel(amount)}`}

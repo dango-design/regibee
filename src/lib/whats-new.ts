@@ -63,6 +63,12 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-20",
     size: "small",
+    title: "Your event's Planning tab is in the phone app too: to-dos, supplies, activities, the schedule and costs",
+    app: { title: "Plan your event here too: to-dos, supplies, activities, the schedule and costs, on its Planning tab" },
+  },
+  {
+    date: "2026-12-20",
+    size: "small",
     title: "When an event hides gifts, a shared wishlist's co-managers don't see them or hear about them either, until the day after",
   },
   {
@@ -89,7 +95,7 @@ export const UPDATES: Update[] = [
     date: "2026-12-20",
     size: "small",
     title: "Your event's Planning tab has a new look, a list of games and activities, and a schedule that shows what stays out all party",
-    // The app has no Planning tab yet.
+    // About the website's tab, from before the app had one.
     app: false,
   },
   {
@@ -98,7 +104,7 @@ export const UPDATES: Update[] = [
     icon: "event",
     title: "Map where everything goes",
     body: "Your event's schedule now has a map. Start from a shape like a house and yard, place tables, chairs and food, then pick a time and move them. It lists what to move, and when.",
-    // The app has no Planning tab yet.
+    // The app has no map yet.
     app: false,
   },
   {
@@ -107,7 +113,7 @@ export const UPDATES: Update[] = [
     icon: "checklist",
     title: "Make the ready-made plan yours",
     body: "The plan for a baby shower or a birthday now goes a step at a time, with pictures. Pick any invitation design as the look, see how each game goes, and move things around on the day's timeline.",
-    // The app has no Planning tab yet.
+    // The app's choices are on one screen, with no pictures or timeline yet.
     app: false,
   },
   {
@@ -116,8 +122,6 @@ export const UPDATES: Update[] = [
     icon: "checklist",
     title: "Birthdays come planned too",
     body: "A birthday's Overview now has a full plan ready, for an adult or a kid: to-dos with dates, a schedule, food, games and supplies. A kid's plan goes by their age.",
-    // The app has no Planning tab yet.
-    app: false,
   },
   {
     date: "2026-12-20",
@@ -129,8 +133,7 @@ export const UPDATES: Update[] = [
     date: "2026-12-19",
     size: "small",
     title: "Print or share a one-page sheet for whoever helps on the day, from your event's Planning tab",
-    // The app has no Planning tab yet.
-    app: false,
+    app: { title: "Share a sheet for whoever helps on the day, from your event's Planning tab" },
   },
   {
     date: "2026-12-19",
@@ -138,8 +141,6 @@ export const UPDATES: Update[] = [
     icon: "checklist",
     title: "Your baby shower, already planned",
     body: "A baby shower's Overview now has a full plan ready: to-dos with dates, a schedule, a menu, activities and supplies. Use it as it is or change what you like.",
-    // The app has no Planning tab yet.
-    app: false,
   },
   {
     date: "2026-12-19",
@@ -147,7 +148,7 @@ export const UPDATES: Update[] = [
     icon: "checklist",
     title: "Plan your event with your co-hosts",
     body: "\"Start planning\" on an event's Overview adds a Planning tab only hosts see: a theme, the places you're considering, to-dos, supplies, a schedule and costs. You can hide the tab from Settings.",
-    // The app has no Planning tab yet.
+    // The app has no theme or places yet. The newer line about the app says what it has.
     app: false,
   },
   {

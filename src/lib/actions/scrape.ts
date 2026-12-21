@@ -8,10 +8,10 @@ const MAX_REDIRECTS = 5;
 
 // The end-to-end tests serve a store's product page from this computer, at
 // 127.0.0.1 on a port of their own, and only they set this
-// (e2e/playwright.config.ts). A production build ignores it, so a deployed
-// site can never be pointed at its own machine.
-const ALLOW_TEST_PAGES =
-  process.env.NODE_ENV !== "production" && process.env.SCRAPE_ALLOW_LOCAL_TEST_PAGES === "true";
+// (e2e/playwright.config.ts). On GitHub they run a production build, so this
+// can't check NODE_ENV. Vercel sets VERCEL on every deployment, and a deployed
+// site ignores this, so it can never be pointed at its own machine.
+const ALLOW_TEST_PAGES = !process.env.VERCEL && process.env.SCRAPE_ALLOW_LOCAL_TEST_PAGES === "true";
 const BLOCKED_URL_ERROR =
   "This URL can't be fetched automatically. Please enter the item details manually.";
 

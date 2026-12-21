@@ -665,7 +665,7 @@ export async function addRegistryItem(registryId: string, formData: FormData) {
   // Sent when the item comes from the baby checklist, so it counts for that entry.
   const checklistEntry = parseChecklistEntry(formData.get("checklistEntry"), "item");
 
-  const refused = blockedWordsError([title, notes]) ?? (await refusedPhotoError(imageUrl));
+  const refused = blockedWordsError([title, notes]) ?? (await refusedPhotoError(imageUrl, { item: true }));
   if (refused) return { error: refused };
 
   const { data: added, error } = await supabase.from("registry_items").insert({
@@ -758,7 +758,7 @@ export async function updateRegistryItem(
   // Words and a photo already saved go through, so an old one doesn't stop another edit.
   const refused =
     blockedWordsError([title, notes], [saved?.title as string | undefined, saved?.notes as string | undefined]) ??
-    (await refusedNewPhotoError(imageUrl, saved?.image_url as string | null | undefined));
+    (await refusedNewPhotoError(imageUrl, saved?.image_url as string | null | undefined, { item: true }));
   if (refused) return { error: refused };
 
   const { data: updated, error } = await supabase

@@ -9,7 +9,7 @@
 //
 // Only shared files here.
 
-import type { PlanRowKind } from "./event-planning.ts";
+import { activitiesAt, type Activity, type EventPlan, type PlanRowKind, type ScheduleRow, type Supply, type Todo } from "./event-planning.ts";
 
 /** What a thing is about. Each has a color, the same in every list. */
 export type PlanTone = "food" | "decor" | "game" | "place" | "people" | "gift" | "day";
@@ -168,4 +168,18 @@ export function planIcon(kind: PlanRowKind, label: string, group = ""): PlanIcon
     return own ? { ...own, tone: heading?.tone ?? own.tone } : (heading ?? PLAIN.supply!);
   }
   return own ?? PLAIN[kind] ?? { name: "checklist", tone: "day" };
+}
+
+// ── Which icon each kind of row gets ──────────────────────
+// The website (src/components/event-planning/icons.tsx) and the phone app draw these.
+
+export const todoIcon = (todo: Pick<Todo, "label">) => planIcon("todo", todo.label);
+export const supplyIcon = (supply: Pick<Supply, "label" | "group">) => planIcon("supply", supply.label, supply.group);
+export const activityIcon = (activity: Pick<Activity, "label">) => planIcon("activity", activity.label);
+
+/** A time named after its one activity looks like that activity. One with games in it and no icon of its own gets dice. */
+export function timeIcon(row: Pick<ScheduleRow, "label" | "activityIds">, plan: Pick<EventPlan, "activities">): PlanIcon {
+  const activities = activitiesAt(row, plan);
+  if (activities.length === 1 && activities[0].label === row.label) return activityIcon(activities[0]);
+  return iconFor(row.label) ?? (activities.length > 0 ? { name: "dice", tone: "game" } : planIcon("time", row.label));
 }

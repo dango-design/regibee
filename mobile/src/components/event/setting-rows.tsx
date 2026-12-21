@@ -32,13 +32,18 @@ interface RowProps {
  */
 function useSavedValue(eventId: string, value: string, settings: (next: string) => EventSettings) {
   const { run } = useRunEventAction();
+  return useSaved(value, (next) => run("events.updateEventSettings", eventId, form(settings(next))));
+}
+
+/** The same, saved some other way than the event's settings. */
+function useSaved(value: string, save: (next: string) => Promise<unknown>) {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const change = async (next: string) => {
     setPending(next);
     setError(null);
     try {
-      await run("events.updateEventSettings", eventId, form(settings(next)));
+      await save(next);
     } catch (e) {
       haptic("warning");
       setError(errorMessage(e));
@@ -125,8 +130,30 @@ export function SettingSwitch({
   value,
   settings,
 }: RowProps & { eventId: string; viewOnly: boolean; value: boolean; settings: (on: boolean) => EventSettings }) {
+  const saved = useSavedValue(eventId, String(value), (next) => settings(next === "true"));
+  return <SwitchRow viewOnly={viewOnly} label={label} hint={hint} sub={sub} saved={saved} />;
+}
+
+/**
+ * On or off, saved by an action of its own rather than with the event's
+ * settings, like the Planning tab's switch (eventPlanning.showPlanningTab).
+ * `hint` can say something else once it's on.
+ */
+export function ActionSwitch({
+  viewOnly,
+  label,
+  hint,
+  sub,
+  value,
+  save,
+}: Omit<RowProps, "hint"> & { viewOnly: boolean; value: boolean; hint: (on: boolean) => string; save: (on: boolean) => Promise<unknown> }) {
+  const saved = useSaved(String(value), (next) => save(next === "true"));
+  return <SwitchRow viewOnly={viewOnly} label={label} hint={hint(saved.shown === "true")} sub={sub} saved={saved} />;
+}
+
+function SwitchRow({ viewOnly, label, hint, sub, saved }: RowProps & { viewOnly: boolean; saved: ReturnType<typeof useSaved> }) {
   const theme = useTheme();
-  const { shown, change, error, saving } = useSavedValue(eventId, String(value), (next) => settings(next === "true"));
+  const { shown, change, error, saving } = saved;
   const on = shown === "true";
   if (viewOnly) return <PlainRow label={label} hint={hint} sub={sub} value={on ? "On" : "Off"} />;
   const toggle = () => {
