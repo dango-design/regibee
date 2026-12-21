@@ -14,7 +14,8 @@ const LINK = "cursor-pointer text-sm text-tertiary underline-offset-2 hover:text
 /**
  * The name and email on a guest's own RSVP link, filled in and locked, since
  * anyone holding the link could change them. "Not you?" opens the plain
- * event link (src/app/e/[slug]/not-you/route.ts). "Wrong email?" sends a new
+ * event link (src/app/e/[slug]/not-you/route.ts), except for the signed-in
+ * viewer's own row, which that link would open again. "Wrong email?" sends a new
  * address for a host to approve (src/lib/guest-email-change.ts).
  */
 export function RsvpGuestIdentity({
@@ -61,9 +62,11 @@ export function RsvpGuestIdentity({
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <Input label="Your name" name="name" value={guest.name} isDisabled />
-        <a href={`/e/${slug}/not-you`} className={`${LINK} self-start`}>
-          Not you?
-        </a>
+        {!guest.yours && (
+          <a href={`/e/${slug}/not-you`} className={`${LINK} self-start`}>
+            Not you?
+          </a>
+        )}
       </div>
       <div className="flex flex-col gap-1.5">
         <Input label="Email" name="email" type="email" value={current ?? ""} placeholder="No email yet" isDisabled />
