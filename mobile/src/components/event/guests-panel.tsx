@@ -25,7 +25,7 @@ import { stoppedNotice } from "@shared/email-bounces";
 import { spotsLeft as spotsLeftFor } from "@shared/event-rsvp-rules";
 import { memberCountLabel } from "@shared/groups";
 import { storedAnswers } from "@shared/rsvp-questions";
-import { formatPhone, textQueue } from "@shared/text-invites";
+import { textQueue } from "@shared/text-invites";
 import {
   DEFAULT_REMINDER_NOTE,
   MAX_REMINDER_NOTE_LENGTH,
@@ -315,7 +315,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
   function fillRow(name: string, email: string, phone: string | null) {
     setPasting(false);
     setMessage(null);
-    form.fill(name, email, phone ? formatPhone(phone) : "");
+    form.fill(name, email, phone);
   }
 
   const contacts = useContactPicker(fillRow, (text) => setMessage({ text, error: true, from: "add" }));

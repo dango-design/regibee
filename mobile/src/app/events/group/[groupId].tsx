@@ -60,7 +60,7 @@ export default function GroupScreen() {
     (pickedName, pickedEmail) => {
       setPasting(false);
       setNotice(null);
-      form.fill(pickedName, pickedEmail, "");
+      form.fill(pickedName, pickedEmail, null);
     },
     (text) => setNotice({ text, error: true })
   );
