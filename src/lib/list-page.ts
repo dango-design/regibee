@@ -318,18 +318,18 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
     // The guest page's card shows these, so this page shows them too, with
     // the same rules for who sees each part (src/lib/list-gift-profile-server.ts).
     visibleListGiftProfile(registry, viewer.userId),
-    // The guest page signs the note with the owner's name only while the
-    // list is on their profile.
-    registry.listed_on_profile
-      ? supabaseAdmin.from("profiles").select("full_name").eq("id", registry.owner_id).maybeSingle()
-      : Promise.resolve({ data: null }),
+    // The owner's name, for "Who it's for". Only the list's managers see this page.
+    supabaseAdmin.from("profiles").select("full_name").eq("id", registry.owner_id).maybeSingle(),
     elfsterSyncStatus(registryId),
   ]);
 
   const hiddenBy = hiddenByRegibee(registry.settings);
   const turnedOnByExchange = hiddenBy === "exchange";
   const turnedOnByEvent = hiddenBy === "event";
-  const ownerName = ownerProfile ? displayName(ownerProfile as { full_name: string | null }) : null;
+  const ownerAccountName = (ownerProfile?.full_name as string | null | undefined)?.trim() || null;
+  // The guest page signs the note with the owner's name only while the
+  // list is on their profile.
+  const ownerName = ownerProfile && registry.listed_on_profile ? displayName(ownerProfile as { full_name: string | null }) : null;
 
   const listItems = items || [];
   const [{ purchases: placedPurchases, otherListsByItem, otherListIdsByItem, hiddenItemIds, eventsByItem, statusHiddenElsewhere }, { missingDetails, priceChecks, detailReview, priceCheckSettings }, { linkReview, linkPutBack }] =
@@ -568,5 +568,6 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
       ownerName,
     ),
     noteFrom: ownerName,
+    ownerAccountName,
   };
 }

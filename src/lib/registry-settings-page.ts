@@ -125,5 +125,6 @@ async function buildRegistrySettings(
     invites: (invites.data ?? []) as RegistrySettingsData["invites"],
     groups: { groups, sharedWith },
     eventTitles: events.map((event) => event.title),
+    ownerName: names.get(registry.owner_id)?.trim() || null,
   };
 }

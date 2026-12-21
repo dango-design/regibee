@@ -89,3 +89,32 @@ export const MakingPrivate: Story = {
     await waitFor(() => expect(dialog.getByRole("button", { name: "Make private" })).toBeVisible());
   },
 };
+
+// The owner types "me" for who their wishlist is for: guests read this name,
+// so the dialog offers to use theirs.
+export const WhoItsForMe: Story = {
+  args: {
+    data: {
+      ...data,
+      ownerName: "Remi Chen",
+      registry: {
+        ...data.registry,
+        title: "Remi's Wishlist",
+        registry_type: "personal",
+        event_type: null,
+        honoree_names: "Remi Chen",
+        parent_names: "Remi Chen",
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Change who it's for" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await waitForAnimations();
+    const field = dialog.getByRole("textbox", { name: "Who it's for" });
+    await userEvent.clear(field);
+    await userEvent.type(field, "me");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(dialog.getByRole("button", { name: 'Use "Remi Chen"' })).toBeVisible());
+  },
+};

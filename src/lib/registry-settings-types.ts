@@ -66,4 +66,6 @@ export interface RegistrySettingsData {
   groups: { groups: GroupSummary[]; sharedWith: string[] };
   /** The events the list is on, which making it private takes it off. */
   eventTitles: string[];
+  /** The name on the owner's account, which "Who it's for" starts as (namesItsOwner). */
+  ownerName?: string | null;
 }

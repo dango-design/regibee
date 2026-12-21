@@ -70,8 +70,8 @@ const PERSONAL_DEFAULTS: RegistryCopy = {
   registryNoun: "registry",
   registryNounPlural: "registries",
   eventDateLabel: "Event date",
-  honoreeLabel: "Honoree",
-  honoreePlaceholder: 'e.g., "Alex & Sam"',
+  honoreeLabel: "Who it's for",
+  honoreePlaceholder: 'e.g., "Maya", or "Alex & Sam"',
   titlePlaceholder: "Alex's Wishlist",
   selfPurchasedLabel: "Already bought",
   selfPurchaseButton: "Mark as already bought",
@@ -150,6 +150,64 @@ export function honoreeDisplayName(
     fallback
   );
 }
+
+/**
+ * Whether a list's "Who it's for" starts as its owner's own name: a wishlist
+ * the owner keeps for themselves. Not a baby registry ("Parent names"), a
+ * wedding registry ("Couple") or a list managed for someone else
+ * (`for_child`), where the owner's name alone would be wrong.
+ */
+export function namesItsOwner(
+  registry: { registry_type?: string | null; event_type?: string | null; settings?: unknown } | null | undefined,
+): boolean {
+  if (!registry || registry.registry_type !== "personal" || registry.event_type === "wedding") return false;
+  const settings = registry.settings as { for_child?: unknown } | null | undefined;
+  return settings?.for_child !== true;
+}
+
+// Words that mean the person typing, not a name: "me", "Myself!", "just me".
+const SELF_WORDS = new Set([
+  "me",
+  "myself",
+  "i",
+  "mine",
+  "self",
+  "my self",
+  "just me",
+  "me myself",
+  "me myself and i",
+  "me myself i",
+  "yours truly",
+  "the owner",
+  "owner",
+  "my list",
+  "my wishlist",
+  "moi",
+]);
+
+/** Whether what was typed for "Who it's for" means the person typing, like "me". */
+export function meansSelf(typed: string): boolean {
+  const words = typed
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return SELF_WORDS.has(words);
+}
+
+/**
+ * What the website and the app say when an owner types "me" for who their
+ * wishlist is for: guests read this name, so it should be the owner's name.
+ */
+export const SELF_NAME_WORDS = {
+  title: "We'll use your name",
+  body: (name: string) =>
+    `Guests see this name on your list and in their emails, like "${name} won't see your gift." So we'll put your name here.`,
+  confirm: (name: string) => `Use "${name}"`,
+  cancel: "Go back",
+  /** When the account has no name to use. */
+  noName: "Guests see this name, so type your name.",
+};
 
 /**
  * Whose gift profile a list shows, to follow "About". On a list managed for

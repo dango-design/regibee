@@ -294,5 +294,11 @@ export interface ListPageData {
   giftProfile?: GiftProfile | null;
   giftProfileName?: string;
   noteFrom?: string | null;
+  /**
+   * The name on the owner's account, which "Who it's for" starts as on a
+   * wishlist they keep for themselves (namesItsOwner). Managers only. Missing
+   * from older servers' answers.
+   */
+  ownerAccountName?: string | null;
 }
 

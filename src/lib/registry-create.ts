@@ -12,6 +12,7 @@ import {
 import { settingsForNewList } from "./gifts.ts";
 import { HEADER_SETTING, startingHeader } from "./list-headers.ts";
 import { LIST_LINK, linkSlug } from "./link-names.ts";
+import { namesItsOwner } from "./registry-copy.ts";
 
 // Making a registry row, shared by the registry form (createRegistry in
 // src/lib/actions/registry.ts), the "What are you planning?" picker and an
@@ -99,6 +100,14 @@ export async function insertRegistry(
   registry: NewRegistry,
 ): Promise<{ id: string; slug: string; title: string } | { error: string }> {
   const visibility = registry.visibility ?? DEFAULT_LIST_VISIBILITY;
+  const settings = newListSettings(registry);
+  // A wishlist the owner keeps for themselves says who it's for with their
+  // own name, unless they gave another (namesItsOwner).
+  const honoreeNames =
+    registry.honoreeNames?.trim() ||
+    (namesItsOwner({ registry_type: registry.registryType, event_type: registry.eventType, settings })
+      ? await accountName(client, registry.ownerId)
+      : null);
   const listing = registry.profileAudience
     ? profileAudienceColumns(registry.profileAudience, visibility)
     : { listed_on_profile: visibility !== "private" && (registry.listedOnProfile ?? false) };
@@ -110,12 +119,12 @@ export async function insertRegistry(
       slug: generateRegistrySlug(registry.title),
       event_date: registry.eventDate || null,
       description: registry.description || null,
-      honoree_names: registry.honoreeNames || null,
+      honoree_names: honoreeNames,
       ...visibilityColumns(visibility),
       ...listing,
       registry_type: registry.registryType,
       event_type: registry.registryType === "personal" ? registry.eventType : null,
-      settings: newListSettings(registry),
+      settings,
     })
     .select("id, slug, title")
     .single();
@@ -127,4 +136,13 @@ export async function insertRegistry(
     );
   }
   return data;
+}
+
+/**
+ * The name on an account, or null when it has none. Read with the caller's
+ * client: an account can read its own profile.
+ */
+export async function accountName(client: SupabaseClient, userId: string): Promise<string | null> {
+  const { data } = await client.from("profiles").select("full_name").eq("id", userId).maybeSingle();
+  return (data?.full_name as string | null | undefined)?.trim() || null;
 }

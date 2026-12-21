@@ -58,6 +58,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-20",
     size: "small",
+    title: "A new wishlist starts with your name as who it's for, so guests see your name instead of \"the list's owner\"",
+  },
+  {
+    date: "2026-12-20",
+    size: "small",
     title: "When an event hides gifts, a shared wishlist's co-managers don't see them or hear about them either, until the day after",
   },
   {
