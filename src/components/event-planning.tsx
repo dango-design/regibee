@@ -13,15 +13,14 @@ import { ArrowRight, ListChecks } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { EventPlanningPanel, type ReadySetup } from "@/components/event-planning-panel";
+import { EventPlanningPanel } from "@/components/event-planning-panel";
 import { useEventSettings } from "@/components/setting-rows";
 import { putSceneOnInvitation, saveEventPlan, showPlanningTab } from "@/lib/actions/event-planning";
 import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import { eventDesign } from "@/lib/event-design";
 import { guestKey, headcount, hostKey, type EventPlanPage, type PlanChange, type VenueOption } from "@/lib/event-planning";
 import { formatEventDate, formatEventTime, type EventDetails, type EventGuest } from "@/lib/events";
-import { readyPlanFor } from "@/lib/ready-plans";
-import { storedQuestions } from "@/lib/rsvp-questions";
+import { readyPlanSetup } from "@/lib/ready-plans";
 import { removalNotice, type HostSignupRow } from "@/lib/signups";
 import { uploadEventImage } from "@/lib/upload-event-image";
 
@@ -31,30 +30,6 @@ const localToday = () => new Date().toLocaleDateString("en-CA");
 /** "Saturday, May 2, 2026 · 2 – 5 PM PDT", or null with no date yet. */
 export function eventWhen(event: Pick<EventDetails, "event_date" | "start_time" | "end_time" | "time_zone">): string | null {
   return event.event_date ? [formatEventDate(event.event_date), formatEventTime(event)].filter(Boolean).join(" · ") : null;
-}
-
-/** What the event's ready-made plan goes by, or null for a kind of event without one. */
-export function readyPlanSetup(
-  event: Pick<EventDetails, "event_type" | "title" | "event_date" | "start_time" | "end_time" | "location_name" | "gift_note" | "rsvp_questions">,
-  guests: Pick<EventGuest, "invited_at">[],
-  hasRegistry: boolean,
-): ReadySetup | null {
-  if (!readyPlanFor(event.event_type)) return null;
-  const at = (time: string | null) => (time ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) : null);
-  const [from, to] = [at(event.start_time), at(event.end_time)];
-  return {
-    eventType: event.event_type,
-    title: event.title,
-    facts: {
-      date: Boolean(event.event_date),
-      place: Boolean(event.location_name),
-      guests: guests.length > 0,
-      invited: guests.some((guest) => guest.invited_at),
-      gifts: hasRegistry || Boolean(event.gift_note),
-      diet: storedQuestions(event.rsvp_questions).some((question) => question.kind === "diet"),
-    },
-    minutes: from !== null && to !== null && to > from ? to - from : null,
-  };
 }
 
 export function EventPlanning({

@@ -3,12 +3,12 @@
 // (src/lib/events-page.ts). Like the website, it's a band in the
 // invitation's color and pattern, then tabs that scroll sideways
 // (@shared/event-tabs): Overview, Guests, Messages, Gifts, Comments and
-// Settings, plus Sign-ups and Gift exchange once the host adds one. Switches
+// Settings, plus Planning, Sign-ups and Gift exchange once the host adds one. Switches
 // and choices change in place, and anything typed opens the event form with
 // only that part on it (src/lib/event-form-parts.ts). A `tab` param opens one tab, as the website's ?tab= does.
 
 import * as Clipboard from "expo-clipboard";
-import { cancellationNotice, cancellationRecipients, skippedForBounces } from "@shared/event-updates";
+import { cancellationNotice, cancellationRecipients, dateIn, skippedForBounces } from "@shared/event-updates";
 import { stoppedNotice } from "@shared/email-bounces";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useRef, useState, type ReactNode } from "react";
@@ -29,7 +29,9 @@ import { eventBandLook } from "@shared/event-design";
 import { canEditEvent, pageRole, roleNotice } from "@shared/event-host-roles";
 import { giftsTabLabel } from "@shared/event-gifts";
 import { eventTabs, readEventTab, type EventTab } from "@shared/event-tabs";
+import { eventHasPassed } from "@shared/events";
 import { usuallyHasGifts } from "@shared/occasions";
+import { readyPlanFor } from "@shared/ready-plans";
 import { hostedByText } from "@shared/shown-hosts";
 
 import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
@@ -45,6 +47,8 @@ import { EventHostTabs } from "@/components/event/host-tabs";
 import { HostsPanel } from "@/components/event/hosts-panel";
 import { MessageTimeline } from "@/components/event/message-timeline";
 import { OverviewPanel } from "@/components/event/overview-panel";
+import { PlanningPanel } from "@/components/event/planning/planning-panel";
+import { PlanStarter } from "@/components/event/planning/plan-starter";
 import { SettingsPanel } from "@/components/event/settings-panel";
 import { SignupPanel, SignupStarter } from "@/components/event/signup-panel";
 import { CommentWall } from "@/components/invitation/comments";
@@ -119,7 +123,12 @@ function EventHostScreen({
     signups: Boolean(data.signupSheet),
     exchange: Boolean(data.exchange && data.exchangeStatus),
     comments: Boolean(data.comments),
+    planning: Boolean(data.plan),
   });
+  // "Start planning" on the Overview, or a ready-made plan's card, until a
+  // host starts a plan. An older server, and the demo, send no plan at all.
+  const canStartPlan = data.plan === null && !data.planHidden && !viewOnly;
+  const readyPlan = canStartPlan && !cancelled && !eventHasPassed(event, dateIn(event.time_zone)) ? readyPlanFor(event.event_type) : null;
   const [tab, setTab] = useState<EventTab>(() => readEventTab(startTab, tabs));
   const [opened, setOpened] = useState<EventTab[]>(() => [readEventTab(startTab, tabs)]);
   // A tab can go, such as Sign-ups when its sheet is deleted: show the Overview then.
@@ -207,8 +216,16 @@ function EventHostScreen({
   };
 
   const content: Record<EventTab, ReactNode> = {
-    // The website has a mock of a Planning tab. The app has none yet.
-    planning: null,
+    planning: data.plan ? (
+      <PlanningPanel
+        data={data}
+        onOpenTab={openTab}
+        // Another part of the plan starts at its top, under the header.
+        onMove={() => {
+          if (scrollY.current > bandHeight.current) scroller.current?.scrollTo({ y: bandHeight.current, animated: false });
+        }}
+      />
+    ) : null,
     overview: (
       <OverviewPanel
         data={data}
@@ -223,6 +240,8 @@ function EventHostScreen({
         onEdit={edit}
         onPreview={() => openSite(publicUrl)}
         signupStarter={!data.signupSheet && !viewOnly ? <SignupStarter eventId={event.id} /> : undefined}
+        planStarter={canStartPlan && !readyPlan ? <PlanStarter eventId={event.id} onStarted={() => openTab("planning")} /> : undefined}
+        readyPlan={readyPlan ? <PlanStarter eventId={event.id} readyTitle={readyPlan.title} onStarted={() => openTab("planning")} /> : undefined}
       />
     ),
     guests: <GuestsPanel data={data} />,
