@@ -88,7 +88,10 @@ export const PayHidden: Story = {
   ],
   play: async (context) => {
     await openWith(/gift this/i)!(context);
-    await screen.findByText("Maya sees it after Maya's 30th Birthday.");
+    const hint = await screen.findByText("Maya sees it after Maya's 30th Birthday.");
+    // The message field is below the payment cards. Scroll the dialog so the
+    // picture shows the hint.
+    hint.scrollIntoView({ block: "center" });
   },
 };
 
