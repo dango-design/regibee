@@ -1,8 +1,10 @@
 // An event's invitation, as a guest sees it: the website's /e/<slug> page
 // (src/app/e/[slug]/page.tsx), from the same loader (loadInvitationPage in
 // src/lib/invitation-page.ts), as a phone screen. `g` is the guest's own
-// RSVP token from their link. `mine` comes from a tapped notification, which
-// carries no token: the website finds the signed-in account's own invitation.
+// RSVP token from their link. Without one, the website finds the signed-in
+// account's own invitation when it's on the guest list. `mine` comes from a
+// tapped notification, which carries no token; servers from before the plain
+// link did this needed it.
 //
 // It sits in the root stack, at the website's own path, so back returns to
 // whatever opened it. nativeRoute in src/lib/web.ts sends /e/<slug> here.
