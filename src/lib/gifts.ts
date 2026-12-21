@@ -1501,6 +1501,27 @@ export function cardGiftCounts<
 }
 
 /**
+ * The items a list's card counts only the revealed gifts of, because a list
+ * they're on hides them from this person: cardGiftCounts' `hiddenItemIds`.
+ * It follows the list's page. `hidden` holds the items a list hides who gave
+ * what on, and `statusHidden` the items one hides what's taken on
+ * (itemsHiddenFromOwner at "details" and at "status").
+ *
+ * A list at Everything hides an item that any list hides who gave what on. A
+ * list at "What's been gifted" shows what's taken on its items, so only a
+ * list at Hidden narrows it there. A list at Hidden counts only revealed
+ * gifts on every item anyway (cardGiftCounts' `reveals`).
+ */
+export function itemsHiddenOnCard(
+  registry: { owner_id: string; settings?: unknown },
+  viewerId: string,
+  { hidden, statusHidden }: { hidden: Set<string>; statusHidden: Set<string> },
+  manages = false,
+): Set<string> {
+  return reservationsHiddenFrom(registry, viewerId, manages) ? statusHidden : hidden;
+}
+
+/**
  * A new list's settings, hidden for a wishlist that isn't kept for a child:
  * owners don't see what's been reserved unless they choose to. Registries
  * (isRegistry) show everything.
