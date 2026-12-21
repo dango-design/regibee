@@ -36,7 +36,7 @@ Every email the site sends lands in Mailpit, a fake inbox that comes with local 
 npm run test:e2e
 ```
 
-The tests start their own website on http://localhost:3100. That server reads local Supabase's address and keys from `supabase status`, and sends email to Mailpit. The values in `.env.local` don't apply to it. It builds into `.next-e2e`, so it can run next to `npm run dev`. If every page in a run comes back "There's nothing here" after merging main or switching branches, that build is stale: delete `.next-e2e` and run again.
+The tests start their own website on http://localhost:3100. That server reads local Supabase's address and keys from `supabase status`, and sends email to Mailpit. The values in `.env.local` don't apply to it. On a Mac it runs `next dev`. On GitHub it builds the site first (`next build`, about a minute) and runs that (`next start`), so no test waits for a page to compile. To run against a build here too, as GitHub does, set `E2E_BUILT_SITE=1`. Either way it builds into `.next-e2e`, so it can run next to `npm run dev`. If every page in a run comes back "There's nothing here" after merging main or switching branches, that build is stale: delete `.next-e2e` and run again.
 
 To run some files, name them:
 
@@ -98,10 +98,10 @@ A push to a pull request that changes none of the files above, such as accepted 
 The last job always runs, and fails when a machine was cancelled. GitHub counts a skipped job as a pass, even for a required check, so skipping it would let a pull request merge with its tests never run. After a newer push cancels an older commit's machines, that older commit shows a failure. Only the newest commit's result counts.
 
 - On GitHub, a test that fails gets one more try. One that passes the second time shows as flaky in the log. Fix flaky tests, since a test that fails at random teaches people to ignore it.
-- On GitHub, a machine stops after 5 failed tests (`maxFailures`), so a broken site fails the check in a few minutes instead of running into the 25-minute limit. Now and then the dev server can't compile one of the invitation's Google fonts ("next/font/google queries have exactly one entry" in the log), and every page after it fails. That's a Turbopack bug, not the branch: run the failed job again.
+- On GitHub, a machine stops after 5 failed tests (`maxFailures`), so a broken site fails the check in a few minutes instead of running into the 25-minute limit. Now and then the dev server can't compile one of the invitation's Google fonts ("next/font/google queries have exactly one entry" in the log), and every page after it fails. That's a Turbopack bug, not the branch: run the tests again. GitHub uses a built site, so it shouldn't happen there.
 - When a test fails, the run keeps its trace as `e2e-test-results-<n>` on the run's page for a week, where `<n>` is the machine that ran it. It keeps the trace of a flaky test's failed try too, even though the check passes. Download it and open the trace with `npx playwright show-trace <file>.zip` to step through what the browser saw.
 - It's a required check, so a pull request can't merge while it runs or fails. The ruleset on `main` in the repository's settings sets that.
-- The tests' server loads `e2e/one-route-scan-at-a-time.cjs`. Without it, Next.js 16.1 could start without `/dashboard` and every page four or more folders deep in `src/app`, and answer 404 for them until it stopped, so a machine's tests failed even on their second try. The file explains the cause and when to delete it.
+- On a Mac, the tests' dev server loads `e2e/one-route-scan-at-a-time.cjs`. Without it, Next.js 16.1 could start without `/dashboard` and every page four or more folders deep in `src/app`, and answer 404 for them until it stopped, so a machine's tests failed even on their second try. The file explains the cause and when to delete it.
 
 ### The daily test of main
 
@@ -161,4 +161,4 @@ The screenshots, a `steps.json` and the page land in `test-results/flows/<flow>/
 - For something that happens later, such as a reservation running out, change the time in the database and call the cron route with `CRON_SECRET`, as `guest-reserve.spec.ts` does.
 - To test two things that overlap, such as a stop during a sync, `holdTransaction` (`held-transaction.ts`) holds a database lock, so one request waits at a known point while the test does the other. `elfster-sync.spec.ts` shows how. Don't count on timing instead.
 - Sign-up confirmations and password resets come from Supabase itself, and their links go through local Supabase's `/auth/v1/verify` first, as `accounts.spec.ts` shows. The tests open them in the same browser that asked for them.
-- The site's server won't fetch addresses on its own machine, which stops anyone pointing autofill at its private network. `add-items.spec.ts` serves a store's product page on 127.0.0.1 anyway, because the test server sets `SCRAPE_ALLOW_LOCAL_TEST_PAGES`, which only lets through 127.0.0.1 and does nothing in a production build.
+- The site's server won't fetch addresses on its own machine, which stops anyone pointing autofill at its private network. `add-items.spec.ts` serves a store's product page on 127.0.0.1 anyway, because the test server sets `SCRAPE_ALLOW_LOCAL_TEST_PAGES`, which only lets through 127.0.0.1 and does nothing on Vercel. GitHub runs the tests against a production build, so the check is for Vercel's own `VERCEL` variable, not `NODE_ENV`.
