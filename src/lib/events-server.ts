@@ -1,3 +1,4 @@
+import { suspendedAmong, withoutSuspended } from "@/lib/suspensions-server";
 import { findEventBySlug } from "@/lib/event-links";
 import { findListBySlug } from "@/lib/list-links";
 import { supabaseAdmin } from "@/lib/supabase-admin";
@@ -319,7 +320,7 @@ export async function listInvitedEventsForUser(viewer: {
 
   const { data, error } = await supabaseAdmin
     .from("events")
-    .select("id, slug, title, event_type, event_date, start_time, end_time, time_zone, image_url, theme_color, header_pattern, title_font, design, hosted_by, cancelled_at, rsvp_by, close_at_rsvp_by")
+    .select("id, owner_id, slug, title, event_type, event_date, start_time, end_time, time_zone, image_url, theme_color, header_pattern, title_font, design, hosted_by, cancelled_at, rsvp_by, close_at_rsvp_by")
     .in("id", [...guestByEvent.keys()])
     // A host on their own guest list sees the event under the ones they host.
     .neq("owner_id", viewer.id)
@@ -327,7 +328,11 @@ export async function listInvitedEventsForUser(viewer: {
     .order("created_at", { ascending: false });
   if (error) console.error("[events] Failed to list invited events:", error);
 
-  return ((data || []) as Omit<InvitedEventEntry, "rsvp_status" | "guest_token">[]).map((event) => {
+  type Row = Omit<InvitedEventEntry, "rsvp_status" | "guest_token"> & { owner_id: string };
+  // An event whose host is suspended is hidden from its guests (see "Support
+  // actions" in .claude/rules/support-view.md). The owner's id stays here.
+  const shown = await withoutSuspended((data || []) as Row[], (event) => event.owner_id);
+  return shown.map(({ owner_id: _ownerId, ...event }) => {
     const guest = guestByEvent.get(event.id)!;
     return { ...event, rsvp_status: guest.rsvp_status, guest_token: guest.token };
   });
@@ -379,12 +384,18 @@ export async function listHostInvitesForUser(
   const eventById = new Map(((events || []) as EventRow[]).map((event) => [event.id, event]));
   const hostedIds = new Set((hosted || []).map((h) => h.event_id as string));
   const names = new Map((inviters || []).map((p) => [p.id as string, (p.full_name as string | null)?.trim() || "Someone"]));
+  // A suspended owner's or inviter's invitation opens nothing, so it isn't listed.
+  const suspended = await suspendedAmong([
+    ...rows.map((row) => row.invited_by),
+    ...((events || []) as EventRow[]).map((event) => event.owner_id),
+  ]);
 
   const entries: HostInviteEntry[] = [];
   const seen = new Set<string>();
   for (const row of rows) {
     const event = eventById.get(row.event_id);
     if (!event || event.cancelled_at || event.owner_id === viewer.id || hostedIds.has(event.id)) continue;
+    if (suspended.has(event.owner_id) || suspended.has(row.invited_by)) continue;
     if (event.event_date && event.event_date < today) continue;
     // Invited twice to one event: the newest invitation is enough.
     if (seen.has(event.id)) continue;
@@ -610,7 +621,7 @@ export async function getEventRegistries(
     .eq("event_id", eventId)
     .order("sort_order")
     .order("created_at");
-  const rows = ((data || []) as unknown as {
+  let rows = ((data || []) as unknown as {
     linked_by: string | null;
     registries: {
       id: string;
@@ -627,6 +638,16 @@ export async function getEventRegistries(
     } | null;
   }[]).filter((row) => row.registries);
 
+  // On the invitation, a list whose owner is suspended is left out, except
+  // for the people who manage it (see "Support actions" in
+  // .claude/rules/support-view.md). The host's own page shows every list.
+  if (managedByViewer) {
+    const suspended = await suspendedAmong(rows.map((row) => row.registries!.owner_id));
+    if (suspended.size > 0) {
+      const managed = new Set(await managedByViewer(rows.map((row) => row.registries!.id)));
+      rows = rows.filter((row) => !suspended.has(row.registries!.owner_id) || managed.has(row.registries!.id));
+    }
+  }
   const registries: EventRegistry[] = rows.map((row) => ({
     id: row.registries!.id,
     title: row.registries!.title,
@@ -823,6 +844,8 @@ export async function linkableProfiles(hostIds: string[], publicIds: string[]): 
       profiles.map((p) => p.id),
     );
   const allowed = new Set([...hostIds, ...(follows ?? []).map((row) => row.followee_id as string)]);
+  // A suspended account's profile opens nothing, so its name stays plain text.
+  for (const id of await suspendedAmong(profiles.map((p) => p.id as string))) allowed.delete(id);
   return profiles.filter((p) => allowed.has(p.id)).map(asLinkable);
 }
 

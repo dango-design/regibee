@@ -1,3 +1,4 @@
+import { isSuspended } from "@/lib/suspensions-server";
 import { createHash, randomBytes } from "crypto";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { PersonSummary } from "@/lib/follows";
@@ -40,6 +41,9 @@ export async function getFollowInvite(token: string): Promise<FollowInviteDetail
     inviter: PersonSummary | null;
   } | null;
   if (!row?.inviter) return null;
+  // An invite from a suspended account opens nothing (see "Support actions" in
+  // .claude/rules/support-view.md).
+  if (await isSuspended(row.inviter_id)) return null;
 
   return {
     id: row.id,

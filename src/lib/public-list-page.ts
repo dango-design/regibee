@@ -14,6 +14,7 @@
 // the purchase ids it keeps on the phone, and the event and RSVP token of the
 // invitation it came from.
 
+import { isSuspended } from "@/lib/suspensions-server";
 import { cache } from "react";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { sameEmail } from "@/lib/email-address";
@@ -114,10 +115,12 @@ export async function sharedItemPreview(
 
 /**
  * A private list opens only for its owner and co-managers. Everyone else gets
- * the not-found page, even with its link or a gift email's signed link.
+ * the not-found page, even with its link or a gift email's signed link. So
+ * does a list whose owner is suspended (see "Support actions" in
+ * .claude/rules/support-view.md): its co-managers still open it.
  */
-export async function listHiddenFromViewer(registry: { id: string; is_private: boolean }) {
-  if (!registry.is_private) return false;
+export async function listHiddenFromViewer(registry: { id: string; is_private: boolean; owner_id: string }) {
+  if (!registry.is_private && !(await isSuspended(registry.owner_id))) return false;
   const viewer = await getViewer();
   return !(viewer && (await canManageRegistry(viewer.id, registry.id)));
 }

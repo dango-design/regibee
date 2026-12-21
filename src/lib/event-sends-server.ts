@@ -8,6 +8,7 @@
 // page was closed, and every scheduled send. deliverSend claims the row
 // before it emails anyone, so two of them can't send it twice.
 
+import { anySuspended } from "@/lib/suspensions-server";
 import { designCardUrl } from "@/lib/share-links-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getEventGuests, getEventHosts, getEventRegistries, getGiftExchange, getSignupSheet, type EventRegistry } from "@/lib/events-server";
@@ -480,7 +481,11 @@ export async function deliverSend(sendId: string, now: Date = new Date()): Promi
   let result: SendResult;
   if (!event) result = { sent: 0, emails: 0, error: "The event was deleted." };
   else if ((event as EventDetails).cancelled_at) result = { sent: 0, emails: 0, error: "The event was cancelled." };
-  else {
+  // Nothing goes out in a suspended account's name (see "Support actions" in
+  // .claude/rules/support-view.md).
+  else if (await anySuspended([(event as EventDetails).owner_id, send.created_by])) {
+    result = { sent: 0, emails: 0, error: "This account is suspended." };
+  } else {
     try {
       result = await runSend(event as EventDetails, send);
     } catch (err) {

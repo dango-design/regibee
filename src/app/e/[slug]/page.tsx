@@ -10,7 +10,7 @@ import { ReportLink } from "@/components/report-dialog";
 import { SecretSantaCard } from "@/components/secret-santa-card";
 import { EventGroupGifts } from "@/components/event-group-gifts";
 import { EventComments } from "@/components/event-comments";
-import { getEventBySlug, loadInvitationPage } from "@/lib/invitation-page";
+import { getEventBySlug, invitationHiddenFromViewer, loadInvitationPage } from "@/lib/invitation-page";
 import { formatEventDate, invitationReplyCta } from "@/lib/events";
 import { queryString } from "@/lib/link-names";
 import { dateIn } from "@/lib/event-updates";
@@ -25,7 +25,7 @@ import { getViewer } from "@/lib/viewer";
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const event = await getEventBySlug(slug);
-  if (!event) return { title: "Event Not Found" };
+  if (!event || (await invitationHiddenFromViewer(event))) return { title: "Event Not Found" };
 
   const description = [
     event.event_date ? formatEventDate(event.event_date) : null,
@@ -61,7 +61,7 @@ export default async function PublicEventPage({
   // A link from before the event was renamed goes to its current one, with
   // the guest's own token kept.
   const named = await getEventBySlug(slug);
-  if (named && named.slug !== slug) redirect(`/e/${named.slug}${queryString(query)}`);
+  if (named && named.slug !== slug && !(await invitationHiddenFromViewer(named))) redirect(`/e/${named.slug}${queryString(query)}`);
   // loadInvitationPage reads the viewer too, and getViewer is cached per request.
   const [page, viewer] = await Promise.all([loadInvitationPage(slug, token ?? null), getViewer()]);
   if (!page) notFound();

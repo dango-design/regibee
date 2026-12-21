@@ -7,7 +7,11 @@ import { NO_RECIPIENT_LABEL } from "@/lib/gift-ideas";
 import { formatPrice } from "@/lib/money";
 import { LIST_ACCESS, listVisibility } from "@/lib/list-access";
 import { listKindLabel } from "@/lib/occasions";
+import type { SupportReport } from "@/lib/reports-server";
 import type { SupportAccount, SupportList } from "@/lib/support";
+import type { Suspension } from "@/lib/suspensions-server";
+import { SuspendButton } from "./support-actions";
+import { SupportReportRow } from "./support-reports";
 import { GroupGiftRows } from "./support-group-gift-rows";
 import {
   SupportFacts,
@@ -46,14 +50,44 @@ function ListRows({ lists, empty }: { lists: SupportList[]; empty: string }) {
   );
 }
 
-export function SupportAccountView({ account }: { account: SupportAccount }) {
+export function SupportAccountView({
+  account,
+  suspension = null,
+  reports = [],
+  canSuspend = true,
+}: {
+  account: SupportAccount;
+  /** The account's suspension, or null when it isn't suspended. */
+  suspension?: Suspension | null;
+  /** Reports about this account's profile, comments, lists and invitations. */
+  reports?: SupportReport[];
+  /** False on the support account's own page. */
+  canSuspend?: boolean;
+}) {
   return (
-    <SupportPage back={{ href: "/support", label: "Support search" }}>
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="font-display text-display-xs font-semibold text-primary">{account.name || "No name"}</h1>
-        {!account.confirmed && <SupportTag tone="warning">Email not confirmed</SupportTag>}
+    <SupportPage back={{ href: "/support", label: "Support search" }} acts="account">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-display text-display-xs font-semibold text-primary">{account.name || "No name"}</h1>
+            {!account.confirmed && <SupportTag tone="warning">Email not confirmed</SupportTag>}
+            {suspension && <SupportTag tone="warning">Suspended</SupportTag>}
+          </div>
+          <p className="mt-1 text-sm text-tertiary">{account.email ?? "No email"}</p>
+        </div>
+        {canSuspend && <SuspendButton accountId={account.id} suspended={Boolean(suspension)} />}
       </div>
-      <p className="mt-1 text-sm text-tertiary">{account.email ?? "No email"}</p>
+
+      {suspension && (
+        <div className="mt-6 rounded-2xl border border-warning-200 bg-warning-primary p-4 text-sm dark:border-warning-800">
+          <p className="font-semibold text-primary">Suspended {supportDateTime(suspension.suspendedAt)}</p>
+          <p className="mt-1 break-words whitespace-pre-line text-secondary">{suspension.reason}</p>
+          <p className="mt-1 text-tertiary">
+            By {suspension.suspendedBy?.name || (suspension.suspendedBy ? "an account with no name" : "a deleted account")}.
+            They can&apos;t sign in, and their profile, lists and invitations don&apos;t show to anyone else.
+          </p>
+        </div>
+      )}
 
       <SupportSection title="Account">
         <SupportFacts
@@ -96,6 +130,16 @@ export function SupportAccountView({ account }: { account: SupportAccount }) {
           ]}
         />
       </SupportSection>
+
+      {reports.length > 0 && (
+        <SupportSection title="Reports about them" count={reports.length}>
+          <SupportRows empty="">
+            {reports.map((report) => (
+              <SupportReportRow key={report.id} report={report} actions={false} />
+            ))}
+          </SupportRows>
+        </SupportSection>
+      )}
 
       <SupportSection title="Their lists" count={account.ownedLists.length}>
         <ListRows lists={account.ownedLists} empty="No lists yet." />

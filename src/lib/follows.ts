@@ -1,3 +1,4 @@
+import { withoutSuspended } from "@/lib/suspensions-server";
 import { cache } from "react";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { FeedFriendRow, FeedListRow } from "@/lib/friends-feed";
@@ -97,12 +98,12 @@ export async function listFollows(userId: string) {
   const [{ data: incoming }, { data: outgoing }, { data: blockedRows }] = await Promise.all([
     supabaseAdmin
       .from("follows")
-      .select(`status, person:profiles!follows_follower_id_fkey(${PROFILE_COLUMNS})`)
+      .select(`status, person:profiles!follows_follower_id_fkey(id, ${PROFILE_COLUMNS})`)
       .eq("followee_id", userId)
       .order("created_at", { ascending: false }),
     supabaseAdmin
       .from("follows")
-      .select(`status, person:profiles!follows_followee_id_fkey(${PROFILE_COLUMNS})`)
+      .select(`status, person:profiles!follows_followee_id_fkey(id, ${PROFILE_COLUMNS})`)
       .eq("follower_id", userId)
       .order("created_at", { ascending: false }),
     supabaseAdmin
@@ -112,14 +113,21 @@ export async function listFollows(userId: string) {
       .order("created_at", { ascending: false }),
   ]);
 
-  const people = toPeople(incoming as never);
+  // Suspended accounts are left out (see "Support actions" in
+  // .claude/rules/support-view.md). Blocked ones stay, so they can be unblocked.
+  type IdRow = { status: string; person: (ProfileRow & { id: string }) | null };
+  const [incomingShown, outgoingShown] = await Promise.all([
+    withoutSuspended((incoming || []) as unknown as IdRow[], (row) => row.person?.id),
+    withoutSuspended((outgoing || []) as unknown as IdRow[], (row) => row.person?.id),
+  ]);
+  const people = toPeople(incomingShown);
   const blocked: PersonSummary[] = ((blockedRows || []) as unknown as { person: JoinedProfile }[])
     .filter((row) => row.person)
     .map((row) => ({ public_id: row.person!.public_id, full_name: row.person!.full_name }));
   return {
     requests: people.filter((p) => p.status === "pending"),
     followers: people.filter((p) => p.status === "approved"),
-    following: toPeople(outgoing as never),
+    following: toPeople(outgoingShown),
     blocked,
   };
 }
@@ -157,7 +165,12 @@ export async function listFollowingFeed(userId: string): Promise<{
     approved_at: string | null;
     person: (ProfileRow & { id: string }) | null;
   };
-  const followed = ((rows || []) as unknown as Row[]).filter((row) => row.person);
+  // Suspended accounts are left out of the whole tab (see "Support actions" in
+  // .claude/rules/support-view.md).
+  const followed = await withoutSuspended(
+    ((rows || []) as unknown as Row[]).filter((row) => row.person),
+    (row) => row.person!.id,
+  );
   const followedBackAt = new Map(
     (followerRows || []).map((row) => [row.follower_id as string, row.approved_at as string | null]),
   );
@@ -266,11 +279,13 @@ export async function listFollowedAccounts(userId: string): Promise<FollowedAcco
     .map((row) => row.person)
     .filter((person): person is NonNullable<typeof person> => Boolean(person));
   if (people.length === 0) return [];
+  const shown = await withoutSuspended(people, (person) => person.id);
+  if (shown.length === 0) return [];
   const mutual = await mutualFollowIds(
     userId,
-    people.map((person) => person.id),
+    shown.map((person) => person.id),
   );
-  return people
+  return shown
     .map((person) => ({ id: person.id, ...toSummary(person), mutual: mutual.has(person.id) }))
     .sort((a, b) => (a.full_name ?? "").localeCompare(b.full_name ?? ""));
 }

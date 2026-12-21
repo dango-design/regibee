@@ -8,6 +8,7 @@
 // address request is different: its link alone shows nothing, and only the
 // list's owner sees who asked.
 
+import { anySuspended, isSuspended } from "@/lib/suspensions-server";
 import { cache } from "react";
 import { addressFromOwnLists, getAddressRequest, getSavedAddress } from "@/lib/address-requests-server";
 import { readCoHostRole } from "@/lib/event-host-roles";
@@ -49,6 +50,9 @@ export const findManagerInvite = cache(async (token: string) => {
     .select("id, registry_id, invited_by, email, max_uses, use_count, expires_at")
     .eq("token", token)
     .maybeSingle();
+  // A link from a suspended account opens nothing (see "Support actions" in
+  // .claude/rules/support-view.md).
+  if (data && (await isSuspended(data.invited_by as string))) return null;
   return data;
 });
 
@@ -126,6 +130,16 @@ export async function loadManagerInvite(token: string): Promise<ManagerInvitePag
 const EVENT_COVER_COLUMNS =
   "id, slug, title, hosted_by, event_date, event_type, image_url, theme_color, header_pattern, title_font, design";
 
+/**
+ * Whether a host's link to this event comes from a suspended account: the
+ * host who sent it, or the event's owner. Then it opens nothing (see "Support
+ * actions" in .claude/rules/support-view.md).
+ */
+async function eventFromSuspended(eventId: string, sentBy: string): Promise<boolean> {
+  const { data } = await supabaseAdmin.from("events").select("owner_id").eq("id", eventId).maybeSingle();
+  return anySuspended([sentBy, data?.owner_id as string | undefined]);
+}
+
 /** Only what the cover draws: not the event's id, or who hosts it. */
 function coverOf(event: EventDetails): EventCoverData {
   const { title, event_date, event_type, image_url, theme_color, header_pattern, title_font, design } = event;
@@ -141,7 +155,8 @@ export const findHostInvite = cache(async (token: string) => {
     .maybeSingle();
   if (!invite || Date.parse(invite.expires_at) < Date.now()) return null;
   const { data: event } = await supabaseAdmin.from("events").select(EVENT_COVER_COLUMNS).eq("id", invite.event_id).maybeSingle();
-  return event ? { invite, event: event as unknown as EventDetails } : null;
+  if (!event || (await eventFromSuspended(invite.event_id as string, invite.invited_by as string))) return null;
+  return { invite, event: event as unknown as EventDetails };
 });
 
 export async function loadHostInvite(token: string): Promise<HostInvitePage> {
@@ -196,7 +211,8 @@ export const findListRequest = cache(async (token: string) => {
     .maybeSingle();
   if (!request) return null;
   const { data: event } = await supabaseAdmin.from("events").select(EVENT_COVER_COLUMNS).eq("id", request.event_id).maybeSingle();
-  return event ? { request, event: event as unknown as EventDetails } : null;
+  if (!event || (await eventFromSuspended(request.event_id as string, request.requested_by as string))) return null;
+  return { request, event: event as unknown as EventDetails };
 });
 
 export async function loadListRequest(token: string): Promise<ListRequestPage> {
