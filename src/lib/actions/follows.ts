@@ -1,5 +1,6 @@
 "use server";
 
+import { isSuspended, withoutSuspended } from "@/lib/suspensions-server";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { photoAskFor } from "@/lib/photo-ask-server";
@@ -57,7 +58,7 @@ export async function requestFollow(publicId: string) {
   }
 
   const target = await profileByPublicId(publicId);
-  if (!target) return { error: "That profile doesn't exist." };
+  if (!target || (await isSuspended(target.id))) return { error: "That profile doesn't exist." };
   if (target.id === user.id) return { error: "You can't follow yourself." };
 
   const blocks = await getBlockState(user.id, target.id);
@@ -311,7 +312,11 @@ export async function searchPeople(rawQuery: string): Promise<SearchResponse> {
   const blockedIds = new Set(
     (blocks || []).map((b) => (b.blocker_id === user.id ? b.blocked_id : b.blocker_id)),
   );
-  const people = found.filter((p) => !blockedIds.has(p.id)).slice(0, MAX_SEARCH_RESULTS);
+  // Suspended accounts never show (see "Support actions" in .claude/rules/support-view.md).
+  const people = (await withoutSuspended(found.filter((p) => !blockedIds.has(p.id)), (p) => p.id)).slice(
+    0,
+    MAX_SEARCH_RESULTS,
+  );
   if (people.length === 0) return { results: [], kind };
 
   const { data: follows } = await supabaseAdmin

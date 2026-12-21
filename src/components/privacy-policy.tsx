@@ -773,7 +773,14 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           support team. If you&apos;re signed in, the report keeps your account, and our team can reply to your
           account&apos;s email address. If you aren&apos;t, we keep a scrambled form of your internet address for a
           day, only to limit how many reports one person can send, then delete it. The person you report
-          isn&apos;t told, and never learns who reported them.
+          isn&apos;t told, and never learns who reported them. When our support team has looked into a report, they
+          mark it handled, with a note if they like, which is deleted with the report.
+        </P>
+        <P>
+          If our support team suspends an account, it can&apos;t sign in, and its profile, lists, invitations and
+          comments don&apos;t show to anyone else. We keep the reason, when it happened and who on our team did it
+          until the suspension is lifted or the account is deleted. We keep a record of each suspension, each lifted
+          suspension and each report marked handled, with its note, which is deleted with the account it was about.
         </P>
         <P>
           We also check new words and photos before saving them where other people can see them, such as comments,
@@ -947,7 +954,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
         <P>
           Every connection to Regibee is encrypted. Access rules in the database let each person reach only what
           they&apos;re allowed to. Guest lists, gift exchanges, groups, group gifts, follows, blocks, the
-          notes of birthday emails sent, the records of notifications and reply emails sent, and reports can be read only by our server. Our support team can access the
+          notes of birthday emails sent, the records of notifications and reply emails sent, reports and suspensions can be read only by our server. Our support team can access the
           information in your account, including private registries and gift ideas, when they need to help with
           a problem. No system
           is perfectly secure, so if you find a problem, please email us at <ContactEmail />.

@@ -11,6 +11,7 @@ paths:
   - "src/lib/photo-filter*"
   - "e2e/content-filter.spec.ts"
   - "supabase/migrations/*_content_reports.sql"
+  - "supabase/migrations/*_support_actions.sql"
 ---
 
 # Reports
@@ -25,8 +26,7 @@ paths:
 - Each report is a row in `content_reports` (`20261220210042_content_reports.sql`), which only the server reads. It keeps a copy of what was reported as the reporter saw it (`copy`: the person's name, the title, the comment's words), since the thing can change or go. Its list, event and comment ids have no foreign keys, so the table adds no second route between those tables (see "Database changes" in CLAUDE.md). The accounts are references to `auth.users` that clear when the account is deleted.
 - Then it emails `contact@regibee.com` (`reportReceivedHtml`), with the reporter's account address as reply-to when they were signed in. The reported person is never told, and nothing shows who reported them anywhere but the support pages.
 - Limits: 10 a day per account, 5 a day per internet address while signed out, and 200 a day for everyone signed out together (`DAILY_REPORTS_*`). Past one, the form says to email instead. The address is kept only as a keyed hash (`reportAddressHash`), which the daily gift job clears after a day. The same job deletes reports after a year (`clearOldReports`). The privacy policy's "Reporting something" section says all of this, so change both together.
-- The support team reads them at `/support/reports`, newest first, linked from the search page. Each row opens the support page of what was reported, which records the look; the list itself isn't recorded, like the search page. Nothing can be marked as handled yet.
-- Not built yet: suspending an account.
+- The support team reads them at `/support/reports`, newest first, linked from the search page. Each row opens the support page of what was reported, which records the look; the list itself isn't recorded, like the search page. The page opens on the open reports, and the team marks each one handled, with an optional note (see "Support actions" in [support-view.md](support-view.md)). An account's support page lists the reports about it, and can suspend it.
 - Blocking someone hides their comments, replies and reactions on invitations, both ways, except from a host on their own event (see the comments in [event-rsvps.md](event-rsvps.md), `src/lib/comment-blocks.ts`).
 
 ## Filtering

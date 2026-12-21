@@ -2,6 +2,7 @@
 // The rules for who sees them are in src/lib/event-guest-list.ts, and
 // posting, deleting and reacting are in src/lib/actions/event-comments.ts.
 
+import { commentsBySuspended } from "@/lib/suspensions-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import {
   COMMENTS_SHOWN,
@@ -248,6 +249,11 @@ export async function loadInvitationComments(
     answering: answering(row),
   }));
 
+  // A suspended account's comments don't show (see "Support actions" in
+  // .claude/rules/support-view.md). Replies to them stay, as comments of their own.
+  const bySuspended = await commentsBySuspended(rows);
+  const shownComments = bySuspended.size > 0 ? comments.filter((c) => !bySuspended.has(c.id)) : comments;
+
   // A guest whose comment already carries their answer gets no line of their own.
   const tagged = new Set(rows.filter((row) => row.guest_id && row.rsvp_status).map((row) => `${row.guest_id}:${row.rsvp_status}`));
   const guests = (guestRead.data || []) as {
@@ -273,8 +279,8 @@ export async function loadInvitationComments(
   const canPost = !event.cancelled_at && (Boolean(viewer.guestId) || !viewer.readOnly);
 
   return {
-    comments: showTimes ? comments : comments.map((c) => ({ ...c, created_at: null })),
-    feed: buildFeed(comments, rsvps, { showTimes }),
+    comments: showTimes ? shownComments : shownComments.map((c) => ({ ...c, created_at: null })),
+    feed: buildFeed(shownComments, rsvps, { showTimes }),
     showTimes,
     canPost,
     canModerate: Boolean(viewer.hostId) && !viewer.readOnly,

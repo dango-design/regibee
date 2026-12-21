@@ -1,3 +1,4 @@
+import { isSuspended } from "@/lib/suspensions-server";
 import { isGuestId } from "@/lib/email-tracking";
 import { eventIconComponent } from "@/lib/event-icons";
 import { themeColors } from "@/lib/event-colors";
@@ -27,13 +28,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ file
   if (!isGuestId(id)) return new Response("Not found", { status: 404 });
   const { data } = await supabaseAdmin
     .from("registries")
-    .select("id, slug, title, registry_type, event_type, photo_url, is_private, header:settings->header, design:settings->design")
+    .select("id, slug, title, owner_id, registry_type, event_type, photo_url, is_private, header:settings->header, design:settings->design")
     .eq("id", id)
     .maybeSingle();
   const list = data as {
     id: string;
     slug: string;
     title: string;
+    owner_id: string;
     registry_type: string | null;
     event_type: string | null;
     photo_url: string | null;
@@ -41,7 +43,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ file
     header: unknown;
     design: unknown;
   } | null;
-  if (!list || list.is_private) return new Response("Not found", { status: 404 });
+  if (!list || list.is_private || (await isSuspended(list.owner_id))) return new Response("Not found", { status: 404 });
   if (new URL(request.url).searchParams.get("k") !== listCardKey(list)) return new Response("Not found", { status: 404 });
 
   const look = listLook({ ...list, settings: { header: list.header, design: list.design } });

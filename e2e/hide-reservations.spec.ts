@@ -1,7 +1,8 @@
 // "Hide what's been reserved from me" (issue #97). A personal wishlist that
 // its owner adds to a gift exchange stops showing the owner what's been
 // reserved, on the dashboard, the registry page, its public page and in
-// emails. Guests and co-managers still see everything.
+// emails. While the exchange holds the list, its co-managers don't see it
+// either. Guests still see what's taken.
 
 import type { Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
@@ -35,7 +36,7 @@ async function openSaved(page: Page, filter: "Still wanted" | "Gifted") {
   await expect(button).toBeChecked();
 }
 
-test("a wishlist added to a gift exchange hides reservations from its owner only", async ({ browser }) => {
+test("a wishlist added to a gift exchange hides reservations from its owner and co-managers", async ({ browser }) => {
   // Five people in five browsers, and the hosts' email at the end.
   test.setTimeout(90_000);
   const maya = await createAccount("Maya Owner");
@@ -76,10 +77,11 @@ test("a wishlist added to a gift exchange hides reservations from its owner only
   expect(wordsOf(confirmed)).toContain("It's a surprise for now. Maya won't see your gift yet.");
   expect(confirmed.html).not.toContain("Family Secret Santa");
 
-  // Sam, the co-manager, hears about it. Maya doesn't.
-  await waitForEmail(sam.email, `🎁 Glinda Guest bought "${item.title}"`);
-  await guestPage.waitForTimeout(1500);
+  // Neither Maya nor Sam, her co-manager, hears about it: the exchange holds
+  // the list, and a shared wishlist is often a couple's.
+  await guestPage.waitForTimeout(3000);
   expect((await emailsTo(maya.email)).filter((e) => e.subject.includes("bought"))).toHaveLength(0);
+  expect((await emailsTo(sam.email)).filter((e) => e.subject.includes("bought"))).toHaveLength(0);
 
   await guest.close();
 
@@ -122,13 +124,14 @@ test("a wishlist added to a gift exchange hides reservations from its owner only
   await expect(page.getByText("1 of 1 available")).toBeVisible();
   await expect(page.getByText("Gifted", { exact: true })).toHaveCount(0);
 
-  // Sam still sees who gave it.
+  // Sam doesn't see it either.
   const samContext = await browser.newContext();
   const samPage = await samContext.newPage();
   await signIn(samPage, sam);
   await samPage.goto(`/dashboard/registry/${registry.id}`);
-  await expect(samPage.getByText("Gifted by Glinda Guest")).toBeVisible();
-  await samContext.close();
+  await expect(samPage.getByRole("button", { name: "Gifts hidden from you" })).toBeVisible();
+  await expect(samPage.getByText("1 of 1 available")).toBeVisible();
+  await expect(samPage.getByText("Glinda Guest")).toHaveCount(0);
 
   // Maya chooses to see everything anyway. The Settings page says the event
   // hides it, and asks first.
@@ -150,6 +153,10 @@ test("a wishlist added to a gift exchange hides reservations from its owner only
   await page.goto(`/dashboard/registry/${registry.id}`);
   await expect(page.getByText("Gifted by Glinda Guest")).toBeVisible();
   await mayaContext.close();
+  // Once Maya sees her gifts, so does Sam.
+  await samPage.goto(`/dashboard/registry/${registry.id}`);
+  await expect(samPage.getByText("Gifted by Glinda Guest")).toBeVisible();
+  await samContext.close();
 });
 
 test("a hidden list's card counts the gifts its event revealed, not newer ones (#154)", async ({ page }) => {

@@ -7,6 +7,7 @@
 // and emails never leave the server: a page gets only the
 // profile link of a guest it may offer to follow.
 
+import { suspendedAmong } from "@/lib/suspensions-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { profilePath } from "@/lib/profile-link";
 import { guestFollow, type GuestFollow } from "@/lib/guest-follow-rules";
@@ -69,7 +70,7 @@ export async function guestFollowsFor(
   );
   // The viewer's follows and blocks are read whole and matched here, instead
   // of filtering by hundreds of ids.
-  const [profileRows, { data: following }, { data: followers }, { data: blocks }] = await Promise.all([
+  const [profileRows, { data: following }, { data: followers }, { data: blocks }, suspended] = await Promise.all([
     Promise.all(
       chunks.map((ids) =>
         supabaseAdmin.from("profiles").select("id, public_id, full_name, discoverable, findable_by_email").in("id", ids),
@@ -81,6 +82,9 @@ export async function guestFollowsFor(
       .from("user_blocks")
       .select("blocker_id, blocked_id")
       .or(`blocker_id.eq.${viewerId},blocked_id.eq.${viewerId}`),
+    // A suspended account's profile opens nothing (see "Support actions" in
+    // .claude/rules/support-view.md), so its guest gets no link or Follow.
+    suspendedAmong(accountIds),
   ]);
 
   type ProfileRow = {
@@ -102,7 +106,7 @@ export async function guestFollowsFor(
   const result = new Map<string, GuestFollow>();
   for (const { guestId, accountId, seenBy } of linked) {
     const profile = profiles.get(accountId);
-    if (!profile) continue;
+    if (!profile || suspended.has(accountId)) continue;
     const follow = guestFollow(
       {
         publicId: profile.public_id,

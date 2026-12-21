@@ -11,6 +11,7 @@
 // guest from its cookies. The app passes the pledge token it keeps on the
 // phone, and the event and RSVP token of the invitation it came from.
 
+import { anySuspended } from "@/lib/suspensions-server";
 import type { EventGuestContext } from "@/lib/event-guest-cookie";
 import { eventGuestFromToken } from "@/lib/events-server";
 import type { GroupGiftPageData } from "@/lib/group-gift-page-types";
@@ -45,6 +46,9 @@ export async function loadGroupGiftPage(token: string, input: GroupGiftPageInput
   if (!isGroupGiftToken(token)) return null;
   const [loaded, viewer] = await Promise.all([loadGroupGift(token), getViewer()]);
   if (!loaded) return null;
+  // Hidden while the list's owner or the organizer is suspended (see "Support
+  // actions" in .claude/rules/support-view.md).
+  if (await anySuspended([loaded.registry.owner_id, loaded.gift.organizer_id])) return null;
 
   if (viewer && (await managesGroupGiftList(viewer.id, loaded.gift))) {
     return { surprise: true, listSlug: loaded.registry.slug };

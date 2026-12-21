@@ -1,3 +1,4 @@
+import { suspendedAmong } from "@/lib/suspensions-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { emailFilter } from "@/lib/email-address";
 import { isUuid } from "@/lib/extension";
@@ -163,16 +164,19 @@ export async function listRegistriesSharedWithViewer(viewer: {
   if (rows.length === 0) return [];
 
   const ownerIds = [...new Set(rows.map((r) => r.owner_id))];
-  const [{ data: owners }, { data: blocks }] = await Promise.all([
+  const [{ data: owners }, { data: blocks }, suspended] = await Promise.all([
     supabaseAdmin.from("profiles").select("id, public_id, full_name").in("id", ownerIds),
     supabaseAdmin
       .from("user_blocks")
       .select("blocker_id, blocked_id")
       .or(`blocker_id.eq.${viewer.id},blocked_id.eq.${viewer.id}`),
+    // A suspended owner's lists are hidden (see "Support actions" in .claude/rules/support-view.md).
+    suspendedAmong(ownerIds),
   ]);
-  const blocked = new Set(
-    (blocks || []).map((b) => (b.blocker_id === viewer.id ? (b.blocked_id as string) : (b.blocker_id as string))),
-  );
+  const blocked = new Set([
+    ...(blocks || []).map((b) => (b.blocker_id === viewer.id ? (b.blocked_id as string) : (b.blocker_id as string))),
+    ...suspended,
+  ]);
   const ownerById = new Map(
     (owners || []).map((o) => [o.id as string, { public_id: o.public_id as string, full_name: o.full_name as string | null }]),
   );

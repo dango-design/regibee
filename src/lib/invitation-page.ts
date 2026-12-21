@@ -8,6 +8,7 @@
 // result holds only what the invitation shows: no owner, guest emails or
 // account ids.
 
+import { isSuspended } from "@/lib/suspensions-server";
 import { splitEventFamilies } from "@/lib/household-split-server";
 import { canManageGuests } from "@/lib/event-host-roles";
 import { eventDesign, giftListsColor } from "@/lib/event-design";
@@ -16,6 +17,7 @@ import { cache } from "react";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { groupGiftsForEvent, listsOfViewer } from "@/lib/group-gifts-server";
 import {
+  eventHostIds,
   getEventForManager,
   getEventRegistries,
   getHostedByPeople,
@@ -75,6 +77,19 @@ import { findEventBySlug } from "@/lib/event-links";
  * Cached, so the page's metadata and the page share one read.
  */
 export const getEventBySlug = cache(findEventBySlug);
+
+/**
+ * An invitation whose host is suspended shows only to its hosts, who still
+ * manage the event. Everyone else gets the not-found page, like a deleted
+ * event (see "Support actions" in .claude/rules/support-view.md).
+ */
+export const invitationHiddenFromViewer = cache(
+  async (event: Pick<EventDetails, "id" | "owner_id">): Promise<boolean> => {
+    if (!(await isSuspended(event.owner_id))) return false;
+    const viewer = await getViewer();
+    return !(viewer && (await eventHostIds(event)).includes(viewer.id));
+  },
+);
 
 /** The fields of an event its invitation shows. */
 function invitationEvent(event: EventDetails): InvitationEvent {
@@ -180,7 +195,7 @@ async function familyOnForm(eventId: string, guest: Pick<EventGuest, "id" | "hou
  */
 export async function loadInvitationPage(slug: string, linkToken: string | null): Promise<InvitationPageData | null> {
   const [event, viewer] = await Promise.all([getEventBySlug(slug), getViewer()]);
-  if (!event) return null;
+  if (!event || (await invitationHiddenFromViewer(event))) return null;
   // The viewer's own row, also read on a guest's link, so the form can tell
   // whether the guest on it is the viewer ("Not you?" makes no sense then).
   const ownTokenRead: Promise<string | null> = viewer
