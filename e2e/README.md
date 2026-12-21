@@ -79,13 +79,15 @@ The workflow starts on every pull request, so the check always reports and can b
 
 A merge tests `main` too, but at most once an hour, and only when one of those files changed since the tests last passed there. That catches pull requests that pass alone but break together. A merge within an hour of the last test isn't tested by itself: its check passes, and its summary says the commit isn't tested yet. The first merge after the hour tests everything merged since. After a failure, `main` is tested again the same way until a run passes. To test `main` sooner, such as after merging several large pull requests or a fix for a failure, run `gh workflow run e2e.yml --ref main`.
 
-The tests are split across four machines that run at the same time. Each machine starts its own local Supabase and its own site, then runs its share of the test files. On a single machine the suite took about 15 minutes, almost all of it running the tests. The jobs `End-to-end tests (1/4)` to `(4/4)` do the work, and the job named **End-to-end tests** passes only when all four pass.
+The tests are split across four machines that run at the same time. Each machine starts its own local Supabase and its own site, then runs its share of the test files. On a single machine the suite would take about 50 minutes (December 2026), almost all of it running the tests. The jobs `End-to-end tests (1/4)` to `(4/4)` do the work, and the job named **End-to-end tests** passes only when all four pass.
 
-`shards.mjs` decides which files each machine runs, so each takes about as long. It reads how long each file took from `timings.json` and hands the slowest files out first, each to the machine with the least so far. Playwright's own `--shard` cuts the list into equal numbers of tests in name order, and since the slow files sit together, one machine took 3 minutes and another 8. A new file, missing from `timings.json`, counts as an average one. Out-of-date times only make the machines less even; every file still runs on one of them. When the machines drift apart by more than a minute or two, refresh the times from a passing run on `main` and commit the file:
+`shards.mjs` decides which files each machine runs, so each takes about as long. It reads how long each file took from `timings.json` and hands the slowest files out first, each to the machine with the least so far. Playwright's own `--shard` cuts the list into equal numbers of tests in name order, and since the slow files sit together, one machine took 3 minutes and another 8. A new file, missing from `timings.json`, counts as an average one. Out-of-date times only make the machines less even; every file still runs on one of them. They do drift: by December 20, 40 of 98 files had no time and the machines took 9 to 22 minutes. Machine 1 puts a warning on the run when 5 or more files have no time. When it does, or the machines drift apart by more than a minute or two, refresh the times and commit the file:
 
 ```bash
-node e2e/shards.mjs timings <run id>
+node e2e/shards.mjs timings
 ```
+
+It reads the last 5 runs whose machines ran and passed, and keeps the middle of each file's times, so one slow machine or one test that timed out doesn't skew the split. To read particular runs instead, name them: `node e2e/shards.mjs timings <run id> <run id>`.
 
 To run one machine's share here: `npm run test:e2e -- $(node e2e/shards.mjs 2/4)`.
 
