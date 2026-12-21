@@ -11,6 +11,7 @@ import { HomeSection } from "@/components/home/home-section";
 import { ListCoverCard } from "@/components/home/list-cover-card";
 import { ListUpdates } from "@/components/home/list-updates";
 import { NeedsYou } from "@/components/home/needs-you";
+import { OtaUpdateNotice } from "@/components/ota-update-notice";
 import { PlayUpdateNotice } from "@/components/play-update-notice";
 import { Button, EmptyState, ErrorState, IconButton, LoadingState } from "@/components/ui";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
@@ -167,6 +168,8 @@ export default function HomeScreen() {
       >
         {/* A newer build on Google Play. Android only. */}
         <PlayUpdateNotice />
+        {/* An over-the-air update has downloaded. Hidden while Play's shows. */}
+        <OtaUpdateNotice />
 
         {update === "failed" ? <UpdateFailedNotice onRetry={() => dashboard.refetch()} /> : null}
 

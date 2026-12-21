@@ -75,6 +75,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-20",
     size: "small",
+    title: "The phone app says when a new version is ready, with a Restart button",
+  },
+  {
+    date: "2026-12-20",
+    size: "small",
     title: "Your event's Planning tab is in the phone app too: to-dos, supplies, activities, the schedule and costs",
     app: { title: "Plan your event here too: to-dos, supplies, activities, the schedule and costs, on its Planning tab" },
   },
