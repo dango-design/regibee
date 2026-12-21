@@ -225,6 +225,19 @@ function EventHostScreen({
         onMove={() => {
           if (scrollY.current > bandHeight.current) scroller.current?.scrollTo({ y: bandHeight.current, animated: false });
         }}
+        // A row a link opened goes in the middle of the screen, or near its top when it's taller.
+        // Measured in the scrolled content, since the last scroll position can be stale once a part of another height opens.
+        onReveal={(view) => {
+          const screen = scroller.current;
+          const content = screen?.getInnerViewRef();
+          if (!screen || !content) return;
+          view.measureLayout(content, (_x, y, _w, h) => {
+            screen.measureInWindow((_sx, _top, _sw, height) => {
+              const above = Math.max(96, (height - h) / 2);
+              screen.scrollTo({ y: Math.max(0, y - above), animated: true });
+            });
+          });
+        }}
       />
     ) : null,
     overview: (

@@ -22,7 +22,7 @@ import {
   type Activity,
 } from "@shared/event-planning";
 import { ACTIVITY_SUGGESTIONS, nextTime, notYet, readActivity } from "@shared/plan-quick-add";
-import { activitiesOn, activityPlan, ideaOf, withReadyPlan } from "@shared/ready-plan";
+import { activitiesOn, activityPlan, ideaOf, withReadyPlan, type ReadyActivity } from "@shared/ready-plan";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { Icon } from "@/components/icon";
@@ -30,9 +30,10 @@ import { Sheet } from "@/components/sheet";
 import { Button, haptic, Text } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
-import { EmptyList, OpenRow, PersonPicker, PlanChip, PlanDateField, QuickAdd, RowLine, RowList, SavedText, SheetBody, Suggestions, Things, useFilterWho, WhoseFilter } from "./controls";
-import { newId, shownBy, useEmptyText, usePlan } from "./plan-context";
+import { EmptyList, NumberField, OpenRow, PersonPicker, PlanChip, PlanDateField, QuickAdd, RowLine, RowList, SavedText, SheetBody, Suggestions, Things, useFilterWho, wholeFrom, WhoseFilter } from "./controls";
+import { newId, shownBy, useEmptyText, usePlan, type PlanSpot } from "./plan-context";
 import { activityIcon, IconTile, supplyIcon, timeIcon } from "./plan-icons";
+import { activityLength, HowItGoes, PlanPicture } from "./ready-parts";
 import { LinkChip, SupplyLinks } from "./supplies";
 
 /** Changes to one activity. */
@@ -175,7 +176,10 @@ const LENGTHS = [0, 10, 15, 20, 30, 45, 60];
 function OpenActivity({ activity, actions, onClose }: { activity: Activity; actions: ActivityActions; onClose: () => void }) {
   const { plan, update, go, startTime } = usePlan();
   const [choosing, setChoosing] = useState<"length" | "time" | null>(null);
+  const here: PlanSpot = { section: "activities", id: activity.id, label: activity.label };
   const [newTime, setNewTime] = useState(false);
+  // Minutes typed, for a length that isn't one of the usual ones.
+  const [typingLength, setTypingLength] = useState(activity.minutes !== null && !LENGTHS.includes(activity.minutes));
   const set = (change: Partial<Activity>) => actions.patch(activity.id, change);
   const times = timesFor(activity.id, plan.schedule);
   const length = lengthLabel(activity.minutes);
@@ -183,6 +187,7 @@ function OpenActivity({ activity, actions, onClose }: { activity: Activity; acti
   const usual = activity.minutes === 0 ? (startTime ?? USUAL_START) : nextTime(plan.schedule.map((row) => row.time), startTime);
   return (
     <OpenRow
+      id={activity.id}
       label={activity.label}
       onClose={onClose}
       actions={[
@@ -202,6 +207,22 @@ function OpenActivity({ activity, actions, onClose }: { activity: Activity; acti
         <PlanChip label={length ?? "How long"} icon="hourglass" on={length !== null} onPress={() => setChoosing("length")} />
         <PersonPicker action="Who runs it" what={activity.label} value={activity.who ? [activity.who] : []} onChange={(who) => set({ who: who[0] ?? null })} />
       </View>
+      {typingLength ? (
+        <View style={{ gap: 4, width: 160 }}>
+          <Text variant="footnote" tone="secondary" style={{ fontWeight: "600" }}>
+            Minutes
+          </Text>
+          <NumberField
+            label={`${activity.label}: minutes`}
+            value={activity.minutes}
+            read={(text) => {
+              const typed = wholeFrom(text);
+              return typed !== null && typed <= 24 * 60 ? typed : activity.minutes;
+            }}
+            onSave={(minutes) => set({ minutes })}
+          />
+        </View>
+      ) : null}
       {newTime ? (
         <PlanDateField
           label="A time of its own"
@@ -215,7 +236,7 @@ function OpenActivity({ activity, actions, onClose }: { activity: Activity; acti
           }}
         />
       ) : null}
-      <SupplyLinks what={activity.label} value={activity.supplyIds} onChange={(supplyIds) => set({ supplyIds })} group={ACTIVITY_GROUP} />
+      <SupplyLinks what={activity.label} value={activity.supplyIds} onChange={(supplyIds) => set({ supplyIds })} group={ACTIVITY_GROUP} from={here} />
       {times.length > 0 ? (
         <View style={styles.chips}>
           {times.map((row) => (
@@ -223,7 +244,7 @@ function OpenActivity({ activity, actions, onClose }: { activity: Activity; acti
               key={row.id}
               label={row.label === activity.label ? formatClock(row.time) : `${formatClock(row.time)} ${row.label}`}
               icon={timeIcon(row, plan)}
-              onPress={() => go("schedule", row.id)}
+              onPress={() => go("schedule", row.id, here)}
             />
           ))}
         </View>
@@ -233,11 +254,24 @@ function OpenActivity({ activity, actions, onClose }: { activity: Activity; acti
         visible={choosing === "length"}
         onClose={() => setChoosing(null)}
         title="How long"
-        choices={LENGTHS.map((choice) => ({
-          label: lengthLabel(choice)!,
-          selected: choice === activity.minutes,
-          onPress: () => set({ minutes: choice === activity.minutes ? null : choice }),
-        }))}
+        choices={[
+          ...LENGTHS.map((choice) => ({
+            key: String(choice),
+            label: lengthLabel(choice)!,
+            selected: choice === activity.minutes,
+            onPress: () => {
+              setTypingLength(false);
+              set({ minutes: choice === activity.minutes ? null : choice });
+            },
+          })),
+          {
+            key: "other",
+            label: "Other",
+            detail: activity.minutes !== null && !LENGTHS.includes(activity.minutes) ? lengthLabel(activity.minutes)! : undefined,
+            selected: activity.minutes !== null && !LENGTHS.includes(activity.minutes),
+            onPress: () => setTypingLength(true),
+          },
+        ]}
       />
       <ChoiceSheet
         visible={choosing === "time"}
@@ -268,6 +302,12 @@ function OpenActivity({ activity, actions, onClose }: { activity: Activity; acti
 
 // ── Ideas, for an event with a ready-made plan ───────────────
 
+/** The ideas in two groups, as on the website. */
+const ACTIVITY_KINDS: { kind: ReadyActivity["kind"]; label: string }[] = [
+  { kind: "easy", label: "Easygoing" },
+  { kind: "game", label: "Games" },
+];
+
 /** The ready-made plan's activities, to add one at a time. Adding one puts what it takes on the supplies. */
 function ActivityIdeas({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const theme = useTheme();
@@ -291,44 +331,59 @@ function ActivityIdeas({ visible, onClose }: { visible: boolean; onClose: () => 
         <Text variant="footnote" tone="tertiary">
           Adding one puts what it takes on your supplies, counted for {people} {people === 1 ? "person" : "people"}.
         </Text>
-        {ideas.map((idea) => {
-          const isAdded = added.includes(idea.id);
-          const showing = how === idea.id;
+        {ACTIVITY_KINDS.map(({ kind: group, label }) => {
+          const here = ideas.filter((idea) => idea.kind === group);
+          if (here.length === 0) return null;
           return (
-            <View key={idea.id} style={[styles.idea, { borderColor: theme.border }]}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ expanded: showing }}
-                onPress={() => setHow(showing ? null : idea.id)}
-                style={{ flexDirection: "row", gap: spacing.md, alignItems: "center", flex: 1 }}
-              >
-                <IconTile icon={activityIcon({ label: idea.name })} size={36} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text variant="body" style={{ fontWeight: "600" }}>
-                    {idea.name}
-                  </Text>
-                  <Text variant="footnote" tone="tertiary">
-                    {[lengthLabel(idea.minutes), idea.about].filter(Boolean).join(" · ")}
-                  </Text>
-                  {showing
-                    ? idea.how.map((step, i) => (
-                        <Text key={i} variant="footnote" tone="secondary">
-                          {i + 1}. {step}
+            <View key={group} style={{ gap: spacing.sm, marginTop: spacing.md }}>
+              <Text variant="headline" accessibilityRole="header">
+                {label}
+              </Text>
+              {here.map((idea) => {
+                const isAdded = added.includes(idea.id);
+                const showing = how === idea.id;
+                return (
+                  <View key={idea.id} style={[styles.idea, { borderColor: theme.border }]}>
+                    <View style={{ flexDirection: "row", gap: spacing.md }}>
+                      <PlanPicture name={idea.picture} style={styles.ideaPicture} />
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text variant="body" style={{ fontWeight: "600" }}>
+                          {idea.name}
+                          <Text variant="body" tone="tertiary">{` · ${activityLength(idea)}`}</Text>
                         </Text>
-                      ))
-                    : null}
-                </View>
-              </Pressable>
-              {isAdded ? (
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  <Icon name="check" size={14} color={theme.success} />
-                  <Text variant="footnote" tone="success">
-                    Added
-                  </Text>
-                </View>
-              ) : (
-                <Button title="Add" size="small" variant="secondary" accessibilityLabel={`Add ${idea.name}`} onPress={() => add(idea.id)} />
-              )}
+                        <Text variant="footnote" tone="secondary">
+                          {idea.about}
+                        </Text>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.lg, marginTop: 6 }}>
+                          {isAdded ? (
+                            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                              <Icon name="check" size={14} color={theme.success} />
+                              <Text variant="footnote" tone="success">
+                                Added
+                              </Text>
+                            </View>
+                          ) : (
+                            <Button title="Add" size="small" variant="secondary" accessibilityLabel={`Add ${idea.name}`} onPress={() => add(idea.id)} />
+                          )}
+                          <Text
+                            variant="subhead"
+                            tone="tint"
+                            accessibilityRole="button"
+                            accessibilityLabel={`How ${idea.name} works`}
+                            accessibilityState={{ expanded: showing }}
+                            onPress={() => setHow(showing ? null : idea.id)}
+                            style={{ fontWeight: "600" }}
+                          >
+                            {showing ? "Less" : "How it works"}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+                    {/* Under the idea, since a phone shows one sheet at a time. */}
+                    {showing ? <HowItGoes activity={idea} people={people} /> : null}
+                  </View>
+                );
+              })}
             </View>
           );
         })}
@@ -341,5 +396,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingHorizontal: spacing.md, minHeight: 60 },
   rowMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: spacing.sm },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, alignItems: "center" },
-  idea: { flexDirection: "row", alignItems: "center", gap: spacing.md, borderRadius: radius.md, borderWidth: 1, padding: spacing.md, marginBottom: spacing.sm },
+  idea: { gap: spacing.md, borderRadius: radius.md, borderWidth: 1, padding: spacing.md },
+  ideaPicture: { width: 96, borderRadius: radius.sm },
 });

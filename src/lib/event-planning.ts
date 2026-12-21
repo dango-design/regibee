@@ -518,6 +518,32 @@ export function venueFit(fits: number | null, count: Headcount): VenueFit | null
   return fits < count.coming + count.waiting ? "tight" : "roomy";
 }
 
+/** The plan with this place picked: its supplies are covered, and the last place's are needed again. */
+export function withPlace(plan: EventPlan, venue: VenueOption | null): EventPlan {
+  const before = plan.venues.find((v) => v.id === plan.pickedVenue);
+  const covered = venue?.comesWith ?? [];
+  const freed = (before?.comesWith ?? []).filter((id) => !covered.includes(id));
+  return {
+    ...plan,
+    pickedVenue: venue?.id ?? null,
+    supplies: plan.supplies.map((s) =>
+      covered.includes(s.id)
+        ? { ...s, source: "place", got: true }
+        : freed.includes(s.id) && s.source === "place"
+          ? { ...s, source: "rent", got: false }
+          : s,
+    ),
+  };
+}
+
+const oneLine = (text: string | null) => (text ?? "").replace(/\s+/g, " ").trim();
+
+/** Whether the invitation already shows this place: its name, and its address when it has one. */
+export function isOnInvitation(venue: Pick<VenueOption, "name" | "address">, place: { name: string | null; address: string | null }): boolean {
+  if (oneLine(venue.name) !== oneLine(place.name)) return false;
+  return venue.address === "" || oneLine(venue.address) === oneLine(place.address);
+}
+
 /** A rental company's prices. */
 export interface RentalQuote {
   id: string;
@@ -736,6 +762,15 @@ export function formatClock(time: string): string {
   if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return time;
   const hour = hours % 12 === 0 ? 12 : hours % 12;
   return `${hour}:${String(minutes).padStart(2, "0")} ${hours < 12 ? "AM" : "PM"}`;
+}
+
+/** "2 – 5 PM", for a party that starts then and runs this long. */
+export function partyTimes(from: string, hours: number): string {
+  const short = (minutes: number) => formatClock(`${Math.floor(minutes / 60) % 24}:${String(minutes % 60).padStart(2, "0")}`).replace(":00", "");
+  const [h, m] = from.split(":").map(Number);
+  const start = short(h * 60 + m);
+  const end = short(h * 60 + m + Math.round(hours * 60));
+  return start.slice(-2) === end.slice(-2) ? `${start.slice(0, -3)} – ${end}` : `${start} – ${end}`;
 }
 
 /** HH:MM, `minutes` later, within the same day. */

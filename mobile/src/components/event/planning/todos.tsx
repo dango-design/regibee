@@ -8,9 +8,10 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { daysBetween, formatPlanDate, newTodo, timingLabel, todoNeedsSomeone, todosByWhen, type Todo } from "@shared/event-planning";
 import type { EventTab } from "@shared/event-tabs";
-import { dueLabel, notYet, readTodo, TODO_SUGGESTIONS } from "@shared/plan-quick-add";
+import { dueChoices, dueLabel, notYet, readTodo, TODO_SUGGESTIONS } from "@shared/plan-quick-add";
 import { TODO_TABS } from "@shared/ready-plan";
 
+import { ChoiceSheet } from "@/components/choice-sheet";
 import { Icon } from "@/components/icon";
 import { showToast } from "@/components/toast";
 import { haptic, Stepper, Text } from "@/components/ui";
@@ -241,7 +242,7 @@ export function TodoList({
           {open === todo.id ? (
             <OpenTodo todo={todo} actions={actions} onClose={() => setOpen(null)} onOpenTab={onOpenTab} />
           ) : (
-            <TodoRow todo={todo} actions={actions} onOpen={() => setOpen(todo.id)} />
+            <TodoRow todo={todo} actions={actions} onOpen={() => setOpen(todo.id)} onOpenTab={onOpenTab} />
           )}
         </View>
       ))}
@@ -255,17 +256,21 @@ function TodoTick({ todo, actions }: { todo: Todo; actions: TodoActions }) {
   return <Tick on={todo.status === "done"} label={`${todo.label} is done`} disabled={ready?.isDone(todo) ?? false} onChange={(done) => actions.tick(todo, done)} />;
 }
 
-function TodoRow({ todo, actions, onOpen }: { todo: Todo; actions: TodoActions; onOpen: () => void }) {
+function TodoRow({ todo, actions, onOpen, onOpenTab }: { todo: Todo; actions: TodoActions; onOpen: () => void; onOpenTab: (tab: EventTab) => void }) {
   const theme = useTheme();
-  const { plan, today, hosts, signupRows } = usePlan();
+  const { plan, today, hosts, signupRows, eventDate, canEdit } = usePlan();
+  const [dating, setDating] = useState(false);
+  // Where the event does it, like the Messages tab for sending the invitations.
+  const opens = todo.status !== "done" && todo.key ? TODO_TABS[todo.key] : undefined;
   const done = todo.status === "done";
   const lead = useLead(todo.due);
   const late = Boolean(todo.due && todo.due < today && !done);
   const signup = signupFor(todo, signupRows);
   const supplies = plan.supplies.filter((s) => todo.supplyIds.includes(s.id)).length;
   const when = todo.due ? (late ? `Was due ${formatPlanDate(todo.due)}` : dueLabel(todo.due, today)) : todo.timing ? timingLabel(todo.timing.daysBefore) : null;
+  // The date is set from the closed row too: a tap on it offers the usual days.
+  const date = when && lead && todo.due ? `${when} · ${lead}` : when;
   const facts = [
-    when && lead && todo.due ? `${when} · ${lead}` : when,
     todo.status === "doing" ? "In progress" : null,
     supplies > 0 ? (supplies === 1 ? "1 supply" : `${supplies} supplies`) : null,
     todo.note ? "Note" : null,
@@ -294,9 +299,45 @@ function TodoRow({ todo, actions, onOpen }: { todo: Todo; actions: TodoActions; 
               </View>
             ) : null}
           </View>
-          {!done && facts.length > 0 ? (
-            <Text variant="footnote" tone={late ? "danger" : "tertiary"}>
-              {facts.join(" · ")}
+          {!done && (date || facts.length > 0 || opens) ? (
+            <Text variant="footnote" tone="tertiary">
+              {date ? (
+                <Text
+                  variant="footnote"
+                  tone={late ? "danger" : "tertiary"}
+                  accessibilityRole={todo.due && canEdit ? "button" : undefined}
+                  accessibilityLabel={todo.due && canEdit ? `${todo.label}: due ${dueLabel(todo.due, today)}. Change` : undefined}
+                  onPress={
+                    todo.due && canEdit
+                      ? () => {
+                          haptic();
+                          setDating(true);
+                        }
+                      : undefined
+                  }
+                  style={late ? { fontWeight: "600" } : undefined}
+                >
+                  {date}
+                </Text>
+              ) : null}
+              {facts.length > 0 ? `${date ? " · " : ""}${facts.join(" · ")}` : ""}
+              {opens ? (
+                <>
+                  {date || facts.length > 0 ? "  " : ""}
+                  <Text
+                    variant="footnote"
+                    tone="tint"
+                    accessibilityRole="link"
+                    onPress={() => {
+                      haptic();
+                      onOpenTab(opens.tab);
+                    }}
+                    style={{ fontWeight: "600" }}
+                  >
+                    {opens.label} →
+                  </Text>
+                </>
+              ) : null}
             </Text>
           ) : null}
         </View>
@@ -306,6 +347,23 @@ function TodoRow({ todo, actions, onOpen }: { todo: Todo; actions: TodoActions; 
       ) : todo.who.length > 0 || (!done && hosts.length > 1) ? (
         <PersonPicker action="Who does it" what={todo.label} value={todo.who} onChange={(who) => actions.patch(todo.id, { who })} many compact />
       ) : null}
+      <ChoiceSheet
+        visible={dating}
+        onClose={() => setDating(false)}
+        title="Due"
+        choices={[
+          ...dueChoices(today, eventDate).map((choice) => ({
+            key: choice.date,
+            label: choice.label,
+            detail: formatPlanDate(choice.date),
+            selected: choice.date === todo.due,
+            onPress: () => actions.patch(todo.id, { due: choice.date, timing: null }),
+          })),
+          // Any other day is in the open row.
+          { key: "other", label: "Another date", onPress: onOpen },
+          { key: "none", label: "No date", onPress: () => actions.patch(todo.id, { due: null, timing: null }) },
+        ]}
+      />
     </View>
   );
 }
@@ -318,6 +376,7 @@ function OpenTodo({ todo, actions, onClose, onOpenTab }: { todo: Todo; actions: 
   const signup = signupFor(todo, signupRows);
   return (
     <OpenRow
+      id={todo.id}
       label={todo.label}
       onClose={onClose}
       actions={[
@@ -348,7 +407,7 @@ function OpenTodo({ todo, actions, onClose, onOpenTab }: { todo: Todo; actions: 
         <AskGuests help="Ask guests to help" asking={todo.askGuests} signup={signup} onAsk={(ask) => actions.ask(todo, ask)} />
       </View>
       {todo.askGuests ? <Stepper label="How many people" value={todo.needed} min={1} max={50} onChange={(needed) => set({ needed })} /> : null}
-      <SupplyLinks what={todo.label} value={todo.supplyIds} onChange={(supplyIds) => set({ supplyIds })} />
+      <SupplyLinks what={todo.label} value={todo.supplyIds} onChange={(supplyIds) => set({ supplyIds })} from={{ section: "todos", id: todo.id, label: todo.label }} />
       {opens ? (
         <Text
           variant="subhead"

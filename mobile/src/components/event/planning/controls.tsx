@@ -8,7 +8,7 @@
 // sheet.
 
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, TextInput, View, type HostInstance } from "react-native";
 
 import { shortName, type PersonKey, type PlanRowKind } from "@shared/event-planning";
 import { initialsFor } from "@shared/initials";
@@ -641,13 +641,62 @@ export function RowLine() {
 
 /**
  * A row opened where it is: its fields, and Close and a "…" menu at the
- * bottom. "Close", not "Done", which reads as finishing a to-do.
+ * bottom. "Close", not "Done", which reads as finishing a to-do. A row a link
+ * opened (`id` is the link's) scrolls into view with a ring around it, and a
+ * link back to the row it came from.
  */
-export function OpenRow({ label, onClose, actions, children }: { label: string; onClose: () => void; actions: HeaderMenuChoice[]; children: ReactNode }) {
+export function OpenRow({
+  id,
+  label,
+  onClose,
+  actions,
+  children,
+}: {
+  id?: string;
+  label: string;
+  onClose: () => void;
+  actions: HeaderMenuChoice[];
+  children: ReactNode;
+}) {
   const theme = useTheme();
-  const { canEdit } = usePlan();
+  const { canEdit, arrival, clearArrival, go, reveal } = usePlan();
+  const [arrived] = useState(() => (id !== undefined && arrival?.id === id ? arrival : null));
+  useEffect(() => {
+    if (arrived) clearArrival();
+  }, [arrived, clearArrival]);
+  const box = useRef<HostInstance>(null);
+  const revealed = useRef(false);
+  const from = arrived?.from;
   return (
-    <View style={{ padding: spacing.md, gap: spacing.md, backgroundColor: theme.surface }}>
+    <View
+      ref={box}
+      onLayout={() => {
+        if (!arrived || revealed.current || !box.current) return;
+        revealed.current = true;
+        reveal(box.current);
+      }}
+      style={[
+        { padding: spacing.md, gap: spacing.md, backgroundColor: theme.surface },
+        arrived ? { borderWidth: 2, borderColor: theme.tint, borderRadius: radius.lg } : null,
+      ]}
+    >
+      {from ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Back to ${from.label}`}
+          hitSlop={hitSlopFor(160, 32)}
+          onPress={() => {
+            haptic();
+            go(from.section, from.id);
+          }}
+          style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", maxWidth: "100%" }}
+        >
+          <Icon name="chevronLeft" size={12} color={theme.tint} />
+          <Text variant="subhead" tone="tint" numberOfLines={1} style={{ fontWeight: "600", flexShrink: 1 }}>
+            {from.label}
+          </Text>
+        </Pressable>
+      ) : null}
       {children}
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
         {canEdit && actions.length > 0 ? (

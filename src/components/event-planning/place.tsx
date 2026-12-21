@@ -11,36 +11,10 @@ import { Button } from "@/components/ui/button";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { PlaceFields, type PlaceValue } from "@/components/place-fields";
 import { cx } from "@/lib/utils/cx";
-import { formatDollars, venueFit, type EventPlan, type VenueOption } from "@/lib/event-planning";
+import { formatDollars, isOnInvitation, venueFit, withPlace, type VenueOption } from "@/lib/event-planning";
 import { BoxField, NoteField, PersonChip, QuickAdd, dollarsFrom, wholeFrom } from "./controls";
 import { SectionTop, newId, usePlan } from "./shared";
 import { SuppliesChip } from "./todos";
-
-/** The plan with this place picked: its supplies are covered, and the last place's are needed again. */
-function withPlace(plan: EventPlan, venue: VenueOption | null): EventPlan {
-  const before = plan.venues.find((v) => v.id === plan.pickedVenue);
-  const covered = venue?.comesWith ?? [];
-  const freed = (before?.comesWith ?? []).filter((id) => !covered.includes(id));
-  return {
-    ...plan,
-    pickedVenue: venue?.id ?? null,
-    supplies: plan.supplies.map((s) =>
-      covered.includes(s.id)
-        ? { ...s, source: "place", got: true }
-        : freed.includes(s.id) && s.source === "place"
-          ? { ...s, source: "rent", got: false }
-          : s,
-    ),
-  };
-}
-
-const oneLine = (text: string | null) => (text ?? "").replace(/\s+/g, " ").trim();
-
-/** Whether the invitation already shows this place: its name, and its address when it has one. */
-export function isOnInvitation(venue: Pick<VenueOption, "name" | "address">, place: { name: string | null; address: string | null }): boolean {
-  if (oneLine(venue.name) !== oneLine(place.name)) return false;
-  return venue.address === "" || oneLine(venue.address) === oneLine(place.address);
-}
 
 export function PlanPlace() {
   const { plan, update, count, askRemove, eventPlace } = usePlan();

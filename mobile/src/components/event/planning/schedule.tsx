@@ -1,15 +1,13 @@
 // The day's schedule on the app's Planning tab: before the party, the party
 // and after. Something that stays out, like a photo corner, is one row at the
 // time it's put out, and the first time at or after it's put away says so.
-// The website's is in src/components/event-planning/schedule.tsx. The map of
-// the place is only on the website for now.
+// The website's is in src/components/event-planning/schedule.tsx.
 //
-// "Share the day-of sheet" sends the sheet as text through the phone's share
-// sheet, for whoever helps on the day. It has no money in it and no link
-// (@shared/event-planning-sheet).
+// "Day-of sheet" opens the sheet for whoever helps on the day (day-sheet.tsx),
+// and the List and Map switch goes to the map of the place (map.tsx).
 
 import { useState } from "react";
-import { Pressable, Share, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import {
   activitiesAt,
@@ -27,7 +25,6 @@ import {
   type DayRow,
   type ScheduleRow,
 } from "@shared/event-planning";
-import { daySheet, daySheetText } from "@shared/event-planning-sheet";
 import { nextTime, notYet, readTime, TIME_SUGGESTIONS } from "@shared/plan-quick-add";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
@@ -35,8 +32,9 @@ import { Button, haptic, Text } from "@/components/ui";
 import { spacing, useTheme } from "@/lib/theme";
 
 import { EmptyList, ListHeading, OpenRow, PersonPicker, PlanChip, PlanDateField, QuickAdd, RowLine, RowList, SavedText, Suggestions, Things, useFilterWho, WhoseFilter } from "./controls";
-import { newId, shownBy, useEmptyText, usePlan } from "./plan-context";
+import { newId, shownBy, useEmptyText, usePlan, type PlanSpot } from "./plan-context";
 import { activityIcon, IconTile, supplyIcon, timeIcon } from "./plan-icons";
+import { ScheduleTop } from "./schedule-top";
 import { LinkChip, PickSheet, SupplyLinks } from "./supplies";
 
 const PARTS: { id: DayRow<ScheduleRow>["part"]; label: string }[] = [
@@ -45,8 +43,8 @@ const PARTS: { id: DayRow<ScheduleRow>["part"]; label: string }[] = [
   { id: "after", label: "After" },
 ];
 
-export function PlanSchedule({ title, when, place }: { title: string; when: string | null; place: { name: string | null; address: string | null } }) {
-  const { plan, update, askRemove, startTime, endTime, canEdit, filter, opened, eventDate, signupRows, nameOf } = usePlan();
+export function PlanSchedule() {
+  const { plan, update, askRemove, startTime, endTime, canEdit, filter, opened, go } = usePlan();
   const emptyText = useEmptyText("Nothing on the schedule yet.");
   const who = useFilterWho();
   const [open, setOpen] = useState<string | null>(opened);
@@ -60,17 +58,14 @@ export function PlanSchedule({ title, when, place }: { title: string; when: stri
     return { label: typed.label, time: typed.time ?? nextTime(plan.schedule.map((r) => r.time), startTime) };
   };
 
-  const shareSheet = () => {
-    haptic();
-    const sheet = daySheet({ plan, title, when, eventDate, endTime, eventPlace: place, signupRows, nameOf });
-    void Share.share({ message: daySheetText(sheet) });
-  };
 
   return (
     <View style={{ gap: spacing.lg }}>
-      {plan.schedule.length > 0 ? (
-        <Button title="Share the day-of sheet" icon="share" variant="secondary" size="small" style={{ alignSelf: "flex-start" }} onPress={shareSheet} />
-      ) : null}
+      <ScheduleTop view="schedule">
+        {plan.schedule.length > 0 ? (
+          <Button title="Day-of sheet" icon="list" variant="secondary" size="small" style={{ alignSelf: "flex-start" }} onPress={() => go("sheet")} />
+        ) : null}
+      </ScheduleTop>
       {plan.schedule.length > 0 ? <WhoseFilter /> : null}
 
       {shown.length === 0 ? (
@@ -116,6 +111,8 @@ export function PlanSchedule({ title, when, place }: { title: string; when: stri
                   ) : (
                     <TimeRow
                       item={item}
+                      first={i === 0}
+                      last={i === rows.length - 1}
                       // Things put out together say the time once.
                       again={i > 0 && rows[i - 1].row.time === item.row.time && open !== rows[i - 1].row.id}
                       onPatch={(change) => patch(item.row.id, change)}
@@ -165,10 +162,42 @@ export function PlanSchedule({ title, when, place }: { title: string; when: stri
   );
 }
 
-function TimeRow({ item, again, onPatch, onOpen }: { item: DayRow<ScheduleRow>; again: boolean; onPatch: (change: Partial<ScheduleRow>) => void; onOpen: () => void }) {
+/** How many lines show for things that are out. More than this is a blur. */
+const MOST_LINES = 4;
+
+/** The line down the day, above or below a time's icon: one gray line, or a green one for each thing that's out. */
+function Rail({ out, half, edge }: { out: number; half: "top" | "bottom"; /** The list starts or ends here. */ edge: boolean }) {
+  const theme = useTheme();
+  if (edge && out === 0) return null;
+  return (
+    <View pointerEvents="none" style={[styles.railHalf, half === "top" ? { top: 0, bottom: "50%" } : { top: "50%", bottom: 0 }]}>
+      {out === 0 ? (
+        <View style={{ width: 2, backgroundColor: theme.border }} />
+      ) : (
+        Array.from({ length: Math.min(out, MOST_LINES) }, (_, i) => <View key={i} style={{ width: 3, backgroundColor: theme.success }} />)
+      )}
+    </View>
+  );
+}
+
+function TimeRow({
+  item,
+  first,
+  last,
+  again,
+  onPatch,
+  onOpen,
+}: {
+  item: DayRow<ScheduleRow>;
+  first: boolean;
+  last: boolean;
+  again: boolean;
+  onPatch: (change: Partial<ScheduleRow>) => void;
+  onOpen: () => void;
+}) {
   const theme = useTheme();
   const { plan, hosts, endTime } = usePlan();
-  const { row, above, away } = item;
+  const { row, above, below, away } = item;
   const activities = activitiesAt(row, plan);
   // What the time is named after isn't said twice.
   const unsaid = (thing: { label: string }) => !row.label.toLowerCase().includes(thing.label.toLowerCase());
@@ -187,8 +216,6 @@ function TimeRow({ item, again, onPatch, onOpen }: { item: DayRow<ScheduleRow>; 
   const facts = [length, where?.name].filter(Boolean);
   return (
     <View style={styles.row}>
-      {/* Something that's out runs a green line down the side until it's put away. */}
-      {above > 0 || row.until !== null ? <View style={[styles.rail, { backgroundColor: theme.success }]} /> : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={[formatClock(row.time), row.label, ...facts, uses.length > 0 && `Uses ${uses.map((u) => u.label).join(", ")}`, putAway.length > 0 && `Put away ${putAway.map((u) => u.label).join(", ")}`].filter(Boolean).join(", ")}
@@ -202,8 +229,15 @@ function TimeRow({ item, again, onPatch, onOpen }: { item: DayRow<ScheduleRow>; 
         <Text variant="footnote" tone="tertiary" style={{ width: 64, fontVariant: ["tabular-nums"] }}>
           {again ? "" : formatClock(row.time)}
         </Text>
-        <IconTile icon={timeIcon(row, plan)} size={36} round />
-        <View style={{ flex: 1, gap: 2 }}>
+        {/* A gray line runs down the day, and a green one for each thing that's out until it's put away. */}
+        <View style={styles.railColumn}>
+          <Rail out={above} half="top" edge={first} />
+          <Rail out={below} half="bottom" edge={last} />
+          <View style={{ borderRadius: 22, padding: 3, backgroundColor: theme.surface }}>
+            <IconTile icon={timeIcon(row, plan)} size={36} round />
+          </View>
+        </View>
+        <View style={{ flex: 1, gap: 2, paddingVertical: spacing.sm }}>
           <Text variant="body" style={{ fontWeight: "500" }}>
             {row.label}
           </Text>
@@ -236,12 +270,22 @@ function TimeRow({ item, again, onPatch, onOpen }: { item: DayRow<ScheduleRow>; 
 
 function OpenTime({ row, onPatch, onClose, onRemove }: { row: ScheduleRow; onPatch: (change: Partial<ScheduleRow>) => void; onClose: () => void; onRemove: () => void }) {
   const { plan, update, go, endTime } = usePlan();
-  const [choosing, setChoosing] = useState<"until" | "activities" | "untilTime" | null>(null);
+  const [choosing, setChoosing] = useState<"until" | "activities" | "untilTime" | "area" | null>(null);
+  const area = plan.areas.find((a) => a.id === row.areaId);
+  const here: PlanSpot = { section: "schedule", id: row.id, label: `${formatClock(row.time)} ${row.label}` };
   const activities = activitiesAt(row, plan);
   const supplies = suppliesAt(row, plan).filter((s) => !row.supplyIds.includes(s.id));
   const until = untilLabel(row, endTime);
   return (
-    <OpenRow label={row.label} onClose={onClose} actions={[{ label: "Remove", icon: "trash", destructive: true, onPress: onRemove }]}>
+    <OpenRow
+      id={row.id}
+      label={row.label}
+      onClose={onClose}
+      actions={[
+        { label: "Show on the map", icon: "location", onPress: () => go("map", row.id) },
+        { label: "Remove", icon: "trash", destructive: true, onPress: onRemove },
+      ]}
+    >
       <View style={{ flexDirection: "row", gap: spacing.md, alignItems: "flex-start" }}>
         <IconTile icon={timeIcon(row, plan)} size={36} round />
         <View style={{ flex: 1 }}>
@@ -271,16 +315,25 @@ function OpenTime({ row, onPatch, onClose, onRemove }: { row: ScheduleRow; onPat
           on={activities.length > 0}
           onPress={() => setChoosing("activities")}
         />
+        {plan.areas.length > 0 ? (
+          <PlanChip
+            label={area?.name ?? "Where it happens"}
+            icon="location"
+            on={area !== undefined}
+            accessibilityLabel={area ? `${row.label}: in ${area.name}. Change` : `${row.label}: where it happens`}
+            onPress={() => setChoosing("area")}
+          />
+        ) : null}
       </View>
-      <SupplyLinks what={row.label} value={row.supplyIds} onChange={(supplyIds) => onPatch({ supplyIds })} />
+      <SupplyLinks what={row.label} value={row.supplyIds} onChange={(supplyIds) => onPatch({ supplyIds })} from={here} />
       {activities.length + supplies.length > 0 ? (
         <View style={styles.chips}>
           {activities.map((a) => (
-            <LinkChip key={a.id} label={a.label} icon={activityIcon(a)} onPress={() => go("activities", a.id)} />
+            <LinkChip key={a.id} label={a.label} icon={activityIcon(a)} onPress={() => go("activities", a.id, here)} />
           ))}
           {/* What its activities need. */}
           {supplies.map((s) => (
-            <LinkChip key={s.id} label={s.label} icon={supplyIcon(s)} done={s.got} onPress={() => go("supplies", s.id)} />
+            <LinkChip key={s.id} label={s.label} icon={supplyIcon(s)} done={s.got} onPress={() => go("supplies", s.id, here)} />
           ))}
         </View>
       ) : null}
@@ -300,6 +353,17 @@ function OpenTime({ row, onPatch, onClose, onRemove }: { row: ScheduleRow; onPat
           },
           ...(row.until !== null ? [{ key: "off", label: "It doesn't stay out", onPress: () => onPatch({ until: null }) }] : []),
         ]}
+      />
+      <ChoiceSheet
+        visible={choosing === "area"}
+        onClose={() => setChoosing(null)}
+        title="Where it happens"
+        choices={plan.areas.map((a) => ({
+          key: a.id,
+          label: a.name,
+          selected: a.id === row.areaId,
+          onPress: () => onPatch({ areaId: a.id === row.areaId ? null : a.id }),
+        }))}
       />
       <PickSheet
         visible={choosing === "activities"}
@@ -321,7 +385,8 @@ function OpenTime({ row, onPatch, onClose, onRemove }: { row: ScheduleRow; onPat
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.md, minHeight: 60 },
-  rowMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: spacing.sm },
-  rail: { position: "absolute", left: 0, top: 0, bottom: 0, width: 3 },
+  rowMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: spacing.md, alignSelf: "stretch" },
+  railColumn: { alignSelf: "stretch", justifyContent: "center", alignItems: "center" },
+  railHalf: { position: "absolute", left: 0, right: 0, flexDirection: "row", justifyContent: "center", gap: 3 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, alignItems: "center" },
 });
