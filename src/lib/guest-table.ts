@@ -357,8 +357,8 @@ export interface GuestCounts {
   full: boolean;
   /** "5 maybe · 3 can't go · 38 no reply", leaving out the zeros. Null when every guest is going. */
   otherReplies: string | null;
-  /** "All 116 sent" or "98 of 116 sent". */
-  invitations: string;
+  /** "All 116 sent" or "98 of 116 sent". Null with no guests, when the page shows no counts. */
+  invitations: string | null;
 }
 
 /**
@@ -385,14 +385,19 @@ export function guestCounts(input: {
     summary.maybeHeadcount > 0 ? `${summary.maybeHeadcount} maybe` : null,
     summary.no > 0 ? `${summary.no} can't go` : null,
     summary.pending > 0 ? `${summary.pending} no reply` : null,
-  ].filter(Boolean);
+  ].filter((reply): reply is string => reply !== null);
   const invitations =
-    summary.invited === summary.guests ? `All ${summary.guests} sent` : `${summary.invited} of ${summary.guests} sent`;
+    summary.guests === 0
+      ? null
+      : summary.invited === summary.guests
+        ? `All ${summary.guests} sent`
+        : `${summary.invited} of ${summary.guests} sent`;
   return {
     going: summary.attending,
     split,
     full: spotsLeft === 0,
-    otherReplies: replies.length > 0 ? replies.join(" · ") : null,
+    // Each count keeps its words together ("38 no reply"), so a narrow screen only breaks between counts.
+    otherReplies: replies.length > 0 ? replies.map((reply) => reply.replaceAll(" ", "\u00a0")).join(" · ") : null,
     invitations,
   };
 }

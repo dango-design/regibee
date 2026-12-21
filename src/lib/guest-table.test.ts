@@ -474,16 +474,22 @@ test("the emails view shows someone reached through family how the family's emai
   assert.deepEqual(familySendCell({ ...send, results: { Tully: "sent" } }, tully, everyone), { cell: "sent", via: null });
 });
 
+/** The other replies with plain spaces, since each count's words are joined with non-breaking ones. */
+const plain = (text: string | null) => text?.replaceAll("\u00a0", " ") ?? null;
+
 const counts = { attending: 70, maybeHeadcount: 5, no: 3, pending: 38, waitlist: 0, invited: 116, guests: 116 };
 
 test("guestCounts splits going into adults and children, apart from the other replies and invitations", () => {
-  assert.deepEqual(guestCounts({ summary: counts, kidsComing: 15, countsKids: true, spotsLeft: null }), {
+  const result = guestCounts({ summary: counts, kidsComing: 15, countsKids: true, spotsLeft: null });
+  assert.deepEqual({ ...result, otherReplies: plain(result.otherReplies) }, {
     going: 70,
     split: "55 adults, 15 children",
     full: false,
     otherReplies: "5 maybe · 3 can't go · 38 no reply",
     invitations: "All 116 sent",
   });
+  // A line can break between counts, never inside one.
+  assert.equal(result.otherReplies, "5\u00a0maybe · 3\u00a0can't\u00a0go · 38\u00a0no\u00a0reply");
 });
 
 test("guestCounts leaves out the split when no child is coming or children aren't counted", () => {
@@ -497,7 +503,7 @@ test("guestCounts leaves out the split when no child is coming or children aren'
 
 test("guestCounts drops zeros from the other replies and puts the waitlist first", () => {
   const some = { ...counts, maybeHeadcount: 0, no: 0, waitlist: 4 };
-  assert.equal(guestCounts({ summary: some, kidsComing: 0, countsKids: false, spotsLeft: 0 }).otherReplies, "4 waiting · 38 no reply");
+  assert.equal(plain(guestCounts({ summary: some, kidsComing: 0, countsKids: false, spotsLeft: 0 }).otherReplies), "4 waiting · 38 no reply");
   assert.equal(guestCounts({ summary: some, kidsComing: 0, countsKids: false, spotsLeft: 0 }).full, true);
   const allGoing = { ...counts, maybeHeadcount: 0, no: 0, pending: 0 };
   assert.equal(guestCounts({ summary: allGoing, kidsComing: 0, countsKids: false, spotsLeft: null }).otherReplies, null);
@@ -505,4 +511,6 @@ test("guestCounts drops zeros from the other replies and puts the waitlist first
 
 test("guestCounts says how many invitations went out", () => {
   assert.equal(guestCounts({ summary: { ...counts, invited: 98 }, kidsComing: 0, countsKids: false, spotsLeft: null }).invitations, "98 of 116 sent");
+  const empty = { attending: 0, maybeHeadcount: 0, no: 0, pending: 0, waitlist: 0, invited: 0, guests: 0 };
+  assert.equal(guestCounts({ summary: empty, kidsComing: 0, countsKids: false, spotsLeft: null }).invitations, null);
 });

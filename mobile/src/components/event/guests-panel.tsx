@@ -667,28 +667,31 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
 
   return (
     <View style={{ gap: spacing.lg }}>
-      {/* The counts in three groups: who's going, the other answers, and the invitations. */}
-      <View style={{ gap: spacing.sm }}>
-        <View style={{ gap: 2 }}>
-          <Text variant="title" style={{ fontSize: 24 }}>
-            {counts.going} going
-            {capacity || counts.full ? (
-              <Text variant="subhead" tone="tertiary" style={{ fontWeight: "500" }}>
-                {[capacity ? ` of ${capacity}` : "", counts.full ? " · Full" : ""].join("")}
+      {/* The counts in three groups: who's going, the other answers, and the invitations.
+          With nobody on the list yet, the empty list says so instead. */}
+      {allSummary.guests > 0 ? (
+        <View style={{ gap: spacing.sm }}>
+          <View style={{ gap: 2 }}>
+            <Text variant="title" style={{ fontSize: 24 }}>
+              {counts.going} going
+              {capacity || counts.full ? (
+                <Text variant="subhead" tone="tertiary" style={{ fontWeight: "500" }}>
+                  {[capacity ? ` of ${capacity}` : "", counts.full ? " · Full" : ""].join("")}
+                </Text>
+              ) : null}
+            </Text>
+            {counts.split ? (
+              <Text variant="subhead" tone="tertiary">
+                {counts.split}
               </Text>
             ) : null}
-          </Text>
-          {counts.split ? (
-            <Text variant="subhead" tone="tertiary">
-              {counts.split}
-            </Text>
-          ) : null}
+          </View>
+          <View style={{ gap: 2 }}>
+            {counts.otherReplies ? <CountsRow label="Other replies" value={counts.otherReplies} /> : null}
+            {counts.invitations ? <CountsRow label="Invitations" value={counts.invitations} /> : null}
+          </View>
         </View>
-        <View style={{ gap: 2 }}>
-          {counts.otherReplies ? <CountsRow label="Other replies" value={counts.otherReplies} /> : null}
-          <CountsRow label="Invitations" value={counts.invitations} />
-        </View>
-      </View>
+      ) : null}
 
       {texting ? (
         <TextInvitesCard
