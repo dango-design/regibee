@@ -18,7 +18,7 @@ import { newId, usePlan, type PlanSection } from "./plan-context";
 import { IconTile } from "./plan-icons";
 
 const FROM: Record<CostLine["from"], { label: string; section: PlanSection | null }> = {
-  place: { label: "Place", section: null },
+  place: { label: "Place", section: "place" },
   rental: { label: "Rentals", section: "supplies" },
   supply: { label: "Supplies", section: "supplies" },
   other: { label: "Other", section: null },
@@ -94,18 +94,20 @@ export function PlanCosts() {
                       {from.label}
                     </Text>
                   )}
+                  {/* Under the name, where a phone has room for it. */}
+                  {hosts.length > 1 || line.paidBy ? (
+                    <View style={{ flexDirection: "row", marginTop: 4 }}>
+                      <PersonPicker
+                        action="Who paid"
+                        empty="Who paid?"
+                        what={line.label}
+                        value={line.paidBy ? [line.paidBy] : []}
+                        onChange={(who) => update((p) => paidFor(p, line, who[0] ?? null))}
+                        hostsOnly
+                      />
+                    </View>
+                  ) : null}
                 </View>
-                {hosts.length > 1 || line.paidBy ? (
-                  <PersonPicker
-                    action="Who paid"
-                    empty="Who paid?"
-                    what={line.label}
-                    value={line.paidBy ? [line.paidBy] : []}
-                    onChange={(who) => update((p) => paidFor(p, line, who[0] ?? null))}
-                    hostsOnly
-                    compact
-                  />
-                ) : null}
                 <Text variant="body" style={{ fontWeight: "600", minWidth: 56, textAlign: "right", fontVariant: ["tabular-nums"] }}>
                   {formatDollars(line.amount)}
                 </Text>

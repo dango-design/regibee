@@ -50,6 +50,7 @@ on:
       - src/lib/event-images.ts
       - src/lib/event-picture-words.ts
       - src/lib/event-planning.ts
+      - src/lib/event-plan-scene.ts
       - src/lib/event-planning-map.ts
       - src/lib/event-planning-sheet.ts
       - src/lib/ready-plan.ts

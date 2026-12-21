@@ -8,7 +8,6 @@ import { useState, type ReactNode } from "react";
 import { Check, ChevronDown, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { formatClock } from "@/lib/event-planning";
 import type { ReadyActivity } from "@/lib/ready-plan";
 import { cx } from "@/lib/utils/cx";
 import { PlanPicture } from "./pictures";
@@ -106,15 +105,6 @@ export function PartyClock({ from, hours, on }: { from: string; hours: number; o
       <circle cx="32" cy="32" r="3" className="fill-[#3b2f2a]" />
     </svg>
   );
-}
-
-/** "2 – 5 PM", for a party that starts then and runs this long. */
-export function partyTimes(from: string, hours: number): string {
-  const short = (minutes: number) => formatClock(`${Math.floor(minutes / 60) % 24}:${String(minutes % 60).padStart(2, "0")}`).replace(":00", "");
-  const [h, m] = from.split(":").map(Number);
-  const start = short(h * 60 + m);
-  const end = short(h * 60 + m + Math.round(hours * 60));
-  return start.slice(-2) === end.slice(-2) ? `${start.slice(0, -3)} – ${end}` : `${start} – ${end}`;
 }
 
 // ── Activities ───────────────────────────────────────────────

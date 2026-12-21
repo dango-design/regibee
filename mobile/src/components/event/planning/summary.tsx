@@ -1,18 +1,22 @@
 // The first thing on the app's Planning tab: the countdown, the place, the
-// guests, the theme and the costs, then what to do next, the day, and what's
+// guests, the theme and the costs, each opening its own part, then what to do next, the day, and what's
 // left to get, ready to tick right here. The hosts' notes are folded away
 // until someone opens one. The website's is in
 // src/components/event-planning/summary.tsx.
 
 import { useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Image } from "expo-image";
 
 import { costLines, dayRows, daysBetween, formatClock, formatDollars, likelyTotal, runsTime, sortByDue, splitCosts, venueFit, type PlanNote } from "@shared/event-planning";
+import { sceneForTheme } from "@shared/event-plan-scene";
+import { eventScene, scenePicture } from "@shared/event-scenes";
 import type { EventTab } from "@shared/event-tabs";
 import { iconFor, timeIcon, type PlanIcon } from "@shared/plan-icons";
 
 import { Icon } from "@/components/icon";
 import { Button, haptic, ProgressBar, Text } from "@/components/ui";
+import { SITE_URL } from "@/lib/supabase";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
 import { roughly } from "./costs";
@@ -21,6 +25,7 @@ import { HeadcountNotice } from "./headcount";
 import { newId, shownBy, useEmptyText, usePlan, type PlanSection } from "./plan-context";
 import { IconTile } from "./plan-icons";
 import { SupplyTile, useShownSupplies, useSupplies } from "./supplies";
+import { ThemeColors } from "./theme";
 import { TodoList, TodoSuggestions, useAddTodo, useShownTodos, useTodos } from "./todos";
 
 /** How many to-dos and supplies show before "See all". */
@@ -45,19 +50,32 @@ export function PlanSummary({ onOpenTab, place }: { onOpenTab: (tab: EventTab) =
   );
 }
 
-/** How many days are left, and how much is done. */
+/**
+ * How many days are left and how much is done, over the theme's picture: the
+ * invitation scene named like the theme, or the invitation's own.
+ */
 function Countdown() {
   const theme = useTheme();
-  const { plan, canEdit, go, ready, eventDate, today } = usePlan();
+  const { plan, canEdit, go, ready, eventDate, today, sceneInUse } = usePlan();
   const done = plan.todos.filter((t) => t.status === "done").length;
   const left = eventDate ? daysBetween(today, eventDate) : null;
   const days = left !== null && left >= 0 ? left : null;
   const change = canEdit && ready !== null;
   if (days === null && plan.todos.length === 0 && !change) return null;
+  const scene = sceneForTheme(plan.theme.name) ?? eventScene(sceneInUse);
   return (
-    <View style={[styles.hero, { backgroundColor: theme.tintSoft }]}>
+    <View style={[styles.hero, { backgroundColor: theme.tintSoft }, scene ? styles.heroPicture : null]}>
+      {scene ? (
+        <Image
+          source={{ uri: `${SITE_URL}${scenePicture(scene.id, "wide")}` }}
+          contentFit="cover"
+          contentPosition="bottom"
+          style={StyleSheet.absoluteFill}
+          accessible={false}
+        />
+      ) : null}
       {days !== null || plan.todos.length > 0 ? (
-        <View style={{ gap: spacing.sm }}>
+        <View style={[{ gap: spacing.sm }, scene ? [styles.heroCard, { backgroundColor: theme.surface }] : null]}>
           <Text variant="display" style={{ fontSize: 28, lineHeight: 34 }}>
             {days === null ? "To-dos done" : days === 0 ? "It's today" : days === 1 ? "1 day to go" : `${days} days to go`}
           </Text>
@@ -87,7 +105,7 @@ function Countdown() {
           icon="sparkles"
           variant="secondary"
           size="small"
-          style={{ alignSelf: "flex-start" }}
+          style={{ alignSelf: scene ? "center" : "flex-start" }}
           onPress={() => go("setup")}
         />
       ) : null}
@@ -182,7 +200,25 @@ function TheDay() {
     });
   if (rows.length === 0) return null;
   return (
-    <Block title="The day" to="schedule" all="See all">
+    <Block
+      title="The day"
+      to="schedule"
+      all="See all"
+      aside={
+        <Text
+          variant="subhead"
+          tone="tint"
+          accessibilityRole="link"
+          onPress={() => {
+            haptic();
+            go("sheet");
+          }}
+          style={{ fontWeight: "600" }}
+        >
+          Day-of sheet
+        </Text>
+      }
+    >
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.day, { borderColor: theme.border, backgroundColor: theme.surface }]} contentContainerStyle={{ padding: spacing.sm, gap: 4 }}>
         {rows.map((row) => (
           <Pressable
@@ -211,7 +247,22 @@ function TheDay() {
 
 // ── At a glance ──────────────────────────────────────────────
 
-function GlanceCard({ icon, title, sub, set = true, onPress }: { icon: PlanIcon; title: string; sub?: string | false | null; set?: boolean; onPress?: () => void }) {
+function GlanceCard({
+  icon,
+  title,
+  sub,
+  below,
+  set = true,
+  onPress,
+}: {
+  icon: PlanIcon;
+  title: string;
+  sub?: string | false | null | 0;
+  /** In place of `sub`, such as the theme's colors. */
+  below?: ReactNode;
+  set?: boolean;
+  onPress?: () => void;
+}) {
   const theme = useTheme();
   const body = (
     <>
@@ -224,7 +275,9 @@ function GlanceCard({ icon, title, sub, set = true, onPress }: { icon: PlanIcon;
           <Text variant="footnote" tone="tertiary" numberOfLines={1}>
             {sub}
           </Text>
-        ) : null}
+        ) : (
+          below
+        )}
       </View>
     </>
   );
@@ -245,10 +298,7 @@ function GlanceCard({ icon, title, sub, set = true, onPress }: { icon: PlanIcon;
   );
 }
 
-/**
- * The guests and the costs, each a step from its own place, and the place and
- * the theme once they're picked. Picking them is on the website for now.
- */
+/** The place, the guests, the theme and the costs, each a step from its own place. */
 function Glance({ onOpenTab, placeName }: { onOpenTab: (tab: EventTab) => void; placeName: string | null }) {
   const { plan, count, hosts, go } = usePlan();
   const place = plan.venues.find((v) => v.id === plan.pickedVenue);
@@ -261,20 +311,34 @@ function Glance({ onOpenTab, placeName }: { onOpenTab: (tab: EventTab) => void; 
   const { theme } = plan;
   return (
     <View style={styles.glanceGrid}>
-      {shownPlace ? (
-        <GlanceCard
-          icon={{ name: "pin", tone: "place" }}
-          title={shownPlace}
-          sub={place && (fit === "small" ? "Too small" : fit === "tight" ? "Tight if all come" : place.fits ? `Fits about ${place.fits}` : null)}
-        />
-      ) : null}
+      <GlanceCard
+        icon={{ name: "pin", tone: "place" }}
+        title={shownPlace ?? "Pick a place"}
+        set={shownPlace !== null}
+        sub={
+          place
+            ? fit === "small"
+              ? "Too small"
+              : fit === "tight"
+                ? "Tight if all come"
+                : place.fits && `Fits about ${place.fits}`
+            : plan.venues.length > 0 && `${plan.venues.length} to choose from`
+        }
+        onPress={() => go("place")}
+      />
       <GlanceCard
         icon={{ name: "guests", tone: "people" }}
         title={`${count.coming} coming`}
         sub={count.waiting > 0 ? `${count.waiting} to answer` : count.kids > 0 && `${count.kids} ${count.kids === 1 ? "child" : "children"}`}
         onPress={() => onOpenTab("guests")}
       />
-      {theme.name ? <GlanceCard icon={{ name: "paint", tone: "decor" }} title={theme.name} /> : null}
+      <GlanceCard
+        icon={{ name: "paint", tone: "decor" }}
+        title={theme.name || "Choose a theme"}
+        set={theme.name !== ""}
+        below={theme.colors.length > 0 ? <ThemeColors colors={theme.colors} size={14} /> : null}
+        onPress={() => go("theme")}
+      />
       <GlanceCard
         icon={{ name: "wallet", tone: "food" }}
         title={total > 0 ? `${formatDollars(total)} spent` : likely > 0 ? `About ${formatDollars(roughly(likely))}` : "No costs yet"}
@@ -331,6 +395,7 @@ function NoteRow({ note, open, onToggle }: { note: PlanNote; open: boolean; onTo
   if (open) {
     return (
       <OpenRow
+        id={note.id}
         label={note.title}
         onClose={onToggle}
         actions={[
@@ -372,7 +437,9 @@ function NoteRow({ note, open, onToggle }: { note: PlanNote; open: boolean; onTo
 }
 
 const styles = StyleSheet.create({
-  hero: { borderRadius: radius.xl, padding: spacing.lg, gap: spacing.md },
+  hero: { borderRadius: radius.xl, padding: spacing.lg, gap: spacing.md, overflow: "hidden" },
+  heroPicture: { minHeight: 220, alignItems: "center", justifyContent: "center", padding: spacing.md },
+  heroCard: { borderRadius: radius.lg, paddingVertical: spacing.md, paddingHorizontal: spacing.lg, alignSelf: "stretch", maxWidth: 420 },
   glanceGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   glance: { flexGrow: 1, flexBasis: "45%", flexDirection: "row", alignItems: "center", gap: spacing.sm, borderRadius: radius.lg, borderWidth: 1, padding: spacing.md },
   day: { borderRadius: radius.lg, borderWidth: 1 },

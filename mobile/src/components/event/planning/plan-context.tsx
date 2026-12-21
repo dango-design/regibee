@@ -10,7 +10,8 @@
 // screen, unless the host made another change in the meantime.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Alert, AppState } from "react-native";
+import { Alert, AppState, type HostInstance } from "react-native";
+import type { ImagePickerAsset } from "expo-image-picker";
 
 import { eventDesign } from "@shared/event-design";
 import { canEditEvent, pageRole } from "@shared/event-host-roles";
@@ -31,18 +32,42 @@ import {
   type PlanSignupRow,
   type Supply,
   type Todo,
+  type VenueOption,
 } from "@shared/event-planning";
 import type { EventPageData } from "@shared/events-page-types";
 import { isDoneAlready, withReadyPlan, type ReadyChoices, type ReadyPlanKind } from "@shared/ready-plan";
 import { planFromStarter, readyPlanFor, readyPlanSetup } from "@shared/ready-plans";
+import type { PendingChange } from "@shared/event-updates";
 import { missedEmailsNotice, removalNotice } from "@shared/signups";
 
+import { ChangeNoticeDialog } from "@/components/event/change-notice";
 import { showToast } from "@/components/toast";
+import { form } from "@/lib/api";
 import { errorMessage } from "@/lib/data";
 import { useRunEventAction } from "@/lib/events-data";
+import { uploadEventImage } from "@/lib/photos";
 
-/** The parts of the tab, in the row at the top. "setup" is the ready-made plan's choices. */
-export type PlanSection = "setup" | "summary" | "todos" | "supplies" | "activities" | "schedule" | "costs";
+/**
+ * The parts of the tab. "setup" is the ready-made plan's choices. The place and
+ * the theme open from the Summary, and the map and the day-of sheet from the
+ * Schedule (OPENS_FROM).
+ */
+export type PlanSection = "setup" | "summary" | "place" | "theme" | "todos" | "supplies" | "activities" | "schedule" | "map" | "sheet" | "costs";
+
+/** The part a host goes back to from one that isn't in the row at the top. */
+export const OPENS_FROM: Partial<Record<PlanSection, { id: PlanSection; label: string }>> = {
+  place: { id: "summary", label: "Summary" },
+  theme: { id: "summary", label: "Summary" },
+  map: { id: "schedule", label: "Schedule" },
+  sheet: { id: "schedule", label: "Schedule" },
+};
+
+/** A row on one part of the tab, as a link names it. */
+export interface PlanSpot {
+  section: PlanSection;
+  id: string;
+  label: string;
+}
 
 /** Whose things the lists show: everyone's, one person's, or what nobody has. */
 export type ListFilter = "all" | "open" | `who:${string}`;
@@ -53,6 +78,10 @@ export interface ReadyPlanContext {
   choices: ReadyChoices | null;
   /** What to start with: the choices it has, or the usual ones for this event. */
   start: ReadyChoices;
+  /** How long the invitation says the party is, in minutes, or null. */
+  minutes: number | null;
+  /** The plan as it would be with these choices, with its dates worked out. Nothing is saved. */
+  preview: (choices: ReadyChoices) => EventPlan;
   /** Puts the plan for these choices on the event. */
   use: (choices: ReadyChoices) => void;
   /** Whether the event has what a to-do asks for already, like a date. */
@@ -94,8 +123,23 @@ export interface PlanContextValue {
   section: PlanSection;
   /** The row a link opened on it, like a supply's to-do. */
   opened: string | null;
-  /** Opens another part of the tab, and a row on it when given. */
-  go: (section: PlanSection, rowId?: string) => void;
+  /** Opens another part of the tab, and a row on it when given. `from` is the row the link is on. */
+  go: (section: PlanSection, rowId?: string, from?: PlanSpot) => void;
+  /** The row a link just opened, and the row it came from. The row marks itself and scrolls into view. */
+  arrival: { id: string; from: PlanSpot | null } | null;
+  clearArrival: () => void;
+  /** Scrolls the event's screen so this view is in the middle. */
+  reveal: (view: HostInstance) => void;
+  /** The place on the invitation now. */
+  eventPlace: { name: string | null; address: string | null };
+  /** Puts a picked place on the invitation, then asks whether to tell guests. */
+  putPlaceOnInvitation: (venue: VenueOption) => Promise<void>;
+  /** The invitation's scene, or null. */
+  sceneInUse: string | null;
+  /** Puts a scene on the invitation. Guests see it at once. */
+  applyScene: (scene: string) => Promise<void>;
+  /** Uploads a picture for the theme's board to the event's folder, and returns its address. */
+  uploadPicture: (asset: ImagePickerAsset) => Promise<string>;
 }
 
 const PlanContext = createContext<PlanContextValue | null>(null);
@@ -127,7 +171,7 @@ function withDone(plan: EventPlan, isDone: ReadyPlanContext["isDone"]): EventPla
   return { ...plan, todos: plan.todos.map((t) => (t.status !== "done" && isDone(t) ? { ...t, status: "done" } : t)) };
 }
 
-export function PlanProvider({ data, children }: { data: EventPageData; children: ReactNode }) {
+export function PlanProvider({ data, reveal, children }: { data: EventPageData; reveal: (view: HostInstance) => void; children: ReactNode }) {
   const page = data.plan!;
   const fromServer = page.plan;
   const { event } = data;
@@ -137,11 +181,22 @@ export function PlanProvider({ data, children }: { data: EventPageData; children
   const [filter, setFilter] = useState<ListFilter>("all");
   const [status, setStatus] = useState<PlanContextValue["status"]>("idle");
   const [{ section, opened }, setPlace] = useState<{ section: PlanSection; opened: string | null }>({ section: "summary", opened: null });
-  const go = useCallback((next: PlanSection, rowId?: string) => {
+  // The screen's own, kept in a ref so a new one each draw doesn't draw every row again.
+  const revealRef = useRef(reveal);
+  useEffect(() => {
+    revealRef.current = reveal;
+  });
+  const revealView = useCallback((view: HostInstance) => revealRef.current(view), []);
+  const [arrival, setArrival] = useState<PlanContextValue["arrival"]>(null);
+  const clearArrival = useCallback(() => setArrival(null), []);
+  const go = useCallback((next: PlanSection, rowId?: string, from?: PlanSpot) => {
     setPlace({ section: next, opened: rowId ?? null });
+    setArrival(rowId ? { id: rowId, from: from ?? null } : null);
     // A filter that would hide the row goes back to everyone.
     if (rowId) setFilter("all");
   }, []);
+  // A place just put on the invitation: whether to tell guests, as the event form asks.
+  const [change, setChange] = useState<PendingChange | null>(null);
   const [today, setToday] = useState(localToday);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
@@ -246,15 +301,51 @@ export function PlanProvider({ data, children }: { data: EventPageData; children
   const ready: ReadyPlanContext | null = useMemo(() => {
     if (!kind || !readySetup || !isDone) return null;
     const { minutes, title } = readySetup;
+    const made = (on: EventPlan, next: ReadyChoices) =>
+      withReadyPlan(on, kind.plan(next), planFromStarter(on.starter), { newId, today, starter: kind.store(next) });
+    const day = event.event_date;
+    const start = event.start_time ? event.start_time.slice(0, 5) : null;
     return {
       kind,
       choices,
       start: choices ?? kind.start({ expected: count.coming + count.waiting, count, minutes, scene: sceneInUse, title }),
-      use: (next) =>
-        update((p) => withReadyPlan(p, kind.plan(next), planFromStarter(p.starter), { newId, today, starter: kind.store(next) })),
+      minutes,
+      preview: (next) => withDone(planOnDay(made(stored, next), day, start), isDone),
+      use: (next) => update((p) => made(p, next)),
       isDone,
     };
-  }, [kind, readySetup, isDone, choices, count, sceneInUse, today, update]);
+  }, [kind, readySetup, isDone, choices, count, sceneInUse, today, update, stored, event.event_date, event.start_time]);
+
+  const eventPlace = useMemo(() => ({ name: event.location_name, address: event.location_address }), [event.location_name, event.location_address]);
+  const putPlaceOnInvitation = useCallback(
+    async (venue: VenueOption) => {
+      try {
+        // Typed, not picked from Google's suggestions, so it has no map place of its own.
+        const saved = await run<{ change?: PendingChange | null } | undefined>(
+          "events.updateEventSettings",
+          eventId,
+          form({ locationName: venue.name, locationAddress: venue.address, locationPlaceId: "", notifyGuests: "ask" }),
+        );
+        if (saved?.change) setChange(saved.change);
+        else showToast({ message: `${venue.name} is on the invitation`, icon: "check" });
+      } catch (e) {
+        showToast({ message: "Not saved", detail: errorMessage(e), icon: "error" });
+      }
+    },
+    [eventId, run],
+  );
+  const applyScene = useCallback(
+    async (scene: string) => {
+      try {
+        await run("eventPlanning.putSceneOnInvitation", eventId, scene);
+        showToast({ message: "The design is on the invitation", icon: "check" });
+      } catch (e) {
+        showToast({ message: "Not changed", detail: errorMessage(e), icon: "error" });
+      }
+    },
+    [eventId, run],
+  );
+  const uploadPicture = useCallback((asset: ImagePickerAsset) => uploadEventImage(eventId, asset), [eventId]);
 
   const eventDate = event.event_date;
   const startTime = event.start_time ? event.start_time.slice(0, 5) : null;
@@ -304,10 +395,23 @@ export function PlanProvider({ data, children }: { data: EventPageData; children
       section,
       opened,
       go,
+      arrival,
+      clearArrival,
+      reveal: revealView,
+      eventPlace,
+      putPlaceOnInvitation,
+      sceneInUse,
+      applyScene,
+      uploadPicture,
     };
-  }, [section, opened, go, plan, stored, update, eventId, data.viewerId, data.hosts, data.guests, data.signupSheet, page.people, canEdit, count, today, eventDate, startTime, endTime, filter, ready, status]);
+  }, [eventPlace, putPlaceOnInvitation, sceneInUse, applyScene, uploadPicture, section, opened, go, arrival, clearArrival, revealView, plan, stored, update, eventId, data.viewerId, data.hosts, data.guests, data.signupSheet, page.people, canEdit, count, today, eventDate, startTime, endTime, filter, ready, status]);
 
-  return <PlanContext.Provider value={value}>{children}</PlanContext.Provider>;
+  return (
+    <PlanContext.Provider value={value}>
+      {children}
+      {change ? <ChangeNoticeDialog visible eventId={eventId} change={change} onDone={() => setChange(null)} /> : null}
+    </PlanContext.Provider>
+  );
 }
 
 /** The plan has nothing on it yet and the event has a ready-made one, so the tab offers it first. */

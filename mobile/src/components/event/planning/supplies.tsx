@@ -13,6 +13,7 @@ import {
   newSupply,
   newTodo,
   openTodosFor,
+  shortName,
   sortSchedule,
   sourceLabel,
   suppliedBy,
@@ -22,7 +23,7 @@ import {
   type PlanSignupRow,
   type Supply,
 } from "@shared/event-planning";
-import { notYet, readSupply, SUPPLY_SUGGESTIONS } from "@shared/plan-quick-add";
+import { dueLabel, notYet, readSupply, SUPPLY_SUGGESTIONS } from "@shared/plan-quick-add";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { Icon } from "@/components/icon";
@@ -50,8 +51,9 @@ import {
   WhoseFilter,
 } from "./controls";
 import { HeadcountNotice } from "./headcount";
-import { newId, shownBy, signupFor, signupGoes, useEmptyText, usePlan, useStopAsking } from "./plan-context";
+import { newId, shownBy, signupFor, signupGoes, useEmptyText, usePlan, useStopAsking, type PlanSpot } from "./plan-context";
 import { activityIcon, IconTile, PlanGlyph, supplyIcon, timeIcon, todoIcon, useTone } from "./plan-icons";
+import { RentalQuotes } from "./rentals";
 
 /** The supplies the filter shows. */
 export function useShownSupplies(): Supply[] {
@@ -234,6 +236,8 @@ export function PlanSupplies() {
           <Button title="Add a section" icon="add" variant="ghost" size="small" style={{ alignSelf: "flex-start" }} onPress={() => setNaming(true)} />
         )
       ) : null}
+
+      <RentalQuotes />
     </View>
   );
 }
@@ -309,8 +313,9 @@ export function SupplyTile({ supply, actions, onOpen }: { supply: Supply; action
 
 function OpenSupply({ supply, actions, onClose }: { supply: Supply; actions: SupplyActions; onClose: () => void }) {
   const theme = useTheme();
-  const { plan, signupRows, go, count } = usePlan();
+  const { plan, signupRows, go, count, today, label } = usePlan();
   const [choosing, setChoosing] = useState<"source" | "group" | null>(null);
+  const here: PlanSpot = { section: "supplies", id: supply.id, label: supply.label };
   const activities = plan.activities.filter((a) => a.supplyIds.includes(supply.id));
   const times = sortSchedule(plan.schedule.filter((row) => row.supplyIds.includes(supply.id)));
   const todos = openTodosFor(supply.id, plan.todos);
@@ -320,6 +325,7 @@ function OpenSupply({ supply, actions, onClose }: { supply: Supply; actions: Sup
   return (
     <View style={[styles.open, { borderColor: theme.border }]}>
       <OpenRow
+        id={supply.id}
         label={supply.label}
         onClose={onClose}
         actions={[
@@ -394,13 +400,19 @@ function OpenSupply({ supply, actions, onClose }: { supply: Supply; actions: Sup
         {todos.length + activities.length + times.length > 0 ? (
           <View style={styles.chips}>
             {todos.map((todo) => (
-              <LinkChip key={todo.id} label={todo.label} icon={todoIcon(todo)} onPress={() => go("todos", todo.id)} />
+              <LinkChip
+                key={todo.id}
+                label={todo.label}
+                icon={todoIcon(todo)}
+                aside={[todo.due && dueLabel(todo.due, today), ...todo.who.map((key) => shortName(key, label(key)))].filter(Boolean).join(" · ")}
+                onPress={() => go("todos", todo.id, here)}
+              />
             ))}
             {activities.map((activity) => (
-              <LinkChip key={activity.id} label={activity.label} icon={activityIcon(activity)} onPress={() => go("activities", activity.id)} />
+              <LinkChip key={activity.id} label={activity.label} icon={activityIcon(activity)} onPress={() => go("activities", activity.id, here)} />
             ))}
             {times.map((row) => (
-              <LinkChip key={row.id} label={`${formatClock(row.time)} ${row.label}`} icon={timeIcon(row, plan)} onPress={() => go("schedule", row.id)} />
+              <LinkChip key={row.id} label={row.label} aside={formatClock(row.time)} icon={timeIcon(row, plan)} onPress={() => go("schedule", row.id, here)} />
             ))}
           </View>
         ) : null}
@@ -431,7 +443,20 @@ function OpenSupply({ supply, actions, onClose }: { supply: Supply; actions: Sup
 }
 
 /** A link to a row on another part of the tab, with its icon. */
-export function LinkChip({ label, icon, onPress, done = false }: { label: string; icon: ReturnType<typeof supplyIcon>; onPress: () => void; done?: boolean }) {
+export function LinkChip({
+  label,
+  icon,
+  onPress,
+  done = false,
+  aside,
+}: {
+  label: string;
+  icon: ReturnType<typeof supplyIcon>;
+  onPress: () => void;
+  done?: boolean;
+  /** After the name, quieter, like a to-do's date and who does it. */
+  aside?: string;
+}) {
   const theme = useTheme();
   return (
     <Pressable
@@ -447,6 +472,11 @@ export function LinkChip({ label, icon, onPress, done = false }: { label: string
       <Text variant="subhead" numberOfLines={1} style={[{ flexShrink: 1 }, done && { color: theme.textTertiary, textDecorationLine: "line-through" }]}>
         {label}
       </Text>
+      {aside ? (
+        <Text variant="footnote" tone="tertiary" numberOfLines={1} style={{ flexShrink: 2 }}>
+          {aside}
+        </Text>
+      ) : null}
       <Icon name="chevronRight" size={12} color={theme.textTertiary} />
     </Pressable>
   );
@@ -457,14 +487,27 @@ export function LinkChip({ label, icon, onPress, done = false }: { label: string
  * and a chip that picks them. One that isn't on the plan yet can be added
  * there, under `group`.
  */
-export function SupplyLinks({ what, value, onChange, group = "Other" }: { what: string; value: string[]; onChange: (ids: string[]) => void; group?: string }) {
+export function SupplyLinks({
+  what,
+  value,
+  onChange,
+  group = "Other",
+  from,
+}: {
+  what: string;
+  value: string[];
+  onChange: (ids: string[]) => void;
+  group?: string;
+  /** The row they're on, for the link back. */
+  from?: PlanSpot;
+}) {
   const { plan, update, go, canEdit } = usePlan();
   const [open, setOpen] = useState(false);
   const linked = plan.supplies.filter((s) => value.includes(s.id));
   return (
     <View style={styles.chips}>
       {linked.map((supply) => (
-        <LinkChip key={supply.id} label={supply.label} icon={supplyIcon(supply)} done={supply.got} onPress={() => go("supplies", supply.id)} />
+        <LinkChip key={supply.id} label={supply.label} icon={supplyIcon(supply)} done={supply.got} onPress={() => go("supplies", supply.id, from)} />
       ))}
       {canEdit ? (
         <PlanChip
