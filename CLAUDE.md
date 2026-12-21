@@ -24,7 +24,7 @@ Each line names the sections in the file. A code comment that says `see "Support
 - [gift-ideas.md](.claude/rules/gift-ideas.md): "Gift ideas" (never show a gift idea, or that one exists, to anyone but its owner).
 - [products.md](.claude/rules/products.md): "Baby checklist", "Pictures for items without a photo", "Barcode numbers", "Guessing categories", "Filling in details later", "Checking prices", "Swapped store links".
 - [support-view.md](.claude/rules/support-view.md): "Support view" (the support team's read-only pages at `/support`).
-- [reports.md](.claude/rules/reports.md): "Reports" (reporting a profile, a comment, an invitation or a list, and what the support team gets).
+- [reports.md](.claude/rules/reports.md): "Reports" (reporting a profile, a comment, an invitation or a list, and what the support team gets), "Filtering" (refusing slurs, sexual words and nudity when they're saved).
 - [emails.md](.claude/rules/emails.md): "Emails", "Account levels", "Account emails".
 - [sign-in.md](.claude/rules/sign-in.md): "Signing out", "Changing an account's email address", "Changing a password", "Matching people by email" (a Gmail address matches whatever its dots), "Signing in with Google or Apple".
 - [website-ui.md](.claude/rules/website-ui.md): "Clickable cards", "Link buttons", "Loading screens", "Dark mode", "Fonts", "Dropdowns".

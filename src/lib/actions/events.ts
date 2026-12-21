@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { requireAccount } from "@/lib/require-account";
+import { blockedWordsError } from "@/lib/content-filter";
+import { refusedNewPhotoError } from "@/lib/photo-filter-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { copyGuestTags, getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { guestsWithTag } from "@/lib/guest-tags";
@@ -532,6 +534,8 @@ export async function createEvent(formData: FormData): Promise<Result<{ id: stri
 
   const form = readEventForm(formData);
   if ("error" in form) return { error: form.error };
+  const refusedWord = eventWordsError(form.fields, null);
+  if (refusedWord) return { error: refusedWord };
   const links = await readRegistryLinks(formData, user.id, new Set());
   if ("error" in links) return { error: links.error };
   const exchange = readExchangeForm(formData);
@@ -610,6 +614,8 @@ export async function updateEvent(
     if (imageUrl && !imageUrl.startsWith(eventImageUrlPrefix(eventId))) {
       return { error: "That picture wasn't uploaded to this event. Upload it again." };
     }
+    const refused = await refusedNewPhotoError(imageUrl, access.event.image_url);
+    if (refused) return { error: refused };
     changes.image_url = imageUrl || null;
   }
 
@@ -702,12 +708,33 @@ async function checkedEventHosts(event: EventDetails, sent: ShownHost[] | null):
  * about a new date, time or place (`notify` is the form's notifyGuests: see
  * updateEvent).
  */
+const CHECKED_EVENT_COLUMNS = ["title", "message", "gift_note", "location_name"] as const;
+type CheckedColumn = (typeof CHECKED_EVENT_COLUMNS)[number];
+
+/**
+ * The message for a blocked word in the invitation's own words, or null.
+ * Words already saved go through, so an old one doesn't stop another edit.
+ * See "Filtering" in .claude/rules/reports.md.
+ */
+function eventWordsError(
+  changes: Partial<Record<CheckedColumn, unknown>>,
+  saved: Pick<EventDetails, CheckedColumn> | null,
+): string | null {
+  const text = (value: unknown) => (typeof value === "string" ? value : null);
+  return blockedWordsError(
+    CHECKED_EVENT_COLUMNS.map((column) => text(changes[column])),
+    saved ? CHECKED_EVENT_COLUMNS.map((column) => text(saved[column])) : undefined,
+  );
+}
+
 async function saveEventChanges(
   access: EventAccess,
   changes: Record<string, unknown>,
   notify: FormDataEntryValue | null,
 ): Promise<Result<{ nextEvent: EventDetails; change: PendingChange | null }>> {
   const eventId = access.event.id;
+  const refusedWord = eventWordsError(changes, access.event);
+  if (refusedWord) return { error: refusedWord };
   // An older app build doesn't send the place id. If it changed the place,
   // the saved id points at the old one, so drop it.
   const moved = (["location_name", "location_address"] as const).some(
@@ -921,6 +948,8 @@ export async function cancelEvent(eventId: string, note: string): Promise<Result
   if (access.event.cancelled_at) return { error: "This event is already cancelled." };
 
   const cancelNote = typeof note === "string" ? note.trim().slice(0, MAX_CANCEL_NOTE_LENGTH) || null : null;
+  const refusedWord = blockedWordsError([cancelNote]);
+  if (refusedWord) return { error: refusedWord };
   const { error } = await supabaseAdmin
     .from("events")
     .update({ cancelled_at: new Date().toISOString(), cancel_note: cancelNote })
@@ -974,6 +1003,8 @@ export async function setEventImage(eventId: string, imageUrl: string | null): P
   if (imageUrl !== null && !imageUrl.startsWith(eventImageUrlPrefix(eventId))) {
     return { error: "That picture wasn't uploaded to this event. Upload it again." };
   }
+  const refused = await refusedNewPhotoError(imageUrl, access.event.image_url);
+  if (refused) return { error: refused };
   const { error } = await supabaseAdmin.from("events").update({ image_url: imageUrl }).eq("id", eventId);
   if (error) return { error: "The picture wasn't saved. Try again." };
   revalidateEvent(access.event);
@@ -2480,6 +2511,8 @@ export async function submitRsvp(
   if (input.publicMessage?.trim()) {
     const cleaned = cleanComment(input.publicMessage);
     if ("error" in cleaned) return { error: cleaned.error };
+    const refused = blockedWordsError([cleaned.body]);
+    if (refused) return { error: refused };
     publicMessage = event.allow_comments && !event.cancelled_at ? cleaned.body : null;
   }
 

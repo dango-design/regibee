@@ -48,6 +48,19 @@ export const Added: Story = {
   },
 };
 
+// The server's nudity check refuses the photo (see "Filtering" in .claude/rules/reports.md).
+export const Refused: Story = {
+  args: {
+    saveAction: fn(async () => ({ error: "That photo can't be used on Regibee. Choose a different one." })),
+  },
+  play: async ({ canvas, canvasElement }) => {
+    await canvas.findByRole("button", { name: "Add photo" });
+    const input = canvasElement.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await userEvent.upload(input, new File(["x"], "me.jpg", { type: "image/jpeg" }));
+    await canvas.findByText("That photo can't be used on Regibee. Choose a different one.");
+  },
+};
+
 // "Not now" takes the line away and saves the answer.
 export const NotNow: Story = {
   parameters: { storyScreenshot: { skip: true } },
