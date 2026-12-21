@@ -152,7 +152,7 @@ export async function loadUpdates({
   // from a list whose owner hides what's been reserved from themselves.
   const seen = new Set<string>();
   for (const list of lists) {
-    if (reservationsHiddenFrom(list, viewerId)) continue;
+    if (reservationsHiddenFrom(list, viewerId, true)) continue;
     const gifts = (list.registry_items ?? []).flatMap((item) =>
       hiddenItemIds.has(item.id)
         ? []

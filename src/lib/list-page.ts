@@ -195,8 +195,9 @@ export async function loadListPage(registryId: string): Promise<ListPageData | n
   // The owner can hide what's been reserved from themselves (src/lib/gifts.ts).
   // Then the page shows only the gifts revealed after an event the list is
   // linked to (src/lib/reveal.ts): nothing reserved, pledged or given
-  // otherwise. Co-managers still see it all.
-  const hideReservations = reservationsHiddenFrom(registry, user.id);
+  // otherwise. Co-managers see it all, except while an event holds the list
+  // (heldFromManagers). Everyone here manages the list.
+  const hideReservations = reservationsHiddenFrom(registry, user.id, true);
 
   const [page, elfsterSyncs] = await Promise.all([
     buildListPage(registry, {
@@ -206,7 +207,7 @@ export async function loadListPage(registryId: string): Promise<ListPageData | n
       isOwner,
       client: supabase,
       hideReservations,
-      hideStatus: giftStatusHiddenFrom(registry, user.id),
+      hideStatus: giftStatusHiddenFrom(registry, user.id, true),
       hiddenItemsFor: isOwner && registry.owner_id === user.id && !hideReservations ? user.id : null,
     }),
     // Not for the support team's page, which never asks the extension anything.

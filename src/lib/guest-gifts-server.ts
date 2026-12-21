@@ -85,7 +85,7 @@ export async function loadGuestGifts(
     const viewer = { id: viewerId, managedIds };
 
     // When each of the host's hiding lists last revealed its gifts, as on the list's own page.
-    const hiding = allLists.filter((l) => reservationsHiddenFrom(l, viewerId));
+    const hiding = allLists.filter((l) => reservationsHiddenFrom(l, viewerId, managedIds.has(l.id)));
     const revealedThrough = new Map(
       await Promise.all(hiding.map(async (l) => [l.id, await getGiftsRevealedThrough(l.id)] as const)),
     );
