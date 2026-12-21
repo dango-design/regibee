@@ -181,11 +181,18 @@ export function HostedByField({
 
   const update = (index: number, patch: Partial<ShownHost>) =>
     onChange(value.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)));
+  // Rows are keyed by their place, so the focus moves with the row by hand:
+  // to the same button, or the other one when the row reached an end.
   const move = (index: number, by: -1 | 1) => {
     const next = [...value];
     const [entry] = next.splice(index, 1);
     next.splice(index + by, 0, entry);
     onChange(next);
+    requestAnimationFrame(() => {
+      const buttons = listRef.current?.children[index + by]?.querySelectorAll<HTMLButtonElement>("button[data-move]");
+      const same = buttons?.[by < 0 ? 0 : 1];
+      (same && !same.disabled ? same : buttons?.[by < 0 ? 1 : 0])?.focus();
+    });
   };
   // A new name starts empty, so its box takes the focus.
   const addSomeone = () => {
@@ -207,8 +214,9 @@ export function HostedByField({
             const choices = linkChoices(value, index, hosts, linkable);
             return (
               <li
-                // A typed name has no id; its place is its key, so its box keeps its focus while typing.
-                key={entry.user_id ?? `name-${index}`}
+                // Its place is its key. A typed name has no id, and linking a name
+                // gives it one, which would remount the row and close the open list.
+                key={index}
                 className="flex flex-col gap-1 rounded-xl border border-secondary bg-primary p-2"
               >
                 <Input
@@ -234,6 +242,7 @@ export function HostedByField({
                     <button
                       type="button"
                       aria-label={`Move ${label} up`}
+                      data-move
                       disabled={index === 0}
                       onClick={() => move(index, -1)}
                       className={ICON_BUTTON}
@@ -243,6 +252,7 @@ export function HostedByField({
                     <button
                       type="button"
                       aria-label={`Move ${label} down`}
+                      data-move
                       disabled={index === value.length - 1}
                       onClick={() => move(index, 1)}
                       className={ICON_BUTTON}
