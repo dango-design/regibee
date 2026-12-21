@@ -48,6 +48,7 @@ import {
   familySeenCounts,
   familySeenState,
   gridSends,
+  guestCounts,
   guestTodos,
   matchesSearch,
   nextSort,
@@ -91,6 +92,20 @@ function addedText(added: number, skipped: number) {
 function csvCell(value: string | number | null) {
   const text = value == null ? "" : String(value);
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/** One labelled line under the number going, like "Other replies  5 maybe · 3 can't go". */
+function CountsRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={{ flexDirection: "row", gap: spacing.md }}>
+      <Text variant="footnote" tone="tertiary" style={{ width: 96 }}>
+        {label}
+      </Text>
+      <Text variant="footnote" tone="secondary" style={{ flex: 1 }}>
+        {value}
+      </Text>
+    </View>
+  );
 }
 
 /** The website's "Download CSV", as text to share from the phone. */
@@ -257,6 +272,12 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
     ? undefined
     : (guestId: string) => router.push({ pathname: "/event-guest", params: { eventId: event.id, guestId } });
   const kidsComing = guests.filter((g) => g.rsvp_status === "yes").reduce((sum, g) => sum + (g.kids_count ?? 0), 0);
+  const counts = guestCounts({
+    summary: allSummary,
+    kidsComing,
+    countsKids: Boolean(event.ask_kids) || guests.some((g) => g.is_kid),
+    spotsLeft,
+  });
 
   async function attempt<R>(key: string, work: () => Promise<R>, done?: (result: R) => string | void) {
     setBusy(key);
@@ -646,29 +667,27 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
 
   return (
     <View style={{ gap: spacing.lg }}>
-      {/* The counts, in one line: people going first, since that's what a host plans for. */}
-      <View style={{ gap: 2 }}>
-        <Text variant="title" style={{ fontSize: 24 }}>
-          {allSummary.attending} going
-          {capacity ? (
-            <Text variant="subhead" tone="tertiary" style={{ fontWeight: "500" }}>
-              {` of ${capacity}`}
+      {/* The counts in three groups: who's going, the other answers, and the invitations. */}
+      <View style={{ gap: spacing.sm }}>
+        <View style={{ gap: 2 }}>
+          <Text variant="title" style={{ fontSize: 24 }}>
+            {counts.going} going
+            {capacity || counts.full ? (
+              <Text variant="subhead" tone="tertiary" style={{ fontWeight: "500" }}>
+                {[capacity ? ` of ${capacity}` : "", counts.full ? " · Full" : ""].join("")}
+              </Text>
+            ) : null}
+          </Text>
+          {counts.split ? (
+            <Text variant="subhead" tone="tertiary">
+              {counts.split}
             </Text>
           ) : null}
-        </Text>
-        <Text variant="footnote" tone="tertiary">
-          {[
-            event.ask_kids && kidsComing > 0 ? `${kidsComing} ${kidsComing === 1 ? "child" : "children"}` : null,
-            spotsLeft === 0 ? "Full" : null,
-            allSummary.waitlist > 0 ? `${allSummary.waitlist} waiting` : null,
-            `${allSummary.maybeHeadcount} maybe`,
-            `${allSummary.no} can't go`,
-            `${allSummary.pending} no reply`,
-            `${allSummary.invited} of ${allSummary.guests} invited`,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </Text>
+        </View>
+        <View style={{ gap: 2 }}>
+          {counts.otherReplies ? <CountsRow label="Other replies" value={counts.otherReplies} /> : null}
+          <CountsRow label="Invitations" value={counts.invitations} />
+        </View>
       </View>
 
       {texting ? (
