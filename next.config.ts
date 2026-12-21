@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // From Next.js 16.3, `next dev` adds a block of its own to AGENTS.md when a
+  // coding agent runs it. This repo's AGENTS.md and CLAUDE.md are written by
+  // hand (see CLAUDE.md), so that's turned off.
+  agentRules: false,
   // The end-to-end tests run their own dev server against the local database
   // (see e2e/README.md). Its own folder keeps it from sharing compiled files,
   // which hold the Supabase address, with a dev server that uses production.

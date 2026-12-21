@@ -93,8 +93,15 @@ function Button({
   // moves to the next page without loading the whole site again, and a plain
   // <a>, such as a download or a store's page, stays a plain <a>. The child
   // keeps its own props too, such as replace, target or onClick.
-  if (asChild && React.isValidElement(children)) {
-    const { children: label, ...linkProps } = children.props as React.ComponentProps<"a">
+  //
+  // On the dev server, Next.js 16.3 gives a client component the elements a
+  // server component passed it as lazy wrappers while drawing on the server,
+  // so isValidElement said no there and the server drew a <button> where the
+  // browser drew the link. Children.toArray unwraps them.
+  const only = asChild ? React.Children.toArray(children) : []
+  const child = only.length === 1 ? only[0] : children
+  if (asChild && React.isValidElement(child)) {
+    const { children: label, ...linkProps } = child.props as React.ComponentProps<"a">
 
     if (linkProps.href) {
       return (
@@ -110,7 +117,7 @@ function Button({
             sizeOverrides[size],
             className,
           )}
-          render={(domProps) => React.cloneElement(children, mergeProps(domProps, linkProps))}
+          render={(domProps) => React.cloneElement(child, mergeProps(domProps, linkProps))}
         >
           {label}
         </UntitledButton>
@@ -119,7 +126,7 @@ function Button({
 
     // Non-link asChild: clone the child with button styles
     const classes = buttonVariants({ variant, size, className })
-    return React.cloneElement(children as React.ReactElement<Record<string, unknown>>, {
+    return React.cloneElement(child as React.ReactElement<Record<string, unknown>>, {
       "data-slot": "button",
       className: cn(classes, linkProps.className),
     } as Record<string, unknown>)
