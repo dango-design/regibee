@@ -1,7 +1,9 @@
 import { lookup } from "node:dns/promises";
 import { isBlockedAddress } from "@/lib/product-page";
 import {
+  ITEM_LINK_REFUSE_AT,
   PHOTO_REFUSED_MESSAGE,
+  REFUSE_AT,
   isStoreImage,
   photoRefused,
   uploadedPhotoPath,
@@ -120,18 +122,23 @@ async function photoBytes(url: string): Promise<Uint8Array | null> {
   return fetchLinkedImage(url);
 }
 
+/** What the photo is for. An item's photo link is held to a higher line (ITEM_LINK_REFUSE_AT). */
+type PhotoUse = { item?: boolean };
+
 /**
  * The message to show when a photo about to be saved is refused, or null when
  * it can be saved. A refused upload is deleted from storage.
  */
-export async function refusedPhotoError(url: string | null | undefined): Promise<string | null> {
+export async function refusedPhotoError(url: string | null | undefined, use: PhotoUse = {}): Promise<string | null> {
   if (!url) return null;
+  const isUpload = uploadedPhotoPath(url, process.env.NEXT_PUBLIC_SUPABASE_URL ?? "") !== null;
+  const line = use.item && !isUpload ? ITEM_LINK_REFUSE_AT : REFUSE_AT;
   let refused = false;
   try {
     const bytes = await photoBytes(url);
     if (!bytes) return null;
     const scores = await scorePhoto(bytes);
-    refused = scores !== null && photoRefused(scores);
+    refused = scores !== null && photoRefused(scores, line);
   } catch (error) {
     console.warn("[photo-filter] Couldn't check a photo, so it was let through:", error);
     return null;
@@ -147,7 +154,11 @@ export async function refusedPhotoError(url: string | null | undefined): Promise
 }
 
 /** Like refusedPhotoError, but lets a photo through without checking when it's already the saved one. */
-export async function refusedNewPhotoError(url: string | null | undefined, saved: string | null | undefined): Promise<string | null> {
+export async function refusedNewPhotoError(
+  url: string | null | undefined,
+  saved: string | null | undefined,
+  use: PhotoUse = {},
+): Promise<string | null> {
   if (!url || url === saved) return null;
-  return refusedPhotoError(url);
+  return refusedPhotoError(url, use);
 }

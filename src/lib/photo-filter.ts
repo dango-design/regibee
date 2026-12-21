@@ -15,8 +15,16 @@ export type PhotoScores = { Drawing: number; Hentai: number; Neutral: number; Po
  */
 export const REFUSE_AT = 0.8;
 
-export function photoRefused(scores: PhotoScores): boolean {
-  return scores.Porn + scores.Hentai >= REFUSE_AT;
+/**
+ * The line for an item's photo when it's a link rather than an upload. These
+ * are almost always a store's product photos, and the model scores a few of
+ * them high: in a test of baby gear photos from stores, a nursing pillow
+ * scored 0.85 and a high chair's buckle 0.82. None scored 0.9 or more.
+ */
+export const ITEM_LINK_REFUSE_AT = 0.95;
+
+export function photoRefused(scores: PhotoScores, line = REFUSE_AT): boolean {
+  return scores.Porn + scores.Hentai >= line;
 }
 
 /** The buckets people upload photos to. Their files are checked from storage, not over the web. */
@@ -49,6 +57,7 @@ const STORE_IMAGE_HOSTS = [
   "costco-static.com",
   "kohls.com",
   "pbimgs.com",
+  "pkimgs.com",
   "potterybarnkids.com",
   "crateandbarrel.com",
   "ikea.com",
