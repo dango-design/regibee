@@ -9,6 +9,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { blockedWordsError } from "@/lib/content-filter";
 import { getEventGuests } from "@/lib/events-server";
 import { oneMessageHtml, sendGuestMessage } from "@/lib/email";
 import { keepSentEmails } from "@/lib/sent-emails-server";
@@ -66,6 +67,8 @@ export async function planGuestMessage(event: EventDetails, raw: MessageInput) {
   const body = String(raw?.body ?? "").trim().slice(0, MAX_MESSAGE_BODY_LENGTH);
   if (!subject) return { error: "Add a subject." } as const;
   if (!body) return { error: "Write your message." } as const;
+  const refusedWord = blockedWordsError([subject, body]);
+  if (refusedWord) return { error: refusedWord } as const;
 
   // A host can write a few times a day, so a message can't turn into a flood.
   if (await atMessageLimit(event.id)) return { error: TOO_MANY_MESSAGES } as const;

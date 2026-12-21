@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireAccount } from "@/lib/require-account";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { blockedWordsError } from "@/lib/content-filter";
 import { getEventForManager } from "@/lib/events-server";
 import { canEditEvent, canManageGuests, roleError } from "@/lib/event-host-roles";
 import { planGuestMessage, sendGuestMessageNow, type MessageInput } from "@/lib/event-message-server";
@@ -155,6 +156,8 @@ export async function editEventUpdate(
   if (access.error !== null) return { error: access.error };
   const edit = cleanUpdateEdit(access.kind, input ?? { body: "" });
   if (edit.error !== null) return { error: edit.error };
+  const refusedWord = blockedWordsError([edit.fields.subject, edit.fields.body]);
+  if (refusedWord) return { error: refusedWord };
   const { error } = await supabaseAdmin
     .from("event_messages")
     .update({ ...edit.fields, edited_at: new Date().toISOString() })

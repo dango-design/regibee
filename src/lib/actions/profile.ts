@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { blockedWordsErrorUnlessSaved } from "@/lib/content-filter";
+import { refusedNewPhotoError } from "@/lib/photo-filter-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { requireAccount } from "@/lib/require-account";
 import { cleanPublicNote } from "@/lib/gift-profile";
@@ -52,6 +54,11 @@ export async function saveProfile(formData: FormData) {
   // the phone app don't send it, and then it stays as it is.
   if (formData.has("publicNote")) {
     update.public_note = cleanPublicNote(formData.get("publicNote"));
+    const refused = await blockedWordsErrorUnlessSaved([update.public_note], async () => {
+      const { data } = await supabaseAdmin.from("profiles").select("public_note").eq("id", user.id).maybeSingle();
+      return [data?.public_note as string | null | undefined];
+    });
+    if (refused) return { error: refused };
   }
 
   if (Object.keys(update).length === 0) return { success: true };
@@ -98,7 +105,7 @@ export async function setProfilePhoto(photoUrl: string | null) {
 
   const { data: profile, error: readError } = await supabaseAdmin
     .from("profiles")
-    .select("public_id")
+    .select("public_id, avatar_url")
     .eq("id", user.id)
     .single();
   if (readError || !profile?.public_id) return { error: "Your profile didn't load. Try again." };
@@ -118,6 +125,8 @@ export async function setProfilePhoto(photoUrl: string | null) {
     if (!keep || !names.includes(keep)) {
       return { error: "That photo wasn't uploaded to your profile. Upload it again." };
     }
+    const refused = await refusedNewPhotoError(photoUrl, profile.avatar_url as string | null);
+    if (refused) return { error: refused };
   }
 
   // Signed-in sessions can't write avatar_url directly

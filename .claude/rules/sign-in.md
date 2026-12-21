@@ -20,6 +20,8 @@ paths:
   - "mobile/src/lib/social-sign-in.ts"
   - "mobile/src/lib/people-data.ts"
   - "mobile/src/lib/auth.tsx"
+  - "mobile/src/lib/api.ts"
+  - "src/components/account-menu.tsx"
   - "mobile/app.config.ts"
   - "e2e/change-email*"
   - "e2e/change-password*"
@@ -27,6 +29,11 @@ paths:
 ---
 
 # Signing in and account addresses
+
+## Signing out
+
+- Signing out ends only that browser's or phone's session (`scope: "local"`): the website's account menu (`src/components/account-menu.tsx`) and the app's `signOut` (`mobile/src/lib/auth.tsx`). Supabase's default ends the account's sessions everywhere. Until December 2026 the website's Sign out did that, and a phone signed in to the same account kept showing "Sign in first." on every screen.
+- An ended session isn't noticed on a phone by itself: its access token still looks good there for up to an hour, but the website's server asks Supabase about each one and refuses it. So when the server refuses the account's token (401), the app asks Supabase whether the session still exists, and signs the phone out when it doesn't (`signOutIfSessionEnded` in `mobile/src/lib/api.ts`). That covers a session ended any other way too, such as from Supabase's dashboard. `mobile/tests/launch.test.tsx` checks both answers.
 
 ## Changing an account's email address
 

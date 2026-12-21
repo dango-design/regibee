@@ -782,6 +782,12 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           until the suspension is lifted or the account is deleted. We keep a record of each suspension, each lifted
           suspension and each report marked handled, with its note, which is deleted with the account it was about.
         </P>
+        <P>
+          We also check new words and photos before saving them where other people can see them, such as comments,
+          titles, item names and profile photos. Words are checked against a list of slurs and sexual words, and
+          photos for nudity, on our own server. No other service sees them, and we don&apos;t keep anything from the
+          check. If something is refused, it isn&apos;t saved, and an uploaded photo is deleted.
+        </P>
       </Section>
 
       <Section id="use">

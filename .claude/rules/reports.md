@@ -7,6 +7,9 @@ paths:
   - "src/app/*/support/reports/**"
   - "mobile/src/components/report-sheet.tsx"
   - "e2e/reports.spec.ts"
+  - "src/lib/content-filter*"
+  - "src/lib/photo-filter*"
+  - "e2e/content-filter.spec.ts"
   - "supabase/migrations/*_content_reports.sql"
   - "supabase/migrations/*_support_actions.sql"
 ---
@@ -24,4 +27,4 @@ paths:
 - Then it emails `contact@regibee.com` (`reportReceivedHtml`), with the reporter's account address as reply-to when they were signed in. The reported person is never told, and nothing shows who reported them anywhere but the support pages.
 - Limits: 10 a day per account, 5 a day per internet address while signed out, and 200 a day for everyone signed out together (`DAILY_REPORTS_*`). Past one, the form says to email instead. The address is kept only as a keyed hash (`reportAddressHash`), which the daily gift job clears after a day. The same job deletes reports after a year (`clearOldReports`). The privacy policy's "Reporting something" section says all of this, so change both together.
 - The support team reads them at `/support/reports`, newest first, linked from the search page. Each row opens the support page of what was reported, which records the look; the list itself isn't recorded, like the search page. The page opens on the open reports, and the team marks each one handled, with an optional note (see "Support actions" in [support-view.md](support-view.md)). An account's support page lists the reports about it, and can suspend it.
-- Not built yet: filtering photos or words automatically. Blocking someone doesn't hide their comments on an invitation.
+- Not built yet: blocking someone doesn't hide their comments on an invitation.

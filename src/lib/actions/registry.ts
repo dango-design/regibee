@@ -1,5 +1,7 @@
 "use server";
 
+import { blockedWordsError, blockedWordsErrorUnlessSaved } from "@/lib/content-filter";
+import { refusedNewPhotoError, refusedPhotoError } from "@/lib/photo-filter-server";
 import { createClient } from "@/utils/supabase/server";
 import { cookies } from "next/headers";
 import { RedirectType, redirect } from "next/navigation";
@@ -300,6 +302,8 @@ export async function createRegistry(formData: FormData) {
   const venmo = formData.get("venmo") as string;
   const paypal = formData.get("paypal") as string;
   const zelle = formData.get("zelle") as string;
+  const refusedWord = blockedWordsError([title, description]);
+  if (refusedWord) return { error: refusedWord };
 
   const rawRegistryType = (formData.get("registryType") as string) || "baby";
   const registryType = (VALID_REGISTRY_TYPES as readonly string[]).includes(
@@ -350,6 +354,12 @@ export async function createRegistry(formData: FormData) {
   redirect(`/dashboard/registry/${registry.id}`, RedirectType.replace);
 }
 
+/** A list's saved title and description, to let them through when they haven't changed. */
+async function savedListWords(registryId: string): Promise<(string | null)[]> {
+  const { data } = await supabaseAdmin.from("registries").select("title, description").eq("id", registryId).maybeSingle();
+  return [(data?.title as string | null) ?? null, (data?.description as string | null) ?? null];
+}
+
 export async function updateRegistry(registryId: string, formData: FormData) {
   const { user, role, error: authError } = await requireManager(registryId);
   if (authError || !user) return { error: authError || "Not authenticated" };
@@ -367,6 +377,8 @@ export async function updateRegistry(registryId: string, formData: FormData) {
   const description = formData.get("description") as string;
   const visibility = parseListVisibility(formData.get("visibility"));
   if (!visibility) return { error: "Choose who can open this list." };
+  const refusedWord = await blockedWordsErrorUnlessSaved([title, description], () => savedListWords(registryId));
+  if (refusedWord) return { error: refusedWord };
 
   // Who can open it and who sees it on the profile follow sharingColumns'
   // rules, which the Share panel's updateListSharing uses too. Older versions
@@ -428,6 +440,10 @@ export async function updateListDetails(
     columns.parent_names = names;
   }
   if (typeof changes.description === "string") columns.description = changes.description.trim() || null;
+  const refusedWord = await blockedWordsErrorUnlessSaved([columns.title, columns.description], () =>
+    savedListWords(registryId),
+  );
+  if (refusedWord) return { error: refusedWord };
   if (changes.eventDate !== undefined) {
     const date = changes.eventDate || null;
     if (date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "That isn't a date." };
@@ -626,6 +642,9 @@ export async function addRegistryItem(registryId: string, formData: FormData) {
   // Sent when the item comes from the baby checklist, so it counts for that entry.
   const checklistEntry = parseChecklistEntry(formData.get("checklistEntry"), "item");
 
+  const refused = blockedWordsError([title, notes]) ?? (await refusedPhotoError(imageUrl));
+  if (refused) return { error: refused };
+
   const { data: added, error } = await supabase.from("registry_items").insert({
     registry_id: registryId,
     category_id: categoryId || null,
@@ -706,11 +725,18 @@ export async function updateRegistryItem(
   // a new one, it stays only if the link does. Older versions of the phone
   // app never send one.
   const sentGtin = formData.get("gtin");
-  let savedLink: string | null = null;
-  if (!normalizeGtin(sentGtin)) {
-    const { data: saved } = await supabase.from("registry_items").select("external_url").eq("id", itemId).maybeSingle();
-    savedLink = (saved?.external_url as string | null | undefined) ?? null;
-  }
+  const { data: saved } = await supabase
+    .from("registry_items")
+    .select("external_url, title, notes, image_url")
+    .eq("id", itemId)
+    .maybeSingle();
+  const savedLink = normalizeGtin(sentGtin) ? null : ((saved?.external_url as string | null | undefined) ?? null);
+
+  // Words and a photo already saved go through, so an old one doesn't stop another edit.
+  const refused =
+    blockedWordsError([title, notes], [saved?.title as string | undefined, saved?.notes as string | undefined]) ??
+    (await refusedNewPhotoError(imageUrl, saved?.image_url as string | null | undefined));
+  if (refused) return { error: refused };
 
   const { data: updated, error } = await supabase
     .from("registry_items")
@@ -816,6 +842,8 @@ export async function addCashFund(registryId: string, formData: FormData) {
   const goalAmount = formData.get("goalAmount") as string;
   // Sent when the fund comes from the baby checklist, such as Diaper Fund.
   const checklistEntry = parseChecklistEntry(formData.get("checklistEntry"), "fund");
+  const refusedWord = blockedWordsError([title, description]);
+  if (refusedWord) return { error: refusedWord };
 
   // The create dialog can set the list's payment methods too, so the owner
   // doesn't have to go to settings first. It sends them only when it showed
@@ -861,6 +889,11 @@ export async function updateCashFund(
   const title = formData.get("title") as string;
   const description = formData.get("description") as string;
   const goalAmount = formData.get("goalAmount") as string;
+  const refusedWord = await blockedWordsErrorUnlessSaved([title, description], async () => {
+    const { data } = await supabase.from("cash_funds").select("title, description").eq("id", fundId).maybeSingle();
+    return [data?.title as string | undefined, data?.description as string | undefined];
+  });
+  if (refusedWord) return { error: refusedWord };
 
   const { error } = await supabase
     .from("cash_funds")
@@ -2199,6 +2232,8 @@ export async function suggestItem(formData: FormData) {
   const notes = formData.get("notes") as string;
   let suggestedByName = formData.get("suggestedByName") as string;
   let suggestedByEmail = formData.get("suggestedByEmail") as string;
+  const refusedWord = blockedWordsError([title, notes]);
+  if (refusedWord) return { error: refusedWord };
 
   // A Secret Santa suggesting something for the person they drew shows as
   // "Secret Santa", the same as their gifts do (recordEventGuestOnGift).
@@ -2685,6 +2720,10 @@ export async function updateRegistryPhoto(registryId: string, photoUrl: string |
   }
 
   const supabase = await createClient();
+  const { data: saved } = await supabase.from("registries").select("photo_url").eq("id", registryId).maybeSingle();
+  const refused = await refusedNewPhotoError(photoUrl, saved?.photo_url as string | null | undefined);
+  if (refused) return { error: refused };
+
   const { error } = await supabase
     .from("registries")
     .update({ photo_url: photoUrl })
