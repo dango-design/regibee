@@ -96,8 +96,9 @@ test("an owner invites a co-parent by email, who signs in from the link and acce
   await page.getByRole("button", { name: "Send invite" }).click();
   await expect(page.getByRole("button", { name: "Sent", exact: true })).toBeVisible();
 
-  // Signed with the registry's names, "Remi & Max".
-  const invite = await waitForEmail(coparent.email, `Remi & Max invited you to manage "${registry.title}"`);
+  // Signed with the name on the sender's account, not the registry's names
+  // ("Remi & Max").
+  const invite = await waitForEmail(coparent.email, `Remi Owner invited you to manage "${registry.title}"`);
   const invitePath = new URL(linkIn(invite, /\/invite\/[0-9a-f]+$/)).pathname;
 
   // The co-parent opens the link in a browser that isn't signed in, signs in
@@ -105,7 +106,7 @@ test("an owner invites a co-parent by email, who signs in from the link and acce
   const theirs = await browser.newContext();
   const theirPage = await theirs.newPage();
   await theirPage.goto(invitePath);
-  await expect(theirPage.getByText(`Remi & Max invited you to help manage ${registry.title}.`)).toBeVisible();
+  await expect(theirPage.getByText(`Remi Owner invited you to help manage ${registry.title}.`)).toBeVisible();
   await theirPage.getByRole("link", { name: "Sign In" }).click();
   await theirPage.waitForURL(/\/login\?redirect=/);
   await waitForReact(theirPage.locator("form"));

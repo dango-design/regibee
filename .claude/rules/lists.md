@@ -153,8 +153,9 @@ paths:
 ## Who a list is for
 
 - A list's Settings → Details has the name of who it's for (`honoree_names`): "Who it's for" on a wishlist, "Parent names" on a baby registry and "Couple" on a wedding registry (`honoreeLabel` in `src/lib/registry-copy.ts`). Guests read it on the list and in their dialogs and emails, as in "Maya won't see your gift." With none, they read "The list's owner".
-- A wishlist the owner keeps for themselves starts with the name on their account (`namesItsOwner`): `insertRegistry` fills it in, and saving it empty puts that name back (`honoreeToSave` in `src/lib/actions/registry.ts`). A baby or wedding registry, or a list managed for someone else, stays empty until someone types a name. Lists made before 2026-12-20 weren't filled in.
-- It shows as a row that opens a dialog (`WhoItsForRow`, `src/components/who-its-for-row.tsx`), or a sheet in the app, since people rarely change it. When the owner types a word for themselves, such as "me" (`meansSelf`), the dialog says guests read this name and offers the account's name, with Go back to keep typing (`SELF_NAME_WORDS`). Co-managers aren't asked: "me" would mean them.
+- A wishlist the owner keeps for themselves starts with the first word of the name on their account, "Maya" for "Maya Lin" (`namesItsOwner`, `ownersListName`). `insertRegistry` fills it in, and saving it empty puts it back (`honoreeToSave` in `src/lib/actions/registry.ts`). The owner can type their whole name instead. A baby or wedding registry, or a list managed for someone else, stays empty until someone types a name. Lists made before 2026-12-20 weren't filled in.
+- It shows as a row that opens a dialog (`WhoItsForRow`, `src/components/who-its-for-row.tsx`), or a sheet in the app, since people rarely change it. When the owner types a word for themselves, such as "me" (`meansSelf`), the dialog says guests read this name and offers their first name, with Go back to keep typing (`SELF_NAME_WORDS`). Co-managers aren't asked: "me" would mean them.
+- It's not the name of whoever invites a co-manager. The invite email and page use the sender's own account name (`inviteManagerByEmail`, `loadManagerInvite`), since a list kept for a child would otherwise say the child sent it.
 
 ## Setting up a list
 

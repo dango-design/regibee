@@ -126,5 +126,6 @@ async function buildRegistrySettings(
     groups: { groups, sharedWith },
     eventTitles: events.map((event) => event.title),
     ownerName: names.get(registry.owner_id)?.trim() || null,
+    viewerName: names.get(viewer.userId)?.trim() || null,
   };
 }

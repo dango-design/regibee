@@ -8,7 +8,7 @@ import { Image } from "expo-image";
 import { useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 
-import { copyFor, meansSelf, namesItsOwner, SELF_NAME_WORDS } from "@shared/registry-copy";
+import { copyFor, meansSelf, namesItsOwner, ownersListName, SELF_NAME_WORDS } from "@shared/registry-copy";
 
 import { DateRow } from "@/components/date-row";
 import { EditSheet } from "@/components/edit-sheet";
@@ -142,7 +142,7 @@ function Details({ detail }: { detail: RegistryDetail }) {
         label={copy.honoreeLabel}
         placeholder={copy.honoreePlaceholder}
         value={r.honoree_names ?? ""}
-        ownerName={detail.ownerAccountName ?? null}
+        ownerName={ownersListName(detail.ownerAccountName)}
         catchesSelf={detail.role === "owner" && namesItsOwner(r)}
         onSave={(honoreeNames) => save.mutateAsync({ honoreeNames })}
       />

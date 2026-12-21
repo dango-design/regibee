@@ -18,7 +18,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { requireAccount } from "@/lib/require-account";
 import { noEmailsMessage, reserveEmails, settleEmails, takenAllowance, visitorEmailAllowance } from "@/lib/email-budget";
 import { accountName, generateRegistrySlug, insertRegistry } from "@/lib/registry-create";
-import { namesItsOwner } from "@/lib/registry-copy";
+import { namesItsOwner, ownersListName } from "@/lib/registry-copy";
 import { canKeepOldLinks, renameListLink, updateWishlistLinks } from "@/lib/list-links";
 import { HEADER_SETTING, headerChoice, mergeHeaderChoice, parseHeaderChoice } from "@/lib/list-headers";
 import { DESIGN_SETTING, designWithHeader, headerFromDesign, listDesign, readListDesign, storeListDesign } from "@/lib/list-design";
@@ -357,7 +357,8 @@ export async function createRegistry(formData: FormData) {
 
 /**
  * The name to save for who a list is for. Left empty on a wishlist the owner
- * keeps for themselves, it goes back to the owner's own name (namesItsOwner).
+ * keeps for themselves, it goes back to the owner's first name (namesItsOwner,
+ * ownersListName).
  */
 async function honoreeToSave(registryId: string, typed: string): Promise<string | null> {
   const names = typed.trim();
@@ -368,7 +369,7 @@ async function honoreeToSave(registryId: string, typed: string): Promise<string 
     .eq("id", registryId)
     .maybeSingle();
   if (!registry || !namesItsOwner(registry)) return null;
-  return accountName(supabaseAdmin, registry.owner_id as string);
+  return ownersListName(await accountName(supabaseAdmin, registry.owner_id as string));
 }
 
 /** A list's saved title and description, to let them through when they haven't changed. */
@@ -2557,19 +2558,18 @@ export async function inviteManagerByEmail(registryId: string, email: string) {
     return { error: error.message };
   }
 
-  // Get registry info for the email
-  const { data: registry } = await supabaseAdmin
-    .from("registries")
-    .select("title, parent_names, honoree_names")
-    .eq("id", registryId)
-    .single();
+  // The email names the person who sent it, from their account, not who the
+  // list is for: a list kept for a child would say the child invited them.
+  const [{ data: registry }, inviterName] = await Promise.all([
+    supabaseAdmin.from("registries").select("title").eq("id", registryId).single(),
+    accountName(supabaseAdmin, user.id),
+  ]);
 
   after(async () => {
     try {
       await sendManagerInvite({
         toEmail: email.toLowerCase().trim(),
-        inviterName:
-          registry?.honoree_names || registry?.parent_names || "Someone",
+        inviterName: inviterName || "Someone",
         registryTitle: registry?.title || "a registry",
         token,
       });

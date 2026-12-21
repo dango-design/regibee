@@ -89,7 +89,7 @@ test("a link to a section lands on it, with groups above it", async ({ page }) =
     .toBeLessThan(5);
 });
 
-test("a new wishlist is for its owner by name, and \"me\" asks to use that name", async ({ page }) => {
+test("a new wishlist is for its owner by first name, and \"me\" asks to use that name", async ({ page }) => {
   const owner = await createAccount("Cora Carol");
   await signIn(page, owner);
   await page.goto("/dashboard/registry/new?type=personal");
@@ -102,14 +102,14 @@ test("a new wishlist is for its owner by name, and \"me\" asks to use that name"
   const id = page.url().match(/registry\/([0-9a-f-]{36})/)![1];
   const savedName = async () =>
     (await db.from("registries").select("honoree_names").eq("id", id).single()).data?.honoree_names;
-  expect(await savedName()).toBe("Cora Carol");
+  expect(await savedName()).toBe("Cora");
 
   await page.goto(`/dashboard/registry/${id}/settings`);
   const change = page.getByRole("button", { name: "Change who it's for" });
   await waitForReact(change);
   // The row: its label, the name and the Change button.
   const row = change.locator("..");
-  await expect(row).toContainText("Cora Carol");
+  await expect(row).toContainText("Cora");
 
   // "me" asks first. Go back keeps what was typed.
   await change.click();
@@ -121,11 +121,18 @@ test("a new wishlist is for its owner by name, and \"me\" asks to use that name"
   await dialog.getByRole("button", { name: "Go back" }).click();
   await expect(field).toHaveValue("Me!");
   await dialog.getByRole("button", { name: "Save" }).click();
-  await dialog.getByRole("button", { name: 'Use "Cora Carol"' }).click();
+  await dialog.getByRole("button", { name: 'Use "Cora"' }).click();
   await expect(dialog).toBeHidden();
-  expect(await savedName()).toBe("Cora Carol");
+  expect(await savedName()).toBe("Cora");
 
-  // Another name saves as typed, and an empty one goes back to the owner's.
+  // Their whole name, or another name, saves as typed, and an empty one goes
+  // back to the owner's first name.
+  await change.click();
+  await field.fill("Cora Carol");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toContainText("Cora Carol");
+  expect(await savedName()).toBe("Cora Carol");
   await change.click();
   await field.fill("Maya");
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -136,6 +143,6 @@ test("a new wishlist is for its owner by name, and \"me\" asks to use that name"
   await field.fill("");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
-  await expect(row).toContainText("Cora Carol");
-  expect(await savedName()).toBe("Cora Carol");
+  await expect(row).toContainText("Cora");
+  expect(await savedName()).toBe("Cora");
 });

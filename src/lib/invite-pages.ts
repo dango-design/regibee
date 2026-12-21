@@ -61,14 +61,13 @@ export const findInvitedList = cache(async (id: string) => {
   // which also hold the owner's address.
   const { data } = await supabaseAdmin
     .from("registries")
-    .select("id, slug, title, parent_names, registry_type, event_type, photo_url, is_private, header:settings->header, design:settings->design")
+    .select("id, slug, title, registry_type, event_type, photo_url, is_private, header:settings->header, design:settings->design")
     .eq("id", id)
     .maybeSingle();
   return data as {
     id: string;
     slug: string;
     title: string;
-    parent_names: string | null;
     registry_type: string | null;
     event_type: string | null;
     photo_url: string | null;
@@ -100,7 +99,9 @@ export async function loadManagerInvite(token: string): Promise<ManagerInvitePag
     getInviter(invite.invited_by),
   ]);
   const listTitle = registry?.title || "a registry";
-  const ownerName = registry?.parent_names || inviter?.name || "Someone";
+  // "Maya invited you": the person who sent the invite, not who the list is
+  // for. `ownerName` keeps its name for older app builds.
+  const ownerName = inviter?.name || "Someone";
   const look = registry ? listLook({ ...registry, settings: { header: registry.header, design: registry.design } }) : null;
 
   // Someone who already manages the registry doesn't need the invite. The

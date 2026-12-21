@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copyFor, giftProfileNameFor, honoreeDisplayName, LIST_OWNER, meansSelf, midSentence, namesItsOwner } from "./registry-copy.ts";
+import { copyFor, giftProfileNameFor, honoreeDisplayName, LIST_OWNER, meansSelf, midSentence, namesItsOwner, ownersListName } from "./registry-copy.ts";
 
 test("every kind of list says the same thing about an item its owner bought", () => {
   assert.equal(
@@ -75,4 +75,12 @@ test("meansSelf catches words for the person typing, not names", () => {
   for (const typed of ["", "Mei", "Melanie", "Alex & me", "Maya", "Jamie"]) {
     assert.equal(meansSelf(typed), false, typed);
   }
+});
+
+test("a wishlist starts with the first word of the owner's account name", () => {
+  assert.equal(ownersListName("Maya Lin"), "Maya");
+  assert.equal(ownersListName("  Maya   Rose Lin "), "Maya");
+  assert.equal(ownersListName("Maya"), "Maya");
+  assert.equal(ownersListName("   "), null);
+  assert.equal(ownersListName(null), null);
 });

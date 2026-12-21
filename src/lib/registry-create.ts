@@ -12,7 +12,7 @@ import {
 import { settingsForNewList } from "./gifts.ts";
 import { HEADER_SETTING, startingHeader } from "./list-headers.ts";
 import { LIST_LINK, linkSlug } from "./link-names.ts";
-import { namesItsOwner } from "./registry-copy.ts";
+import { namesItsOwner, ownersListName } from "./registry-copy.ts";
 
 // Making a registry row, shared by the registry form (createRegistry in
 // src/lib/actions/registry.ts), the "What are you planning?" picker and an
@@ -102,11 +102,11 @@ export async function insertRegistry(
   const visibility = registry.visibility ?? DEFAULT_LIST_VISIBILITY;
   const settings = newListSettings(registry);
   // A wishlist the owner keeps for themselves says who it's for with their
-  // own name, unless they gave another (namesItsOwner).
+  // first name, unless they gave another (namesItsOwner, ownersListName).
   const honoreeNames =
     registry.honoreeNames?.trim() ||
     (namesItsOwner({ registry_type: registry.registryType, event_type: registry.eventType, settings })
-      ? await accountName(client, registry.ownerId)
+      ? ownersListName(await accountName(client, registry.ownerId))
       : null);
   const listing = registry.profileAudience
     ? profileAudienceColumns(registry.profileAudience, visibility)

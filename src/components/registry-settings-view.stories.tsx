@@ -102,8 +102,8 @@ export const WhoItsForMe: Story = {
         title: "Remi's Wishlist",
         registry_type: "personal",
         event_type: null,
-        honoree_names: "Remi Chen",
-        parent_names: "Remi Chen",
+        honoree_names: "Remi",
+        parent_names: "Remi",
       },
     },
   },
@@ -115,6 +115,6 @@ export const WhoItsForMe: Story = {
     await userEvent.clear(field);
     await userEvent.type(field, "me");
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(dialog.getByRole("button", { name: 'Use "Remi Chen"' })).toBeVisible());
+    await waitFor(() => expect(dialog.getByRole("button", { name: 'Use "Remi"' })).toBeVisible());
   },
 };

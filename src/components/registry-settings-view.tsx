@@ -63,7 +63,7 @@ import {
 import { ShareLinkField } from "@/components/share-link-field";
 import { StoreRegistriesCard } from "@/components/store-registries-card";
 import { parseRetailerRegistries } from "@/lib/retailers";
-import { copyFor, namesItsOwner } from "@/lib/registry-copy";
+import { copyFor, namesItsOwner, ownersListName } from "@/lib/registry-copy";
 import { WhoItsForRow } from "@/components/who-its-for-row";
 import { managerInviteHtml, managerInviteSubject } from "@/lib/email-templates";
 import { listNounFor } from "@/lib/occasions";
@@ -135,8 +135,9 @@ export function RegistrySettingsView({
   // again. Guests (anonymous sessions) have no profile page to list a registry on.
   const { categories, managers, invites, eventTitles, hasProfile } = data;
   const isOwner = registry.owner_id === data.currentUserId;
-  // Who the email inviting a manager says it's from (inviteManagerByEmail).
-  const inviterName = registry.honoree_names || registry.parent_names || "Someone";
+  // Who the email inviting a manager says it's from: the person sending it
+  // (inviteManagerByEmail).
+  const inviterName = data.viewerName || "Someone";
 
   // Details: the text fields as typed, and as last saved.
   const [details, setDetails] = useState<DetailsText>(() => detailsText(data.registry));
@@ -610,7 +611,7 @@ export function RegistrySettingsView({
                 label={copy.honoreeLabel}
                 placeholder={copy.honoreePlaceholder}
                 value={registry.honoree_names || registry.parent_names || ""}
-                ownerName={data.ownerName ?? null}
+                ownerName={ownersListName(data.ownerName)}
                 catchesSelf={isOwner && namesItsOwner(registry)}
                 onSave={saveHonorees}
               />

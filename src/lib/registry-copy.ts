@@ -165,6 +165,15 @@ export function namesItsOwner(
   return settings?.for_child !== true;
 }
 
+/**
+ * The name a wishlist starts with for "Who it's for": the first word of the
+ * owner's account name, so "Maya Lin" gives "Maya". The owner can type their
+ * whole name instead.
+ */
+export function ownersListName(accountName: string | null | undefined): string | null {
+  return accountName?.trim().split(/\s+/)[0] || null;
+}
+
 // Words that mean the person typing, not a name: "me", "Myself!", "just me".
 const SELF_WORDS = new Set([
   "me",
@@ -202,7 +211,7 @@ export function meansSelf(typed: string): boolean {
 export const SELF_NAME_WORDS = {
   title: "We'll use your name",
   body: (name: string) =>
-    `Guests see this name on your list and in their emails, like "${name} won't see your gift." So we'll put your name here.`,
+    `Guests see this name when they give you a gift, like "${name} won't see your gift." So we'll put your name here.`,
   confirm: (name: string) => `Use "${name}"`,
   cancel: "Go back",
   /** When the account has no name to use. */
