@@ -10,7 +10,7 @@ import { View } from "react-native";
 import type { GuestRowField, ParsedGuest } from "@shared/guest-input";
 import { filledGuestRows, readGuestRows } from "@shared/guest-input";
 import { parseHouseholdName } from "@shared/households";
-import { MAX_PHONE_LENGTH } from "@shared/text-invites";
+import { cleanPhone, editedPhone, formatPhone, MAX_PHONE_LENGTH } from "@shared/text-invites";
 
 import { FamilyMembersEditor, memberDraft, type MemberDraft } from "@/components/event/family-members";
 import { Button, Field, haptic, IconButton, Text } from "@/components/ui";
@@ -22,6 +22,12 @@ export interface GuestRowDraft {
   email: string;
   /** For texting a guest their link. Stays "" for a group, which has no phone field. */
   phone: string;
+  /**
+   * The number from a picked contact, cleaned. The phone box shows it with
+   * formatPhone, which hides a +1, so the row saves this one unless the host
+   * changes the digits (editedPhone).
+   */
+  contactPhone?: string | null;
   /** The people on a family's invitation, once the host lists them. Null reads them from the name. */
   members: MemberDraft[] | null;
   /** Started with "Add a family": the cursor goes to the first person. */
@@ -70,13 +76,23 @@ export function useGuestRows() {
     if (invalid?.id === id) setInvalid(null);
   }
 
-  /** Puts a contact in the first empty row, or a new row, for the host to check and add. */
-  function fill(name: string, email: string, phone: string) {
+  /**
+   * Puts a contact in the first empty row, or a new row, for the host to check
+   * and add. Pass the contact's number as the phone has it, or null.
+   */
+  function fill(name: string, email: string, contact: string | null) {
     setInvalid(null);
+    const cleaned = contact ? cleanPhone(contact) : null;
+    const contactPhone = cleaned && cleaned !== "invalid" ? cleaned : null;
+    // A US number shows as "(415) 555-0134". Any other goes in as the contact
+    // has it, including one cleanPhone can't read, for the host to fix.
+    const us = contactPhone && formatPhone(contactPhone) !== contactPhone;
+    const phone = us ? formatPhone(contactPhone) : (contact ?? "");
     setRows((current) => {
       const empty = current.find((row) => blank(row) && !row.members);
-      if (empty) return current.map((row) => (row.id === empty.id ? { ...row, name, email, phone } : row));
-      return [...current, { id: nextId.current++, name, email, phone, members: null }];
+      const filled = { name, email, phone, contactPhone };
+      if (empty) return current.map((row) => (row.id === empty.id ? { ...row, ...filled } : row));
+      return [...current, { id: nextId.current++, ...filled, members: null }];
     });
   }
 
@@ -90,7 +106,7 @@ export function useGuestRows() {
     const typed = rows.map((row) => ({
       name: row.name,
       email: row.email,
-      phone: row.phone,
+      phone: row.contactPhone ? (editedPhone(row.phone, row.contactPhone) ?? "") : row.phone,
       members: row.members && row.members.map((m) => ({ name: m.name, kid: m.kid, email: m.email.trim() || null })),
     }));
     const result = readGuestRows(typed);
