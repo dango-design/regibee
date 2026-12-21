@@ -5,7 +5,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { addDays, formatRevealDate, nextReveal, revealDateFor, revealMomentFor, revealedThroughAcrossLists, revealedThroughForItem } from "./reveal.ts";
-import { cardGiftCounts, fundAsRevealed, isGiftRevealed, itemAsRevealed, type CardReveals } from "./gifts.ts";
+import {
+  cardGiftCounts,
+  fundAsRevealed,
+  giftStatusHiddenFrom,
+  isGiftRevealed,
+  itemAsRevealed,
+  itemsHiddenOnCard,
+  reservationsHiddenFrom,
+  type CardReveals,
+  type GiftVisibility,
+} from "./gifts.ts";
 
 const christmas = { title: "Christmas", event_date: "2026-12-25" };
 const birthday = { title: "Birthday", event_date: "2027-03-02" };
@@ -178,6 +188,34 @@ test("a card counts an item another list hides once its gift is revealed", () =>
   const bought = { is_parent_purchased: true };
   assert.equal(card("2026-12-20T09:00:00Z", bought).progress.covered, 1);
   assert.equal(card("2026-12-28T09:00:00Z", bought).progress.boughtByYou, 1);
+});
+
+test("a card counts an item on two lists as the list's page does, at each pair of levels", () => {
+  // Mittens is on both lists, with one gift that hasn't been revealed.
+  const levels: GiftVisibility[] = ["full", "gifted", "hidden"];
+  const list = (id: string, level: GiftVisibility) => ({ id, owner_id: "maya", settings: { gift_visibility: level } });
+  // What the list's page counts as gifted: Everything hides it when the other
+  // list hides who gave what, "What's been gifted" only when the other list
+  // is at Hidden, and Hidden always.
+  const page = (here: GiftVisibility, other: GiftVisibility) =>
+    here === "hidden" || (here === "gifted" ? other === "hidden" : other !== "full") ? 0 : 1;
+  for (const here of levels) {
+    for (const other of levels) {
+      const lists = [list("this", here), list("other", other)];
+      // As itemsHiddenFromOwner reads them, across every list the item is on.
+      const hiddenWhere = (hides: typeof reservationsHiddenFrom) =>
+        new Set(lists.some((l) => hides(l, "maya")) ? ["mittens"] : []);
+      const hidden = { hidden: hiddenWhere(reservationsHiddenFrom), statusHidden: hiddenWhere(giftStatusHiddenFrom) };
+      const items = [cardItem("mittens", [gift({ created_at: "2026-12-28T09:00:00Z" })])];
+      const { progress } = cardGiftCounts(items, {
+        reveals: giftStatusHiddenFrom(lists[0], "maya") ? reveals() : null,
+        hiddenItemIds: itemsHiddenOnCard(lists[0], "maya", hidden),
+        hiddenItemReveals: reveals(),
+        now: afterChristmas,
+      });
+      assert.equal(progress.gifted, page(here, other), `this list at ${here}, the other at ${other}`);
+    }
+  }
 });
 
 test("reveal dates are formatted in UTC, with the year only when it isn't this one", () => {
