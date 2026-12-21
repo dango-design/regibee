@@ -63,6 +63,10 @@ paths:
 - When both spellings are there, the exact one wins (`exactEmailFirst`).
 - `star_emails` and `support_emails` need the exact address, since they say what an account may do. So do the checks for an address that's already on a guest list or in a group gift.
 
+## Suspended accounts
+
+- A suspended account is banned in Supabase Auth, so every sign-in fails with the code `user_banned` (see "Support actions" in [support-view.md](support-view.md)). The website's sign-in form, the auth callback (which sends Google, Apple and email links to `/login?suspended=1`) and the app's `errorMessage` show `SUSPENDED_SIGN_IN` from `src/lib/suspensions.ts`. Use `signInErrorMessage` or `isSuspendedError` for a new sign-in form.
+
 ## Signing in with Google or Apple
 
 - The website's sign-in and sign-up pages, and the app's sign-in and sign-up screens, show "Continue with Google" and "Continue with Apple" above the email form. Each shows only once it's turned on in Supabase (Authentication → Sign In / Providers). Both ask Supabase's public settings endpoint, `/auth/v1/settings`: the website every 5 minutes (`getSignInProviders`, `src/lib/sign-in-providers-server.ts`), the app when the screen opens (`useSignInProviders`). The rules and their tests are in `src/lib/sign-in-providers.ts`, which the app shares. Local Supabase has neither turned on, so the end-to-end tests see only the email form.

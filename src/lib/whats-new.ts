@@ -64,7 +64,17 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-20",
     size: "small",
+    title: "When an event hides gifts, a shared wishlist's co-managers don't see them or hear about them either, until the day after",
+  },
+  {
+    date: "2026-12-20",
+    size: "small",
     title: "Signed in, an event's shared link opens your own invitation and RSVP",
+  },
+  {
+    date: "2026-12-20",
+    size: "small",
+    title: "Comments and reactions from someone you blocked no longer show on invitations",
   },
   {
     date: "2026-12-20",

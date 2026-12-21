@@ -1,3 +1,4 @@
+import { isSuspended } from "@/lib/suspensions-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { formatEventDate, type EventDetails } from "@/lib/events";
 import { coverColors } from "@/lib/event-email-colors";
@@ -31,10 +32,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ file
   if (!isGuestId(id)) return new Response("Not found", { status: 404 });
   const { data } = await supabaseAdmin
     .from("events")
-    .select("id, title, hosted_by, event_type, event_date, theme_color, header_pattern, title_font, design")
+    .select("id, owner_id, title, hosted_by, event_type, event_date, theme_color, header_pattern, title_font, design")
     .eq("id", id)
     .maybeSingle();
-  if (!data) return new Response("Not found", { status: 404 });
+  if (!data || (await isSuspended(data.owner_id as string))) return new Response("Not found", { status: 404 });
   const event = data as Pick<
     EventDetails,
     "id" | "title" | "hosted_by" | "event_type" | "event_date" | "theme_color" | "header_pattern" | "title_font" | "design"

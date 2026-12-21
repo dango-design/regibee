@@ -1,3 +1,4 @@
+import { isSuspended } from "@/lib/suspensions-server";
 import { User } from "lucide-react";
 import { headerChoice, patternTile, profileHeader } from "@/lib/list-headers";
 import { displayName } from "@/lib/profile-link";
@@ -25,6 +26,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
   // profile page, so they get no picture.
   const { data: account } = await supabaseAdmin.auth.admin.getUserById(profile.id);
   if (!account?.user || account.user.is_anonymous) return new Response("Not found", { status: 404 });
+  if (await isSuspended(profile.id)) return new Response("Not found", { status: 404 });
   // Apart, since it errors until 20261212054712_profile_header.sql has run.
   const { data: saved } = await supabaseAdmin.from("profiles").select("profile_header").eq("id", profile.id).maybeSingle();
 

@@ -8,6 +8,7 @@
 // account ids, and who follows whom, stay here: the page gets only the names
 // the guest list already shows, and photos.
 
+import { suspendedAmong } from "@/lib/suspensions-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { friendsAmong, guestsWhoMayBeFriends, type FriendGoing } from "@/lib/event-guest-list";
 import { mutualFollowIds } from "@/lib/follows";
@@ -50,12 +51,14 @@ export async function loadFriendsGoing(viewerId: string, guests: GuestRow[], you
   const chunks = Array.from({ length: Math.ceil(accountIds.length / CHUNK) }, (_, i) =>
     accountIds.slice(i * CHUNK, (i + 1) * CHUNK),
   );
-  const [friendChunks, blocks] = await Promise.all([
+  const [friendChunks, blocks, suspended] = await Promise.all([
     Promise.all(chunks.map((ids) => mutualFollowIds(viewerId, ids))),
     supabaseAdmin
       .from("user_blocks")
       .select("blocker_id, blocked_id")
       .or(`blocker_id.eq.${viewerId},blocked_id.eq.${viewerId}`),
+    // Suspended accounts are never named (see "Support actions" in .claude/rules/support-view.md).
+    suspendedAmong(accountIds),
   ]);
   // Without the blocks, nobody can be ruled out, so name nobody.
   if (blocks.error) throw blocks.error;
@@ -64,9 +67,10 @@ export async function loadFriendsGoing(viewerId: string, guests: GuestRow[], you
     viewerId,
     accountOf,
     friendIds: new Set(friendChunks.flatMap((ids) => [...ids])),
-    blockedIds: new Set(
-      (blocks.data || []).map((b) => (b.blocker_id === viewerId ? b.blocked_id : b.blocker_id) as string),
-    ),
+    blockedIds: new Set([
+      ...(blocks.data || []).map((b) => (b.blocker_id === viewerId ? b.blocked_id : b.blocker_id) as string),
+      ...suspended,
+    ]),
   });
   if (friends.length === 0) return [];
 

@@ -1,5 +1,6 @@
 "use server";
 
+import { isSuspended } from "@/lib/suspensions-server";
 import crypto from "crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -2415,7 +2416,8 @@ export async function submitRsvp(
   input: RsvpInput,
 ): Promise<Result<{ token: string; waitlisted?: boolean; requested?: boolean; confirmationSkipped?: true }>> {
   const event = await findEventBySlug(input.slug);
-  if (!event) return { error: "This event wasn't found." };
+  // An event whose host is suspended takes no answers: its page is hidden.
+  if (!event || (await isSuspended(event.owner_id))) return { error: "This event wasn't found." };
   // A cancelled event, or one whose host closed RSVPs on the reply-by date,
   // takes no answers. The form says so first; this is for a stale page.
   const closed = rsvpClosedReason(event, dateIn(event.time_zone), false);

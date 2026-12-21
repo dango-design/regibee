@@ -36,7 +36,7 @@ export async function giftShownToManager({
   userId: string;
 }): Promise<{ shown: boolean; hidden: boolean }> {
   const itemId = gift.registry_item_id;
-  if (!reservationsHiddenFrom(registry, userId)) {
+  if (!reservationsHiddenFrom(registry, userId, true)) {
     const hiddenElsewhere =
       registry.owner_id === userId && itemId !== null && (await itemsHiddenFromOwner([itemId], userId)).has(itemId);
     if (!hiddenElsewhere) return { shown: true, hidden: false };
