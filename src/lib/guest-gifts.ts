@@ -107,7 +107,7 @@ export function guestGiftsFor(
       const list = byId.get(id);
       // A list that couldn't be read might hide the gift.
       if (!list) return false;
-      if (!reservationsHiddenFrom(list, viewer.id)) return true;
+      if (!reservationsHiddenFrom(list, viewer.id, viewer.managedIds.has(list.id))) return true;
       return isGiftRevealed(
         row.created_at,
         revealedThrough.get(id),
@@ -148,7 +148,7 @@ export function guestGiftsInfo(
 ): GuestGiftsInfo | null {
   const managed = lists.filter((list) => eventListIds.includes(list.id) && viewer.managedIds.has(list.id));
   if (managed.length === 0) return null;
-  const hides = managed.some((list) => reservationsHiddenFrom(list, viewer.id));
+  const hides = managed.some((list) => reservationsHiddenFrom(list, viewer.id, true));
   const moment = eventDate ? revealMomentFor(eventDate).getTime() : null;
   // Once the event's day after comes, the gifts given through its invitation show.
   const revealed = moment !== null && moment <= now.getTime();

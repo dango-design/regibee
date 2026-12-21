@@ -16,8 +16,9 @@ name: End-to-end tests
 # run (see `workflow_dispatch`).
 #
 # The tests are split across four machines that run at the same time, each
-# with its own local Supabase and its own site. On one machine they took
-# 12 to 17 minutes. e2e/shards.mjs splits them by how long each file takes.
+# with its own local Supabase and its own site. On one machine they would take
+# about 50 minutes (December 2026). e2e/shards.mjs splits them by how long each
+# file takes, and warns when e2e/timings.json is out of date.
 # A last job, named "End-to-end tests", passes only when all four pass, so the
 # pull request still shows one check by that name.
 #

@@ -50,6 +50,15 @@ on:
       - src/lib/event-images.ts
       - src/lib/event-picture-words.ts
       - src/lib/event-planning.ts
+      - src/lib/event-planning-map.ts
+      - src/lib/event-planning-sheet.ts
+      - src/lib/ready-plan.ts
+      - src/lib/ready-plans.ts
+      - src/lib/shower-plan.ts
+      - src/lib/birthday-plan.ts
+      - src/lib/plan-icons.ts
+      - src/lib/plan-looks.ts
+      - src/lib/plan-quick-add.ts
       - src/lib/event-rsvp-rules.ts
       - src/lib/event-sends.ts
       - src/lib/event-steps.ts
@@ -151,6 +160,7 @@ on:
       - src/lib/signups.ts
       - src/lib/step-nav.ts
       - src/lib/store-perks.ts
+      - src/lib/suspensions.ts
       - src/lib/text-invites.ts
       - src/lib/time-zones.ts
       - src/lib/title-font-choices.ts

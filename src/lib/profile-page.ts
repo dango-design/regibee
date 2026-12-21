@@ -8,6 +8,7 @@
 // It never holds the person's email or account id, the lists' ids or who
 // else a list is for. Anyone can call it, signed in or not, like the page.
 
+import { isSuspended } from "@/lib/suspensions-server";
 import { cache } from "react";
 import { loadFriendsInCommon } from "@/lib/friends-in-common-server";
 import { cleanPublicNote, parseGiftProfile, visibleGiftProfile } from "@/lib/gift-profile";
@@ -62,6 +63,9 @@ export const findProfile = cache(async (segment: string): Promise<FoundProfile |
   // someone reserves a gift. They don't get a profile page.
   const { data: account } = await supabaseAdmin.auth.admin.getUserById(profile.id);
   if (!account?.user || account.user.is_anonymous) return null;
+  // A suspended account's profile shows to nobody (see "Support actions" in
+  // .claude/rules/support-view.md).
+  if (await isSuspended(profile.id)) return null;
 
   return { ...profile, confirmedEmail: account.user.email_confirmed_at ? (account.user.email ?? null) : null };
 });

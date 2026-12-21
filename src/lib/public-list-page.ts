@@ -14,6 +14,7 @@
 // the purchase ids it keeps on the phone, and the event and RSVP token of the
 // invitation it came from.
 
+import { isSuspended } from "@/lib/suspensions-server";
 import { cache } from "react";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { sameEmail } from "@/lib/email-address";
@@ -114,10 +115,12 @@ export async function sharedItemPreview(
 
 /**
  * A private list opens only for its owner and co-managers. Everyone else gets
- * the not-found page, even with its link or a gift email's signed link.
+ * the not-found page, even with its link or a gift email's signed link. So
+ * does a list whose owner is suspended (see "Support actions" in
+ * .claude/rules/support-view.md): its co-managers still open it.
  */
-export async function listHiddenFromViewer(registry: { id: string; is_private: boolean }) {
-  if (!registry.is_private) return false;
+export async function listHiddenFromViewer(registry: { id: string; is_private: boolean; owner_id: string }) {
+  if (!registry.is_private && !(await isSuspended(registry.owner_id))) return false;
   const viewer = await getViewer();
   return !(viewer && (await canManageRegistry(viewer.id, registry.id)));
 }
@@ -421,11 +424,12 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
 
   // The owner can hide what's been reserved from themselves (src/lib/gifts.ts).
   // When they open their own list's page, it shows only the gifts already
-  // revealed to them, the same as their dashboard. Everyone else sees what's
+  // revealed to them, the same as their dashboard. So does a co-manager while
+  // an event holds the list (heldFromManagers). Everyone else sees what's
   // taken.
-  const hideReservations = reservationsHiddenFrom(registry, viewer?.id);
+  const hideReservations = reservationsHiddenFrom(registry, viewer?.id, viewerManages);
   // At "What's been gifted", the owner sees what's taken, just not who gave it.
-  const hideStatus = giftStatusHiddenFrom(registry, viewer?.id);
+  const hideStatus = giftStatusHiddenFrom(registry, viewer?.id, viewerManages);
 
   // Only the page's own columns go out, not the list loader's extras.
   const allItems: PublicListItem[] = (items || []).map((i) => ({

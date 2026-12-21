@@ -94,8 +94,9 @@ function toCard(
   // An owner at "Hidden" sees only the gifts revealed to them, as on the
   // list's page. At "What's been gifted" they see what's taken, but no gifts,
   // since those name who gave them.
-  const hidden = giftStatusHiddenFrom(registry, viewerId);
-  const detailsHidden = reservationsHiddenFrom(registry, viewerId);
+  // A co-manager sees nothing while an event holds the list (heldFromManagers).
+  const hidden = giftStatusHiddenFrom(registry, viewerId, true);
+  const detailsHidden = reservationsHiddenFrom(registry, viewerId, true);
   const allItems = (registry.registry_items as CardItem[] | null) || [];
   const visiblePurchases = detailsHidden
     ? []
@@ -550,7 +551,7 @@ async function buildDashboard(
   const giftsThisWeek = new Set(
     [...owned, ...sharedRegistries]
       .flatMap((registry) =>
-        reservationsHiddenFrom(registry, user.id)
+        reservationsHiddenFrom(registry, user.id, true)
           ? []
           : activePurchases({
               registry_items: ((registry.registry_items as CardItem[] | null) || []).filter(

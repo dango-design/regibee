@@ -1,5 +1,6 @@
 // What the support team typed in the search box on /support: a list's link,
-// a profile's link, or text to match against names, emails and list titles.
+// a profile's link, or text to match against names, emails, list titles and
+// event titles.
 // See "Support view" in CLAUDE.md.
 //
 // Only relative imports of files without imports, so unit tests can load it.
@@ -33,4 +34,13 @@ export function parseSupportSearch(raw: string | null | undefined): SupportSearc
 
   if (text.length < SUPPORT_SEARCH_MIN) return null;
   return { kind: "text", text: text.slice(0, 200) };
+}
+
+/**
+ * A pattern for Postgres's ILIKE that matches the text anywhere, with its
+ * own % and _ matched as themselves. (Supabase's API also reads * as a
+ * wildcard, and that can't be escaped.)
+ */
+export function containsPattern(text: string): string {
+  return `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }

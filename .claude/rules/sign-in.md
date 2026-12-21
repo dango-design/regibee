@@ -20,6 +20,8 @@ paths:
   - "mobile/src/lib/social-sign-in.ts"
   - "mobile/src/lib/people-data.ts"
   - "mobile/src/lib/auth.tsx"
+  - "mobile/src/lib/api.ts"
+  - "src/components/account-menu.tsx"
   - "mobile/app.config.ts"
   - "e2e/change-email*"
   - "e2e/change-password*"
@@ -27,6 +29,11 @@ paths:
 ---
 
 # Signing in and account addresses
+
+## Signing out
+
+- Signing out ends only that browser's or phone's session (`scope: "local"`): the website's account menu (`src/components/account-menu.tsx`) and the app's `signOut` (`mobile/src/lib/auth.tsx`). Supabase's default ends the account's sessions everywhere. Until December 2026 the website's Sign out did that, and a phone signed in to the same account kept showing "Sign in first." on every screen.
+- An ended session isn't noticed on a phone by itself: its access token still looks good there for up to an hour, but the website's server asks Supabase about each one and refuses it. So when the server refuses the account's token (401), the app asks Supabase whether the session still exists, and signs the phone out when it doesn't (`signOutIfSessionEnded` in `mobile/src/lib/api.ts`). That covers a session ended any other way too, such as from Supabase's dashboard. `mobile/tests/launch.test.tsx` checks both answers.
 
 ## Changing an account's email address
 
@@ -55,6 +62,10 @@ paths:
 - Finding the account for an address goes through the database, `account_id_for_email` and `account_ids_for_emails` (`accountsByEmail` in `src/lib/guest-follows.ts`). Their rule is `email_match_key` (`20261217213131_match_gmail_addresses.sql`). Change it and `sameEmail` together.
 - When both spellings are there, the exact one wins (`exactEmailFirst`).
 - `star_emails` and `support_emails` need the exact address, since they say what an account may do. So do the checks for an address that's already on a guest list or in a group gift.
+
+## Suspended accounts
+
+- A suspended account is banned in Supabase Auth, so every sign-in fails with the code `user_banned` (see "Support actions" in [support-view.md](support-view.md)). The website's sign-in form, the auth callback (which sends Google, Apple and email links to `/login?suspended=1`) and the app's `errorMessage` show `SUSPENDED_SIGN_IN` from `src/lib/suspensions.ts`. Use `signInErrorMessage` or `isSuspendedError` for a new sign-in form.
 
 ## Signing in with Google or Apple
 

@@ -7,6 +7,7 @@
 // auth and lists that user manages. Each one returns nothing on an error, so
 // a failing section never fails Home.
 
+import { suspendedAmong, withoutSuspended } from "@/lib/suspensions-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { listUpcomingBirthdays } from "@/lib/birthdays-server";
 import { giverNameForOwner, reservationsHiddenFrom } from "@/lib/gifts";
@@ -34,14 +35,15 @@ function logged<T>(what: string, fallback: T) {
 export async function loadFollowRequests(userId: string): Promise<DashboardFollowRequest[]> {
   const { data, error } = await supabaseAdmin
     .from("follows")
-    .select("person:profiles!follows_follower_id_fkey(public_id, full_name, avatar_url)")
+    .select("person:profiles!follows_follower_id_fkey(id, public_id, full_name, avatar_url)")
     .eq("followee_id", userId)
     .eq("status", "pending")
     .order("created_at", { ascending: false })
     .limit(FOLLOW_REQUESTS_SHOWN);
   if (error) return logged("follow requests", [])(error);
-  type Row = { person: { public_id: string; full_name: string | null; avatar_url: string | null } | null };
-  return ((data ?? []) as unknown as Row[])
+  type Row = { person: { id: string; public_id: string; full_name: string | null; avatar_url: string | null } | null };
+  // Suspended accounts are left out (see "Support actions" in .claude/rules/support-view.md).
+  return (await withoutSuspended((data ?? []) as unknown as Row[], (row) => row.person?.id))
     .filter((row) => row.person)
     .map(({ person }) => ({
       publicId: person!.public_id,
@@ -152,7 +154,7 @@ export async function loadUpdates({
   // from a list whose owner hides what's been reserved from themselves.
   const seen = new Set<string>();
   for (const list of lists) {
-    if (reservationsHiddenFrom(list, viewerId)) continue;
+    if (reservationsHiddenFrom(list, viewerId, true)) continue;
     const gifts = (list.registry_items ?? []).flatMap((item) =>
       hiddenItemIds.has(item.id)
         ? []
@@ -333,6 +335,7 @@ export async function loadFollowingUpdates(userId: string, since: string): Promi
       .filter((row) => row.person)
       .map(({ person }) => [person!.id, person!]),
   );
+  for (const id of await suspendedAmong(owners.keys())) owners.delete(id);
   if (owners.size === 0) return [];
   const friends = new Set((followerRows ?? []).map((row) => row.follower_id as string));
 

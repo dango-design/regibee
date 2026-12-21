@@ -1,7 +1,8 @@
 // The name and email on a guest's own RSVP link, filled in and locked, since
 // anyone holding the link could change them. The website's is
 // src/components/rsvp-guest-identity.tsx. "Not you?" opens the event's plain
-// link. "Wrong email?" sends a new address for a host to approve, through the
+// link, except on the signed-in account's own row, which that link would open
+// again. "Wrong email?" sends a new address for a host to approve, through the
 // website's events.requestEmailChange (@shared/guest-email-change).
 
 import { useState } from "react";
@@ -71,7 +72,7 @@ export function GuestIdentity({
     <View style={{ gap: spacing.md }}>
       <View style={{ gap: spacing.xs }}>
         <Field label="Your name" value={guest.name} editable={false} style={{ opacity: 0.6 }} />
-        <TextLink title="Not you?" onPress={onNotYou} />
+        {guest.yours ? null : <TextLink title="Not you?" onPress={onNotYou} />}
       </View>
       {known ? (
         <View style={{ gap: spacing.xs }}>

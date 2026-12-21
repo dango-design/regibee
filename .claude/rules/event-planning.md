@@ -18,6 +18,7 @@ paths:
   - "supabase/migrations/*event_plan*"
   - "e2e/event-planning*"
   - "e2e/birthday-planning*"
+  - "mobile/src/components/event/planning/**"
 ---
 
 # Planning an event
@@ -27,7 +28,7 @@ paths:
 - Hosts plan the party on the event's Planning tab: a summary, to-dos, supplies with rental quotes, games and activities, the day's schedule and costs. The places they're considering and the theme, with its board of pictures and links, open from the Summary, since each is decided once. The day-of sheet opens from the Schedule, which also shows the day on a map (`OPENS_FROM`). The rules and their tests are in `src/lib/event-planning.ts`, which has no imports. The tab is `EventPlanningPanel` (`src/components/event-planning-panel.tsx`), with a file per part in `src/components/event-planning`. `EventPlanning` (`src/components/event-planning.tsx`) puts it on the real page.
 - Only hosts ever see a plan, and guests see none of it: not the theme, the schedule or the costs. Only the host's page loader reads it (`buildEventPage`, through `getSavedPlan` and `loadEventPlan` in `src/lib/event-planning-server.ts`). A loader for guests must never read `event_plans` or `event_plan_rows`. Showing the theme or the schedule on the invitation would be a new choice for hosts, off until they turn it on.
 - Every host sees the tab. Changing the plan takes a host who can edit the event, like the sign-up sheet, which a plan can add rows to (`requireHost` in `src/lib/actions/event-planning.ts`, checked by `src/lib/event-host-roles.test.ts`). Anyone else, and the support team, gets the parts with nothing to click (`ReadOnly`). The row of parts and the Summary's links to them stay live. The Summary shuts off the rest itself, with `canEdit`.
-- The tab shows once a host starts a plan, with "Start planning" on the Overview (`PlanStarter`) or the "Planning tab" switch on Settings (`PlanningRow` in `src/components/event-settings-panel.tsx`). Both call `showPlanningTab`. An event with a ready-made plan has a card for it on its Overview in place of "Start planning" (`ReadyPlanCard`), until the day has passed. The phone app has no Planning tab yet, so its Settings has no switch.
+- The tab shows once a host starts a plan, with "Start planning" on the Overview (`PlanStarter`) or the "Planning tab" switch on Settings (`PlanningRow` in `src/components/event-settings-panel.tsx`). Both call `showPlanningTab`. An event with a ready-made plan has a card for it on its Overview in place of "Start planning" (`ReadyPlanCard`), until the day has passed. The phone app has the same three (see "The phone app").
 - Turning the switch off hides the tab from every host and keeps the whole plan (`event_plans.hidden`, `20261219222544_event_plan_hidden.sql`). Rows it put on the sign-up sheet stay there, and guests can still sign up. While it's hidden, the page gets no plan (`planHidden` in its place), and the Overview offers neither "Start planning" nor the ready-made plan's card. Turning it on brings the same plan back.
 - The Summary opens with the countdown over the theme's picture (`Hero`): the invitation scene named like the theme (`sceneForTheme`), or the scene the invitation has. Below it are the place, the guests, the theme and the costs. Notes are folded to their titles.
 - The tab doesn't say that only hosts see it. Guests see none of the event's host page, so a line on one tab makes the others sound public.
@@ -143,6 +144,15 @@ paths:
 - The theme offers an invitation scene whose name shares a word with the theme's (`sceneForTheme` in `src/lib/event-plan-scene.ts`). "Use on the invitation" changes only the scene (`putSceneOnInvitation`, `withScene`), and guests see it at once.
 - Board pictures upload like an invitation's picture, to the event's own folder in the `event-images` bucket (`uploadEventImage`), so only a host who can edit can add one. The board shows no picture from anywhere else, and removing one deletes its file.
 - "Plan it again" doesn't copy the plan yet.
+
+## The phone app
+
+- The app's Planning tab is `PlanningPanel` (`mobile/src/components/event/planning/planning-panel.tsx`), with a file per part beside it. It has the Summary, To-dos, Supplies, Activities, Schedule and Costs, and the same rules: it shares `src/lib/event-planning.ts`, `ready-plan.ts`, `ready-plans.ts`, `plan-quick-add.ts`, `plan-icons.ts` and `event-planning-sheet.ts`, and saves through the same actions (`eventPlanning.saveEventPlan`, `showPlanningTab`). `PlanProvider` (`plan-context.tsx`) saves the way the website's panel does: only what changed, a moment later. When the app does something the website does, use the shared function, not a copy.
+- The places, the theme's board, rental quotes and the map are only on the website for now. The Summary shows the place and the theme once they're picked, with nothing to tap.
+- A row opens where it is, and a choice opens the app's sheet. The ready-made plan's choices are on one screen (`ready-setup.tsx`), built from the kind's `fields`, with no pictures or timeline.
+- The day-of sheet goes out through the phone's share sheet as text (`daySheetText`), with no money and no link, as on the website.
+- "Start planning" and the ready-made plan's card are on the app's Overview (`plan-starter.tsx`), and the "Planning tab" switch on its Settings. Both show only when the server sends `plan`, so an older server and the app's demo have neither.
+- A change to a part on the website needs a look at the same part in the app.
 
 ## The demo
 

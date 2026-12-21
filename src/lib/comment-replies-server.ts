@@ -9,11 +9,14 @@
 //   a guest has opened their invitation since and seen them.
 //
 // Nobody else hears about a reply, except the hosts, who hear about every
-// guest's comment (src/lib/actions/event-comments.ts).
+// guest's comment (src/lib/actions/event-comments.ts). Nobody hears about a
+// reply a block hides from them (src/lib/comment-blocks.ts): those are saved
+// with no notice, and the email leaves out any from someone blocked since.
 //
 // Both are logged, with whether they were opened: push_sends and
 // comment_reply_emails. supabase/reports/replies.sql counts them.
 
+import { commentsBySuspended, isSuspended } from "@/lib/suspensions-server";
 import { visitorEmailAllowance } from "@/lib/email-budget";
 import { sendCommentRepliesEmail } from "@/lib/email";
 import { withoutStopped } from "@/lib/email-bounces-server";
@@ -22,6 +25,7 @@ import { isRequest } from "@/lib/event-rsvp-rules";
 import { eventHostIds } from "@/lib/events-server";
 import type { EventDetails } from "@/lib/events";
 import { accountsByEmail } from "@/lib/guest-follows";
+import { hiddenWriters, loadViewerBlocks } from "@/lib/comment-blocks-server";
 import { commentReplyPush } from "@/lib/push";
 import { sendPush } from "@/lib/push-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
@@ -137,16 +141,40 @@ async function emailWaitingReplies(event: EventDetails, writer: Writer): Promise
   if (commentOf.size === 0) return false;
   const { data: rows } = await supabaseAdmin
     .from("event_comments")
-    .select("id, name, body, answers_id")
+    .select("id, name, body, answers_id, guest_id, author_id")
     .eq("event_id", event.id)
     .eq("reply_notice", "waiting")
     .in("answers_id", [...commentOf.keys()])
     .order("created_at", { ascending: true });
-  const waiting = (rows ?? []) as { id: string; name: string; body: string; answers_id: string }[];
+  let waiting = (rows ?? []) as {
+    id: string;
+    name: string;
+    body: string;
+    answers_id: string;
+    guest_id: string | null;
+    author_id: string | null;
+  }[];
   if (waiting.length === 0) return false;
-  const waitingIds = waiting.map((row) => row.id);
 
   const { email, account } = await reach(event, writer);
+  // Replies from someone either side blocked since they were posted aren't sent.
+  // When they can't be read, the replies wait for the next run.
+  if (account) {
+    let hidden: (row: (typeof waiting)[number]) => boolean;
+    try {
+      hidden = await hiddenWriters(await loadViewerBlocks({ accountId: account, hostsEvent: "hostId" in writer }), waiting);
+    } catch (err) {
+      console.error("[comment replies] Failed to load blocks:", err);
+      return false;
+    }
+    const gone = waiting.filter(hidden).map((row) => row.id);
+    if (gone.length > 0) {
+      await setNotice(gone, "done");
+      waiting = waiting.filter((row) => !gone.includes(row.id));
+      if (waiting.length === 0) return false;
+    }
+  }
+  const waitingIds = waiting.map((row) => row.id);
   if (!email) {
     await setNotice(waitingIds, "done");
     return false;
@@ -193,7 +221,7 @@ export async function processWaitingReplies(): Promise<{ sent: number }> {
   const result = { sent: 0 };
   const { data, error } = await supabaseAdmin
     .from("event_comments")
-    .select("id, event_id, answers_id, created_at")
+    .select("id, event_id, answers_id, created_at, guest_id, author_id")
     .eq("reply_notice", "waiting")
     .order("created_at", { ascending: true })
     .limit(BATCH);
@@ -202,8 +230,18 @@ export async function processWaitingReplies(): Promise<{ sent: number }> {
     if (error.code !== "42703") console.error("[comment replies] Failed to read waiting replies:", error);
     return result;
   }
-  const waiting = (data ?? []) as { id: string; event_id: string; answers_id: string | null; created_at: string }[];
+  const waiting = (data ?? []) as {
+    id: string;
+    event_id: string;
+    answers_id: string | null;
+    created_at: string;
+    guest_id: string | null;
+    author_id: string | null;
+  }[];
   if (waiting.length === 0) return result;
+  // A suspended account's replies, and replies on a suspended host's event,
+  // aren't emailed (see "Support actions" in .claude/rules/support-view.md).
+  const bySuspended = await commentsBySuspended(waiting);
 
   const inChunks = async <T>(ids: string[], read: (part: string[]) => PromiseLike<{ data: unknown }>): Promise<T[]> => {
     const rows: T[] = [];
@@ -251,6 +289,8 @@ export async function processWaitingReplies(): Promise<{ sent: number }> {
     const event = events.get(row.event_id);
     const at = Date.parse(row.created_at);
     if (!event || !event.allow_comments || event.cancelled_at || at < oldest) {
+      finished.push(row.id);
+    } else if (bySuspended.has(row.id) || (await isSuspended(event.owner_id))) {
       finished.push(row.id);
     } else if (guest) {
       const seen = guest.last_opened_at ? Date.parse(guest.last_opened_at) > at : false;

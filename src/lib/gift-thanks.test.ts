@@ -15,9 +15,15 @@ test("a reservation, a cancelled gift and one with no email can't", () => {
   assert.equal(canThankGift({ ...given, buyer_email: " " }), false);
 });
 
-test("a Secret Santa and someone a manager typed in aren't emailed", () => {
+test("a Secret Santa can't be thanked", () => {
   assert.equal(canThankGift({ ...given, hide_giver: true }), false);
-  assert.equal(canThankGift({ ...given, recorded: true }), false);
+});
+
+test("a gift a manager marked can be thanked when it has an email", () => {
+  // Pages pass the whole gift, which says whether a manager marked it.
+  const marked = { ...given, recorded: true };
+  assert.equal(canThankGift(marked), true);
+  assert.equal(canThankGift({ ...marked, buyer_email: null }), false);
 });
 
 test("no words sends only the heart, and too many are refused", () => {

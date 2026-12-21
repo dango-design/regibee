@@ -17,6 +17,7 @@
 // event_reminder_retries, and the hourly job sends theirs later
 // (processReminderRetries).
 
+import { isSuspended, withoutSuspended } from "@/lib/suspensions-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getGiftExchange, getSignupSheet } from "@/lib/events-server";
 import { dayBeforeReminderEmail, sendDayBeforeReminders } from "@/lib/email";
@@ -65,8 +66,13 @@ export async function processEventReminders(now: Date = new Date()): Promise<Rem
     .eq("remind_day_before", true)
     .gte("event_date", from)
     .lte("event_date", to);
-  const due = ((data || []) as (EventDetails & { reminded_for: string | null })[]).filter(
-    (event) => isTomorrowFor(event, now) && event.reminded_for !== event.event_date,
+  // Nothing goes out in a suspended host's name (see "Support actions" in
+  // .claude/rules/support-view.md).
+  const due = await withoutSuspended(
+    ((data || []) as (EventDetails & { reminded_for: string | null })[]).filter(
+      (event) => isTomorrowFor(event, now) && event.reminded_for !== event.event_date,
+    ),
+    (event) => event.owner_id,
   );
 
   const result: ReminderJobResult = { events: 0, emails: 0 };
@@ -178,9 +184,12 @@ export async function processRsvpReminders(now: Date = new Date()): Promise<Remi
     // Each event picks its own day, checked below. A day either side is for time zones.
     .gte("rsvp_by", today)
     .lte("rsvp_by", addDays(today, MAX_RSVP_REMINDER_DAYS + 1));
-  const due = ((data || []) as (EventDetails & { rsvp_reminded_for: string | null })[]).filter(
-    (event) =>
-      isDaysBefore(event.rsvp_by, rsvpReminderDays(event), event.time_zone, now) && event.rsvp_reminded_for !== event.rsvp_by,
+  const due = await withoutSuspended(
+    ((data || []) as (EventDetails & { rsvp_reminded_for: string | null })[]).filter(
+      (event) =>
+        isDaysBefore(event.rsvp_by, rsvpReminderDays(event), event.time_zone, now) && event.rsvp_reminded_for !== event.rsvp_by,
+    ),
+    (event) => event.owner_id,
   );
 
   const result: ReminderJobResult = { events: 0, emails: 0 };
@@ -247,7 +256,11 @@ export async function processExchangeReminders(now: Date = new Date()): Promise<
     .gte("event_date", addDays(today, 1))
     .lte("event_date", addDays(today, 9));
   const result: ReminderJobResult = { events: 0, emails: 0 };
-  for (const event of (data || []) as (EventDetails & { exchange_reminded_for: string | null })[]) {
+  const events = await withoutSuspended(
+    (data || []) as (EventDetails & { exchange_reminded_for: string | null })[],
+    (event) => event.owner_id,
+  );
+  for (const event of events) {
     if (event.exchange_reminded_for === event.event_date) continue;
     const exchange = await drawnExchange(event.id);
     if (!exchange || !isDaysBefore(event.event_date, exchangeReminderDays(exchange.mailed), event.time_zone, now)) continue;
@@ -333,6 +346,7 @@ export async function processReminderRetries(now: Date = new Date()): Promise<Re
       const { data: found } = await supabaseAdmin.from("events").select("*").eq("id", row.event_id).maybeSingle();
       const event = found as EventDetails | null;
       if (!event || !retryStillUseful(row.kind, row.for_date, event, now)) continue;
+      if (await isSuspended(event.owner_id)) continue;
 
       const only = new Set(claimed.guest_ids as string[]);
       if (row.kind === "day_before") {

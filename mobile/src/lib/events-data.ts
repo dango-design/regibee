@@ -103,8 +103,9 @@ export function useGroupPage(groupId: string) {
  * the screen keeps its place and the host's reply effect can play. A guest's
  * own page never stays up for another token, or for none ("Not you?").
  *
- * `mine` with no token is a tap on a notification: the website finds the
- * signed-in account's own invitation, or shows the plain one when it has none.
+ * With no token, the website finds the signed-in account's own invitation,
+ * or shows the plain one when it has none. `mine` marks a tap on a
+ * notification, which servers from before the plain link did this needed.
  */
 export function useInvitationPage(slug: string, token: string | null, mine = false) {
   const { session } = useSession();

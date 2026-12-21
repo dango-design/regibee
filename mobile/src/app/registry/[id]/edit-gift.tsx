@@ -159,7 +159,7 @@ function EditGift({
               autoCorrect={false}
               autoComplete="off"
               maxLength={RECORDED_GIFT_LIMITS.email}
-              hint={gift.recorded ? "Regibee won't email them." : "Emails about this gift go here."}
+              hint={gift.recorded ? "Only emailed if you say thanks." : "Emails about this gift go here."}
             />
             {!detailsOnly && most > 1 ? (
               <View style={{ gap: 6 }}>

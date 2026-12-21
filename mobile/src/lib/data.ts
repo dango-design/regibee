@@ -7,6 +7,7 @@
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
+import { SUSPENDED_SIGN_IN, isSuspendedError } from "@shared/suspensions";
 import type { DashboardData } from "@shared/dashboard-page-types";
 import type { DetailField, ShownSide } from "@shared/item-details";
 import type { LinkSide } from "@shared/link-swaps";
@@ -1284,6 +1285,8 @@ export function errorMessage(error: unknown): string {
   const message = typeof error === "object" && "message" in error ? String((error as { message: unknown }).message) : String(error);
   const code = typeof error === "object" && "code" in error ? String((error as { code: unknown }).code ?? "") : "";
   if (/network|fetch|timed? ?out|offline/i.test(message)) return "You're offline, or Regibee can't be reached. Try again.";
+  // A suspended account trying to sign in, or to refresh its session.
+  if (isSuspendedError({ code, message })) return SUSPENDED_SIGN_IN;
   // The access rules (RLS) turned it down.
   if (code === "42501" || /row-level security/i.test(message)) return "You don't have access to change this registry.";
   // Database and API errors are written for developers. Sign-in errors are written for people.

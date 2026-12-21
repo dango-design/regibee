@@ -987,22 +987,39 @@ export function hidesGiftStatus(settings: unknown): boolean {
 }
 
 /**
- * True when this person shouldn't see who gave what on this list: the list
- * hides it, and they're its owner. Co-managers and guests still see it.
+ * True while an event holds the list at Hidden and the owner hasn't chosen
+ * to see gifts anyway. Then the list's co-managers don't see gifts either:
+ * a shared wishlist is often a couple's, and both are at the event.
+ */
+export function heldFromManagers(settings: unknown): boolean {
+  return hiddenByRegibee(settings) === "event" && hidesGiftStatus(settings);
+}
+
+/**
+ * True when this person shouldn't see who gave what on this list: they're
+ * its owner and the list hides it, or they co-manage it (`manages`) and an
+ * event holds it (heldFromManagers). Guests always see it. Pass `manages`
+ * only when the caller knows the viewer manages the list.
  */
 export function reservationsHiddenFrom(
   registry: { owner_id: string; settings?: unknown },
   viewerId: string | null | undefined,
+  manages = false,
 ): boolean {
-  return Boolean(viewerId) && registry.owner_id === viewerId && hidesReservations(registry.settings);
+  if (!viewerId) return false;
+  if (registry.owner_id === viewerId) return hidesReservations(registry.settings);
+  return manages && heldFromManagers(registry.settings);
 }
 
 /** True when this person shouldn't see what's been taken on this list either. */
 export function giftStatusHiddenFrom(
   registry: { owner_id: string; settings?: unknown },
   viewerId: string | null | undefined,
+  manages = false,
 ): boolean {
-  return Boolean(viewerId) && registry.owner_id === viewerId && hidesGiftStatus(registry.settings);
+  if (!viewerId) return false;
+  if (registry.owner_id === viewerId) return hidesGiftStatus(registry.settings);
+  return manages && heldFromManagers(registry.settings);
 }
 
 /** Settings as an object, to copy and change. */

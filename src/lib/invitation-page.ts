@@ -8,6 +8,7 @@
 // result holds only what the invitation shows: no owner, guest emails or
 // account ids.
 
+import { isSuspended } from "@/lib/suspensions-server";
 import { splitEventFamilies } from "@/lib/household-split-server";
 import { canManageGuests } from "@/lib/event-host-roles";
 import { eventDesign, giftListsColor } from "@/lib/event-design";
@@ -16,6 +17,7 @@ import { cache } from "react";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { groupGiftsForEvent, listsOfViewer } from "@/lib/group-gifts-server";
 import {
+  eventHostIds,
   getEventForManager,
   getEventRegistries,
   getHostedByPeople,
@@ -75,6 +77,19 @@ import { findEventBySlug } from "@/lib/event-links";
  * Cached, so the page's metadata and the page share one read.
  */
 export const getEventBySlug = cache(findEventBySlug);
+
+/**
+ * An invitation whose host is suspended shows only to its hosts, who still
+ * manage the event. Everyone else gets the not-found page, like a deleted
+ * event (see "Support actions" in .claude/rules/support-view.md).
+ */
+export const invitationHiddenFromViewer = cache(
+  async (event: Pick<EventDetails, "id" | "owner_id">): Promise<boolean> => {
+    if (!(await isSuspended(event.owner_id))) return false;
+    const viewer = await getViewer();
+    return !(viewer && (await eventHostIds(event)).includes(viewer.id));
+  },
+);
 
 /** The fields of an event its invitation shows. */
 function invitationEvent(event: EventDetails): InvitationEvent {
@@ -168,27 +183,25 @@ async function familyOnForm(eventId: string, guest: Pick<EventGuest, "id" | "hou
 }
 
 /**
- * The invitation as the signed-in person's own guest row sees it, for a tap
- * on a push, which carries no RSVP token (ownInvitationPath in
- * src/lib/push.ts). Anyone without a row of their own gets the plain one.
+ * The invitation for the event with this slug, as the viewer sees it.
+ * `linkToken` is the guest's own RSVP token from their link (`?g=`), or null
+ * for the plain event link. Null when there's no such event.
+ *
+ * On the plain link, someone signed in who is on the guest list gets their
+ * own invitation, as if they'd opened their own link: the row linked to their
+ * account, or the one with their confirmed email (ownGuestToken). The address
+ * stays the plain link, so copying it never shares their token. A tap on a
+ * push opens the plain link too (ownInvitationPath in src/lib/push.ts).
  */
-export async function loadOwnInvitationPage(slug: string): Promise<InvitationPageData | null> {
+export async function loadInvitationPage(slug: string, linkToken: string | null): Promise<InvitationPageData | null> {
   const [event, viewer] = await Promise.all([getEventBySlug(slug), getViewer()]);
-  if (!event) return null;
-  const token = viewer
-    ? await ownGuestToken({ id: viewer.id, email: viewer.email_confirmed_at ? (viewer.email ?? null) : null }, event.id)
-    : null;
-  return loadInvitationPage(slug, token);
-}
-
-/**
- * The invitation for the event with this slug, as the viewer sees it. `token`
- * is the guest's own RSVP token from their link (`?g=`), or null for the plain
- * event link. Null when there's no such event.
- */
-export async function loadInvitationPage(slug: string, token: string | null): Promise<InvitationPageData | null> {
-  const [event, viewer] = await Promise.all([getEventBySlug(slug), getViewer()]);
-  if (!event) return null;
+  if (!event || (await invitationHiddenFromViewer(event))) return null;
+  // The viewer's own row, also read on a guest's link, so the form can tell
+  // whether the guest on it is the viewer ("Not you?" makes no sense then).
+  const ownTokenRead: Promise<string | null> = viewer
+    ? ownGuestToken({ id: viewer.id, email: viewer.email_confirmed_at ? (viewer.email ?? null) : null }, event.id)
+    : Promise.resolve(null);
+  const token = linkToken ?? (await ownTokenRead);
   // A family saved the old way becomes a guest per person first (src/lib/household-split.ts).
   if (token) await splitEventFamilies(event.id);
 
@@ -222,7 +235,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
   const hostAccess = viewer ? getEventForManager(event.id, viewer.id) : Promise.resolve(null);
   const hostCheck: Promise<boolean> = hostAccess.then(Boolean);
 
-  const [registries, exchange, signupSheet, allUpdates, linkGuest, viewerIsHost, familyPeople, hostedBy] = await Promise.all([
+  const [registries, exchange, signupSheet, allUpdates, linkGuest, viewerIsHost, familyPeople, hostedBy, ownToken] = await Promise.all([
     getEventRegistries(event.id, { withItems: true, managedByViewer, viewerId: viewer?.id }),
     getGiftExchange(event.id),
     getSignupSheet(event.id),
@@ -234,6 +247,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
     guestRead.then((g) => (g?.household_id ? familyOnForm(event.id, g) : [])),
     // The "Hosted by" line's links to hosts' profiles (src/lib/shown-hosts.ts).
     getHostedByPeople(event),
+    ownTokenRead,
   ]);
   // Someone who asked to join has a link of their own, but isn't a guest
   // until a host approves them: they see their request and nothing a guest
@@ -357,6 +371,8 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
         guestStatus: guest?.rsvp_status ?? null,
         hostId: host && viewer ? viewer.id : null,
         readOnly: Boolean(host && !canManageGuests(host.role)),
+        accountId: viewer?.id ?? null,
+        guest: guest ? { email: guest.email ?? null, profile_id: guest.profile_id ?? null } : null,
       }),
     ),
   ]);
@@ -552,7 +568,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
       : null,
     wishLists: showGuestLists ? { lists: wishLists, waitingCount: waiting } : null,
     guestToken: linkGuest?.token ?? null,
-    staleToken: Boolean(token) && !linkGuest,
+    staleToken: Boolean(linkToken) && !linkGuest,
     viewerIsHost,
     // A guest's own calendar file has what they may see, like a hidden address.
     calendar: google
@@ -577,6 +593,7 @@ export async function loadInvitationPage(slug: string, token: string | null): Pr
             ...(linkGuest.unnamed ? { unnamed: true } : {}),
             email: linkGuest.email,
             ...(linkGuest.profile_id ? { emailFromAccount: true } : {}),
+            ...(ownToken && linkGuest.token === ownToken ? { yours: true } : {}),
             requestedEmail: linkGuest.requested_email ?? null,
             status: linkGuest.rsvp_status,
             // A request shows the answer it asked with.

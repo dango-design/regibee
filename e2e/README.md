@@ -36,7 +36,7 @@ Every email the site sends lands in Mailpit, a fake inbox that comes with local 
 npm run test:e2e
 ```
 
-The tests start their own website on http://localhost:3100. That server reads local Supabase's address and keys from `supabase status`, and sends email to Mailpit. The values in `.env.local` don't apply to it. It builds into `.next-e2e`, so it can run next to `npm run dev`. If every page in a run comes back "There's nothing here" after merging main or switching branches, that build is stale: delete `.next-e2e` and run again.
+The tests start their own website on http://localhost:3100. That server reads local Supabase's address and keys from `supabase status`, and sends email to Mailpit. The values in `.env.local` don't apply to it. On a Mac it runs `next dev`. On GitHub it builds the site first (`next build`, about a minute) and runs that (`next start`), so no test waits for a page to compile. To run against a build here too, as GitHub does, set `E2E_BUILT_SITE=1`. Either way it builds into `.next-e2e`, so it can run next to `npm run dev`. If every page in a run comes back "There's nothing here" after merging main or switching branches, that build is stale: delete `.next-e2e` and run again.
 
 To run some files, name them:
 
@@ -79,13 +79,15 @@ The workflow starts on every pull request, so the check always reports and can b
 
 A merge tests `main` too, but at most once an hour, and only when one of those files changed since the tests last passed there. That catches pull requests that pass alone but break together. A merge within an hour of the last test isn't tested by itself: its check passes, and its summary says the commit isn't tested yet. The first merge after the hour tests everything merged since. After a failure, `main` is tested again the same way until a run passes. To test `main` sooner, such as after merging several large pull requests or a fix for a failure, run `gh workflow run e2e.yml --ref main`.
 
-The tests are split across four machines that run at the same time. Each machine starts its own local Supabase and its own site, then runs its share of the test files. On a single machine the suite took about 15 minutes, almost all of it running the tests. The jobs `End-to-end tests (1/4)` to `(4/4)` do the work, and the job named **End-to-end tests** passes only when all four pass.
+The tests are split across four machines that run at the same time. Each machine starts its own local Supabase and its own site, then runs its share of the test files. On a single machine the suite would take about 50 minutes (December 2026), almost all of it running the tests. The jobs `End-to-end tests (1/4)` to `(4/4)` do the work, and the job named **End-to-end tests** passes only when all four pass.
 
-`shards.mjs` decides which files each machine runs, so each takes about as long. It reads how long each file took from `timings.json` and hands the slowest files out first, each to the machine with the least so far. Playwright's own `--shard` cuts the list into equal numbers of tests in name order, and since the slow files sit together, one machine took 3 minutes and another 8. A new file, missing from `timings.json`, counts as an average one. Out-of-date times only make the machines less even; every file still runs on one of them. When the machines drift apart by more than a minute or two, refresh the times from a passing run on `main` and commit the file:
+`shards.mjs` decides which files each machine runs, so each takes about as long. It reads how long each file took from `timings.json` and hands the slowest files out first, each to the machine with the least so far. Playwright's own `--shard` cuts the list into equal numbers of tests in name order, and since the slow files sit together, one machine took 3 minutes and another 8. A new file, missing from `timings.json`, counts as an average one. Out-of-date times only make the machines less even; every file still runs on one of them. They do drift: by December 20, 40 of 98 files had no time and the machines took 9 to 22 minutes. Machine 1 puts a warning on the run when 5 or more files have no time. When it does, or the machines drift apart by more than a minute or two, refresh the times and commit the file:
 
 ```bash
-node e2e/shards.mjs timings <run id>
+node e2e/shards.mjs timings
 ```
+
+It reads the last 5 runs whose machines ran and passed, and keeps the middle of each file's times, so one slow machine or one test that timed out doesn't skew the split. To read particular runs instead, name them: `node e2e/shards.mjs timings <run id> <run id>`.
 
 To run one machine's share here: `npm run test:e2e -- $(node e2e/shards.mjs 2/4)`.
 
@@ -98,10 +100,10 @@ A push to a pull request that changes none of the files above, such as accepted 
 The last job always runs, and fails when a machine was cancelled. GitHub counts a skipped job as a pass, even for a required check, so skipping it would let a pull request merge with its tests never run. After a newer push cancels an older commit's machines, that older commit shows a failure. Only the newest commit's result counts.
 
 - On GitHub, a test that fails gets one more try. One that passes the second time shows as flaky in the log. Fix flaky tests, since a test that fails at random teaches people to ignore it.
-- On GitHub, a machine stops after 5 failed tests (`maxFailures`), so a broken site fails the check in a few minutes instead of running into the 25-minute limit. Now and then the dev server can't compile one of the invitation's Google fonts ("next/font/google queries have exactly one entry" in the log), and every page after it fails. That's a Turbopack bug, not the branch: run the failed job again.
+- On GitHub, a machine stops after 5 failed tests (`maxFailures`), so a broken site fails the check in a few minutes instead of running into the 25-minute limit. Now and then the dev server can't compile one of the invitation's Google fonts ("next/font/google queries have exactly one entry" in the log), and every page after it fails. That's a Turbopack bug, not the branch: run the tests again. GitHub uses a built site, so it shouldn't happen there.
 - When a test fails, the run keeps its trace as `e2e-test-results-<n>` on the run's page for a week, where `<n>` is the machine that ran it. It keeps the trace of a flaky test's failed try too, even though the check passes. Download it and open the trace with `npx playwright show-trace <file>.zip` to step through what the browser saw.
 - It's a required check, so a pull request can't merge while it runs or fails. The ruleset on `main` in the repository's settings sets that.
-- The tests' server loads `e2e/one-route-scan-at-a-time.cjs`. Without it, Next.js 16.1 could start without `/dashboard` and every page four or more folders deep in `src/app`, and answer 404 for them until it stopped, so a machine's tests failed even on their second try. The file explains the cause and when to delete it.
+- On a Mac, the tests' dev server loads `e2e/one-route-scan-at-a-time.cjs`. Without it, Next.js 16.1 could start without `/dashboard` and every page four or more folders deep in `src/app`, and answer 404 for them until it stopped, so a machine's tests failed even on their second try. The file explains the cause and when to delete it.
 
 ### The daily test of main
 
@@ -160,5 +162,6 @@ The screenshots, a `steps.json` and the page land in `test-results/flows/<flow>/
 - Make every email address and slug new (`uniqueEmail`, `uniqueId`), so tests don't depend on each other or on a fresh database.
 - For something that happens later, such as a reservation running out, change the time in the database and call the cron route with `CRON_SECRET`, as `guest-reserve.spec.ts` does.
 - To test two things that overlap, such as a stop during a sync, `holdTransaction` (`held-transaction.ts`) holds a database lock, so one request waits at a known point while the test does the other. `elfster-sync.spec.ts` shows how. Don't count on timing instead.
+- On GitHub the site is a production build, which loads the next page of each link on screen ahead of a click, as regibee.com does. `next dev` doesn't. So a test that holds back or watches a page's request on its way must turn those early loads away (they carry a `next-router-prefetch` header), as `loading-states.spec.ts` does. To run a file the way GitHub does, set `E2E_BUILT_SITE=1`.
 - Sign-up confirmations and password resets come from Supabase itself, and their links go through local Supabase's `/auth/v1/verify` first, as `accounts.spec.ts` shows. The tests open them in the same browser that asked for them.
-- The site's server won't fetch addresses on its own machine, which stops anyone pointing autofill at its private network. `add-items.spec.ts` serves a store's product page on 127.0.0.1 anyway, because the test server sets `SCRAPE_ALLOW_LOCAL_TEST_PAGES`, which only lets through 127.0.0.1 and does nothing in a production build.
+- The site's server won't fetch addresses on its own machine, which stops anyone pointing autofill at its private network. `add-items.spec.ts` serves a store's product page on 127.0.0.1 anyway, because the test server sets `SCRAPE_ALLOW_LOCAL_TEST_PAGES`, which only lets through 127.0.0.1 and does nothing on Vercel. GitHub runs the tests against a production build, so the check is for Vercel's own `VERCEL` variable, not `NODE_ENV`.

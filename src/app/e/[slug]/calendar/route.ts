@@ -1,3 +1,4 @@
+import { isSuspended } from "@/lib/suspensions-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { icsResponse } from "@/lib/event-ics";
 import { findEventBySlug } from "@/lib/event-links";
@@ -13,7 +14,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   const { slug } = await params;
   const event = await findEventBySlug(slug);
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
-  if (!event) return icsResponse(null, `${siteUrl}/e/${slug}`);
+  if (!event || (await isSuspended(event.owner_id))) return icsResponse(null, `${siteUrl}/e/${slug}`);
 
   let guestStatus: string | null = null;
   const token = new URL(request.url).searchParams.get("g");

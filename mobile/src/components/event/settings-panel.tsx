@@ -6,7 +6,8 @@
 // settings are on the Gifts tab. The website's EventSettingsPanel
 // (src/components/event-settings-panel.tsx) has the same rows in the same
 // words. Change both together. The gift exchange is one row here, which opens
-// its part of the event form, as everything typed does in the app.
+// its part of the event form, as everything typed does in the app. The
+// Planning tab's switch is saved with the plan, not with the event's settings.
 
 import type { ReactNode } from "react";
 import { View } from "react-native";
@@ -28,7 +29,8 @@ import { EXCHANGE_KINDS, exchangeKind } from "@shared/events";
 import type { EventPageData } from "@shared/events-page-types";
 import { partyLimitChoices, partyLimitText } from "@shared/party-limits";
 
-import { SettingChoice, SettingGroup, SettingLink, SettingSwitch } from "@/components/event/setting-rows";
+import { ActionSwitch, SettingChoice, SettingGroup, SettingLink, SettingSwitch } from "@/components/event/setting-rows";
+import { useRunEventAction } from "@/lib/events-data";
 import type { EventFormPart } from "@/lib/event-form-parts";
 import { spacing } from "@/lib/theme";
 
@@ -58,6 +60,7 @@ export function SettingsPanel({
   hosts: ReactNode;
 }) {
   const { event, mealTrain } = data;
+  const { run } = useRunEventAction();
   const questionCount = data.questions.length;
   const join = joinMode(event);
   const row = { eventId: event.id, viewOnly };
@@ -240,6 +243,19 @@ export function SettingsPanel({
           />
         </SettingGroup>
       )}
+
+      {/* An older server, and the demo, send no plan at all. */}
+      {data.plan !== undefined ? (
+        <SettingGroup title="Planning">
+          <ActionSwitch
+            viewOnly={viewOnly}
+            label="Planning tab"
+            hint={(on) => (on ? "Turning it off keeps your plan." : data.planHidden ? "Your plan is saved. Turn this on to see it again." : "A theme, to-dos, supplies, a schedule and costs.")}
+            value={Boolean(data.plan)}
+            save={(on) => run("eventPlanning.showPlanningTab", event.id, on)}
+          />
+        </SettingGroup>
+      ) : null}
     </View>
   );
 

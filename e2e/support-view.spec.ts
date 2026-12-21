@@ -126,12 +126,15 @@ test("the support team sees any account and list, read only, and each look is re
   await signIn(page, support);
   await page.getByRole("button", { name: /Account menu/ }).click();
   await page.getByRole("menuitem", { name: "Support" }).click();
-  await expect(page.getByRole("heading", { name: "Find an account or list" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Find an account, list or event" })).toBeVisible();
 
-  // Searching by email finds the owner's account.
+  // Searching by email finds the owner's account, and the list and event they
+  // own, though neither title has the email in it.
   await page.getByRole("searchbox", { name: "Search" }).fill(owner.email);
   await page.getByRole("searchbox", { name: "Search" }).press("Enter");
-  await page.getByRole("link", { name: /Pia Owner/ }).click();
+  await expect(page.getByRole("link", { name: new RegExp(registry.title) })).toHaveAttribute("href", `/support/lists/${registry.id}`);
+  await expect(page.getByRole("link", { name: new RegExp(event.title) })).toHaveAttribute("href", `/support/events/${event.id}`);
+  await page.getByRole("link", { name: /^Pia Owner/ }).click();
   await expect(page.getByRole("heading", { name: "Pia Owner" })).toBeVisible();
   await expect(page.getByText(owner.email).first()).toBeVisible();
   await expect(page.getByText(`Silk Scarf ${registry.id.slice(0, 8)}`)).toBeVisible();

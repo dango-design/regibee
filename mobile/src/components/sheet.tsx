@@ -7,7 +7,7 @@
 // swipe down on the grabber or title, or Android's back button closes it.
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Animated, Modal, PanResponder, Pressable, StyleSheet, View } from "react-native";
+import { Animated, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Text } from "@/components/ui";
@@ -76,7 +76,8 @@ export function Sheet({
 
   return (
     <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <View style={styles.fill}>
+      {/* A field in the sheet, like a search, stays above the keyboard. */}
+      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: progress }]}>
           <Pressable accessibilityLabel="Close" onPress={onClose} style={styles.fill} />
         </Animated.View>
@@ -97,7 +98,7 @@ export function Sheet({
           {children}
           {footer}
         </Animated.View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

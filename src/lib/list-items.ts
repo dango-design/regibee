@@ -192,7 +192,8 @@ export async function isItemOnList(itemId: string, registryId: string): Promise<
 
 /**
  * The items, among these, whose gifts this person mustn't see: they own a list
- * the item is on, and that list hides it from them (see src/lib/gifts.ts). A
+ * the item is on, and that list hides it from them, or they co-manage one an
+ * event holds (heldFromManagers in src/lib/gifts.ts). A
  * gift belongs to the item, so an item stays hidden on every list it's on,
  * the most hidden one wins. `what` is "details" for who gave what (the
  * "hidden" and "gifted" levels), or "status" for whether it's taken at all
@@ -208,15 +209,22 @@ export async function itemsHiddenFromOwner(
   const lists = await listsForItems(itemIds);
   const listIds = [...new Set([...lists.values()].flat())];
   if (listIds.length === 0) return hidden;
-  const { data: registries, error } = await supabaseAdmin
-    .from("registries")
-    .select("id, owner_id, settings")
-    .in("id", listIds);
+  const [{ data: registries, error }, { data: managed, error: managedError }] = await Promise.all([
+    supabaseAdmin.from("registries").select("id, owner_id, settings").in("id", listIds),
+    supabaseAdmin.from("registry_managers").select("registry_id").eq("user_id", viewerId).in("registry_id", listIds),
+  ]);
   if (error) throw error;
+  if (managedError) throw managedError;
+  // A list the viewer co-manages hides gifts from them while an event holds it.
+  const manages = new Set((managed ?? []).map((m) => m.registry_id as string));
   const hiding = new Set(
     (registries ?? [])
       .filter((r) =>
-        (what === "status" ? giftStatusHiddenFrom : reservationsHiddenFrom)(r as { owner_id: string; settings: unknown }, viewerId),
+        (what === "status" ? giftStatusHiddenFrom : reservationsHiddenFrom)(
+          r as { owner_id: string; settings: unknown },
+          viewerId,
+          manages.has(r.id as string),
+        ),
       )
       .map((r) => r.id as string),
   );

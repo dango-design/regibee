@@ -237,9 +237,11 @@ async function getRegistryManagerEmails(opts: {
   for (const [uid, managed] of listsOf) {
     // If any of an owner's lists with the item hides what's been taken, the
     // owner isn't told. If any hides only who gave it, they're told without
-    // the name.
-    if (opts.giftNews && registries.some((r) => giftStatusHiddenFrom(r, uid))) continue;
-    const anonymous = Boolean(opts.giftNews) && registries.some((r) => reservationsHiddenFrom(r, uid));
+    // the name. A co-manager isn't told while an event holds a list they
+    // manage (heldFromManagers).
+    const manages = (r: (typeof registries)[number]) => managed.includes(r);
+    if (opts.giftNews && registries.some((r) => giftStatusHiddenFrom(r, uid, manages(r)))) continue;
+    const anonymous = Boolean(opts.giftNews) && registries.some((r) => reservationsHiddenFrom(r, uid, manages(r)));
     const [{ data: userData }, { data: profile }] = await Promise.all([
       supabaseAdmin.auth.admin.getUserById(uid),
       supabaseAdmin.from("profiles").select("full_name, gift_emails").eq("id", uid).single(),
@@ -911,6 +913,7 @@ export function giftThanksParts(gift: GiftToThank): Omit<Parameters<typeof giftT
     quantity: gift.quantity,
     giftMessage: gift.giftMessage,
     list: gift.list ? { title: gift.list.title, url: `${siteUrl()}/r/${gift.list.slug}` } : null,
+    recorded: gift.recorded,
   };
 }
 
