@@ -65,11 +65,13 @@ test("the host names a co-host, someone without an account and themself, and gue
   // Sandra turns off Dana's link. Dana stays on the line by name.
   await hostPage.goto(`/dashboard/events/${event.id}/edit`);
   await waitForReact(field.getByRole("button", { name: "Someone else" }));
-  await field.getByRole("button", { name: "Profile for Dana Reyes" }).click();
-  await hostPage.getByRole("option", { name: "Don't link" }).click();
+  await field.getByRole("button", { name: "Profiles for Dana Reyes" }).click();
+  await hostPage.getByRole("option", { name: "Dana Reyes" }).click();
+  await hostPage.keyboard.press("Escape");
   // Ben's name links to Linda's profile, and still reads as Sandra typed it.
-  await field.getByRole("button", { name: "Profile for Ben" }).click();
+  await field.getByRole("button", { name: "Profiles for Ben" }).click();
   await hostPage.getByRole("option", { name: "Linda Chen" }).click();
+  await hostPage.keyboard.press("Escape");
   await expect(field.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Ben");
   await saveEventEdits(hostPage);
   await hostPage.waitForURL(`**/dashboard/events/${event.id}?tab=settings`);

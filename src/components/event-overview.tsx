@@ -236,9 +236,10 @@ export function EventOverview({
 
         <EventDetailsCard event={event} hosts={hostChoices} linkable={linkable} mealTrain={mealTrain} />
 
-        {!viewOnly && (!hasGiftsTab || signupStarter || planStarter) && (
+        {/* A co-host who can plan but not edit gets only "Start planning" here (canPlan). */}
+        {((!viewOnly && (!hasGiftsTab || signupStarter)) || planStarter) && (
           <div className="flex flex-col items-start gap-2">
-            {!hasGiftsTab && (
+            {!viewOnly && !hasGiftsTab && (
               <Link
                 href={editSectionHref(editPath, "gifts", "overview")}
                 className="inline-flex items-center gap-1.5 text-sm font-medium text-tertiary hover:text-primary max-sm:min-h-11"

@@ -42,6 +42,12 @@ export interface EventDetails {
    */
   hosts_shown?: unknown;
   /**
+   * The name a host's emails to guests come from, before "via Regibee". Null
+   * works it out from the "Hosted by" line (emailName in
+   * src/lib/shown-hosts.ts). Missing from older servers.
+   */
+  email_name?: string | null;
+  /**
    * The guest list's order, as the hosts dragged it (src/lib/guest-order.ts).
    * Guest ids, so it never goes to guests. Null until a host moves someone,
    * and missing from older servers.

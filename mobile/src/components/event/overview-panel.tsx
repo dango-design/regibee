@@ -16,6 +16,7 @@ import { hostTodosFor, latestReplies } from "@shared/host-todos";
 import { setByHost, setByText, type ChangedGuest } from "@shared/rsvp-changes";
 import { pageRole } from "@shared/event-host-roles";
 import { guestPageNoun } from "@shared/occasions";
+import { emailName } from "@shared/shown-hosts";
 
 import { Icon } from "@/components/icon";
 import { STATUS_TONE } from "@/components/event/activity-list";
@@ -77,6 +78,7 @@ export function OverviewPanel({
 }) {
   const theme = useTheme();
   const { event, guests } = data;
+  const fromName = emailName(event);
   const requests = data.requests ?? [];
   const summary = summarizeRsvps(guests);
   const todos = hostTodosFor(pageRole(data), { event, guests, requests, needsGifts, drawStale: Boolean(data.exchangeStatus?.stale) });
@@ -299,7 +301,12 @@ export function OverviewPanel({
             </DetailLine>
           ) : null}
           {event.hosted_by || !viewOnly ? (
-            <DetailLine icon="people" edit={edit("hosts", "Edit hosted by")}>
+            <DetailLine
+              icon="people"
+              edit={edit("hosts", "Edit hosted by")}
+              // Shortened or picked, the name on emails says so: guests see it in their inbox.
+              detail={fromName && fromName !== event.hosted_by ? `Emails come from ${fromName}` : undefined}
+            >
               {event.hosted_by ? `Hosted by ${event.hosted_by}` : 'No "Hosted by" line'}
             </DetailLine>
           ) : null}

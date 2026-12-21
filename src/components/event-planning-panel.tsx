@@ -96,10 +96,11 @@ export interface EventPlanningPanelProps {
   readySetup?: ReadySetup | null;
   /** The place the invitation shows now. */
   eventPlace: { name: string | null; address: string | null };
-  onPutPlace: (venue: VenueOption) => void;
+  /** Null for a host who can plan but not edit the event: the plan can't change the invitation. */
+  onPutPlace: ((venue: VenueOption) => void) | null;
   /** The scene the invitation has now. */
   sceneInUse: string | null;
-  onUseScene: (scene: string) => void;
+  onUseScene: ((scene: string) => void) | null;
   uploadPicture: (file: File) => Promise<PhotoUploadResult>;
   /** Called with the plan after each change. The demo keeps its sign-up sheet in step with it. */
   onChange?: (plan: EventPlan) => void;

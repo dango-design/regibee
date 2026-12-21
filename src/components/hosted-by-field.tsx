@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useRef } from "react";
+import { Fragment, useId, useRef } from "react";
+import type { Key } from "react-aria-components";
 import { ArrowDown, ArrowUp, ChevronDown, Link2, Plus, Search, X } from "lucide-react";
 import {
   Autocomplete,
@@ -17,12 +18,17 @@ import { Popover } from "@/components/base/select/popover";
 import { SelectItem } from "@/components/base/select/select-item";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import {
+  MAX_EMAIL_NAME,
   MAX_HOST_NAME,
+  MAX_PEOPLE_PER_NAME,
+  emailName,
   MAX_SHOWN_HOSTS,
+  hostedByText,
+  joinedParts,
   linkChoices,
-  linkKey,
+  linkKeys,
   shownHostsProblem,
-  withLink,
+  withLinks,
   type LinkablePerson,
   type LinkChoice,
   type ShownHost,
@@ -37,10 +43,19 @@ const ADD_BUTTON =
 
 /** Past this many people, the list of profiles has a search box. */
 const SEARCH_FROM = 8;
-/** The list's first choice once a name is linked. */
-const NO_LINK = "none";
 
-/** The profile a name links to, or "Link a profile". Opens a list of the people it can link to. */
+/** "Linda Chen", "Linda Chen & Tom Chen", "Linda Chen & 2 others". */
+function chosenNames(chosen: LinkChoice[]): string {
+  if (chosen.length <= 2) return hostedByText(chosen);
+  return `${chosen[0].name} & ${chosen.length - 1} others`;
+}
+
+/**
+ * The profiles a name links to, or "Link a profile". Opens a list of the
+ * people it can link to, where any number up to MAX_PEOPLE_PER_NAME can be
+ * ticked: "the grandparents" can link to both. They stay in the order they
+ * were ticked.
+ */
 function ProfileLinkSelect({
   name,
   value,
@@ -49,20 +64,28 @@ function ProfileLinkSelect({
 }: {
   /** The name on the line, for screen readers. */
   name: string;
-  value: string | null;
+  value: string[];
   choices: LinkChoice[];
-  onChange: (choice: LinkChoice | null) => void;
+  onChange: (chosen: LinkChoice[]) => void;
 }) {
   const { contains } = useFilter({ sensitivity: "base" });
-  const chosen = choices.find((choice) => choice.key === value);
+  const byKey = new Map(choices.map((choice) => [choice.key, choice]));
+  const chosen = value.flatMap((key) => byKey.get(key) ?? []);
+  const full = chosen.length >= MAX_PEOPLE_PER_NAME;
+  const pick = (keys: Key[]) => {
+    const next = new Set(keys.map(String));
+    // Ticked ones keep their place, and a new one goes last.
+    const order = [...value.filter((key) => next.has(key)), ...[...next].filter((key) => !value.includes(key))];
+    onChange(order.flatMap((key) => byKey.get(key) ?? []));
+  };
   const list = (
     <ListBox className="outline-hidden" renderEmptyState={() => <p className="px-3 py-2 text-sm text-tertiary">Nobody matches.</p>}>
-      {chosen && <SelectItem id={NO_LINK} label="Don't link" />}
       {choices.map((choice) => (
         <SelectItem
           key={choice.key}
           id={choice.key}
           label={choice.name}
+          isDisabled={full && !value.includes(choice.key)}
           icon={
             <span aria-hidden="true" className="flex shrink-0">
               <ProfileAvatar size="sm" name={choice.name} photoUrl={choice.photoUrl} />
@@ -74,14 +97,15 @@ function ProfileLinkSelect({
   );
   return (
     <Select
-      aria-label={`Profile for ${name}`}
-      value={chosen?.key ?? null}
-      onChange={(key) => key != null && onChange(choices.find((choice) => choice.key === key) ?? null)}
+      aria-label={`Profiles for ${name}`}
+      selectionMode="multiple"
+      value={chosen.map((choice) => choice.key)}
+      onChange={pick}
       className="min-w-0"
     >
       <AriaButton className="flex min-h-9 max-w-full cursor-pointer items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-tertiary outline-hidden transition hover:bg-secondary hover:text-secondary data-focus-visible:ring-2 data-focus-visible:ring-focus-ring max-sm:min-h-11">
         <Link2 aria-hidden="true" className="size-4 shrink-0" />
-        <SelectValue className="truncate">{() => chosen?.name ?? "Link a profile"}</SelectValue>
+        <SelectValue className="truncate">{() => (chosen.length > 0 ? chosenNames(chosen) : "Link a profile")}</SelectValue>
         <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
       </AriaButton>
       <Popover size="md" placement="bottom start" className="w-72 transition-none">
@@ -101,6 +125,28 @@ function ProfileLinkSelect({
         )}
       </Popover>
     </Select>
+  );
+}
+
+/** The line as guests will read it, with the linked names underlined. */
+function LinePreview({ value }: { value: ShownHost[] }) {
+  const named = value.filter((entry) => entry.name.trim());
+  if (named.length === 0) return null;
+  return (
+    <p className="rounded-lg bg-secondary px-3 py-2 text-sm text-secondary">
+      Hosted by{" "}
+      {joinedParts(named).map((part, i) =>
+        typeof part === "string" ? (
+          <Fragment key={i}>{part}</Fragment>
+        ) : linkKeys(part).length > 0 ? (
+          <span key={i} className="underline decoration-1 underline-offset-[3px]">
+            {part.name.trim()}
+          </span>
+        ) : (
+          <Fragment key={i}>{part.name.trim()}</Fragment>
+        ),
+      )}
+    </p>
   );
 }
 
@@ -152,6 +198,7 @@ export function HostedByField({
       <p id={labelId} className="text-sm font-medium text-secondary">
         Hosted by (optional)
       </p>
+      <LinePreview value={value} />
       {value.length > 0 && (
         <ul ref={listRef} className="flex flex-col gap-2">
           {value.map((entry, index) => {
@@ -177,9 +224,9 @@ export function HostedByField({
                     {choices.length > 0 && (
                       <ProfileLinkSelect
                         name={label}
-                        value={linkKey(entry)}
+                        value={linkKeys(entry)}
                         choices={choices}
-                        onChange={(choice) => onChange(withLink(value, index, choice))}
+                        onChange={(chosen) => onChange(withLinks(value, index, chosen))}
                       />
                     )}
                   </div>
@@ -244,5 +291,37 @@ export function HostedByField({
         <p className="text-sm text-tertiary">{hint}</p>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The name the hosts' emails to guests come from, before "via Regibee"
+ * (events.email_name). Empty uses the "Hosted by" line, or its first name
+ * when it's long (emailName in src/lib/shown-hosts.ts), which is the
+ * placeholder. Then the hint says what guests see.
+ */
+export function EmailNameInput({
+  value,
+  onChange,
+  hostedBy,
+  hostsShown,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  /** The "Hosted by" line as it is in the form now. */
+  hostedBy: string;
+  hostsShown: ShownHost[] | null;
+}) {
+  const fallback = emailName({ hosted_by: hostedBy, hosts_shown: hostsShown });
+  const shown = value.trim() || fallback;
+  return (
+    <Input
+      label="Emails come from"
+      value={value}
+      onChange={onChange}
+      maxLength={MAX_EMAIL_NAME}
+      placeholder={fallback ?? "Your name"}
+      hint={shown ? `Guests see "${shown} via Regibee".` : "Your name, until there's a Hosted by line."}
+    />
   );
 }

@@ -66,6 +66,7 @@ export function EventPlanning({
   signupRows,
   hasRegistry,
   canEdit,
+  canChangeInvitation,
   canShare,
   today: fixedToday,
 }: {
@@ -77,8 +78,10 @@ export function EventPlanning({
   signupRows: HostSignupRow[];
   /** A registry is on the invitation. */
   hasRegistry: boolean;
-  /** False for a host who can't edit the event, and for the support team. */
+  /** False for a host who can't change the plan, and for the support team. */
   canEdit: boolean;
+  /** False for a host who can plan but not edit the event: the plan can't put a place or a scene on the invitation. */
+  canChangeInvitation: boolean;
   /** False for the support team. */
   canShare: boolean;
   /** Stories pass a fixed date. */
@@ -163,9 +166,9 @@ export function EventPlanning({
       canShare={canShare}
       readySetup={readySetup}
       eventPlace={eventPlace}
-      onPutPlace={putPlace}
+      onPutPlace={canChangeInvitation ? putPlace : null}
       sceneInUse={eventDesign(event.design).scene || null}
-      onUseScene={applyScene}
+      onUseScene={canChangeInvitation ? applyScene : null}
       uploadPicture={uploadPicture}
     />
   );

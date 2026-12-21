@@ -58,9 +58,9 @@ import { usuallyHasGifts } from "@/lib/occasions";
 import { planAgainEvent } from "@/lib/plan-again";
 import { readyPlanFor } from "@/lib/ready-plans";
 import { answerCounts } from "@/lib/rsvp-questions";
-import { hostedByText } from "@/lib/shown-hosts";
+import { accountsOnLine, hostedByText } from "@/lib/shown-hosts";
 import { ReadOnly } from "@/components/read-only";
-import { canAddGuests, canChangeGuest, canEditEvent, canManageGuests, pageRole, roleNotice } from "@/lib/event-host-roles";
+import { canAddGuests, canChangeGuest, canEditEvent, canManageGuests, canPlan, pageRole, roleNotice } from "@/lib/event-host-roles";
 import type { openSentEmail as openSentEmailAction } from "@/lib/actions/event-sends";
 import type { EventPageData } from "@/lib/events-page-types";
 
@@ -120,7 +120,9 @@ export function EventManageView({
   // it has no Gifts tab, and the Overview offers them with one line.
   const hasGifts = registries.length > 0 || listRequests.length > 0 || Boolean(event.gift_note);
   const usualGifts = usuallyHasGifts(event.event_type);
-  const canStartPlan = !data.plan && !data.planHidden && !viewOnly && !readOnly;
+  // A co-host who can plan starts one too (canPlan in src/lib/event-host-roles.ts).
+  const canChangePlan = !readOnly && canPlan(role);
+  const canStartPlan = !data.plan && !data.planHidden && canChangePlan;
   // Some events' plans come filled in (src/lib/ready-plans.ts). One that has passed has nothing left to plan.
   const readyPlan =
     !event.cancelled_at && !eventHasPassed(event, today ?? dateIn(event.time_zone, new Date())) ? readyPlanFor(event.event_type) : null;
@@ -149,8 +151,9 @@ export function EventManageView({
   const guestsOnly = joinMode(event) === "ask" || Boolean(event.hide_address);
 
   const content: Record<EventTab, ReactNode> = {
-    // Every host sees the plan. One who can't edit the event, and the support
-    // team, can look through it and change nothing.
+    // Every host sees the plan. One who can't plan, and the support team, can
+    // look through it and change nothing. One who can plan but not edit the
+    // event changes the plan, but can't put its place or scene on the invitation.
     planning: data.plan && (
       <EventPlanning
         event={event}
@@ -160,7 +163,8 @@ export function EventManageView({
         guests={guests}
         signupRows={signupSheet?.rows ?? []}
         hasRegistry={registries.length > 0}
-        canEdit={!viewOnly && !readOnly}
+        canEdit={canChangePlan}
+        canChangeInvitation={!viewOnly && !readOnly}
         canShare={!readOnly}
         today={today}
       />
@@ -326,7 +330,14 @@ export function EventManageView({
         designHref={viewOnly || readOnly ? null : designerHref(editPath, "settings")}
         hosts={
           <ReadOnly on={readOnly}>
-            <EventCoHosts eventId={event.id} hosts={hosts} invites={invites} viewerId={data.viewerId} emailAbout={emailAbout} />
+            <EventCoHosts
+              eventId={event.id}
+              hosts={hosts}
+              invites={invites}
+              viewerId={data.viewerId}
+              emailAbout={emailAbout}
+              onInvitation={accountsOnLine(event.hosts_shown)}
+            />
           </ReadOnly>
         }
       />

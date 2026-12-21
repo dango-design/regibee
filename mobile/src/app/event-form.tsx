@@ -89,7 +89,7 @@ import {
   type ExchangeKind,
 } from "@shared/events";
 import type { EventFormData } from "@shared/events-page-types";
-import { hostedByPeople, hostedByText, linkPaths, readShownHosts, startingShownHosts, type ShownHost } from "@shared/shown-hosts";
+import { hostedByPeople, hostedByText, linkTargets, readShownHosts, startingShownHosts, type ShownHost } from "@shared/shown-hosts";
 import { ADDRESS_AUDIENCES, addressAudience, type AddressAudience } from "@shared/exchange-addresses";
 import {
   ANSWER_TYPES,
@@ -129,7 +129,7 @@ import { InvitationTopPreview } from "@/components/event/invitation-design-field
 import { InvitationDesigner } from "@/components/event/invitation-designer";
 import { InvitationStudio, StudioPlaceholder } from "@/components/event/invitation-studio";
 import { InvitationSectionsField } from "@/components/event/invitation-sections-field";
-import { HostedByField } from "@/components/event/hosted-by-field";
+import { EmailNameField, HostedByField } from "@/components/event/hosted-by-field";
 import { OccasionChoices, OccasionSheet } from "@/components/event/occasion-picker";
 import { PlaceFields, type PlaceValue } from "@/components/event/place-fields";
 import { Icon } from "@/components/icon";
@@ -356,6 +356,8 @@ function EventForm({
   });
   const cleanHosts = readShownHosts(shownHosts) ?? [];
   const hostedBy = hosts ? hostedByText(cleanHosts) : typedHostedBy;
+  // The name emails come from (events.email_name). Empty works it out from the line.
+  const [emailFrom, setEmailFrom] = useState(data.event?.email_name ?? "");
   const [eventDate, setEventDate] = useState(data.event?.event_date ?? "");
   const [startTime, setStartTime] = useState(data.event?.start_time?.slice(0, 5) ?? "");
   const [endTime, setEndTime] = useState(data.event?.end_time?.slice(0, 5) ?? "");
@@ -664,6 +666,7 @@ function EventForm({
     title,
     hostedBy,
     ...(hosts && { hostsShown: JSON.stringify(cleanHosts) }),
+    emailName: emailFrom,
     eventDate,
     startTime,
     endTime,
@@ -1127,7 +1130,7 @@ function EventForm({
             event_type: eventType,
             title,
             hosted_by: hostedBy.trim() || null,
-            hosted_by_people: hosts ? hostedByPeople(cleanHosts, linkPaths(hosts, linkable)) : null,
+            hosted_by_people: hosts ? hostedByPeople(cleanHosts, linkTargets(hosts, linkable)) : null,
             event_date: eventDate || null,
             start_time: startTime || null,
             end_time: endTime || null,
@@ -1837,7 +1840,12 @@ function EventForm({
     />
   );
   const occasionField = <ValueRow label="Occasion" value={typeOption.label} onPress={() => setSheet("occasion")} />;
-  const hostsField = hostedByField(hosts ? "Emails to guests come from these names." : "Emails to guests come from this name.");
+  const hostsField = (
+    <>
+      {hostedByField()}
+      <EmailNameField value={emailFrom} onChange={setEmailFrom} hostedBy={hostedBy} hostsShown={hosts ? cleanHosts : null} />
+    </>
+  );
 
   /** One part on its own. Its title is in the header, so most fields go without a label. */
   const partContent: Record<Exclude<EventFormPart, "invitation">, () => ReactNode> = {

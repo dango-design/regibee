@@ -346,11 +346,18 @@ function GuestListRows({
 }
 
 /**
- * Follow, for another guest with an account the viewer may be shown: the
- * website's GuestFollowButton. Once approved it says so; unfollowing is rare,
+ * Follow, for another guest with an account the viewer may be shown, or
+ * someone on the "Hosted by" line (hosted-by-group.tsx): the website's
+ * GuestFollowButton. Once approved it says so; unfollowing is rare,
  * and the guest's profile still offers it.
  */
-function GuestFollowButton({ name, follow }: { name: string; follow: NonNullable<GuestWishList["follow"]> }) {
+export function GuestFollowButton({
+  name,
+  follow,
+}: {
+  name: string;
+  follow: Pick<NonNullable<GuestWishList["follow"]>, "publicId" | "state" | "followsYou">;
+}) {
   const theme = useTheme();
   const { run } = useRunEventAction();
   const [state, setState] = useState(follow.state);

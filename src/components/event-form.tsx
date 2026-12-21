@@ -78,8 +78,8 @@ import { DesignerSkeleton } from "@/components/page-skeletons";
 import { InvitationPreview, type PreviewPlay } from "@/components/invitation-preview";
 import { InvitationSectionsField } from "@/components/invitation-sections-field";
 import { GiftNoteField } from "@/components/gift-note-field";
-import { HostedByField } from "@/components/hosted-by-field";
-import { hostedByPeople, hostedByText, linkPaths, readShownHosts, startingShownHosts, type LinkablePerson, type ShownHost } from "@/lib/shown-hosts";
+import { EmailNameInput, HostedByField } from "@/components/hosted-by-field";
+import { hostedByPeople, hostedByText, linkTargets, readShownHosts, startingShownHosts, type LinkablePerson, type ShownHost } from "@/lib/shown-hosts";
 import type { EventFormHost } from "@/lib/events-page-types";
 import type { InvitationSignup } from "@/lib/invitation-page-types";
 import { PREVIEW_GUESTS, previewGuestChoice, type PreviewGuest } from "@/lib/invitation-samples";
@@ -110,6 +110,7 @@ type Values = Pick<
   | "title"
   | "hosted_by"
   | "hosts_shown"
+  | "email_name"
   | "event_date"
   | "start_time"
   | "end_time"
@@ -293,6 +294,8 @@ export function EventForm({
   });
   const cleanHosts = readShownHosts(shownHosts) ?? [];
   const hostedBy = hosts ? hostedByText(cleanHosts) : typedHostedBy;
+  // The name emails come from (events.email_name). Empty works it out from the line.
+  const [emailFrom, setEmailFrom] = useState(initial.email_name ?? "");
   const [eventDate, setEventDate] = useState(initial.event_date ?? "");
   const [startTime, setStartTime] = useState(initial.start_time?.slice(0, 5) ?? "");
   const [endTime, setEndTime] = useState(initial.end_time?.slice(0, 5) ?? "");
@@ -568,6 +571,7 @@ export function EventForm({
     data.set("title", title);
     data.set("hostedBy", hostedBy);
     if (hosts) data.set("hostsShown", JSON.stringify(cleanHosts));
+    data.set("emailName", emailFrom);
     data.set("eventDate", eventDate);
     data.set("startTime", startTime);
     data.set("endTime", endTime);
@@ -954,7 +958,7 @@ export function EventForm({
     event_type: eventType,
     title,
     hosted_by: hostedBy.trim() || null,
-    hosted_by_people: hosts ? hostedByPeople(cleanHosts, linkPaths(hosts, linkable)) : null,
+    hosted_by_people: hosts ? hostedByPeople(cleanHosts, linkTargets(hosts, linkable)) : null,
     event_date: eventDate || null,
     start_time: startTime || null,
     end_time: endTime || null,
@@ -1640,7 +1644,8 @@ export function EventForm({
               maxLength={120}
               placeholder={typeOption.titlePlaceholder}
             />
-            {hostedByField(hosts ? "Emails to guests come from these names." : "Emails to guests come from this name.")}
+            {hostedByField()}
+            <EmailNameInput value={emailFrom} onChange={setEmailFrom} hostedBy={hostedBy} hostsShown={hosts ? cleanHosts : null} />
           </Section>
         )}
 

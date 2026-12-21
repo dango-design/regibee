@@ -22,7 +22,16 @@ import { listPreview, type PreviewItem } from "@/lib/event-list-preview";
 import { displayName, profilePath } from "@/lib/profile-link";
 import { profilePhotoUrl } from "@/lib/profile-photos";
 import { revealedThroughAcrossLists, revealMomentFor } from "@/lib/reveal";
-import { hostedByPeople, linkKey, linkPaths, linkedProfiles, readShownHosts, type HostedByPerson, type LinkablePerson } from "@/lib/shown-hosts";
+import {
+  hostedByPeople,
+  linkKey,
+  linkTargets,
+  linkedProfiles,
+  readShownHosts,
+  type HostedByPerson,
+  type LinkablePerson,
+  type LinkedFollow,
+} from "@/lib/shown-hosts";
 import { giveGuestsTheirLinkedLists } from "@/lib/guest-linked-lists";
 import {
   exchangeKind,
@@ -790,6 +799,8 @@ export interface EventHost {
   path: string;
   /** The id in that path. Missing for an account with no profile. */
   publicId?: string;
+  /** Their profile photo (profilePhotoUrl), for the "Hosted by" line. */
+  photoUrl?: string | null;
 }
 
 /** The owner and co-hosts, owner first. */
@@ -805,8 +816,10 @@ export async function getEventHosts(event: Pick<EventDetails, "id" | "owner_id">
     [event.owner_id, "owner"],
     ...coHosts.map((r) => [r.user_id as string, readCoHostRole(r.role)] as [string, EventHostRole]),
   ]);
-  const { data: profiles } = await supabaseAdmin.from("profiles").select("id, public_id, full_name").in("id", ids);
-  const byId = new Map((profiles || []).map((p) => [p.id as string, p as { public_id: string; full_name: string | null }]));
+  const { data: profiles } = await supabaseAdmin.from("profiles").select("id, public_id, full_name, avatar_url").in("id", ids);
+  const byId = new Map(
+    (profiles || []).map((p) => [p.id as string, p as { public_id: string; full_name: string | null; avatar_url: string | null }]),
+  );
   return ids.map((id) => {
     const profile = byId.get(id);
     return {
@@ -816,6 +829,7 @@ export async function getEventHosts(event: Pick<EventDetails, "id" | "owner_id">
       role: roles.get(id) ?? "edit",
       path: profile ? profilePath(profile) : "",
       publicId: profile?.public_id,
+      photoUrl: profile ? profilePhotoUrl(profile) : null,
     };
   });
 }
@@ -867,10 +881,13 @@ export function asLinkable(profile: {
 /**
  * The invitation's "Hosted by" line with links to the profiles of the people
  * on it who have one (src/lib/shown-hosts.ts): accounts that still host the
- * event, and linkableProfiles. Null when nobody links: the invitation shows hosted_by.
+ * event, and linkableProfiles. A name for several people lists them, each
+ * with a Follow for a signed-in viewer (`viewerId`). Null when nobody links:
+ * the invitation shows hosted_by.
  */
 export async function getHostedByPeople(
   event: Pick<EventDetails, "id" | "owner_id" | "hosts_shown">,
+  viewerId: string | null = null,
 ): Promise<HostedByPerson[] | null> {
   const shown = readShownHosts(event.hosts_shown);
   if (!shown?.some((h) => linkKey(h))) return null;
@@ -879,7 +896,55 @@ export async function getHostedByPeople(
     hosts.map((h) => h.userId),
     linkedProfiles(shown),
   );
-  return hostedByPeople(shown, linkPaths(hosts, people));
+  const line = hostedByPeople(shown, linkTargets(hosts, people));
+  const listed = line?.flatMap((name) => name.people ?? []) ?? [];
+  if (!viewerId || listed.length === 0) return line;
+  const follows = await followsByPath(viewerId, listed.map((person) => person.href));
+  return line!.map((name) =>
+    name.people
+      ? {
+          ...name,
+          people: name.people.map((person) => {
+            const follow = follows.get(person.href);
+            return follow ? { ...person, follow } : person;
+          }),
+        }
+      : name,
+  );
+}
+
+/**
+ * The viewer's Follow for each of these profiles, by path. The viewer's own
+ * profile, and anyone either of them blocked, has none. The host chose to
+ * link these people on the invitation, so their search settings don't hide
+ * them, unlike guests on the guest list (src/lib/guest-follow-rules.ts).
+ */
+async function followsByPath(viewerId: string, paths: string[]): Promise<Map<string, LinkedFollow>> {
+  // A path ends with the public id, after the name: /u/jane-doe-k7m2p9qx4t, or /u/k7m2p9qx4t.
+  const publicIds = [...new Set(paths.map((path) => path.split("/").pop()!.split("-").pop()!))];
+  const { data: rows } = await supabaseAdmin.from("profiles").select("id, public_id, full_name").in("public_id", publicIds);
+  const profiles = ((rows || []) as { id: string; public_id: string; full_name: string | null }[]).filter((p) => p.id !== viewerId);
+  if (profiles.length === 0) return new Map();
+  const ids = profiles.map((p) => p.id);
+  const [{ data: following }, { data: followers }, { data: blocks }] = await Promise.all([
+    supabaseAdmin.from("follows").select("followee_id, status").eq("follower_id", viewerId).in("followee_id", ids),
+    supabaseAdmin.from("follows").select("follower_id").eq("followee_id", viewerId).eq("status", "approved").in("follower_id", ids),
+    supabaseAdmin
+      .from("user_blocks")
+      .select("blocker_id, blocked_id")
+      .or(`blocker_id.eq.${viewerId},blocked_id.eq.${viewerId}`),
+  ]);
+  const status = new Map((following || []).map((f) => [f.followee_id as string, f.status as "pending" | "approved"]));
+  const followsYou = new Set((followers || []).map((f) => f.follower_id as string));
+  const blocked = new Set((blocks || []).flatMap((b) => [b.blocker_id as string, b.blocked_id as string]));
+  return new Map(
+    profiles
+      .filter((p) => !blocked.has(p.id))
+      .map((p) => [
+        profilePath(p),
+        { publicId: p.public_id, state: status.get(p.id) ?? "none", followsYou: followsYou.has(p.id) },
+      ]),
+  );
 }
 
 export interface HostInvite {

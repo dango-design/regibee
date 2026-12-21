@@ -278,6 +278,8 @@ export interface EventFormHost {
   path: string;
   /** The id in that path. Missing from older servers. */
   publicId?: string;
+  /** Their profile photo, for the list of profiles a name can link to. Missing from older servers. */
+  photoUrl?: string | null;
 }
 
 export interface EventFormData {

@@ -198,7 +198,7 @@ function PlaceCard({
               <Check aria-hidden="true" className="size-4" />
               {isOnInvitation(venue, eventPlace) ? "Picked, and on the invitation" : "Picked"}
             </p>
-            {!isOnInvitation(venue, eventPlace) && (
+            {!isOnInvitation(venue, eventPlace) && putPlaceOnInvitation && (
               <>
                 <p className="text-sm text-tertiary">
                   {eventPlace.name ? `The invitation says ${eventPlace.name}.` : "The invitation has no place yet."}

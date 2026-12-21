@@ -10,6 +10,7 @@ import {
   canLeave,
   canManageGuests,
   canManageHost,
+  canPlan,
   changeableGuestIds,
   coHostRoleLabel,
   handOffWarning,
@@ -25,7 +26,7 @@ import {
   type CoHostRole,
 } from "./event-host-roles.ts";
 
-const ROLES: CoHostRole[] = ["view", "add_guests", "manage_guests", "edit"];
+const ROLES: CoHostRole[] = ["view", "plan", "add_guests", "manage_guests", "edit"];
 
 test("a stored role reads as itself, and a missing one as edit", () => {
   for (const role of ROLES) assert.equal(readCoHostRole(role), role);
@@ -49,30 +50,38 @@ test("the co-host roles, from the one that does the least", () => {
 });
 
 test("labels", () => {
-  assert.deepEqual(ROLES.map(coHostRoleLabel), ["Can view", "Can add guests", "Can manage guests", "Can edit"]);
+  assert.deepEqual(ROLES.map(coHostRoleLabel), ["Can view", "Can plan", "Can add guests", "Can manage guests", "Can edit"]);
 });
 
 test("each role can do what the one before it can", () => {
-  const can = (role: Parameters<typeof canEditEvent>[0]) => [canAddGuests(role), canManageGuests(role), canEditEvent(role)];
-  assert.deepEqual(can("owner"), [true, true, true]);
-  assert.deepEqual(can("edit"), [true, true, true]);
-  assert.deepEqual(can("manage_guests"), [true, true, false]);
-  assert.deepEqual(can("add_guests"), [true, false, false]);
-  assert.deepEqual(can("view"), [false, false, false]);
-  assert.deepEqual(can(null), [false, false, false]);
-  assert.deepEqual(can(undefined), [false, false, false]);
+  const can = (role: Parameters<typeof canEditEvent>[0]) => [
+    canPlan(role),
+    canAddGuests(role),
+    canManageGuests(role),
+    canEditEvent(role),
+  ];
+  assert.deepEqual(can("owner"), [true, true, true, true]);
+  assert.deepEqual(can("edit"), [true, true, true, true]);
+  assert.deepEqual(can("manage_guests"), [true, true, true, false]);
+  assert.deepEqual(can("add_guests"), [true, true, false, false]);
+  assert.deepEqual(can("plan"), [true, false, false, false]);
+  assert.deepEqual(can("view"), [false, false, false, false]);
+  assert.deepEqual(can(null), [false, false, false, false]);
+  assert.deepEqual(can(undefined), [false, false, false, false]);
   // A role from a newer server.
-  assert.deepEqual(can("something_newer" as CoHostRole), [false, false, false]);
+  assert.deepEqual(can("something_newer" as CoHostRole), [false, false, false, false]);
 });
 
 test("an invitation lifts a co-host from a weaker role only", () => {
   assert.deepEqual(weakerRoles("view"), []);
-  assert.deepEqual(weakerRoles("add_guests"), ["view"]);
-  assert.deepEqual(weakerRoles("edit"), ["view", "add_guests", "manage_guests"]);
+  assert.deepEqual(weakerRoles("plan"), ["view"]);
+  assert.deepEqual(weakerRoles("add_guests"), ["view", "plan"]);
+  assert.deepEqual(weakerRoles("edit"), ["view", "plan", "add_guests", "manage_guests"]);
 });
 
 test("a co-host's menu offers every role but theirs", () => {
-  assert.deepEqual(roleChanges("add_guests", "Vera").map((c) => c.role), ["edit", "manage_guests", "view"]);
+  assert.deepEqual(roleChanges("add_guests", "Vera").map((c) => c.role), ["edit", "manage_guests", "plan", "view"]);
+  assert.deepEqual(roleChanges("plan", "Vera").map((c) => c.role), ["edit", "manage_guests", "add_guests", "view"]);
   assert.equal(roleChanges("edit", "Vera").at(-1)?.done, "Vera can only view now");
 });
 
@@ -108,11 +117,11 @@ test("each limited role says what it can't do", () => {
   assert.equal(roleNotice("edit"), null);
   assert.equal(roleNotice("owner"), null);
   assert.equal(roleInviteNote("edit"), null);
-  for (const role of ["view", "add_guests", "manage_guests"] as const) {
+  for (const role of ["view", "plan", "add_guests", "manage_guests"] as const) {
     assert.ok(roleNotice(role));
     assert.ok(roleInviteNote(role));
   }
-  assert.equal(new Set(ROLES.slice(0, 3).map(roleError)).size, 3);
+  assert.equal(new Set(ROLES.slice(0, 4).map(roleError)).size, 4);
 });
 
 test("only the owner is the owner", () => {
@@ -220,12 +229,14 @@ test("messages and comments take managing the guests, and sign-ups take editing"
   assert.match(comments, /getEventForGuestManager\(/);
 });
 
-test("changing the plan takes editing", () => {
+test("changing the plan takes planning, and changing the invitation from it takes editing", () => {
   const planning = actionSource("event-planning");
-  assert.equal((planning.match(/getEventForManager\(/g) ?? []).length, (planning.match(/!found\.canEdit/g) ?? []).length);
+  assert.equal((planning.match(/getEventForManager\(/g) ?? []).length, (planning.match(/!canPlan\(found\.role\)/g) ?? []).length);
   // Every action there goes through that one check.
   const actions = planning.split(/^export async function /m).slice(1);
   assert.equal(actions.length, 3);
-  for (const action of actions) assert.match(action, /await requireHost\(eventId\)/);
+  for (const action of actions) assert.match(action, /await requireHost\(eventId(, "edit")?\)/);
+  const scene = actions.find((action) => action.startsWith("putSceneOnInvitation"));
+  assert.match(scene ?? "", /await requireHost\(eventId, "edit"\)/);
 });
 

@@ -249,14 +249,14 @@ export function PlanTheme() {
               <Check aria-hidden="true" className="size-4" />
               On the invitation
             </p>
-          ) : (
+          ) : applyScene ? (
             <>
               <Button variant="outline" className="self-start" onClick={() => applyScene(scene.id)}>
                 Use on the invitation
               </Button>
               <p className="text-xs text-tertiary">Guests see it right away.</p>
             </>
-          )}
+          ) : null}
         </Card>
       )}
     </section>
