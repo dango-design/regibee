@@ -1,0 +1,373 @@
+// What every part of the app's Planning tab shares: the plan and how to change
+// it, the people it can name, and the ready-made plan. The website's panel
+// does the same (src/components/event-planning-panel.tsx), and the rules are
+// in "Planning an event" (.claude/rules/event-planning.md).
+//
+// A change shows at once and is saved a moment later. The tab works out which
+// rows and fields differ from what the server has (planChanges) and sends only
+// those, through the website's own action (eventPlanning.saveEventPlan). After
+// a save, the event's page loads again and its plan replaces the one on
+// screen, unless the host made another change in the meantime.
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Alert, AppState } from "react-native";
+
+import { eventDesign } from "@shared/event-design";
+import { canPlan, pageRole } from "@shared/event-host-roles";
+import {
+  guestKey,
+  headcount,
+  hostKey,
+  isEmptyPlan,
+  planChanges,
+  planOnDay,
+  planPeople,
+  shortName,
+  tidyMap,
+  type EventPlan,
+  type Headcount,
+  type PersonKey,
+  type PlanChange,
+  type PlanSignupRow,
+  type Supply,
+  type Todo,
+} from "@shared/event-planning";
+import type { EventPageData } from "@shared/events-page-types";
+import { isDoneAlready, withReadyPlan, type ReadyChoices, type ReadyPlanKind } from "@shared/ready-plan";
+import { planFromStarter, readyPlanFor, readyPlanSetup } from "@shared/ready-plans";
+import { missedEmailsNotice, removalNotice } from "@shared/signups";
+
+import { showToast } from "@/components/toast";
+import { errorMessage } from "@/lib/data";
+import { useRunEventAction } from "@/lib/events-data";
+
+/** The parts of the tab, in the row at the top. "setup" is the ready-made plan's choices. */
+export type PlanSection = "setup" | "summary" | "todos" | "supplies" | "activities" | "schedule" | "costs";
+
+/** Whose things the lists show: everyone's, one person's, or what nobody has. */
+export type ListFilter = "all" | "open" | `who:${string}`;
+
+export interface ReadyPlanContext {
+  kind: ReadyPlanKind;
+  /** What the plan was made from, or null when it wasn't. */
+  choices: ReadyChoices | null;
+  /** What to start with: the choices it has, or the usual ones for this event. */
+  start: ReadyChoices;
+  /** Puts the plan for these choices on the event. */
+  use: (choices: ReadyChoices) => void;
+  /** Whether the event has what a to-do asks for already, like a date. */
+  isDone: (todo: Pick<Todo, "key">) => boolean;
+}
+
+export interface PlanContextValue {
+  /** The plan with its dates and times worked out from the party's (planOnDay). */
+  plan: EventPlan;
+  /** The plan as the server has it, with nothing worked out. */
+  stored: EventPlan;
+  /** Changes the plan. It's saved a moment later. Does nothing for a host who can't edit. */
+  update: (change: (plan: EventPlan) => EventPlan) => void;
+  eventId: string;
+  hosts: PersonKey[];
+  me: PersonKey;
+  canEdit: boolean;
+  guests: { key: PersonKey; name: string }[];
+  /** A person's full name, or what was typed. */
+  nameOf: (key: PersonKey) => string;
+  /** The same, with "Me" for the viewer. */
+  label: (key: PersonKey) => string;
+  count: Headcount;
+  /** YYYY-MM-DD, on the phone. */
+  today: string;
+  eventDate: string | null;
+  /** HH:MM. */
+  startTime: string | null;
+  endTime: string | null;
+  signupRows: PlanSignupRow[];
+  filter: ListFilter;
+  setFilter: (filter: ListFilter) => void;
+  /** Asks before removing something. */
+  askRemove: (ask: { title: string; description: string; confirmLabel?: string; onConfirm: () => void }) => void;
+  ready: ReadyPlanContext | null;
+  /** "Saving…", "Saved", "Not saved" or nothing. */
+  status: "idle" | "saving" | "saved" | "failed";
+  /** The open part of the tab. */
+  section: PlanSection;
+  /** The row a link opened on it, like a supply's to-do. */
+  opened: string | null;
+  /** Opens another part of the tab, and a row on it when given. */
+  go: (section: PlanSection, rowId?: string) => void;
+}
+
+const PlanContext = createContext<PlanContextValue | null>(null);
+
+export function usePlan(): PlanContextValue {
+  const value = useContext(PlanContext);
+  if (!value) throw new Error("usePlan needs the Planning tab around it");
+  return value;
+}
+
+/** How long the tab waits after the last change before it saves, so typing a price is one save. */
+const SAVE_AFTER_MS = 700;
+
+/** An id for a new row. The app makes it, so a new to-do can name a new supply before either is saved. */
+export function newId(): string {
+  if (typeof globalThis.crypto?.randomUUID === "function") return globalThis.crypto.randomUUID();
+  const hex = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16));
+  hex[12] = "4";
+  hex[16] = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
+  const s = hex.join("");
+  return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20)}`;
+}
+
+/** Today's date on the phone, YYYY-MM-DD. */
+const localToday = () => new Date().toLocaleDateString("en-CA");
+
+/** The plan with a tick on each to-do the event has done already, like sending the invitations. */
+function withDone(plan: EventPlan, isDone: ReadyPlanContext["isDone"]): EventPlan {
+  return { ...plan, todos: plan.todos.map((t) => (t.status !== "done" && isDone(t) ? { ...t, status: "done" } : t)) };
+}
+
+export function PlanProvider({ data, children }: { data: EventPageData; children: ReactNode }) {
+  const page = data.plan!;
+  const fromServer = page.plan;
+  const { event } = data;
+  const { run } = useRunEventAction();
+  // A co-host who can plan changes the plan, not only one who can edit the event.
+  const canEdit = canPlan(pageRole(data)) && !event.cancelled_at;
+  const [stored, setStored] = useState(fromServer);
+  const [filter, setFilter] = useState<ListFilter>("all");
+  const [status, setStatus] = useState<PlanContextValue["status"]>("idle");
+  const [{ section, opened }, setPlace] = useState<{ section: PlanSection; opened: string | null }>({ section: "summary", opened: null });
+  const go = useCallback((next: PlanSection, rowId?: string) => {
+    setPlace({ section: next, opened: rowId ?? null });
+    // A filter that would hide the row goes back to everyone.
+    if (rowId) setFilter("all");
+  }, []);
+  const [today, setToday] = useState(localToday);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") setToday(localToday());
+    });
+    return () => sub.remove();
+  }, []);
+
+  // ── Saving ──
+  // `shown` is the plan on screen, `saved` what the server is known to have,
+  // and `latest` the newest one the page loaded.
+  const shown = useRef(fromServer);
+  const saved = useRef(fromServer);
+  const latest = useRef(fromServer);
+  const adopted = useRef(fromServer);
+  const saving = useRef(false);
+  const failed = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const eventId = event.id;
+
+  /** Shows the page's newest plan, unless the host has changes it doesn't hold yet. */
+  const adopt = useCallback(() => {
+    if (latest.current === adopted.current || saving.current) return;
+    if (!failed.current && planChanges(saved.current, shown.current).length > 0) return;
+    failed.current = false;
+    adopted.current = latest.current;
+    saved.current = latest.current;
+    shown.current = latest.current;
+    setStored(latest.current);
+  }, []);
+
+  useEffect(() => {
+    latest.current = fromServer;
+    adopt();
+  }, [fromServer, adopt]);
+
+  const flush = useCallback(async () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      // A change made while one is being saved goes in the next round.
+      for (;;) {
+        const target = shown.current;
+        const changes: PlanChange[] = planChanges(saved.current, target);
+        if (changes.length === 0) break;
+        setStatus("saving");
+        const result = await run<{ missed?: number } | undefined>("eventPlanning.saveEventPlan", eventId, changes);
+        saved.current = target;
+        const missed = missedEmailsNotice(result?.missed);
+        if (missed) Alert.alert("Email not sent", missed);
+        if (shown.current === target) {
+          setStatus("saved");
+          break;
+        }
+      }
+    } catch (e) {
+      // What the server holds is unknown now, so show what the page loads next.
+      failed.current = true;
+      setStatus("failed");
+      showToast({ message: "Not saved", detail: errorMessage(e), icon: "error" });
+    } finally {
+      saving.current = false;
+    }
+    adopt();
+  }, [adopt, eventId, run]);
+
+  const update = useCallback(
+    (change: (plan: EventPlan) => EventPlan) => {
+      if (!canEdit) return;
+      // What's on the map goes with its supply and its time.
+      const next = tidyMap(change(shown.current));
+      shown.current = next;
+      setStored(next);
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => void flush(), SAVE_AFTER_MS);
+    },
+    [canEdit, flush],
+  );
+
+  // A change made just before leaving the screen or the app is still sent.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active" && timer.current) void flush();
+    });
+    return () => {
+      sub.remove();
+      if (timer.current) void flush();
+    };
+  }, [flush]);
+
+  // ── The ready-made plan ──
+  const hasRegistry = data.registries.length > 0;
+  const readySetup = useMemo(() => readyPlanSetup(event, data.guests, hasRegistry), [event, data.guests, hasRegistry]);
+  const kind = readySetup ? readyPlanFor(readySetup.eventType) : null;
+  const count = useMemo(() => headcount(data.guests), [data.guests]);
+  const choices = useMemo(() => kind?.read(stored.starter) ?? null, [kind, stored.starter]);
+  const sceneInUse = eventDesign(event.design).scene || null;
+  const facts = readySetup?.facts ?? null;
+  const isDone = useMemo(() => (facts ? (todo: Pick<Todo, "key">) => isDoneAlready(todo.key, facts) : null), [facts]);
+  const ready: ReadyPlanContext | null = useMemo(() => {
+    if (!kind || !readySetup || !isDone) return null;
+    const { minutes, title } = readySetup;
+    return {
+      kind,
+      choices,
+      start: choices ?? kind.start({ expected: count.coming + count.waiting, count, minutes, scene: sceneInUse, title }),
+      use: (next) =>
+        update((p) => withReadyPlan(p, kind.plan(next), planFromStarter(p.starter), { newId, today, starter: kind.store(next) })),
+      isDone,
+    };
+  }, [kind, readySetup, isDone, choices, count, sceneInUse, today, update]);
+
+  const eventDate = event.event_date;
+  const startTime = event.start_time ? event.start_time.slice(0, 5) : null;
+  const endTime = event.end_time ? event.end_time.slice(0, 5) : null;
+  // What the tab shows: dates and times from the party's own, and to-dos the event has done already.
+  const plan = useMemo(() => {
+    const onDay = planOnDay(stored, eventDate, startTime);
+    return isDone ? withDone(onDay, isDone) : onDay;
+  }, [stored, eventDate, startTime, isDone]);
+
+  const value = useMemo<PlanContextValue>(() => {
+    const people = page.people;
+    const me = hostKey(data.viewerId);
+    const nameOf = (key: PersonKey) => people[key] ?? (/^(host|guest):/.test(key) ? "Someone" : key);
+    return {
+      plan,
+      stored,
+      update,
+      eventId,
+      hosts: data.hosts.map((host) => hostKey(host.userId)),
+      me,
+      canEdit,
+      guests: data.guests.map((guest) => ({ key: guestKey(guest.id), name: people[guestKey(guest.id)] ?? guest.name })),
+      nameOf,
+      label: (key) => (key === me ? "Me" : nameOf(key)),
+      count,
+      today,
+      eventDate,
+      startTime,
+      endTime,
+      signupRows: (data.signupSheet?.rows ?? []).map((row) => ({
+        id: row.id,
+        label: row.label,
+        needed: row.needed,
+        names: row.claims.map((claim) => claim.name),
+        removal: removalNotice(row.claims),
+      })),
+      filter,
+      setFilter,
+      askRemove: ({ title, description, confirmLabel = "Remove", onConfirm }) =>
+        Alert.alert(title, description, [
+          { text: "Keep it", style: "cancel" },
+          { text: confirmLabel, style: "destructive", onPress: onConfirm },
+        ]),
+      ready,
+      status,
+      section,
+      opened,
+      go,
+    };
+  }, [section, opened, go, plan, stored, update, eventId, data.viewerId, data.hosts, data.guests, data.signupSheet, page.people, canEdit, count, today, eventDate, startTime, endTime, filter, ready, status]);
+
+  return <PlanContext.Provider value={value}>{children}</PlanContext.Provider>;
+}
+
+/** The plan has nothing on it yet and the event has a ready-made one, so the tab offers it first. */
+export function useStarting(): boolean {
+  const { ready, stored } = usePlan();
+  return ready !== null && isEmptyPlan(stored);
+}
+
+// ── Who has what ─────────────────────────────────────────────
+
+/** The person a filter is for, or null. */
+export const filterPerson = (filter: ListFilter): PersonKey | null => (filter.startsWith("who:") ? filter.slice("who:".length) : null);
+
+/** Whether the filter shows something, from who has it and whether it still needs someone. */
+export function shownBy(filter: ListFilter, who: PersonKey[], needsSomeone: boolean): boolean {
+  const person = filterPerson(filter);
+  return person ? who.includes(person) : filter === "open" ? needsSomeone : true;
+}
+
+/** What a list says when the filter leaves nothing in it. `none` is for a list with nothing at all. */
+export function useEmptyText(none: string): string {
+  const { filter, me, label } = usePlan();
+  const person = filterPerson(filter);
+  if (person) return person === me ? "Nothing here is yours." : `Nothing here is for ${shortName(person, label(person))}.`;
+  return filter === "open" ? "Everything has someone." : none;
+}
+
+/** Everyone the filter can pick: the viewer, the hosts and anyone named on the plan. */
+export function useFilterPeople(): PersonKey[] {
+  const { plan, hosts, me, filter } = usePlan();
+  const chosen = filterPerson(filter);
+  return [...new Set([me, ...hosts, ...planPeople(plan), ...(chosen ? [chosen] : [])])];
+}
+
+// ── The sign-up sheet ────────────────────────────────────────
+
+/** The sign-up sheet's row for something guests were asked for. */
+export function signupFor(item: Pick<Supply | Todo, "askGuests" | "signupItemId">, rows: PlanSignupRow[]) {
+  return item.askGuests && item.signupItemId ? rows.find((row) => row.id === item.signupItemId) : undefined;
+}
+
+/** What removing something says about its row on the sign-up sheet, or "". */
+export function signupGoes(row: PlanSignupRow | undefined, asked: boolean): string {
+  if (row && row.names.length > 0) {
+    return `It comes off the sign-up sheet too. ${row.names.join(", ")} signed up for it. ${row.removal ?? "They'll get an email."}`;
+  }
+  return asked ? "It comes off the sign-up sheet too." : "";
+}
+
+/** Stops asking guests for something, asking first when someone signed up for it. */
+export function useStopAsking() {
+  const { askRemove } = usePlan();
+  return (label: string, signup: PlanSignupRow | undefined, apply: () => void) => {
+    if (!signup || signup.names.length === 0) return apply();
+    askRemove({
+      title: `Stop asking guests for "${label}"?`,
+      description: signupGoes(signup, true),
+      confirmLabel: "Stop asking",
+      onConfirm: apply,
+    });
+  };
+}
