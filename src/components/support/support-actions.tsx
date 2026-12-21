@@ -146,8 +146,11 @@ export function ReportHandledButton({
       <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
         {handled ? "Reopen" : "Mark handled"}
       </Button>
+      {/* A key for each, so a refresh that turns one into the other while it
+          closes doesn't show the other's words as it fades out. */}
       {handled ? (
         <NoteDialog
+          key="reopen"
           open={open}
           onOpenChange={setOpen}
           title="Reopen this report?"
@@ -160,6 +163,7 @@ export function ReportHandledButton({
         />
       ) : (
         <NoteDialog
+          key="handle"
           open={open}
           onOpenChange={setOpen}
           title="Mark this report handled?"
@@ -202,8 +206,11 @@ export function SuspendButton({
       >
         {suspended ? "Lift suspension" : "Suspend account"}
       </Button>
+      {/* A key for each, as above: after Suspend, the page's refresh can come
+          while the dialog still fades out. */}
       {suspended ? (
         <NoteDialog
+          key="lift"
           open={open}
           onOpenChange={setOpen}
           title="Lift this suspension?"
@@ -216,6 +223,7 @@ export function SuspendButton({
         />
       ) : (
         <NoteDialog
+          key="suspend"
           open={open}
           onOpenChange={setOpen}
           title="Suspend this account?"

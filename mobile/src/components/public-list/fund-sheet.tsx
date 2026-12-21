@@ -10,7 +10,7 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { NO_CONFIRMATION_EMAIL } from "@shared/account-levels";
-import { giftSightText } from "@shared/gift-sight";
+import { giftSightText, messageSightText } from "@shared/gift-sight";
 import { fundPayAmount, paymentNote } from "@shared/payment-links";
 import type { PublicListFund, PublicListPageData } from "@shared/public-list-page-types";
 
@@ -47,6 +47,8 @@ export function FundSheet({
   // gave the host. Anyone else starts with their account's.
   const prefill = page.guestPrefill;
   const sight = page.giftSight ? giftSightText(page.parentName, page.giftSight, { paid: true }) : null;
+  // When the owner reads the message, if not with the gift.
+  const messageHint = (page.giftSight ? messageSightText(page.parentName, page.giftSight) : null) ?? undefined;
   const [name, setName] = useState(prefill?.name ?? "");
   const [email, setEmail] = useState(prefill?.email || session?.user.email || "");
   const [amountText, setAmountText] = useState("");
@@ -184,7 +186,7 @@ export function FundSheet({
         autoCapitalize="none"
         returnKeyType="next"
       />
-      <Field label="Message (optional)" value={message} onChangeText={setMessage} placeholder="Congratulations!" multiline />
+      <Field label="Message (optional)" value={message} onChangeText={setMessage} placeholder="Congratulations!" multiline hint={messageHint} />
       <ErrorLine error={error} />
       <Button title="Contribute" loading={contribute.isPending} onPress={submit} />
       <Button title="Cancel" variant="ghost" size="medium" disabled={contribute.isPending} onPress={onClose} />
