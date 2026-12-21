@@ -17,7 +17,8 @@ import {
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { requireAccount } from "@/lib/require-account";
 import { noEmailsMessage, reserveEmails, settleEmails, takenAllowance, visitorEmailAllowance } from "@/lib/email-budget";
-import { generateRegistrySlug, insertRegistry } from "@/lib/registry-create";
+import { accountName, generateRegistrySlug, insertRegistry } from "@/lib/registry-create";
+import { namesItsOwner, ownersListName } from "@/lib/registry-copy";
 import { canKeepOldLinks, renameListLink, updateWishlistLinks } from "@/lib/list-links";
 import { HEADER_SETTING, headerChoice, mergeHeaderChoice, parseHeaderChoice } from "@/lib/list-headers";
 import { DESIGN_SETTING, designWithHeader, headerFromDesign, listDesign, readListDesign, storeListDesign } from "@/lib/list-design";
@@ -354,6 +355,23 @@ export async function createRegistry(formData: FormData) {
   redirect(`/dashboard/registry/${registry.id}`, RedirectType.replace);
 }
 
+/**
+ * The name to save for who a list is for. Left empty on a wishlist the owner
+ * keeps for themselves, it goes back to the owner's first name (namesItsOwner,
+ * ownersListName).
+ */
+async function honoreeToSave(registryId: string, typed: string): Promise<string | null> {
+  const names = typed.trim();
+  if (names) return names;
+  const { data: registry } = await supabaseAdmin
+    .from("registries")
+    .select("owner_id, registry_type, event_type, settings")
+    .eq("id", registryId)
+    .maybeSingle();
+  if (!registry || !namesItsOwner(registry)) return null;
+  return ownersListName(await accountName(supabaseAdmin, registry.owner_id as string));
+}
+
 /** A list's saved title and description, to let them through when they haven't changed. */
 async function savedListWords(registryId: string): Promise<(string | null)[]> {
   const { data } = await supabaseAdmin.from("registries").select("title, description").eq("id", registryId).maybeSingle();
@@ -372,7 +390,7 @@ export async function updateRegistry(registryId: string, formData: FormData) {
     (formData.get("honoreeNames") as string | null) ??
     (formData.get("parentNames") as string | null) ??
     "";
-  const honoreeNames = honoreeNamesRaw.trim();
+  const honoreeNames = await honoreeToSave(registryId, honoreeNamesRaw);
   const eventDate = formData.get("eventDate") as string;
   const description = formData.get("description") as string;
   const visibility = parseListVisibility(formData.get("visibility"));
@@ -414,7 +432,7 @@ export async function updateRegistry(registryId: string, formData: FormData) {
 
 /**
  * Saves a list's details from its Settings page, on the website and in the
- * phone app: the title, the honoree, the welcome message and the date. Only
+ * phone app: the title, who it's for, the welcome message and the date. Only
  * the fields sent change, so the date can save on its own when it's picked
  * while the text fields keep their own Save. Who can open the list is saved
  * apart, by updateListSharing. Any manager can change these. A new title
@@ -424,7 +442,7 @@ export async function updateRegistry(registryId: string, formData: FormData) {
 export async function updateListDetails(
   registryId: string,
   changes: { title?: string; honoreeNames?: string; description?: string; eventDate?: string | null },
-): Promise<{ error: string } | { error: null; slug?: string }> {
+): Promise<{ error: string } | { error: null; slug?: string; honorees?: string | null }> {
   const { user, error: authError } = await requireManager(registryId);
   if (authError || !user) return { error: authError || "Not authenticated" };
 
@@ -435,7 +453,7 @@ export async function updateListDetails(
     columns.title = title;
   }
   if (typeof changes.honoreeNames === "string") {
-    const names = changes.honoreeNames.trim() || null;
+    const names = await honoreeToSave(registryId, changes.honoreeNames);
     columns.honoree_names = names;
     columns.parent_names = names;
   }
@@ -461,7 +479,12 @@ export async function updateListDetails(
 
   revalidatePath(`/dashboard/registry/${registryId}`, "layout");
   revalidatePath("/dashboard");
-  return { error: null, ...(slug ? { slug } : {}) };
+  return {
+    error: null,
+    ...(slug ? { slug } : {}),
+    // The name as saved: a cleared one may have gone back to the owner's.
+    ...("honoree_names" in columns ? { honorees: columns.honoree_names } : {}),
+  };
 }
 
 /**
@@ -2535,19 +2558,18 @@ export async function inviteManagerByEmail(registryId: string, email: string) {
     return { error: error.message };
   }
 
-  // Get registry info for the email
-  const { data: registry } = await supabaseAdmin
-    .from("registries")
-    .select("title, parent_names, honoree_names")
-    .eq("id", registryId)
-    .single();
+  // The email names the person who sent it, from their account, not who the
+  // list is for: a list kept for a child would say the child invited them.
+  const [{ data: registry }, inviterName] = await Promise.all([
+    supabaseAdmin.from("registries").select("title").eq("id", registryId).single(),
+    accountName(supabaseAdmin, user.id),
+  ]);
 
   after(async () => {
     try {
       await sendManagerInvite({
         toEmail: email.toLowerCase().trim(),
-        inviterName:
-          registry?.honoree_names || registry?.parent_names || "Someone",
+        inviterName: inviterName || "Someone",
         registryTitle: registry?.title || "a registry",
         token,
       });

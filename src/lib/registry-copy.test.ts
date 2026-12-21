@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copyFor, giftProfileNameFor, honoreeDisplayName, LIST_OWNER, midSentence } from "./registry-copy.ts";
+import { copyFor, giftProfileNameFor, honoreeDisplayName, LIST_OWNER, meansSelf, midSentence, namesItsOwner, ownersListName } from "./registry-copy.ts";
 
 test("every kind of list says the same thing about an item its owner bought", () => {
   assert.equal(
@@ -50,4 +50,37 @@ test("a gift profile on a list for someone else never goes under the owner's nam
 test("midSentence lowercases only the fallback", () => {
   assert.equal(midSentence(LIST_OWNER), "the list's owner");
   assert.equal(midSentence("Alex"), "Alex");
+});
+
+test("a wishlist's field asks who it's for", () => {
+  assert.equal(copyFor({ registryType: "personal" }).honoreeLabel, "Who it's for");
+  assert.equal(copyFor({ registryType: "personal", eventType: "birthday" }).honoreeLabel, "Who it's for");
+  assert.equal(copyFor({ registryType: "personal", eventType: "wedding" }).honoreeLabel, "Couple");
+  assert.equal(copyFor({ registryType: "baby" }).honoreeLabel, "Parent names");
+});
+
+test("only a wishlist the owner keeps for themselves starts with the owner's name", () => {
+  assert.equal(namesItsOwner({ registry_type: "personal", event_type: null, settings: null }), true);
+  assert.equal(namesItsOwner({ registry_type: "personal", event_type: "christmas", settings: { for_child: false } }), true);
+  assert.equal(namesItsOwner({ registry_type: "personal", event_type: "wedding" }), false);
+  assert.equal(namesItsOwner({ registry_type: "baby" }), false);
+  assert.equal(namesItsOwner({ registry_type: "personal", settings: { for_child: true } }), false);
+  assert.equal(namesItsOwner(null), false);
+});
+
+test("meansSelf catches words for the person typing, not names", () => {
+  for (const typed of ["me", "Me!", " ME ", "myself", "Just me", "my wishlist", "I", "Me, myself & I"]) {
+    assert.equal(meansSelf(typed), true, typed);
+  }
+  for (const typed of ["", "Mei", "Melanie", "Alex & me", "Maya", "Jamie"]) {
+    assert.equal(meansSelf(typed), false, typed);
+  }
+});
+
+test("a wishlist starts with the first word of the owner's account name", () => {
+  assert.equal(ownersListName("Maya Lin"), "Maya");
+  assert.equal(ownersListName("  Maya   Rose Lin "), "Maya");
+  assert.equal(ownersListName("Maya"), "Maya");
+  assert.equal(ownersListName("   "), null);
+  assert.equal(ownersListName(null), null);
 });

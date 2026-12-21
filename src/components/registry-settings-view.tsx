@@ -63,7 +63,8 @@ import {
 import { ShareLinkField } from "@/components/share-link-field";
 import { StoreRegistriesCard } from "@/components/store-registries-card";
 import { parseRetailerRegistries } from "@/lib/retailers";
-import { copyFor } from "@/lib/registry-copy";
+import { copyFor, namesItsOwner, ownersListName } from "@/lib/registry-copy";
+import { WhoItsForRow } from "@/components/who-its-for-row";
 import { managerInviteHtml, managerInviteSubject } from "@/lib/email-templates";
 import { listNounFor } from "@/lib/occasions";
 import { PreviewEmailButton } from "@/components/email-pane";
@@ -108,12 +109,11 @@ function formatListDate(date: string): string {
   });
 }
 
-type DetailsText = { title: string; honorees: string; description: string };
+type DetailsText = { title: string; description: string };
 
 function detailsText(registry: RegistrySettingsRegistry): DetailsText {
   return {
     title: registry.title,
-    honorees: registry.honoree_names || registry.parent_names || "",
     description: registry.description || "",
   };
 }
@@ -135,8 +135,9 @@ export function RegistrySettingsView({
   // again. Guests (anonymous sessions) have no profile page to list a registry on.
   const { categories, managers, invites, eventTitles, hasProfile } = data;
   const isOwner = registry.owner_id === data.currentUserId;
-  // Who the email inviting a manager says it's from (inviteManagerByEmail).
-  const inviterName = registry.honoree_names || registry.parent_names || "Someone";
+  // Who the email inviting a manager says it's from: the person sending it
+  // (inviteManagerByEmail).
+  const inviterName = data.viewerName || "Someone";
 
   // Details: the text fields as typed, and as last saved.
   const [details, setDetails] = useState<DetailsText>(() => detailsText(data.registry));
@@ -196,7 +197,6 @@ export function RegistrySettingsView({
   const savedDetails = detailsText(registry);
   const detailsChanged =
     details.title !== savedDetails.title ||
-    details.honorees !== savedDetails.honorees ||
     details.description !== savedDetails.description;
   const savedPayments = registry.settings?.payment_methods;
   const paymentsChanged =
@@ -219,7 +219,6 @@ export function RegistrySettingsView({
     setSavingDetails(true);
     const result = await answerFrom(updateListDetails(registryId, {
       title: details.title,
-      honoreeNames: details.honorees,
       description: details.description,
     }));
     setSavingDetails(false);
@@ -227,19 +226,25 @@ export function RegistrySettingsView({
       setDetailsError(result.error);
       return;
     }
-    const names = details.honorees.trim() || null;
-    setDetails({ title: details.title.trim(), honorees: names ?? "", description: details.description.trim() });
+    setDetails({ title: details.title.trim(), description: details.description.trim() });
     setRegistry((current) => ({
       ...current,
       title: details.title.trim(),
-      honoree_names: names,
-      parent_names: names,
       description: details.description.trim() || null,
       // The link follows the title.
       slug: result.slug ?? current.slug,
     }));
     setDetailsSaved(true);
     setTimeout(() => setDetailsSaved(false), 2000);
+  };
+
+  // Who it's for saves on its own, from its dialog.
+  const saveHonorees = async (names: string): Promise<{ error: string } | { error: null; saved: string }> => {
+    const result = await answerFrom(updateListDetails(registryId, { honoreeNames: names }));
+    if (result.error !== null) return { error: result.error };
+    const saved = result.honorees === undefined ? names.trim() || null : result.honorees;
+    setRegistry((current) => ({ ...current, honoree_names: saved, parent_names: saved }));
+    return { error: null, saved: saved ?? "" };
   };
 
   const saveDate = async (eventDate: string | null) => {
@@ -602,6 +607,15 @@ export function RegistrySettingsView({
                 <SaveNote status={dateSave.status} error={dateSave.error} className="mt-1" />
               </div>
 
+              <WhoItsForRow
+                label={copy.honoreeLabel}
+                placeholder={copy.honoreePlaceholder}
+                value={registry.honoree_names || registry.parent_names || ""}
+                ownerName={ownersListName(data.ownerName)}
+                catchesSelf={isOwner && namesItsOwner(registry)}
+                onSave={saveHonorees}
+              />
+
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -615,13 +629,6 @@ export function RegistrySettingsView({
                   value={details.title}
                   onChange={(title) => setDetails((d) => ({ ...d, title }))}
                   isRequired
-                />
-                <Input
-                  label={copy.honoreeLabel}
-                  name="honoreeNames"
-                  placeholder={copy.honoreePlaceholder}
-                  value={details.honorees}
-                  onChange={(honorees) => setDetails((d) => ({ ...d, honorees }))}
                 />
                 <TextArea
                   label="Welcome message"

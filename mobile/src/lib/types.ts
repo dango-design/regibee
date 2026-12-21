@@ -255,6 +255,8 @@ export interface RegistryDetail {
   giftProfile: GiftProfile | null;
   giftProfileName: string;
   noteFrom: string | null;
+  /** The name on the owner's account. "Who it's for" starts as its first word (ownersListName). Missing from older servers' answers. */
+  ownerAccountName?: string | null;
   /** Items whose filled-in details nobody has reviewed yet. */
   detailReview: ListPageDetailReview[];
   /** Links the browser extension swapped for registry links, not reviewed yet (@shared/link-swaps). */

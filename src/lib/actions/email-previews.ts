@@ -318,13 +318,13 @@ export async function previewManagerInvite(registryId: string): Promise<Result> 
   const { user, error } = await requireAccount();
   if (!user) return { error: error ?? "You need an account to do this." };
   if (!isUuid(registryId) || !(await isRegistryManager(user.id, registryId))) return { error: "You don't manage this list." };
-  const { data: registry } = await supabaseAdmin
-    .from("registries")
-    .select("title, parent_names, honoree_names")
-    .eq("id", registryId)
-    .maybeSingle();
+  const [{ data: registry }, accountName] = await Promise.all([
+    supabaseAdmin.from("registries").select("title").eq("id", registryId).maybeSingle(),
+    supabaseAdmin.from("profiles").select("full_name").eq("id", user.id).maybeSingle(),
+  ]);
   if (!registry) return { error: "List not found." };
-  const inviterName = registry.honoree_names || registry.parent_names || "Someone";
+  // Who sends it, as inviteManagerByEmail says.
+  const inviterName = (accountName.data?.full_name as string | null | undefined)?.trim() || "Someone";
   return {
     error: null,
     from: "Regibee",
