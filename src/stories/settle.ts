@@ -25,3 +25,25 @@ export async function waitForAnimations() {
     expect(running).toEqual([]);
   });
 }
+
+/**
+ * Waits until a dialog that just opened has stopped moving focus by itself.
+ *
+ * React Aria's dialog focuses itself when it opens. Half a second later it
+ * focuses itself again if focus is on the dialog or on the page body at that
+ * moment (`useDialog`, a fix for VoiceOver on iOS).
+ *
+ * Closing a dialog on top of it leaves focus on the body for one frame, and
+ * then React Aria moves focus back to the button that opened it. It does
+ * that only while focus is still on the body. So if the half second ends in
+ * that frame, the dialog takes focus and keeps it. A play function that
+ * closes a dialog on top within half a second of the first one opening can
+ * hit this on a slow machine. EventSendComposer's NoAnswer story did, on
+ * GitHub.
+ *
+ * Call it after the dialog opens, before a step that checks where focus goes
+ * back to. People take longer than half a second, so it never happens to them.
+ */
+export async function waitForDialogFocus() {
+  await new Promise((resolve) => setTimeout(resolve, 600));
+}

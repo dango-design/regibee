@@ -5,7 +5,7 @@ import { sampleEvent, sampleGuests, sampleSendSetup, sampleSends } from "@/lib/e
 import { PHONE_MODES } from "@/stories/viewports";
 import { leadsTo } from "@/stories/flows/flow-edges";
 import { emailPreviewHtml } from "@/stories/email-preview-html";
-import { waitForAnimations } from "@/stories/settle";
+import { waitForAnimations, waitForDialogFocus } from "@/stories/settle";
 
 // The composer opens with the guests the host picked on the guest list:
 // Fiyero (invited already), Madame Morrible (not sent anything yet) and
@@ -498,8 +498,10 @@ export const NoGuestsYet: Story = {
 };
 
 // Takes a moment, so the page shows the button working before the error.
+// With 50 ms, a slow machine could finish before the play function looked
+// for "Saving…".
 const neverAnswers = async (): Promise<never> => {
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await new Promise((resolve) => setTimeout(resolve, 300));
   throw new Error("Server Action was not found on the server.");
 };
 
@@ -519,6 +521,7 @@ export const NoAnswer: Story = {
   play: async () => {
     const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
     await waitForAnimations();
+    await waitForDialogFocus();
     // Saving from the question that Close asks. Focus goes back to Close.
     const subject = dialog.getByRole("textbox", { name: "Subject" });
     await userEvent.type(subject, "Tea");
