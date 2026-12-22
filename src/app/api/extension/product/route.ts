@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { authenticateExtension, isRegistryManager, jsonError, readJson } from "@/lib/extension-server";
 import { isUuid, itemMatchKey, parseProductItem, type AddProductResponse } from "@/lib/extension";
 import { LINK_COLUMNS, loadListItems, type LinkRow } from "@/lib/list-items";
+import { storeDomain, track } from "@/lib/analytics-server";
 
 // POST { registryId, item } → adds one item from a product page, with the
 // add-item dialog's fields. An item already on the registry comes back as
@@ -66,6 +67,20 @@ export async function POST(request: Request) {
     .select("id, title")
     .single();
   if (error || !inserted) return jsonError("Couldn't add the item.", 500);
+
+  track(
+    "item_added",
+    { userId: user.id },
+    {
+      store: storeDomain(item.url),
+      has_photo: Boolean(item.imageUrl),
+      has_price: item.price !== null,
+      count: 1,
+      source: "link",
+      checklist_entry: null,
+    },
+    { platform: "extension" },
+  );
 
   revalidatePath(`/dashboard/registry/${registryId}`);
   const response: AddProductResponse = { added: { id: inserted.id as string, title: inserted.title as string } };

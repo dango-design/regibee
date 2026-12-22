@@ -107,6 +107,8 @@ export async function POST(request: Request) {
         has_photo: toAdd.some((item) => Boolean(item.imageUrl)),
         has_price: toAdd.some((item) => item.price !== null && item.price !== undefined),
         count: inserted.length,
+        source: "store_registry",
+        checklist_entry: null,
       },
       { platform: "extension" },
     );

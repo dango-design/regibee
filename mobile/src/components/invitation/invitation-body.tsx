@@ -30,7 +30,7 @@ import { CommentWall } from "@/components/invitation/comments";
 import { DetailsCard, HostMessage, HostUpdates, InvitationHero, InvitationTitle, type InvitationTop } from "@/components/invitation/details";
 import { GuestListSection } from "@/components/invitation/guest-list";
 import { RsvpForm, SaveTheDateCard } from "@/components/invitation/rsvp-form";
-import { ExchangeSection, GroupGiftsSection, SecretSantaCard, SignupSection, WishListsSection } from "@/components/invitation/sections";
+import { ExchangeSection, GroupGiftsSection, SavedIdeasSection, SecretSantaCard, SignupSection, WishListsSection } from "@/components/invitation/sections";
 import { PartOutline } from "@/components/invitation/part-outline";
 import { AccentProvider } from "@/components/invitation/accent";
 import { HostedByGroups } from "@/components/invitation/hosted-by-group";
@@ -201,6 +201,7 @@ export function InvitationBody({
             {design.sections.map((id) => (
               <Fragment key={id}>{sections[id]}</Fragment>
             ))}
+            <SavedIdeasSection ideas={page.savedIdeas ?? []} />
             <GroupGiftsSection gifts={page.groupGifts} slug={page.slug} guestToken={page.guestToken} />
           </SectionSurfaceProvider>
         </PartOutline>

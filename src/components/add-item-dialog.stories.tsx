@@ -85,3 +85,21 @@ export const SaveTo: Story = {
     await screen.findByRole("dialog");
   },
 };
+
+// The link is for a product that's already on the list from another store. It's
+// only a warning: the button still adds it.
+export const AlreadyOnTheList: Story = {
+  args: {
+    ...Default.args,
+    findSameItem: async () => ({
+      same: { id: "hatch", title: "Hatch Rest Baby Sound Machine", by: "barcode", store: "Target" },
+    }),
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /add item/i }));
+    const link = await screen.findByRole("textbox", { name: "Product link" });
+    await typeInto(link, "https://shop.example/hatch-rest");
+    await userEvent.tab();
+    await screen.findByRole("button", { name: "Add it anyway" }, { timeout: 5000 });
+  },
+};

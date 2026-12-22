@@ -18,7 +18,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 20, 2026",
+  effectiveDate: "December 22, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -360,8 +360,13 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           If you save gift ideas for other people, we keep what you save: the name you give the person, such as
           &ldquo;Mom&rdquo;, and the idea&apos;s name, link, price, picture and your note, and the product&apos;s
           barcode number when the store&apos;s page shows it. No one else using Regibee can see them.
-          They aren&apos;t on any registry and have no link, we never show them to the person or anyone else, and
-          we don&apos;t email anyone about them.
+          They aren&apos;t on any registry and have no link, and we never show them to the person or anyone else.
+        </P>
+        <P>
+          You can say which Regibee account a name is, among the people you follow. We keep that, and remind you
+          how many ideas you saved for them: on their birthday, their profile and their invitations, and in your
+          birthday reminder email. Only you see these reminders. The person isn&apos;t told, and can&apos;t find
+          out from Regibee.
         </P>
 
         <H3>Following and blocking</H3>
@@ -846,7 +851,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             &ldquo;added an item&rdquo;, &ldquo;gave a gift&rdquo;, &ldquo;opened a page&rdquo; or &ldquo;used
             Regibee while signed in&rdquo;, with your account&apos;s ID if you&apos;re signed in, the kind of device
             and browser, your rough location (country,
-            region and city), which website or app it came from, and which store a product came from. When you make an
+            region and city), which website or app it came from, and which store a product came from. When you add an item, it gets how
+            you added it, such as from a link or one of our baby checklist&apos;s suggestions, and which entry on
+            our checklist it was for, such as &ldquo;stroller&rdquo;. When you make an
             account, it also gets what kind of page or email led you to sign up, such as an invitation or a
             registry, but not which one. These counts never include your name, your email,
             messages, what a registry holds, the words of a comment, the private part of a registry&apos;s or

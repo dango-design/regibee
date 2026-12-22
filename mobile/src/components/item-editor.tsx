@@ -67,11 +67,12 @@ import { suggestCategory } from "@shared/item-categories";
 import { listLook } from "@shared/list-look";
 import { fiveDigitZip } from "@shared/list-setup";
 import { checklistEntry, countedEntry } from "@shared/checklist-matching";
+import { findSameItem, sameItemMessage } from "@shared/item-match";
 import { NavRow } from "@/components/nav-row";
 import { leftToMark } from "@/components/item-row";
 import { parsePrice } from "@/lib/format";
 import { pickPhoto, uploadListPhoto } from "@/lib/photos";
-import { itemMatchKey, normalizeLink, parseSharedText, storeLabel, type ReadProduct } from "@/lib/product";
+import { normalizeLink, parseSharedText, storeLabel, type ReadProduct } from "@/lib/product";
 import { openStoreRegistry } from "@/lib/store-registry";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import { USED_CONDITIONS, type Item, type ItemInput, type RegistrySummary, type UsedCondition } from "@/lib/types";
@@ -288,10 +289,10 @@ export function ItemEditor({
     [detail.data?.items]
   );
   const duplicate = useMemo(() => {
-    const key = itemMatchKey(link);
-    if (!key) return null;
-    return detail.data?.items.find((i) => i.id !== item?.id && itemMatchKey(i.external_url) === key) ?? null;
-  }, [link, detail.data?.items, item?.id]);
+    const others = (detail.data?.items ?? []).filter((i) => i.id !== item?.id);
+    // A barcode belongs to the link it was read from.
+    return findSameItem(others, { url: link, gtin: link === readGtin?.url ? readGtin.gtin : null });
+  }, [link, readGtin, detail.data?.items, item?.id]);
 
   function startReading(raw: string) {
     const { url } = parseSharedText(raw);
@@ -957,7 +958,7 @@ export function ItemEditor({
             <View style={[styles.notice, { backgroundColor: theme.accentSoft }]}>
               <Icon name="error" size={16} color={theme.onAccentSoft} />
               <Text variant="footnote" style={{ flex: 1, color: theme.onAccentSoft }}>
-                “{duplicate.title}” with this link is already on this registry.
+                {sameItemMessage(duplicate)}
                 {confirmedDuplicate ? " Tap the button again to add it anyway." : ""}
               </Text>
             </View>

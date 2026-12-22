@@ -595,9 +595,10 @@ export interface EventRegistry extends LinkedRegistry {
    * when they show this list on their profile, as the list's own page does,
    * and otherwise null. `accountName` is always their account name, for
    * showing the owner their own list. Both stay on the server: never send
-   * the id or `accountName` to a page.
+   * the id or `accountName` to a page. `forChild`: they keep the list for a
+   * child, so its gifts aren't for them.
    */
-  owner?: { id: string; name: string | null; accountName: string | null };
+  owner?: { id: string; name: string | null; accountName: string | null; forChild: boolean };
 }
 
 const PREVIEW_ITEMS = 4;
@@ -684,6 +685,7 @@ export async function getEventRegistries(
       id: list.owner_id,
       name: list.listed_on_profile ? accountName : null,
       accountName,
+      forChild: (list.settings as { for_child?: unknown } | null)?.for_child === true,
     };
   });
 

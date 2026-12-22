@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Cake } from "lucide-react";
 import { birthdayCountdown, formatBirthdayDate, sortBirthdays, type UpcomingBirthday } from "@/lib/gift-profile";
 import { HomeSection } from "@/components/home-section";
+import { SavedIdeasLink } from "@/components/saved-ideas-link";
 import { cx } from "@/lib/utils/cx";
 
 /**
@@ -62,6 +63,7 @@ export function BirthdaysComingUp({
                   {countdown}
                 </span>
               </Link>
+              {birthday.savedIdeas && <SavedIdeasLink ideas={birthday.savedIdeas} className="mt-2 px-4" />}
             </li>
           );
         })}

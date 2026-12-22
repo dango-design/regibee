@@ -543,12 +543,12 @@ async function handle(request: BackgroundRequest, sender: chrome.runtime.Message
     }
     case "check-url": {
       const key = itemMatchKey(request.url);
-      if (!key) return { exists: false, plain: false };
-      const { existing, plain = [] } = await api<CheckResponse>("/api/extension/items/check", {
+      if (!key) return { exists: false, plain: false, sameBarcode: null };
+      const { existing, plain = [], sameBarcode = null } = await api<CheckResponse>("/api/extension/items/check", {
         method: "POST",
-        body: { registryId: request.registryId, urls: [request.url] },
+        body: { registryId: request.registryId, urls: [request.url], ...(request.gtin ? { gtin: request.gtin } : {}) },
       });
-      return { exists: existing.includes(key), plain: plain.includes(key) };
+      return { exists: existing.includes(key), plain: plain.includes(key), sameBarcode };
     }
     case "import-check":
       return importCheck(request.registryId, request.items, request.wishlistId);
