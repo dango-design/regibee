@@ -1,8 +1,9 @@
 // The hosts' Planning tab: a baby shower's ready-made plan, starting one, what's added is saved, a supply
 // that asks guests gets a row on the sign-up sheet, a picked place goes on
 // the invitation only when the host says so, a co-host who can only view
-// changes nothing, hiding the tab from Settings keeps the plan, and the day-of
-// sheet prints on one page.
+// changes nothing, hiding the tab from Settings keeps the plan, the day-of
+// sheet prints on one page, "Needs you" names a host's due to-dos, and "Plan it
+// again" copies the plan.
 
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
@@ -734,7 +735,7 @@ test('"Needs you" names a host\'s own to-do that\'s due, and opens the to-dos', 
   await expect(page.getByRole("region", { name: "To-dos" })).toBeVisible();
 
   // Once it's done, the Overview says nothing about it.
-  await page.locator("[data-row]").filter({ hasText: "Book the caterer" }).getByRole("checkbox").click({ force: true });
+  await page.getByRole("checkbox", { name: "Book the caterer is done" }).click({ force: true });
   await saved(page);
   await page.goto(`/dashboard/events/${event.id}`);
   await expect(page.getByRole("heading", { name: "RSVPs" })).toBeVisible();
