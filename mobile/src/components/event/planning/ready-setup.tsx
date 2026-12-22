@@ -83,7 +83,7 @@ export function ReadySetup({
   ready: ReadyPlanContext;
   draft: SetupDraft | null;
   setDraft: Dispatch<SetStateAction<SetupDraft | null>>;
-  /** Called when another step opens, so the screen can show its top. */
+  /** Called when another step opens or the plan is used, so the screen can show its top. */
   onStep?: () => void;
 }) {
   const theme = useTheme();
@@ -141,6 +141,8 @@ export function ReadySetup({
     ready.use({ ...choices, ...typingRef.current?.() });
     setDraft(null);
     go("summary");
+    // The first time, the setup is already on the summary, so `go` opens no other part.
+    onStep?.();
   };
   const cancel = () => {
     setDraft(null);
