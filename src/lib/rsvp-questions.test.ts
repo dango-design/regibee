@@ -10,6 +10,7 @@ import {
   answerRows,
   cleanQuestions,
   choiceCounts,
+  asksDiet,
   defaultQuestions,
   missingAnswers,
   movePersonAnswers,
@@ -66,6 +67,14 @@ test("questions from the form are trimmed, and broken ones refused", () => {
   assert.ok("error" in cleanQuestions([{ id: "Bad id!", kind: "text", label: "Hi" }]));
   assert.ok("error" in cleanQuestions([{ id: "a", kind: "text", label: "Hi" }, { id: "a", kind: "diet", label: "Diet" }]));
   assert.ok("error" in cleanQuestions([{ id: "a", kind: "shoe_size", label: "Hi" }]));
+});
+
+test("a question about food needs is one whatever it's called, and a meal choice isn't", () => {
+  const [meal, diet] = defaultQuestions(["meal", "diet"]);
+  assert.deepEqual([meal, diet].map(asksDiet), [false, true]);
+  assert.ok(asksDiet(storedQuestions([OLD_DIET])[0]));
+  assert.ok(asksDiet({ ...newQuestion("text", "q1"), label: "Any allergies?" }));
+  assert.ok(!asksDiet({ ...newQuestion("text", "q1"), label: "Song request" }));
 });
 
 test("older app builds read every question as a kind they know", () => {

@@ -1439,12 +1439,12 @@ function withBirthdayUsual(was: BirthdayChoices, change: Partial<BirthdayChoices
 }
 
 /** Everything picked already, from what the event knows, so a host can use the plan as it is. */
-export function startingBirthdayChoices({ expected, minutes, scene, title }: ReadyStart): BirthdayChoices {
+export function startingBirthdayChoices({ expected, minutes, scene, title, hosting }: ReadyStart): BirthdayChoices {
   const age = ageInTitle(title);
   const choices: BirthdayChoices = {
     people: expected >= 5 ? people(expected) : 20,
     hours: minutes === null ? 3 : partyHours(minutes / 60),
-    planner: "others",
+    planner: hosting === "self" ? "me" : (hosting ?? "others"),
     place: "home",
     menu: "bites",
     cooking: "make",

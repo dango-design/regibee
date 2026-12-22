@@ -19,7 +19,7 @@ export function HeadcountNotice() {
     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: spacing.md, padding: spacing.md, borderRadius: radius.md, backgroundColor: theme.accentSoft }}>
       <Icon name="people" size={18} color={theme.onAccentSoft} />
       <Text variant="subhead" style={{ flex: 1, minWidth: 160, color: theme.text }}>
-        {next.coming} are coming. The plan is for {next.planned}.
+        {next.coming} are going. The plan is for {next.planned}.
       </Text>
       <Button title="Update the amounts" variant="secondary" size="small" onPress={() => ready.use(next.choices)} />
     </View>

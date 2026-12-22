@@ -289,7 +289,7 @@ function Glance() {
         </GlanceFace>
       </button>
       <EventTabLink tab="guests" className={GLANCE}>
-        <GlanceFace icon={{ name: "guests", tone: "people" }} title={`${count.coming} coming`}>
+        <GlanceFace icon={{ name: "guests", tone: "people" }} title={`${count.coming} going`}>
           {count.waiting > 0 ? `${count.waiting} to answer` : count.kids > 0 && `${count.kids} ${count.kids === 1 ? "kid" : "kids"}`}
         </GlanceFace>
       </EventTabLink>

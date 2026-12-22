@@ -26,7 +26,7 @@ Each line names the sections in the file. A code comment that says `see "Support
 - [support-view.md](.claude/rules/support-view.md): "Support view" (the support team's read-only pages at `/support`), "Support actions" (marking a report handled, suspending an account, and everywhere a suspended account is hidden).
 - [reports.md](.claude/rules/reports.md): "Reports" (reporting a profile, a comment, an invitation or a list, and what the support team gets), "Filtering" (refusing slurs, sexual words and nudity when they're saved).
 - [emails.md](.claude/rules/emails.md): "Emails", "Account levels", "Account emails".
-- [sign-in.md](.claude/rules/sign-in.md): "Signing out", "Changing an account's email address", "Changing a password", "Matching people by email" (a Gmail address matches whatever its dots), "Suspended accounts", "Signing in with Google or Apple".
+- [sign-in.md](.claude/rules/sign-in.md): "Signing out", "Changing an account's email address", "Changing a password", "Agreeing to the terms", "Matching people by email" (a Gmail address matches whatever its dots), "Suspended accounts", "Signing in with Google or Apple".
 - [website-ui.md](.claude/rules/website-ui.md): "Clickable cards", "Link buttons", "Loading screens", "Dark mode", "Fonts", "Dropdowns".
 - [visual-tests.md](.claude/rules/visual-tests.md): "Visual tests (Chromatic)", "Flow canvas (prototype)", "Story screenshots".
 - [end-to-end-tests.md](.claude/rules/end-to-end-tests.md): "End-to-end tests".
@@ -107,6 +107,7 @@ Vercel holds these env vars for production, preview and development: `NEXT_PUBLI
 
 - Spell it "wishlist", one word, or "Wishlist" at the start of a sentence. This goes for text people see, emails, code comments, docs and PR titles. Don't write "wish list". New code names use `Wishlist` too. Older names such as `GuestWishLists` and `WishListHero`, and the comments in migrations that have already run, still say it the old way.
 - A list is called a "baby registry", a "wedding registry" or, for everything else, a "wishlist" (`listNounFor` and `listKindLabel` in `src/lib/occasions.ts`). The occasion shows only while a list is being made, as in "Make your Christmas list" and the title it suggests (`list.noun`). See "List occasions" in [.claude/rules/lists.md](.claude/rules/lists.md). "Gift list" is the general word, used where the kind isn't known yet, as on the New page.
+- A guest who said yes is "going", not "coming", wherever a screen or an email shows a status, a count or a group: "12 going", "Everyone going", "Maya is going". It's the word on the button the guest tapped. Sentences about the party can still say "coming", as in "See who's coming" and "Ask how many children are coming". In the code, `coming` is still the name of the count (`headcount` in `src/lib/event-planning.ts`).
 
 ## Screen text
 

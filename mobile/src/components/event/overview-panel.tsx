@@ -132,6 +132,9 @@ export function OverviewPanel({
         </Card>
       ) : null}
 
+      {/* With no guests there are no replies to read yet, so the plan comes first. */}
+      {summary.guests === 0 ? readyPlan : null}
+
       <Card
         onPress={summary.guests > 0 ? goToGuests : undefined}
         accessibilityRole="button"
@@ -147,7 +150,7 @@ export function OverviewPanel({
         ) : (
           <View style={{ gap: spacing.md }}>
             <View style={{ gap: 2 }}>
-              <Text variant="title">{summary.attending === 1 ? "1 person coming" : `${summary.attending} people coming`}</Text>
+              <Text variant="title">{summary.attending === 1 ? "1 person going" : `${summary.attending} people going`}</Text>
               <Text variant="footnote" tone="tertiary">
                 {[
                   capacity ? (spotsLeft === 0 ? "Full" : `${spotsLeft} of ${capacity} spots left`) : null,
@@ -159,7 +162,7 @@ export function OverviewPanel({
             </View>
             <RsvpBar summary={summary} />
             <View style={styles.pills}>
-              <Pill tone="success" label={`${summary.yes} going`} />
+              <Pill tone="success" label={`${summary.attending} going`} />
               <Pill tone="accent" label={`${summary.maybe} maybe`} />
               <Pill tone="neutral" label={`${summary.no} can't go`} />
               <Pill tone="tint" label={`${summary.pending} no reply`} />
@@ -169,7 +172,7 @@ export function OverviewPanel({
         )}
       </Card>
 
-      {readyPlan}
+      {summary.guests > 0 ? readyPlan : null}
 
       {replies.length > 0 ? (
         <Card

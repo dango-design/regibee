@@ -102,6 +102,7 @@ export const OCCASIONS = [
     list: BABY_LIST,
     audiences: ["someone", "us", "me"],
     gifts: true,
+    defaults: { questions: ["diet"] },
   },
   {
     id: "birthday",

@@ -328,7 +328,7 @@ function Glance({ onOpenTab, placeName }: { onOpenTab: (tab: EventTab) => void; 
       />
       <GlanceCard
         icon={{ name: "guests", tone: "people" }}
-        title={`${count.coming} coming`}
+        title={`${count.coming} going`}
         sub={count.waiting > 0 ? `${count.waiting} to answer` : count.kids > 0 && `${count.kids} ${count.kids === 1 ? "child" : "children"}`}
         onPress={() => onOpenTab("guests")}
       />

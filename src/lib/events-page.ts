@@ -227,7 +227,7 @@ async function buildEventPage(
   const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, guestTags, requests, guestComments, otherEvents, rsvpChanges, savedPlan] =
     await Promise.all([
       getEventGuests(event.id),
-      getEventRegistries(event.id),
+      getEventRegistries(event.id, { withOwnerIds: true }),
       getGiftExchange(event.id),
       getExchangeExclusions(event.id),
       getEventHosts(event),
@@ -373,6 +373,7 @@ async function buildEventPage(
       honoree: r.honoree,
       eventCanHide: r.eventCanHide,
       isRegistry: r.isRegistry,
+      ownedBy: !r.ownerId ? null : r.ownerId === event.owner_id ? ("owner" as const) : hosts.some((h) => h.userId === r.ownerId) ? ("cohost" as const) : null,
     })),
     exchange,
     exchangeStatus: status,

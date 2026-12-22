@@ -134,6 +134,9 @@ export function EventOverview({
           </Card>
         )}
 
+        {/* With no guests there are no replies to read yet, so the plan comes first. */}
+        {summary.guests === 0 && readyPlan}
+
         <Card className={cx("gap-0 py-0", summary.guests > 0 && "clickable-card")}>
           <CardContent className="flex flex-col gap-4 p-5">
             <div className="flex items-start justify-between gap-3">
@@ -150,7 +153,7 @@ export function EventOverview({
               <>
                 <div>
                   <p className="font-display text-3xl font-bold text-primary">
-                    {summary.attending === 1 ? "1 person coming" : `${summary.attending} people coming`}
+                    {summary.attending === 1 ? "1 person going" : `${summary.attending} people going`}
                   </p>
                   <p className="mt-1 text-sm text-tertiary">
                     {[
@@ -163,7 +166,7 @@ export function EventOverview({
                 </div>
                 <RsvpBar summary={summary} />
                 <ul className="flex flex-wrap gap-2 text-sm">
-                  <Count status="yes" label={`${summary.yes} going`} />
+                  <Count status="yes" label={`${summary.attending} going`} />
                   <Count status="maybe" label={`${summary.maybe} maybe`} />
                   <Count status="no" label={`${summary.no} can't go`} />
                   <Count status="pending" label={`${summary.pending} no reply`} />
@@ -174,7 +177,7 @@ export function EventOverview({
           </CardContent>
         </Card>
 
-        {readyPlan}
+        {summary.guests > 0 && readyPlan}
 
         {replies.length > 0 && (
           <Card className="clickable-card gap-0 py-0">

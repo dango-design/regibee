@@ -165,7 +165,7 @@ export function EventManageView({
         viewerId={data.viewerId}
         guests={guests}
         signupRows={signupSheet?.rows ?? []}
-        hasRegistry={registries.length > 0}
+        registries={registries}
         canEdit={canChangePlan}
         canChangeInvitation={!viewOnly && !readOnly}
         canShare={!readOnly}

@@ -156,6 +156,11 @@ export interface EventPageData {
     eventCanHide?: boolean;
     /** A registry, not a wishlist (isRegistry in src/lib/occasions.ts). Missing from older servers. */
     isRegistry?: boolean;
+    /**
+     * Whether the event's owner or a co-host owns the list, so a ready-made
+     * plan knows they're who the party is for. Missing from older servers.
+     */
+    ownedBy?: "owner" | "cohost" | null;
   }[];
   exchange: GiftExchange | null;
   exchangeStatus: ExchangeStatus | null;

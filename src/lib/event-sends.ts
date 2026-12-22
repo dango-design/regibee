@@ -102,7 +102,7 @@ export interface SendTo {
 
 /** "Everyone going", or "Going, not signed up yet". */
 export function sendGroupLabel(group: SendGroup): string {
-  return group === "no_signup" ? "Coming, not signed up yet" : MESSAGE_AUDIENCES[group].label;
+  return group === "no_signup" ? "Going, not signed up yet" : MESSAGE_AUDIENCES[group].label;
 }
 
 /** The group from what a page or the database holds, or null for guests picked by name. */
