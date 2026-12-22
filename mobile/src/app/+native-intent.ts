@@ -10,7 +10,8 @@
 // in src/lib/web.ts), and otherwise in the web view (src/app/web.tsx). That
 // holds signed out too: links from outside (Android App Links and iPhone
 // Universal Links) reach a signed-out app, and the native guest screens work
-// without an account.
+// without an account. An event's calendar file goes to the web view's screen
+// too, which hands it to the browser (openCalendarFile in src/lib/web.ts).
 //
 // regibee://auth-callback is where Google and Apple sign-in come back to
 // (src/lib/social-sign-in.ts). The browser sheet hands the link to the

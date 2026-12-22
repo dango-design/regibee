@@ -453,8 +453,8 @@ export function DetailsCard({ page }: { page: InvitationPageData }) {
   // app handles Google Maps links on Android. Like the host's event screen.
   const directions = Platform.OS === "ios" ? appleMapsUrl(event) : mapsUrl(event);
   // Add to calendar offers Google Calendar and the .ics file, which iPhone's
-  // Calendar opens, as the website does. Android has no app for the file, so
-  // the button opens Google Calendar straight away there.
+  // Calendar opens, as the website does. On Android a link to the file opens
+  // this app, so the button opens Google Calendar straight away there.
   const calendarChoices = page.calendar
     ? [
         { label: "Google Calendar", url: page.calendar.google },

@@ -17,7 +17,7 @@ import { keys } from "@/lib/data";
 import { demo, DEMO_USER_ID, isDemo } from "@/lib/demo";
 import { profileAudienceColumns, visibilityColumns } from "@shared/list-access";
 
-/** Runs a settings change, then reloads the list and the home screen. */
+/** Runs a settings change, then reloads the list, for managers and as guests see it, and the home screen. */
 function useSettingsChange<V, R = unknown>(registryId: string, run: (variables: V) => Promise<R>) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -27,6 +27,8 @@ function useSettingsChange<V, R = unknown>(registryId: string, run: (variables: 
         queryClient.invalidateQueries({ queryKey: keys.registry(registryId) }),
         queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
         queryClient.invalidateQueries({ queryKey: ["settings", registryId] }),
+        // The list as guests see it, which may be open under this screen ("Edit list").
+        queryClient.invalidateQueries({ queryKey: ["public-list"] }),
       ]),
   });
 }

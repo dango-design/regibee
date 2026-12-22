@@ -10,7 +10,7 @@ import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 import { addressViewers, addressViewersText, joinMode, joinModeText, spotsLeft as spotsLeftFor, videoHost } from "@shared/event-rsvp-rules";
 import type { EventTab } from "@shared/event-tabs";
 import { dateIn } from "@shared/event-updates";
-import { appleMapsUrl, formatEventDate, mapsUrl, RSVP_LABELS, summarizeRsvps } from "@shared/events";
+import { appleMapsUrl, formatEventDate, googleCalendarUrl, mapsUrl, RSVP_LABELS, summarizeRsvps } from "@shared/events";
 import type { EventPageData } from "@shared/events-page-types";
 import { hostTodosFor, latestReplies } from "@shared/host-todos";
 import { setByHost, setByText, type ChangedGuest } from "@shared/rsvp-changes";
@@ -91,6 +91,13 @@ export function OverviewPanel({
   // The place in the phone's maps app: Apple Maps on iPhone, and whichever
   // app handles Google Maps links on Android.
   const directions = Platform.OS === "ios" ? appleMapsUrl(event) : mapsUrl(event);
+  // Safari adds the calendar file to iPhone's Calendar. On Android a link to
+  // it opens this app, so the button opens Google Calendar, as the invitation's does.
+  const calendarLink = !event.event_date
+    ? null
+    : Platform.OS === "ios"
+      ? `${publicUrl}/calendar`
+      : googleCalendarUrl(event, publicUrl);
   const noun = guestPageNoun(event.event_type);
   const when = event.event_date ? `${formatEventDate(event.event_date)}${data.time ? ` · ${data.time}` : ""}` : null;
   const addressText = addressViewersText(addressViewers(event));
@@ -317,15 +324,15 @@ export function OverviewPanel({
           ) : null}
         </View>
         {/* Two things a phone can do with the date and the address. */}
-        {event.event_date || directions ? (
+        {calendarLink || directions ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-            {event.event_date ? (
+            {calendarLink ? (
               <Button
                 title="Add to my calendar"
                 icon="calendar"
                 size="small"
                 variant="secondary"
-                onPress={() => Linking.openURL(`${publicUrl}/calendar`)}
+                onPress={() => Linking.openURL(calendarLink)}
               />
             ) : null}
             {directions ? (

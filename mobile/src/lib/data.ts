@@ -308,6 +308,8 @@ function useRefresh() {
         : Promise.resolve(),
       queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
       queryClient.invalidateQueries({ queryKey: ["saved"] }),
+      // The list as guests see it, which may be open under this screen ("Edit list").
+      queryClient.invalidateQueries({ queryKey: ["public-list"] }),
     ]);
 }
 
