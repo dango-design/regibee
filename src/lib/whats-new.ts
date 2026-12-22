@@ -59,7 +59,7 @@ export const UPDATES: Update[] = [
     date: "2026-12-22",
     size: "big",
     title: "A baby shower plan that asks less of you",
-    body: "Pick \"Keep it easy\" and the plan has about half the to-dos, with the food ordered. Say what has to be there and what to skip, and the plan follows. Planning it for someone else? Send them the questions.",
+    body: "Pick \"Keep it easy\" for about half the to-dos, with food to order instead of make. Say what has to be there and what to skip, and the plan follows. Planning it for someone else? Send them the questions.",
     icon: "event",
   },
   {
