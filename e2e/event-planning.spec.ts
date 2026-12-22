@@ -488,7 +488,8 @@ test("a host who wants it easy gets a shorter plan, and can go back to the full 
 
   const change = page.getByRole("button", { name: "Change the plan" });
   await change.click();
-  await setup.getByRole("button", { name: /^The basics/ }).click();
+  // The card, not the step of the same name above it.
+  await setup.getByRole("button", { name: /^The basics .*people/ }).click();
   await page.getByRole("dialog").getByRole("radio", { name: "The full plan" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
   await setup.getByRole("button", { name: "Update the plan" }).click();
