@@ -8,7 +8,7 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useMemo, useState } from "react";
-import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 
 import { groupByRecipient, groupHeading, groupName, ideaCount, type GiftIdea } from "@shared/gift-ideas";
 import { formatReservedUntil } from "@shared/gifts";
@@ -835,7 +835,9 @@ const styles = StyleSheet.create({
     bottom: 0,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
-    paddingBottom: 96,
+    // The iPhone's tab bar covers the bottom of the page. On Android the page
+    // ends above the tabs.
+    paddingBottom: Platform.OS === "ios" ? 96 : spacing.md,
     gap: spacing.sm,
     borderTopWidth: StyleSheet.hairlineWidth,
   },

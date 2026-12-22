@@ -334,7 +334,12 @@ function PersonRow({
         >
           {displayName(person)}
         </Text>
-        {mutual ? <Pill label="Friends" tone="success" /> : null}
+        {/* A Pill alone sits at the top of a row. The View centers it on the name. */}
+        {mutual ? (
+          <View>
+            <Pill label="Friends" tone="success" />
+          </View>
+        ) : null}
         {detail ? (
           <Text variant="footnote" tone="tertiary">
             · {detail}
