@@ -6,9 +6,12 @@ import {
   groupByRecipient,
   groupHeading,
   groupName,
+  likeliestFirst,
   parseGiftIdea,
   recentRecipients,
   recipientKey,
+  savedIdeasByPerson,
+  savedIdeasText,
   type GiftIdea,
 } from "./gift-ideas.ts";
 
@@ -145,4 +148,43 @@ test("suggested names are one per person, most recent first", () => {
   // An idea saved without a person isn't a name to suggest.
   assert.deepEqual(recentRecipients([idea("1", "Mom", "1"), idea("2", "", "2")]), ["Mom"]);
   assert.deepEqual(recentRecipients([idea("1", "A", "1"), idea("2", "B", "2")], 1), ["B"]);
+});
+
+test("a linked person's ideas are counted under what the owner calls them", () => {
+  const saved = savedIdeasByPerson(
+    [
+      idea("1", "Mom", "2026-11-01T10:00:00Z"),
+      idea("2", " mom", "2026-11-02T10:00:00Z", "2026-11-05T10:00:00Z"),
+      idea("3", "Linda", "2026-11-03T10:00:00Z"),
+      idea("4", "Sam", "2026-11-04T10:00:00Z"),
+      idea("5", "", "2026-11-05T10:00:00Z"),
+      idea("6", "Dad", "2026-11-06T10:00:00Z", "2026-11-07T10:00:00Z"),
+    ],
+    [
+      { recipientKey: "mom", personId: "p-linda" },
+      { recipientKey: "linda", personId: "p-linda" },
+      { recipientKey: "dad", personId: "p-tom" },
+    ],
+  );
+  // Two names for one person add up, under the newest idea's name. Bought
+  // ideas don't count, so Dad has none left. Sam isn't linked to anyone.
+  assert.deepEqual([...saved], [["p-linda", { name: "Linda", count: 2 }]]);
+});
+
+test("a name can be any word, even one JavaScript uses", () => {
+  const saved = savedIdeasByPerson([idea("1", "Constructor", "1")], [{ recipientKey: "mom", personId: "p" }]);
+  assert.equal(saved.size, 0);
+});
+
+test("a reminder says how many ideas, and who for", () => {
+  assert.equal(savedIdeasText({ name: "Mom", count: 2 }), "You saved 2 gift ideas for Mom");
+  assert.equal(savedIdeasText({ name: "Sam", count: 1 }), "You saved 1 gift idea for Sam");
+});
+
+test("the people whose names match come first", () => {
+  const people = ["Ana Ruiz", "Linda Chen", "Sam Lee"].map((name) => ({ publicId: name, name, photoUrl: null }));
+  const names = (recipient: string) => likeliestFirst(people, recipient).map((person) => person.name);
+  assert.deepEqual(names("sam"), ["Sam Lee", "Ana Ruiz", "Linda Chen"]);
+  assert.deepEqual(names("Aunt Linda"), ["Linda Chen", "Ana Ruiz", "Sam Lee"]);
+  assert.deepEqual(names("Mom"), ["Ana Ruiz", "Linda Chen", "Sam Lee"]);
 });

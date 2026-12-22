@@ -8,6 +8,7 @@ import { HomeSection } from "@/components/home-section";
 import { GiftArt } from "@/components/item-image";
 import { ListSwatch } from "@/components/list-swatch";
 import { ProfileAvatar } from "@/components/profile-avatar";
+import { SavedIdeasLink } from "@/components/saved-ideas-link";
 import { eventDateParts } from "@/lib/events";
 import {
   birthdayText,
@@ -321,6 +322,8 @@ export function BirthdayPost({
           {birthday.linkTo === "list" ? "See wishlist" : "See profile"}
         </span>
       </Link>
+      {/* On a wide screen, the birthdays beside the feed already say it. */}
+      {birthday.savedIdeas && <SavedIdeasLink ideas={birthday.savedIdeas} className="mt-2 px-4 lg:hidden" />}
     </li>
   );
 }

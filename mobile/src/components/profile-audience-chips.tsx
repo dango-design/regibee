@@ -15,11 +15,9 @@ import {
   profileAudienceTitle,
 } from "@shared/audience-icons";
 import { clampProfileAudience, type ListVisibility, type ProfileAudience } from "@shared/list-access";
-import { View } from "react-native";
 
 import { AudienceButton, type AudienceChange } from "@/components/audience-button";
 import { Text } from "@/components/ui";
-import { spacing } from "@/lib/theme";
 
 export function ProfileAudienceChips({
   visibility,
@@ -57,18 +55,15 @@ export function ProfileAudienceChips({
   }
   const shown = clampProfileAudience(value, visibility);
   return (
-    // The row reaches the card's edges, like the rows around it.
-    <View style={{ marginHorizontal: -spacing.lg }}>
-      <AudienceButton<ProfileAudience>
-        row={{ label: label ?? "On your profile", detail }}
-        value={shown}
-        options={profileAudienceOptions(visibility)}
-        title={profileAudienceTitle(listTitle)}
-        accessibilityLabel={profileAudienceButtonLabel(listTitle, shown)}
-        note={profileAudienceNote(hasShippingAddress)}
-        onChange={onValueChange}
-        disabled={disabled}
-      />
-    </View>
+    <AudienceButton<ProfileAudience>
+      row={{ label: label ?? "On your profile", detail }}
+      value={shown}
+      options={profileAudienceOptions(visibility)}
+      title={profileAudienceTitle(listTitle)}
+      accessibilityLabel={profileAudienceButtonLabel(listTitle, shown)}
+      note={profileAudienceNote(hasShippingAddress)}
+      onChange={onValueChange}
+      disabled={disabled}
+    />
   );
 }

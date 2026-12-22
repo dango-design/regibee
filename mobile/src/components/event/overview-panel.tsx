@@ -10,9 +10,9 @@ import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 import { addressViewers, addressViewersText, joinMode, joinModeText, spotsLeft as spotsLeftFor, videoHost } from "@shared/event-rsvp-rules";
 import type { EventTab } from "@shared/event-tabs";
 import { dateIn } from "@shared/event-updates";
-import { appleMapsUrl, formatEventDate, mapsUrl, RSVP_LABELS, summarizeRsvps } from "@shared/events";
+import { appleMapsUrl, formatEventDate, googleCalendarUrl, mapsUrl, RSVP_LABELS, summarizeRsvps } from "@shared/events";
 import type { EventPageData } from "@shared/events-page-types";
-import { hostTodosFor, latestReplies } from "@shared/host-todos";
+import { hostPlanning, hostTodosFor, latestReplies } from "@shared/host-todos";
 import { setByHost, setByText, type ChangedGuest } from "@shared/rsvp-changes";
 import { pageRole } from "@shared/event-host-roles";
 import { guestPageNoun } from "@shared/occasions";
@@ -20,6 +20,7 @@ import { emailName } from "@shared/shown-hosts";
 
 import { Icon } from "@/components/icon";
 import { STATUS_TONE } from "@/components/event/activity-list";
+import type { PlanSection } from "@/components/event/planning/plan-context";
 import { InvitationPreview } from "@/components/invitation/invitation-preview";
 import { showToast } from "@/components/toast";
 import { Button, Card, GroupHeading, haptic, IconButton, Pill, Text } from "@/components/ui";
@@ -69,7 +70,8 @@ export function OverviewPanel({
   /** The occasion usually has gifts and none were added. */
   needsGifts: boolean;
   publicUrl: string;
-  onOpenTab: (tab: EventTab) => void;
+  /** `planPart` is the part of the Planning tab to open. */
+  onOpenTab: (tab: EventTab, planPart?: PlanSection) => void;
   /** What guests did, newest first, on its own screen. */
   onOpenActivity: () => void;
   onEdit: (part: EventFormPart) => void;
@@ -84,13 +86,27 @@ export function OverviewPanel({
   const fromName = emailName(event);
   const requests = data.requests ?? [];
   const summary = summarizeRsvps(guests);
-  const todos = hostTodosFor(pageRole(data), { event, guests, requests, needsGifts, drawStale: Boolean(data.exchangeStatus?.stale) });
+  const todos = hostTodosFor(pageRole(data), {
+    event,
+    guests,
+    requests,
+    needsGifts,
+    drawStale: Boolean(data.exchangeStatus?.stale),
+    planning: hostPlanning(data),
+  });
   const replies = latestReplies(guests);
   const capacity = event.capacity ?? null;
   const spotsLeft = spotsLeftFor(event.capacity, guests);
   // The place in the phone's maps app: Apple Maps on iPhone, and whichever
   // app handles Google Maps links on Android.
   const directions = Platform.OS === "ios" ? appleMapsUrl(event) : mapsUrl(event);
+  // Safari adds the calendar file to iPhone's Calendar. On Android a link to
+  // it opens this app, so the button opens Google Calendar, as the invitation's does.
+  const calendarLink = !event.event_date
+    ? null
+    : Platform.OS === "ios"
+      ? `${publicUrl}/calendar`
+      : googleCalendarUrl(event, publicUrl);
   const noun = guestPageNoun(event.event_type);
   const when = event.event_date ? `${formatEventDate(event.event_date)}${data.time ? ` · ${data.time}` : ""}` : null;
   const addressText = addressViewersText(addressViewers(event));
@@ -114,7 +130,7 @@ export function OverviewPanel({
               accessibilityRole="button"
               onPress={() => {
                 haptic();
-                onOpenTab(todo.tab);
+                onOpenTab(todo.tab, todo.planPart);
               }}
               style={({ pressed }) => [
                 styles.row,
@@ -320,15 +336,15 @@ export function OverviewPanel({
           ) : null}
         </View>
         {/* Two things a phone can do with the date and the address. */}
-        {event.event_date || directions ? (
+        {calendarLink || directions ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-            {event.event_date ? (
+            {calendarLink ? (
               <Button
                 title="Add to my calendar"
                 icon="calendar"
                 size="small"
                 variant="secondary"
-                onPress={() => Linking.openURL(`${publicUrl}/calendar`)}
+                onPress={() => Linking.openURL(calendarLink)}
               />
             ) : null}
             {directions ? (

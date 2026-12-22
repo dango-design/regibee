@@ -4,7 +4,8 @@
 // Android's back button closes it without saving.
 
 import { type ReactNode } from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Modal, Pressable, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button, Text } from "@/components/ui";
@@ -38,7 +39,8 @@ export function EditSheet({
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.fill}>
+      {/* react-native-keyboard-controller's, which works on Android too. */}
+      <KeyboardAvoidingView behavior="padding" style={styles.fill}>
         <Pressable accessibilityLabel="Cancel" onPress={onClose} style={[StyleSheet.absoluteFill, styles.backdrop]} />
         <View
           style={[

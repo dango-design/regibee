@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Plus, Loader2, DollarSign } from "lucide-react";
+import { AlertTriangle, Plus, Loader2, DollarSign } from "lucide-react";
 import { Clipboard, Link01 } from "@untitledui/icons";
 import { Button } from "@/components/ui/button";
 import { Input, InputBase } from "@/components/base/input/input";
@@ -23,10 +23,12 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { addRegistryItem, createCategory } from "@/lib/actions/registry";
+import { findSameItemOnList } from "@/lib/actions/same-item";
 import { fetchProductDetails } from "@/lib/fetch-product";
 import { gtinForLink, type ReadGtin } from "@/lib/gtin";
 import { estimateTax } from "@/lib/actions/tax";
 import { suggestCategory } from "@/lib/item-categories";
+import { sameItemMessage, type SameItem } from "@/lib/item-match";
 import type { GiftArtKey } from "@/lib/gift-art";
 import { GiftArtField } from "@/components/gift-art-picker";
 import type { PersonalEventType, RegistryType } from "@/lib/types";
@@ -100,6 +102,8 @@ interface AddItemDialogProps {
   saveTo?: SaveToList[];
   /** Called after the item is saved. */
   onAdded?: (registryId: string) => void;
+  /** Looks for the same product on the list. Stories pass their own. */
+  findSameItem?: typeof findSameItemOnList;
 }
 
 /**
@@ -146,6 +150,7 @@ export function AddItemDialog({
   openWithLink,
   saveTo,
   onAdded,
+  findSameItem = findSameItemOnList,
   open: controlledOpen,
   onOpenChange,
 }: AddItemDialogProps) {
@@ -212,6 +217,11 @@ export function AddItemDialog({
   // The product's barcode number and the link it was read from. It's saved
   // only if the item keeps that link (src/lib/gtin.ts).
   const readGtin = useRef<ReadGtin | null>(null);
+  // The link last read, with its barcode, to look for on the list, and the
+  // item there that's the same product. It shows only while the form still
+  // has that link.
+  const [productRead, setProductRead] = useState<ReadGtin | null>(null);
+  const [sameItem, setSameItem] = useState<SameItem | null>(null);
   // The item name a category was last guessed from.
   const guessedFrom = useRef<string | null>(null);
 
@@ -235,6 +245,26 @@ export function AddItemDialog({
     if (!/^https?:\/\//i.test(url)) return `http://${url}`;
     return url;
   };
+
+  // Looks for the product on the chosen list, once its link is read and again
+  // when the owner picks another list. It's only a warning, since the owner may
+  // want two, so a check that fails says nothing.
+  useEffect(() => {
+    if (!productRead) return;
+    let current = true;
+    findSameItem(registryId, productRead)
+      .then((result) => {
+        if (current) setSameItem("same" in result ? result.same : null);
+      })
+      .catch(() => {
+        if (current) setSameItem(null);
+      });
+    return () => {
+      current = false;
+      setSameItem(null);
+    };
+  }, [productRead, registryId, findSameItem]);
+  const shownSameItem = productRead?.url === normalizeUrl(externalUrl.trim()) ? sameItem : null;
 
   const handlePriceChange = (val: string) => {
     setPrice(val);
@@ -369,6 +399,7 @@ export function AddItemDialog({
           : readLinkMessages.failed(store, Boolean(currentTitle)),
       );
       setScrapeIsError(true);
+      setProductRead({ url, gtin: null });
       if (options.fromTap) (currentTitle || guessedTitle ? priceRef : titleRef).current?.focus();
     } else {
       // A short link is swapped for the product page it opened, so the item
@@ -380,6 +411,7 @@ export function AddItemDialog({
         lastReadUrl.current = link;
       }
       readGtin.current = { url: link, gtin: result.gtin ?? null };
+      setProductRead(readGtin.current);
       // The tax added to the price shows under the price field.
       let filledAny = false;
       if (result.title && !currentTitle) {
@@ -466,6 +498,7 @@ export function AddItemDialog({
     setCategoryId(defaultValues?.categoryId);
     setNewCategoryName(null);
     setExternalUrl("");
+    setProductRead(null);
     setError("");
     if (saveTo) {
       setChosenListId(defaultRegistryId);
@@ -651,6 +684,15 @@ export function AddItemDialog({
             )}
             {scrapeStatus && (
               <p role="status" className={`text-xs pl-8 max-sm:pl-0 ${scrapeIsError ? "text-warning-primary" : "text-brand-tertiary"}`}>{scrapeStatus}</p>
+            )}
+            {shownSameItem && (
+              <p
+                role="status"
+                className="ml-8 flex items-start gap-2 rounded-lg border border-warning-200 bg-warning-primary p-3 text-sm text-warning-800 max-sm:ml-0 dark:border-warning-800 dark:text-warning-300"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning-700 dark:text-warning-300" aria-hidden="true" />
+                <span className="min-w-0 break-words">{sameItemMessage(shownSameItem)}</span>
+              </p>
             )}
           </div>
 
@@ -865,7 +907,7 @@ export function AddItemDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={loading}>
-              {loading ? (saveTo ? "Saving..." : "Adding...") : saveTo ? "Save item" : "Add item"}
+              {loading ? (saveTo ? "Saving..." : "Adding...") : shownSameItem ? "Add it anyway" : saveTo ? "Save item" : "Add item"}
             </Button>
           </DialogFooter>
         </form>

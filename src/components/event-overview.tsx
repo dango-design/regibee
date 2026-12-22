@@ -20,7 +20,7 @@ import {
 } from "@/lib/events";
 import { ACTIVITY_ID } from "@/lib/guest-activity";
 import type { EventHostRole } from "@/lib/event-host-roles";
-import { hostTodosFor, latestReplies } from "@/lib/host-todos";
+import { hostTodosFor, latestReplies, type HostPlanning } from "@/lib/host-todos";
 import { setByHost, setByText } from "@/lib/rsvp-changes";
 import { guestPageNoun } from "@/lib/occasions";
 import { RSVP_STATUS_STYLES } from "@/lib/rsvp-status-styles";
@@ -57,6 +57,7 @@ export function EventOverview({
   hasGiftsTab,
   needsGifts,
   drawStale,
+  planning = null,
   viewOnly,
   role,
   signupStarter,
@@ -80,6 +81,8 @@ export function EventOverview({
   /** The occasion usually has gifts and none were added. */
   needsGifts: boolean;
   drawStale: boolean;
+  /** For the viewer's own to-dos on the Planning tab (hostPlanning). Null while a host hides it, and in the demo. */
+  planning?: HostPlanning | null;
   /** A co-host who can't edit the event: nothing that leads to a change of it. */
   viewOnly: boolean;
   /** The viewer's role, for which to-dos are theirs (hostTodosFor). */
@@ -107,6 +110,7 @@ export function EventOverview({
     requests,
     needsGifts,
     drawStale,
+    planning,
     now: today ? Date.parse(`${today}T12:00:00Z`) : undefined,
   });
   const replies = latestReplies(guests);
@@ -122,6 +126,7 @@ export function EventOverview({
                 <li key={todo.id} className="border-t border-secondary first:border-t-0">
                   <EventTabLink
                     tab={todo.tab}
+                    planPart={todo.planPart}
                     className="flex min-h-13 items-center gap-3 px-5 py-3 text-primary outline-focus-ring hover:bg-primary_hover focus-visible:outline-2 focus-visible:-outline-offset-2"
                   >
                     <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-brand-solid" />

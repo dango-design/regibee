@@ -7,6 +7,7 @@ import { EventPicture } from "@/components/event-picture";
 import { HomeSection } from "@/components/home-section";
 import { GiftArt } from "@/components/item-image";
 import { ProfileAvatar } from "@/components/profile-avatar";
+import { SavedIdeasLink } from "@/components/saved-ideas-link";
 import { eventHref } from "@/components/upcoming-events";
 import type {
   DashboardDetailReview,
@@ -79,7 +80,20 @@ function RowCard({ children }: { children: ReactNode }) {
 }
 
 /** One row of a RowCard. The whole row is the link. */
-function LinkRow({ href, leading, children, sub }: { href: string; leading: ReactNode; children: ReactNode; sub?: string }) {
+function LinkRow({
+  href,
+  leading,
+  children,
+  sub,
+  below,
+}: {
+  href: string;
+  leading: ReactNode;
+  children: ReactNode;
+  sub?: string;
+  /** A line under the row with a link of its own. */
+  below?: ReactNode;
+}) {
   return (
     <li>
       <Link
@@ -93,6 +107,7 @@ function LinkRow({ href, leading, children, sub }: { href: string; leading: Reac
         </span>
         <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-quaternary" />
       </Link>
+      {below}
     </li>
   );
 }
@@ -382,6 +397,7 @@ export function FollowingUpdates({
                 href={birthday.href}
                 leading={<RowIcon icon={Cake} tone="blush" />}
                 sub={daysUntil(birthday.date, today)}
+                below={birthday.savedIdeas && <SavedIdeasLink ideas={birthday.savedIdeas} className="pr-4 pb-3 pl-17" />}
               >
                 <strong className="font-semibold text-primary">{birthday.name}&apos;s birthday</strong>
               </LinkRow>

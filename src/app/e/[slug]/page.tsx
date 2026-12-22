@@ -7,6 +7,7 @@ import { SaveTheDateNotice } from "@/components/save-the-date-notice";
 import { RsvpForm } from "@/components/rsvp-form";
 import { PoweredByFooter } from "@/components/site-footer";
 import { ReportLink } from "@/components/report-dialog";
+import { SavedIdeasLink } from "@/components/saved-ideas-link";
 import { SecretSantaCard } from "@/components/secret-santa-card";
 import { EventGroupGifts } from "@/components/event-group-gifts";
 import { EventComments } from "@/components/event-comments";
@@ -16,6 +17,8 @@ import { queryString } from "@/lib/link-names";
 import { dateIn } from "@/lib/event-updates";
 import { eventCardUrl } from "@/lib/share-links-server";
 import { rsvpPromptContext } from "@/lib/account-prompt";
+import { SECTION_CARD } from "@/lib/invitation-style";
+import { cx } from "@/lib/utils/cx";
 import { getViewer } from "@/lib/viewer";
 
 // What the invitation shows, and to whom, is in loadInvitationPage
@@ -142,6 +145,13 @@ export default async function PublicEventPage({
             </>
           }
         >
+          {page.savedIdeas && (
+            <div className={cx("ph-no-capture flex flex-col gap-2", SECTION_CARD)}>
+              {page.savedIdeas.map((ideas) => (
+                <SavedIdeasLink key={ideas.name} ideas={ideas} onlyYou />
+              ))}
+            </div>
+          )}
           <EventGroupGifts gifts={page.groupGifts} />
         </EventInvitation>
       </main>

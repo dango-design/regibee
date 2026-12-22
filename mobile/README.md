@@ -37,6 +37,8 @@ Other people's lists, event invitations, profiles and group gifts have their own
 - The upload key EAS signs builds with. It's there already. It covers preview and development builds installed straight from EAS.
 - Google Play's app signing key. Play re-signs the copies testers install with it, so links from Play installs open the browser until it's added. Find it in Play Console › Test and release › App integrity › Play app signing, "App signing key certificate", SHA-256. Add it to the list. It's a website change only: no new app build.
 
+An event's calendar file (`/e/<slug>/calendar`) opens the app too, since `APP_LINK_PATHS` can't leave out part of `/e/`. The app hands it to the browser, which downloads it for a calendar app to open (`openCalendarFile` in `src/lib/web.ts`).
+
 To check what a phone decided, run `adb shell pm get-app-links com.regibee.app`. `verified` means links open the app.
 
 **iPhone (Universal Links).** `associatedDomains` in `app.config.ts` names `www.regibee.com`. The website's `apple-app-site-association` names the app, as its Apple team id and bundle id, and lists the paths. `next.config.ts` serves it as JSON.

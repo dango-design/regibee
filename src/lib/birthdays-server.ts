@@ -23,6 +23,7 @@ import { suspendedAmong, withoutSuspended } from "@/lib/suspensions-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { mutualFollowIds } from "@/lib/follows";
 import { profileAudience } from "@/lib/list-access";
+import { reminderOf, savedIdeasFor, type SavedIdeasForPerson } from "@/lib/gift-idea-people-server";
 import { displayName, profilePath } from "@/lib/profile-link";
 import { profilePhotoUrl } from "@/lib/profile-photos";
 import { sendBirthdayReminder } from "@/lib/email";
@@ -85,6 +86,12 @@ function birthdayFor(subject: BirthdaySubject, isFriend: boolean): BirthdaySubje
   if (subject.friendsOnly && !isFriend) return null;
   const { forFriends, ...rest } = subject;
   return isFriend && forFriends ? { ...rest, ...forFriends } : rest;
+}
+
+/** What the reader saved for the person whose birthday it is. A child's birthday isn't their parent's. */
+function ideasFor(subject: BirthdaySubject, saved: SavedIdeasForPerson[]): Pick<UpcomingBirthday, "savedIdeas"> {
+  const ideas = subject.parentName ? null : reminderOf(saved.find((person) => person.personId === subject.ownerId));
+  return ideas ? { savedIdeas: ideas } : {};
 }
 
 /**
@@ -185,18 +192,22 @@ export async function listUpcomingBirthdays(userId: string, today: string): Prom
       .filter((p): p is Person => Boolean(p)),
     (p) => p.id,
   );
-  const [subjects, friendIds] = await Promise.all([
+  const [subjects, friendIds, saved] = await Promise.all([
     birthdaysOf(people, today, addDays(today, BIRTHDAYS_AHEAD_DAYS)),
     mutualFollowIds(
       userId,
       people.map((p) => p.id),
     ),
+    savedIdeasFor(userId),
   ]);
   // ownerId stays on the server.
   return subjects
     .map((subject) => birthdayFor(subject, friendIds.has(subject.ownerId)))
     .filter((subject): subject is BirthdaySubject => subject !== null)
-    .map(({ ownerId: _ownerId, ...birthday }) => birthday);
+    .map((subject) => {
+      const { ownerId: _ownerId, ...birthday } = subject;
+      return { ...birthday, ...ideasFor(subject, saved) };
+    });
 }
 
 // ── The daily reminder ───────────────────────────────────────────────────
@@ -336,6 +347,8 @@ export async function processBirthdayReminders(now = new Date()) {
     }
     if (claimed.length === 0) continue;
 
+    // The follower's own gift ideas for them, as a count. The email goes only to the follower.
+    const saved = await savedIdeasFor(followerId);
     const ok = await sendBirthdayReminder({
       toEmail: email,
       toName: name?.trim() || null,
@@ -346,7 +359,9 @@ export async function processBirthdayReminders(now = new Date()) {
         parentName: s.parentName,
         linkUrl: `${siteUrl()}${s.href}`,
         linkTo: s.linkTo,
+        ...ideasFor(s, saved),
       })),
+      ideasUrl: `${siteUrl()}/dashboard/saved/ideas`,
       settingsUrl: `${siteUrl()}/dashboard/account#birthday-emails`,
     });
     if (ok) {

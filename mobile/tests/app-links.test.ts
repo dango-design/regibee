@@ -7,6 +7,7 @@
 import { isWebViewPath } from "@shared/in-app";
 
 import { redirectSystemPath } from "@/app/+native-intent";
+import { isCalendarFile } from "@/lib/web";
 
 import config from "../app.config";
 
@@ -33,6 +34,17 @@ test("an event's calendar file stays in Safari, which adds it to the calendar", 
   // iOS uses the first component that matches, so this one comes first.
   expect(app.components[0]).toMatchObject({ "/": "/e/*/calendar", exclude: true });
   expect(app.components.filter((component) => component.exclude)).toHaveLength(1);
+});
+
+test("Android opens the calendar file in the app, which hands it to the browser", () => {
+  // APP_LINK_PATHS can't leave out part of /e/.
+  const path = "/e/some-event/calendar?g=some-token";
+  expect(redirectSystemPath({ path: `https://www.regibee.com${path}`, initial: false })).toBe(
+    `/web?path=${encodeURIComponent(path)}`,
+  );
+  expect(isCalendarFile(path)).toBe(true);
+  expect(isCalendarFile("/e/calendar")).toBe(false);
+  expect(isCalendarFile("/e/some-event/gifts")).toBe(false);
 });
 
 test("the website's file names this app, and the app names the website", () => {

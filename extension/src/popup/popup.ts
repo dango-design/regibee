@@ -9,6 +9,7 @@ import {
   type AddProductResponse,
   type AddResponse,
   type CategoryResponse,
+  type CheckResponse,
   type ExtensionRegistry,
   type IdeaRequest,
   type IdeaResponse,
@@ -22,6 +23,7 @@ import {
   type TaxResponse,
 } from "@/lib/extension";
 import { categoryName, MAX_CATEGORY_NAME_LENGTH, suggestCategory } from "@/lib/item-categories";
+import { sameItemMessage } from "@/lib/item-match";
 import { classifyStoreLink, EXTENSION_STORES, getStore, storeItemKey, type StoreId, type StoreInfo } from "@/lib/retailers";
 import {
   babylistListSlug,
@@ -1439,13 +1441,21 @@ function showProduct(ctx: ProductContext) {
   // Already on Regibee with a plain link, and this page has the registry
   // link: the button swaps it in instead of adding the item again.
   let swapLink = false;
+  // What the button says while it adds the item.
+  let addLabel = "Add to Regibee";
 
   const checkDuplicate = async () => {
     duplicateNote.hidden = true;
     swapLink = false;
     button.disabled = false;
-    button.textContent = "Add to Regibee";
-    const result = await ask<{ exists: boolean; plain?: boolean }>({ type: "check-url", registryId, url: product.url });
+    addLabel = "Add to Regibee";
+    button.textContent = addLabel;
+    const result = await ask<{ exists: boolean; plain?: boolean; sameBarcode?: CheckResponse["sameBarcode"] }>({
+      type: "check-url",
+      registryId,
+      url: product.url,
+      gtin: product.gtin ?? null,
+    });
     if (result.ok && result.data.exists && result.data.plain && link?.kind === "registry") {
       duplicateNote.textContent = `This item is already on ${registry().title} with a plain ${link.store.name} link. Use this registry link instead.`;
       duplicateNote.hidden = false;
@@ -1471,6 +1481,14 @@ function showProduct(ctx: ProductContext) {
       duplicateNote.hidden = false;
       button.disabled = true;
       button.textContent = "Already on this registry";
+      return;
+    }
+    // The same product from another store. The owner may want both, so the button still adds it.
+    if (result.ok && result.data.sameBarcode) {
+      duplicateNote.textContent = sameItemMessage({ ...result.data.sameBarcode, by: "barcode" });
+      duplicateNote.hidden = false;
+      addLabel = "Add it anyway";
+      button.textContent = addLabel;
     }
   };
 
@@ -1540,7 +1558,7 @@ function showProduct(ctx: ProductContext) {
     const priceValue = readPrice();
     if (priceValue === undefined) {
       button.disabled = false;
-      button.textContent = "Add to Regibee";
+      button.textContent = addLabel;
       return;
     }
     // A guessed category the registry doesn't have yet: make it first.
@@ -1555,7 +1573,7 @@ function showProduct(ctx: ProductContext) {
     // A new category typed but not added yet: make it first, so the item goes in it.
     if (!newCategoryForm.hidden && categoryName(newCategory.value) && !(await addCategory())) {
       button.disabled = false;
-      button.textContent = "Add to Regibee";
+      button.textContent = addLabel;
       return;
     }
     const item: ProductItem = {
@@ -1578,7 +1596,7 @@ function showProduct(ctx: ProductContext) {
       error.textContent = result.error;
       error.hidden = false;
       button.disabled = false;
-      button.textContent = "Add to Regibee";
+      button.textContent = addLabel;
       return;
     }
     if ("duplicate" in result.data) {

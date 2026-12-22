@@ -1,0 +1,41 @@
+name: Checklist picks
+
+# Checks the baby checklist's product picks (src/lib/checklist-picks.ts) every
+# week: whether each store link still opens the product, and whether CPSC or
+# NHTSA has recalled any of them. It keeps one issue, labeled "checklist
+# picks", about what it finds. It never changes a pick. See
+# scripts/checklist-picks and "Checking the picks" in .claude/rules/products.md.
+#
+# GitHub can start a scheduled run many hours late, which doesn't matter for
+# this one. To run it now, use "Run workflow" on the Actions tab.
+on:
+  schedule:
+    # Mondays at 15:17 UTC, morning in California.
+    - cron: "17 15 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: checklist-picks
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Links and recalls
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A fork has no picks of its own to look after.
+    if: github.repository == 'dango-design/regibee'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node scripts/checklist-picks/check.mts --issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

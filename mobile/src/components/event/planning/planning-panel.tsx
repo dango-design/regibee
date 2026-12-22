@@ -9,7 +9,7 @@
 // A baby shower or a birthday starts with a ready-made plan: while nothing is
 // on the plan, the tab opens on its choices, to use as they are or change.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View, type HostInstance } from "react-native";
 
 import type { EventPlan } from "@shared/event-planning";
@@ -25,7 +25,7 @@ import { PlanCosts } from "./costs";
 import { PlanDaySheet } from "./day-sheet";
 import { PlanMap } from "./map";
 import { PlanPlace } from "./place";
-import { OPENS_FROM, PlanProvider, usePlan, useStarting, type PlanSection } from "./plan-context";
+import { OPENS_FROM, PlanProvider, usePlan, useStarting, type AskedPart, type PlanSection } from "./plan-context";
 import { ReadySetup, type SetupDraft } from "./ready-setup";
 import { PlanSchedule } from "./schedule";
 import { PlanSummary } from "./summary";
@@ -45,12 +45,15 @@ const SECTIONS: { id: PlanSection; label: string }[] = [
 
 export function PlanningPanel({
   data,
+  asked = null,
   onOpenTab,
   onMove,
   onReveal,
   onShown,
 }: {
   data: EventPageData;
+  /** The part a link on another tab opened, like a due to-do on the Overview. A new object each time. */
+  asked?: AskedPart | null;
   onOpenTab: (tab: EventTab) => void;
   /** Called when another part opens, so the screen can show its top. */
   onMove?: () => void;
@@ -61,7 +64,7 @@ export function PlanningPanel({
 }) {
   if (!data.plan) return null;
   return (
-    <PlanProvider data={data} reveal={onReveal ?? (() => {})} onShown={onShown}>
+    <PlanProvider data={data} asked={asked} reveal={onReveal ?? (() => {})} onShown={onShown}>
       <Parts data={data} onOpenTab={onOpenTab} onMove={onMove} />
     </PlanProvider>
   );
@@ -75,14 +78,17 @@ function Parts({ data, onOpenTab, onMove }: { data: EventPageData; onOpenTab: (t
   const place = { name: event.location_name, address: event.location_address };
 
   // Moving to another part starts it at its top, unless a link opened a row on it.
+  // `onMove` is a new function each time the event's screen draws, as it does
+  // after every save, so the effect must not run again because of it.
+  const toTop = useEffectEvent(() => onMove?.());
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
       first.current = false;
       return;
     }
-    if (!opened) onMove?.();
-  }, [section, opened, onMove]);
+    if (!opened) toTop();
+  }, [section, opened]);
 
   const counts: Partial<Record<PlanSection, number>> = {
     todos: plan.todos.filter((t) => t.status !== "done").length,

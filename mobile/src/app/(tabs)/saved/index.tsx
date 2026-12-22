@@ -8,7 +8,7 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useMemo, useState } from "react";
-import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 
 import { groupByRecipient, groupHeading, groupName, ideaCount, type GiftIdea } from "@shared/gift-ideas";
 import { formatReservedUntil } from "@shared/gifts";
@@ -18,6 +18,7 @@ import type { SavedItem, SavedList } from "@shared/saved-items-types";
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { GiftThanksLine } from "@/components/gift-thanks";
 import { Icon } from "@/components/icon";
+import { IdeaPerson } from "@/components/idea-person";
 import { ItemImage } from "@/components/item-image";
 import { Button, Chip, CHIP_ROW, EmptyState, ErrorState, Field, haptic, IconButton, LoadingState, Pill, Text } from "@/components/ui";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
@@ -30,6 +31,8 @@ import {
   useDismissWishlistPrompt,
   useGiftIdeas,
   useGiftsGiven,
+  useIdeaPeople,
+  useLinkIdeaPerson,
   useSavedItems,
   useSavedNotice,
   useSetIdeaBought,
@@ -44,13 +47,17 @@ type View_ = "items" | "ideas" | "given";
 const VIEW_LABELS: Record<View_, string> = { items: "For me", ideas: "Gift ideas", given: "Given" };
 
 export default function SavedScreen() {
-  // A tapped notification about a thank-you opens Given ("/saved?tab=given").
-  const { tab } = useLocalSearchParams<{ tab?: string }>();
-  const [view, setView] = useState<View_>(tab === "given" ? "given" : "items");
-  const [openedTab, setOpenedTab] = useState(tab);
-  if (tab !== openedTab) {
-    setOpenedTab(tab);
-    if (tab === "given") setView("given");
+  // A tapped notification about a thank-you opens Given ("/saved?tab=given"),
+  // and a gift idea reminder opens Gift ideas, with the time of the tap in
+  // `at` (src/components/saved-ideas-link.tsx).
+  const { tab, at } = useLocalSearchParams<{ tab?: string; at?: string }>();
+  const asked = tab === "given" || tab === "ideas" ? tab : null;
+  const [view, setView] = useState<View_>(asked ?? "items");
+  const visit = `${tab ?? ""}:${at ?? ""}`;
+  const [openedVisit, setOpenedVisit] = useState(visit);
+  if (visit !== openedVisit) {
+    setOpenedVisit(visit);
+    if (asked) setView(asked);
   }
   // The key of the person whose gift ideas are shown, or null for everyone's.
   // Ideas saved without a person have the key "". It's kept here so the +
@@ -504,6 +511,8 @@ function GiftIdeas({
   const pull = usePullToRefresh(ideas.refetch);
   const update = useUpdateStatus(ideas, pull.refreshing);
   const bought = useSetIdeaBought();
+  const ideaPeople = useIdeaPeople();
+  const link = useLinkIdeaPerson();
   const notice = useSavedNotice("ideas");
   const groups = useMemo(() => groupByRecipient(ideas.data ?? []), [ideas.data]);
   // A person whose last idea was deleted drops back to everyone.
@@ -569,6 +578,31 @@ function GiftIdeas({
                   {ideaCount(group.openCount)}
                   {boughtCount > 0 ? ` · ${boughtCount} bought` : ""}
                 </Text>
+                {/* Someone who follows nobody has nobody to pick. */}
+                {group.key && ideaPeople.data && ideaPeople.data.people.length > 0 ? (
+                  <IdeaPerson
+                    recipient={group.name}
+                    people={ideaPeople.data.people}
+                    linked={ideaPeople.data.links.find((l) => l.recipientKey === group.key)?.publicId ?? null}
+                    saving={link.isPending && link.variables?.recipient === group.name}
+                    onPick={(person) => {
+                      setSavedNotice("ideas", "");
+                      link.mutate(
+                        { recipient: group.name, publicId: person?.publicId ?? null },
+                        {
+                          onSuccess: () =>
+                            setSavedNotice(
+                              "ideas",
+                              person
+                                ? `We'll remind you of these on ${person.name}'s birthday, profile and invitations.`
+                                : `${group.name} isn't linked to a profile now.`
+                            ),
+                          onError: (e) => setSavedNotice("ideas", errorMessage(e) || "That didn't save. Try again in a moment."),
+                        }
+                      );
+                    }}
+                  />
+                ) : null}
               </View>
               <Button
                 title="Add an idea"
@@ -835,7 +869,9 @@ const styles = StyleSheet.create({
     bottom: 0,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
-    paddingBottom: 96,
+    // The iPhone's tab bar covers the bottom of the page. On Android the page
+    // ends above the tabs.
+    paddingBottom: Platform.OS === "ios" ? 96 : spacing.md,
     gap: spacing.sm,
     borderTopWidth: StyleSheet.hairlineWidth,
   },

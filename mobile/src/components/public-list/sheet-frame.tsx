@@ -1,11 +1,13 @@
 // The page sheet that the list screen's gift sheets open in: a title, a close
-// button, and the content in a scroll view that moves up with the keyboard.
+// button, and the content in a scroll view that keeps the field being typed in
+// above the keyboard.
 // GiftSheet (gift-sheet.tsx) draws the same frame itself.
 
 import { type ReactNode } from "react";
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, View } from "react-native";
+import { Modal, Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { KeyboardScrollView } from "@/components/keyboard";
 import { IconButton, Text } from "@/components/ui";
 import { spacing, useTheme } from "@/lib/theme";
 import { pageContent } from "@/lib/layout";
@@ -15,7 +17,7 @@ export function SheetFrame({ title, onClose, children }: { title: string; onClos
   const insets = useSafeAreaInsets();
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView style={{ flex: 1, backgroundColor: theme.background }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <View style={{ flex: 1, backgroundColor: theme.background }}>
         <View
           style={{
             flexDirection: "row",
@@ -31,13 +33,12 @@ export function SheetFrame({ title, onClose, children }: { title: string; onClos
           </Text>
           <IconButton icon="close" accessibilityLabel="Close" onPress={onClose} />
         </View>
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
+        <KeyboardScrollView
           contentContainerStyle={pageContent({ padding: spacing.lg, paddingTop: spacing.sm, gap: spacing.lg, paddingBottom: insets.bottom + spacing.xxl })}
         >
           {children}
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </KeyboardScrollView>
+      </View>
     </Modal>
   );
 }

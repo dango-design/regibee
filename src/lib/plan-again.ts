@@ -3,7 +3,10 @@
 // The server makes the copy with the same rules (copyEvent in
 // src/lib/actions/events.ts).
 //
-// No imports, so the browser, the server, the phone app and tests can all use it.
+// Only a relative import of a file with no imports, so the browser, the server,
+// the phone app and tests can all use it.
+
+import { isEmptyPlan, type EventPlan } from "./event-planning.ts";
 
 /** What the host can bring to the new event. Its name and occasion always come. */
 export type PlanPart =
@@ -13,11 +16,12 @@ export type PlanPart =
   | "message"
   | "place"
   | "rsvps"
+  | "plan"
   | "gifts"
   | "signups"
   | "exchange";
 
-export const PLAN_PARTS: PlanPart[] = ["guests", "co_hosts", "design", "message", "place", "rsvps", "gifts", "signups", "exchange"];
+export const PLAN_PARTS: PlanPart[] = ["guests", "co_hosts", "design", "message", "place", "rsvps", "plan", "gifts", "signups", "exchange"];
 
 /** What the host picked. Older app builds send nothing: a year later, with everything. */
 export interface PlanAgainOptions {
@@ -32,6 +36,8 @@ export interface PlanAgainSource {
   coHosts: number;
   hasMessage: boolean;
   hasPlace: boolean;
+  /** The Planning tab shows and has something on it. */
+  hasPlan: boolean;
   hasGifts: boolean;
   hasSignups: boolean;
   hasExchange: boolean;
@@ -57,6 +63,7 @@ export function planChoices(source: PlanAgainSource): PlanChoice[] {
     source.hasMessage && { id: "message", label: "Message on the invitation" },
     source.hasPlace && { id: "place", label: "Place" },
     { id: "rsvps", label: "RSVP settings and questions" },
+    source.hasPlan && { id: "plan", label: "Planning tab", hint: "To-dos and costs start over, and board pictures stay behind." },
     source.hasGifts && { id: "gifts", label: "Gift lists and note" },
     source.hasSignups && { id: "signups", label: "Sign-up sheet", hint: "Nobody is signed up yet." },
     source.hasExchange && { id: "exchange", label: "Gift exchange", hint: "Names are drawn again." },
@@ -130,6 +137,8 @@ export function planAgainEvent(data: {
   registries: unknown[];
   signupSheet: { rows: { slotDate: string | null }[] } | null;
   exchange: unknown;
+  /** Null while a host hides the Planning tab. Missing from older servers and the demo. */
+  plan?: { plan: EventPlan } | null;
 }): PlanAgainEvent {
   const { event } = data;
   const days = (data.signupSheet?.rows ?? []).map((row) => row.slotDate).filter((day): day is string => Boolean(day));
@@ -140,6 +149,7 @@ export function planAgainEvent(data: {
     coHosts: data.hosts.filter((h) => h.userId !== data.viewerId).length,
     hasMessage: Boolean(event.message),
     hasPlace: Boolean(event.location_name || event.location_address || event.video_url),
+    hasPlan: Boolean(data.plan && !isEmptyPlan(data.plan.plan)),
     hasGifts: data.registries.length > 0 || Boolean(event.gift_note),
     hasSignups: Boolean(data.signupSheet),
     hasExchange: Boolean(data.exchange),

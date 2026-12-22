@@ -1,7 +1,7 @@
 // The app's building blocks, styled with Regibee's colors and fonts.
 
 import * as Haptics from "expo-haptics";
-import { forwardRef, useState, type ReactNode } from "react";
+import { forwardRef, useImperativeHandle, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -387,8 +387,14 @@ export function FieldLabel({ children, style }: { children: ReactNode; style?: S
 export const Field = forwardRef<
   TextInputInstance,
   TextInputProps & { label?: string; hint?: string; error?: string | null; leading?: ReactNode; trailing?: ReactNode }
->(function Field({ label, hint, error, leading, trailing, style, ...props }, ref) {
+>(function Field({ label, hint, error, leading, trailing, style, autoFocus = false, onLayout, ...props }, ref) {
   const theme = useTheme();
+  // On Android, autoFocus takes focus before the field has a place on the
+  // screen, so the page jumps to its top. Closing the keyboard goes back
+  // there. Taking focus once the field is laid out leaves the page alone.
+  const focusOnLayout = useRef(autoFocus && Platform.OS === "android");
+  const input = useRef<TextInputInstance>(null);
+  useImperativeHandle(ref, () => input.current!, []);
   return (
     <View style={{ gap: 6 }}>
       {label ? <FieldLabel>{label}</FieldLabel> : null}
@@ -401,9 +407,16 @@ export const Field = forwardRef<
       >
         {leading}
         <TextInput
-          ref={ref}
+          ref={input}
           placeholderTextColor={theme.placeholder}
           selectionColor={theme.tint}
+          autoFocus={autoFocus && Platform.OS !== "android"}
+          onLayout={(event) => {
+            onLayout?.(event);
+            if (!focusOnLayout.current) return;
+            focusOnLayout.current = false;
+            input.current?.focus();
+          }}
           {...props}
           style={[{ flex: 1, color: theme.text, fontSize: 17, paddingVertical: 0 }, props.multiline ? { textAlignVertical: "top" } : null, style]}
         />

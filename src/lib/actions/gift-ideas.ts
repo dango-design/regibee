@@ -3,8 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { requireAccount } from "@/lib/require-account";
 import { isUuid } from "@/lib/extension";
-import { parseGiftIdea, type GiftIdeaInput } from "@/lib/gift-ideas";
+import { RECIPIENT_MAX, parseGiftIdea, recipientKey, type GiftIdeaInput } from "@/lib/gift-ideas";
+import { dropUnusedLinks, followedPeople } from "@/lib/gift-idea-people-server";
 import { gtinChange, normalizeGtin } from "@/lib/gtin";
+import { supabaseAdmin } from "@/lib/supabase-admin";
 import { track } from "@/lib/analytics-server";
 
 // Saving, changing and deleting gift ideas from the website. These run as the
@@ -51,6 +53,8 @@ export async function saveGiftIdea(input: GiftIdeaInput, id?: string): Promise<G
       return { error: "Your changes weren't saved. Try again in a moment." };
     }
     if (!data) return { error: "That gift idea was deleted." };
+    // It may have been the last idea under its old name.
+    await dropUnusedLinks(user.id);
     revalidatePath(IDEAS_PATH);
     return { success: true, id: data.id as string };
   }
@@ -102,6 +106,49 @@ export async function deleteGiftIdea(id: string): Promise<GiftIdeaResult> {
     console.error("[gift-ideas] Failed to delete an idea:", deleteError);
     return { error: "The idea wasn't deleted. Try again in a moment." };
   }
+  await dropUnusedLinks(user.id);
   revalidatePath(IDEAS_PATH);
   return { success: true, id };
+}
+
+/**
+ * Says which account a name in Gift ideas stands for, among the people this
+ * account follows, or that it stands for nobody (null). The person isn't
+ * told, and nothing is sent to analytics: a link says that ideas exist.
+ */
+export async function linkGiftIdeaPerson(
+  recipient: string,
+  publicId: string | null,
+): Promise<{ error: string } | { success: true }> {
+  const { user, error } = await requireAccount();
+  if (error || !user) return { error: error || "You need an account to do this." };
+
+  const key = typeof recipient === "string" && recipient.length <= RECIPIENT_MAX ? recipientKey(recipient) : "";
+  if (!key) return { error: "Say who the ideas are for first." };
+
+  // The browser can't write this table, so this runs with the service-role
+  // client, on this account's own rows only.
+  if (publicId === null) {
+    const { error: deleteError } = await supabaseAdmin
+      .from("gift_idea_people")
+      .delete()
+      .eq("owner_id", user.id)
+      .eq("recipient_key", key);
+    if (deleteError) {
+      console.error("[gift-ideas] Failed to unlink a name:", deleteError);
+      return { error: "That didn't save. Try again in a moment." };
+    }
+  } else {
+    const person = (await followedPeople(user.id)).find((followed) => followed.public_id === publicId);
+    if (!person) return { error: "You can only link someone you follow." };
+    const { error: saveError } = await supabaseAdmin
+      .from("gift_idea_people")
+      .upsert({ owner_id: user.id, recipient_key: key, person_id: person.id }, { onConflict: "owner_id,recipient_key" });
+    if (saveError) {
+      console.error("[gift-ideas] Failed to link a name:", saveError);
+      return { error: "That didn't save. Try again in a moment." };
+    }
+  }
+  revalidatePath(IDEAS_PATH);
+  return { success: true };
 }

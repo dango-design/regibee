@@ -1181,6 +1181,22 @@ export const BirthdayReminder: Story = {
       toName: "Max",
       days: 10,
       birthdays: sampleBirthdays.slice(0, 1),
+      ideasUrl: "https://regibee.com/dashboard/saved/ideas",
+      settingsUrl: "https://regibee.com/dashboard/account#birthday-emails",
+    }),
+  },
+};
+
+// The reader linked "Mom" in their gift ideas to the person whose birthday it is.
+export const BirthdayReminderWithIdeas: Story = {
+  args: {
+    subject: birthdayReminderSubject(sampleBirthdays.slice(0, 1), 10),
+    to: "max@example.com",
+    html: birthdayReminderHtml({
+      toName: "Max",
+      days: 10,
+      birthdays: [{ ...sampleBirthdays[0], savedIdeas: { name: "Mom", count: 2 } }],
+      ideasUrl: "https://regibee.com/dashboard/saved/ideas",
       settingsUrl: "https://regibee.com/dashboard/account#birthday-emails",
     }),
   },
@@ -1195,6 +1211,7 @@ export const BirthdayReminderSeveral: Story = {
       toName: "Max",
       days: 10,
       birthdays: sampleBirthdays,
+      ideasUrl: "https://regibee.com/dashboard/saved/ideas",
       settingsUrl: "https://regibee.com/dashboard/account#birthday-emails",
     }),
   },

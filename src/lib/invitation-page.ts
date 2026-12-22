@@ -30,6 +30,7 @@ import {
   getSignupSheet,
   registrySlugFromLink,
   withGuestsLinkedLists,
+  type EventRegistry,
 } from "@/lib/events-server";
 import { hidesAddressUntilSignup, signupRowsForGuest, withAddressFor } from "@/lib/signups";
 import { storedAnswers, storedQuestions } from "@/lib/rsvp-questions";
@@ -70,6 +71,10 @@ import type {
   RsvpWishlistData,
 } from "@/lib/invitation-page-types";
 import { findEventBySlug } from "@/lib/event-links";
+import { reminderOf, savedIdeasFor, type SavedIdeasForPerson } from "@/lib/gift-idea-people-server";
+import type { SavedIdeas } from "@/lib/gift-ideas";
+import { publicIdFromPath } from "@/lib/profile-link";
+import type { HostedByPerson } from "@/lib/shown-hosts";
 
 /**
  * The event this link opens, also by a link from before it was renamed
@@ -116,6 +121,30 @@ function invitationEvent(event: EventDetails): InvitationEvent {
     title_font: event.title_font ?? null,
     design: event.design ?? null,
   };
+}
+
+/**
+ * The viewer's own gift ideas for the people this event is for: the owners of
+ * its linked lists, or, with no list, the people its "Hosted by" line links
+ * to. Only people the invitation already names, so a reminder never gives
+ * away whose list or event it is. Not for a list kept for a child, whose
+ * gifts aren't for the parent.
+ */
+function ideasForEvent(
+  saved: SavedIdeasForPerson[],
+  registries: EventRegistry[],
+  hostedBy: HostedByPerson[] | null,
+): SavedIdeas[] {
+  if (saved.length === 0) return [];
+  const owners = new Set(registries.flatMap(({ owner }) => (owner?.name && !owner.forChild ? [owner.id] : [])));
+  const hosts = new Set(
+    (hostedBy ?? [])
+      .flatMap((name) => name.people?.map((person) => person.href) ?? [name.href])
+      .flatMap((href) => (href ? (publicIdFromPath(href.split("/").pop() ?? "") ?? []) : [])),
+  );
+  return saved
+    .filter((person) => (registries.length > 0 ? owners.has(person.personId) : hosts.has(person.publicId)))
+    .flatMap((person) => reminderOf(person) ?? []);
 }
 
 type InvitationGuest = Pick<
@@ -235,7 +264,7 @@ export async function loadInvitationPage(slug: string, linkToken: string | null)
   const hostAccess = viewer ? getEventForManager(event.id, viewer.id) : Promise.resolve(null);
   const hostCheck: Promise<boolean> = hostAccess.then(Boolean);
 
-  const [registries, exchange, signupSheet, allUpdates, linkGuest, viewerIsHost, familyPeople, hostedBy, ownToken] = await Promise.all([
+  const [registries, exchange, signupSheet, allUpdates, linkGuest, viewerIsHost, familyPeople, hostedBy, ownToken, saved] = await Promise.all([
     getEventRegistries(event.id, { withItems: true, managedByViewer, viewerId: viewer?.id }),
     getGiftExchange(event.id),
     getSignupSheet(event.id),
@@ -248,6 +277,7 @@ export async function loadInvitationPage(slug: string, linkToken: string | null)
     // The "Hosted by" line's links to hosts' profiles (src/lib/shown-hosts.ts).
     getHostedByPeople(event, viewer?.id ?? null),
     ownTokenRead,
+    viewer ? savedIdeasFor(viewer.id) : [],
   ]);
   // Someone who asked to join has a link of their own, but isn't a guest
   // until a host approves them: they see their request and nothing a guest
@@ -546,6 +576,9 @@ export async function loadInvitationPage(slug: string, linkToken: string | null)
   // Answering is all it takes for an invited guest, or for anyone when the link is open to all.
   const addressAfterRsvp = linkGuest ? !request : joinMode(event) === "open";
   const mealTrain = hidesAddressUntilSignup(event.event_type);
+  // Once it's over or called off, there's nothing to buy for.
+  const over = Boolean(event.cancelled_at) || Boolean(event.event_date && event.event_date < yesterday);
+  const savedIdeas = over ? [] : ideasForEvent(saved, registries, hostedBy);
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
   const eventUrl = `${siteUrl}/e/${event.slug}`;
@@ -556,6 +589,7 @@ export async function loadInvitationPage(slug: string, linkToken: string | null)
     slug: event.slug,
     event: { ...invitationEvent(shown), ...(hostedBy && { hosted_by_people: hostedBy }) },
     registries: invitationRegistries,
+    ...(savedIdeas.length > 0 ? { savedIdeas } : {}),
     exchange: exchange
       ? {
           kind: exchange.kind,

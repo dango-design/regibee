@@ -1213,6 +1213,8 @@ export async function sendBirthdayReminder(opts: {
   toName: string | null;
   days: number;
   birthdays: BirthdayReminderEntry[];
+  /** The reader's Gift ideas page. */
+  ideasUrl: string;
   settingsUrl: string;
 }): Promise<boolean> {
   try {

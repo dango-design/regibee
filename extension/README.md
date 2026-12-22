@@ -169,7 +169,7 @@ Versions the workflow sends publish as soon as they pass review. A version submi
 
 The listing's text and the Privacy answers are part of the same draft as the package. Edits saved in the dashboard with **Save draft** go in for review with the next version the workflow sends, in the same review. While a version waits for review, the dashboard locks those pages. So save listing changes as a draft before a merge that changes the extension, or wait until the review finishes. The listing's summary, the line under its name, is the manifest's `description` in `src/manifest.ts`, so it changes only with a new version.
 
-Merges that change only `extension/test/`, `extension/store-listing/` or this README don't publish anything. A change to one of the site files the extension is built from does: `src/lib/extension.ts`, `gtin.ts`, `item-categories.ts`, `retailers.ts`, `store-item-name.ts` and `wishlist-import.ts`. When the extension starts importing another site file, add it to the workflow's `paths`.
+Merges that change only `extension/test/`, `extension/store-listing/` or this README don't publish anything. A change to one of the site files the extension is built from does: `src/lib/extension.ts`, `gtin.ts`, `item-categories.ts`, `item-match.ts`, `retailers.ts`, `store-item-name.ts` and `wishlist-import.ts`. When the extension starts importing another site file, add it to the workflow's `paths`.
 
 ### Versions
 

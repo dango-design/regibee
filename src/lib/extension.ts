@@ -2,6 +2,7 @@
 // file free of server-only imports: the extension bundles it too.
 
 import { normalizeGtin } from "@/lib/gtin";
+import { itemMatchKey } from "@/lib/item-match";
 import {
   classifyStoreLink,
   detectStore,
@@ -16,6 +17,8 @@ import { titleKey, type ImportItem } from "@/lib/wishlist-import";
 import { withoutPriceTail } from "@/lib/store-item-name";
 
 export type { ImportItem } from "@/lib/wishlist-import";
+// How two links are found to be the same item. The website and the app share it.
+export { itemMatchKey };
 
 /** An item the extension read from a store's registry page. */
 export interface StoreItem {
@@ -95,6 +98,11 @@ export interface CheckRequest {
    * versions.
    */
   items?: { url: string; title: string }[];
+  /**
+   * The barcode number of the one product in `urls`, to find it on the
+   * registry from another store. Missing from older versions.
+   */
+  gtin?: string | null;
 }
 
 export interface CheckResponse {
@@ -106,6 +114,12 @@ export interface CheckResponse {
    * link can replace it. Missing from older servers.
    */
   plain?: string[];
+  /**
+   * An item on the registry with the barcode that was sent, from another
+   * page. Never set when the link itself is already there. Missing from
+   * older servers.
+   */
+  sameBarcode?: { title: string; store: string | null } | null;
 }
 
 export interface LinkRequest {
@@ -200,24 +214,6 @@ export const USED_CONDITIONS = [
 ] as const;
 
 export type UsedCondition = (typeof USED_CONDITIONS)[number]["id"];
-
-/**
- * How the extension decides two links are the same item. At a store we know,
- * it's the product ID, so a registry link and a plain link match. Anywhere
- * else it's the address without its #fragment.
- */
-export function itemMatchKey(raw: string | null | undefined): string | null {
-  const key = storeItemKey(raw);
-  if (key) return key;
-  if (!raw) return null;
-  try {
-    const url = new URL(raw.trim());
-    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
-    return `url:${url.hostname.toLowerCase().replace(/^www\./, "")}${url.pathname.replace(/\/+$/, "")}${url.search}`;
-  } catch {
-    return null;
-  }
-}
 
 // ── Importing a wishlist from another site ──────────────────────────────
 // The popup reads the Elfster wishlist the owner has open and adds the items
