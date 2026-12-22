@@ -14,14 +14,18 @@ import {
   cleanPlanRow,
   guestKey,
   hostKey,
+  isEmptyPlan,
   isPlanId,
+  planFields,
   planFromSaved,
+  planRows,
   signupAsk,
   type EventPlanPage,
   type PlanCleaning,
   type PlanFields,
   type PlanRowKind,
 } from "@/lib/event-planning";
+import { copyPlan, type PlanCopying } from "@/lib/event-planning-copy";
 
 // Reading and saving an event's plan (src/lib/event-planning.ts). Not a server
 // action file: callers check first that the user hosts the event, and for a
@@ -106,6 +110,82 @@ export async function setPlanShown(eventId: string, shown: boolean): Promise<{ e
     return { error: shown ? "The Planning tab wasn't added. Try again." : "The Planning tab wasn't hidden. Try again." };
   }
   return { error: null };
+}
+
+/** The column each of the plan's own fields is saved in. */
+const FIELD_COLUMNS: Record<keyof PlanFields, string> = {
+  theme: "theme",
+  pickedVenue: "picked_venue",
+  pickedQuote: "picked_quote",
+  quotePaidBy: "quote_paid_by",
+  splitBetween: "split_between",
+  groups: "supply_groups",
+  starter: "starter",
+};
+
+const fieldColumns = (fields: Partial<PlanFields>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(fields).map(([name, value]) => [FIELD_COLUMNS[name as keyof PlanFields], value]));
+
+/**
+ * Puts an event's plan on a copy of the event ("Plan it again"), with the
+ * rules in src/lib/event-planning-copy.ts. Copy the guests and the sign-up
+ * sheet first: the plan names both.
+ *
+ * With `bring` false, the plan stays behind. Either way, a Planning tab that
+ * a host hid stays hidden on the copy.
+ */
+export async function copyEventPlan(
+  fromEventId: string,
+  toEventId: string,
+  {
+    bring,
+    hostIds,
+    guestIds,
+    ...copying
+  }: Omit<PlanCopying, "newId" | "person"> & {
+    bring: boolean;
+    /** The copy's hosts. */
+    hostIds: string[];
+    /** The copy's guests, by their id on the old event. */
+    guestIds: ReadonlyMap<string, string>;
+  },
+): Promise<void> {
+  const saved = await getSavedPlan(fromEventId);
+  if (!saved) return;
+  const hosts = new Set(hostIds.map(hostKey));
+  const person = (key: string) => {
+    if (key.startsWith("host:")) return hosts.has(key) ? key : null;
+    if (!key.startsWith("guest:")) return key;
+    const id = guestIds.get(key.slice("guest:".length));
+    return id ? guestKey(id) : null;
+  };
+  const old = planFromSaved(saved.fields, saved.rows, { picture: pictureRule(fromEventId) });
+  if (!bring || isEmptyPlan(old)) {
+    if (saved.hidden) await setPlanShown(toEventId, false);
+    return;
+  }
+
+  const plan = copyPlan(old, { ...copying, person, newId: () => crypto.randomUUID() });
+  const { error } = await supabaseAdmin
+    .from("event_plans")
+    .insert({ event_id: toEventId, hidden: saved.hidden, ...fieldColumns(planFields(plan)) });
+  if (error) {
+    console.error("[planning] Failed to copy a plan:", error);
+    return;
+  }
+  const next = new Map<PlanRowKind, number>();
+  const rows = planRows(plan).map(({ id, kind, data }) => {
+    const position = next.get(kind) ?? 0;
+    next.set(kind, position + 1);
+    return { id, event_id: toEventId, kind, position, data };
+  });
+  if (rows.length === 0) return;
+  const { error: rowsError } = await supabaseAdmin.from("event_plan_rows").insert(rows);
+  if (rowsError) {
+    // Without its rows the plan would look like a host had emptied it.
+    console.error("[planning] Failed to copy a plan's rows:", rowsError);
+    await supabaseAdmin.from("event_plans").delete().eq("event_id", toEventId);
+  }
 }
 
 /** Every host's and guest's key that a saved plan names. */
@@ -349,17 +429,7 @@ export async function applyPlanChanges(
 
   // ── The plan's own fields ──
   const fields = cleanPlanFields(sentFields, cleaning);
-  const columns: Record<string, unknown> = {};
-  const column: Record<keyof PlanFields, string> = {
-    theme: "theme",
-    pickedVenue: "picked_venue",
-    pickedQuote: "picked_quote",
-    quotePaidBy: "quote_paid_by",
-    splitBetween: "split_between",
-    groups: "supply_groups",
-    starter: "starter",
-  };
-  for (const [name, value] of Object.entries(fields)) columns[column[name as keyof PlanFields]] = value;
+  const columns = fieldColumns(fields);
   if (Object.keys(columns).length > 0) {
     const { error } = await supabaseAdmin.from("event_plans").update(columns).eq("event_id", event.id);
     if (error) {

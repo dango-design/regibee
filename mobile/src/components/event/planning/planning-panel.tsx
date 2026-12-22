@@ -24,7 +24,7 @@ import { PlanCosts } from "./costs";
 import { PlanDaySheet } from "./day-sheet";
 import { PlanMap } from "./map";
 import { PlanPlace } from "./place";
-import { OPENS_FROM, PlanProvider, usePlan, useStarting, type PlanSection } from "./plan-context";
+import { OPENS_FROM, PlanProvider, usePlan, useStarting, type AskedPart, type PlanSection } from "./plan-context";
 import { ReadySetup, type SetupDraft } from "./ready-setup";
 import { PlanSchedule } from "./schedule";
 import { PlanSummary } from "./summary";
@@ -44,11 +44,14 @@ const SECTIONS: { id: PlanSection; label: string }[] = [
 
 export function PlanningPanel({
   data,
+  asked = null,
   onOpenTab,
   onMove,
   onReveal,
 }: {
   data: EventPageData;
+  /** The part a link on another tab opened, like a due to-do on the Overview. A new object each time. */
+  asked?: AskedPart | null;
   onOpenTab: (tab: EventTab) => void;
   /** Called when another part opens, so the screen can show its top. */
   onMove?: () => void;
@@ -57,7 +60,7 @@ export function PlanningPanel({
 }) {
   if (!data.plan) return null;
   return (
-    <PlanProvider data={data} reveal={onReveal ?? (() => {})}>
+    <PlanProvider data={data} asked={asked} reveal={onReveal ?? (() => {})}>
       <Parts data={data} onOpenTab={onOpenTab} onMove={onMove} />
     </PlanProvider>
   );

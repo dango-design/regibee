@@ -52,6 +52,7 @@ import { joinMode, spotsLeft } from "@/lib/event-rsvp-rules";
 import { eventHasPassed, exchangeKind } from "@/lib/events";
 import { offersHidingGifts } from "@/lib/gifts";
 import { designerHref, editSectionHref } from "@/lib/edit-event-sections";
+import { hostPlanning } from "@/lib/host-todos";
 import { giftsTabLabel } from "@/lib/event-gifts";
 import { eventTabs, type EventTab } from "@/lib/event-tabs";
 import { usuallyHasGifts } from "@/lib/occasions";
@@ -185,6 +186,7 @@ export function EventManageView({
         // A gift exchange is the gifts at a Secret Santa: no list or note needed.
         needsGifts={usualGifts && !hasGifts && !exchange}
         drawStale={Boolean(status?.stale)}
+        planning={hostPlanning(data)}
         viewOnly={viewOnly}
         role={role}
         signupStarter={!signupSheet && !viewOnly && !readOnly ? <SignupSheetStarter eventId={event.id} /> : undefined}

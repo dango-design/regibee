@@ -145,7 +145,13 @@ paths:
 - Picking a place only changes the plan: its supplies count as covered. It goes on the invitation when a host clicks "Put it on the invitation", which saves through the page's settings (`EventSettingsProvider`), so the page then asks whether to tell guests. Don't change the event's place from the plan any other way.
 - The theme offers an invitation scene whose name shares a word with the theme's (`sceneForTheme` in `src/lib/event-plan-scene.ts`). "Use on the invitation" changes only the scene (`putSceneOnInvitation`, `withScene`), and guests see it at once.
 - Board pictures upload like an invitation's picture, to the event's own folder in the `event-images` bucket (`uploadEventImage`), so only a host who can plan can add one (`can_manage_event`). The board shows no picture from anywhere else, and removing one deletes its file.
-- "Plan it again" doesn't copy the plan yet.
+- "Plan it again" copies the plan when the host ticks "Planning tab" (`copyPlan` in `src/lib/event-planning-copy.ts`, with tests, and `copyEventPlan` in `src/lib/event-planning-server.ts`). Every row gets a new id, and the links between rows are kept. A new link from one row to another has to be added to `copyPlan`, or the copy points at the old event's row.
+  - What happened last time stays behind: to-dos are "Not started", supplies aren't got, and no cost, payer or "other cost" comes along. A place's price and a rental company's do, since that's what they charge.
+  - A to-do's own date moves as far as the event does. One with `timing` counts from the new date, with `since` set to today, so none starts past due.
+  - Only people on the new event stay on a row. A guest's key becomes their new one. A row asks guests only when the sign-up sheet came along, and then names its new sign-up row (`copySignupSheet` returns them). So the plan is copied after the guests, the hosts and the sheet.
+  - Uploaded board pictures stay behind, since the board shows only files from the event's own folder. A link stays, without its picture.
+  - A hidden tab isn't offered, and stays hidden on the copy.
+- The Overview's "Needs you" has one line for the viewer's own open to-dos that are past due or due within three days (`hostPlanning`, `planTodosDue` in `src/lib/host-todos.ts`). It opens To-dos. Every role can have one, since every host sees the plan. On an event with one host, a to-do with nobody on it is theirs. Once the party is over, only to-dos for after it count. There's no line while the tab is hidden or the event is cancelled.
 
 ## The phone app
 

@@ -1,8 +1,9 @@
 // The hosts' Planning tab: a baby shower's ready-made plan, starting one, what's added is saved, a supply
 // that asks guests gets a row on the sign-up sheet, a picked place goes on
 // the invitation only when the host says so, a co-host who can only view
-// changes nothing, hiding the tab from Settings keeps the plan, and the day-of
-// sheet prints on one page.
+// changes nothing, hiding the tab from Settings keeps the plan, the day-of
+// sheet prints on one page, "Needs you" names a host's due to-dos, and "Plan it
+// again" copies the plan.
 
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
@@ -722,4 +723,117 @@ test("the day-of sheet prints on one page, copies as text, and keeps costs and u
   await page.goto(`/e/${event.slug}`);
   await expect(page.getByRole("heading", { name: /^Baby shower/ }).first()).toBeVisible();
   expect(await page.content()).not.toMatch(/Step 5|school lot|Day-of sheet/);
+});
+
+const day = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+/** Puts rows on an event's plan, as if a host had added them. */
+async function plant(eventId: string, rows: { id?: string; kind: string; data: Record<string, unknown> }[], fields: Record<string, unknown> = {}) {
+  const { error } = await db.from("event_plans").insert({ event_id: eventId, ...fields });
+  if (error) throw error;
+  const { error: rowsError } = await db
+    .from("event_plan_rows")
+    .insert(rows.map((row, position) => ({ id: randomUUID(), position, ...row, event_id: eventId })));
+  if (rowsError) throw rowsError;
+}
+
+test('"Needs you" names a host\'s own to-do that\'s due, and opens the to-dos', async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const venue = await createAccount("Vera Venue");
+  const { event } = await createShower(host.id);
+  await db.from("event_hosts").insert({ event_id: event.id, user_id: venue.id, role: "view" });
+  await plant(event.id, [
+    { kind: "todo", data: { label: "Book the caterer", who: [`host:${host.id}`], due: day(-5) } },
+    { kind: "todo", data: { label: "Measure the yard", who: [`host:${venue.id}`], due: day(-5) } },
+    { kind: "todo", data: { label: "Borrow a tent", who: [`host:${venue.id}`], due: day(-4) } },
+    { kind: "todo", data: { label: "Order the cake", who: [`host:${host.id}`], due: day(20) } },
+  ]);
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}`);
+  const line = page.getByRole("link", { name: "Past due: Book the caterer" });
+  await waitForReact(line);
+  await line.click();
+  await expect(page).toHaveURL(/\?tab=planning&part=todos$/);
+  await expect(page.getByRole("region", { name: "To-dos" })).toBeVisible();
+
+  // From another part of the tab, the line still opens the to-dos.
+  await openPart(page, "Costs");
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await line.click();
+  await expect(page.getByRole("region", { name: "To-dos" })).toBeVisible();
+
+  // Once it's done, the Overview says nothing about it.
+  await page.getByRole("checkbox", { name: "Book the caterer is done" }).click({ force: true });
+  await saved(page);
+  await page.goto(`/dashboard/events/${event.id}`);
+  await expect(page.getByRole("heading", { name: "RSVPs" })).toBeVisible();
+  await expect(line).toHaveCount(0);
+
+  // A co-host who can only look has their own.
+  await page.context().clearCookies();
+  await signIn(page, venue);
+  await page.goto(`/dashboard/events/${event.id}`);
+  await expect(page.getByRole("link", { name: "2 of your to-dos are past due" })).toBeVisible();
+
+  // And nothing once the tab is hidden.
+  await db.from("event_plans").update({ hidden: true }).eq("event_id", event.id);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "RSVPs" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /to-dos are past due/ })).toHaveCount(0);
+});
+
+test('"Plan it again" copies the plan to the new event and starts it over', async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const { event, guest } = await createShower(host.id);
+  const [chairs, cake, picture] = [randomUUID(), randomUUID(), randomUUID()];
+  const item = randomUUID();
+  await db.from("signup_sheets").insert({ event_id: event.id, title: "Sign-ups" });
+  const { error } = await db.from("signup_items").insert({ id: item, event_id: event.id, label: "Cake", needed: 1 });
+  if (error) throw error;
+  await plant(
+    event.id,
+    [
+      { id: chairs, kind: "supply", data: { label: "Folding chairs", group: "Seating", who: `guest:${guest.id}`, got: true, cost: 80, paidBy: `host:${host.id}` } },
+      { id: cake, kind: "supply", data: { label: "Cake", group: "Food", askGuests: true, signupItemId: item } },
+      { kind: "todo", data: { label: "Pick up the chairs", who: [`host:${host.id}`], due: day(23), status: "done", supplyIds: [chairs] } },
+      { kind: "cost", data: { label: "Photographer", amount: 200, paidBy: `host:${host.id}` } },
+      { id: picture, kind: "picture", data: { src: null, caption: "Arch", link: "https://example.com/arch" } },
+    ],
+    { theme: { name: "Garden party", colors: [], note: "" }, supply_groups: ["Seating", "Food"] },
+  );
+
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}`);
+  const dialog = page.getByRole("dialog", { name: "Plan it again" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Plan it again" }).click({ timeout: 1000 });
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await expect(dialog.getByRole("checkbox", { name: /^Planning tab/ })).toBeChecked();
+  await dialog.getByLabel("New date (optional)").fill(day(130));
+  await dialog.getByRole("button", { name: "Make the event" }).click();
+  await page.waitForURL(/\/dashboard\/events\/[0-9a-f-]+\/edit$/);
+
+  const { data: copy } = await db.from("events").select("id").eq("repeated_from", event.id).single();
+  const [{ data: newGuest }, { data: newItem }, { data: plan }, rows] = await Promise.all([
+    db.from("event_guests").select("id").eq("event_id", copy!.id).single(),
+    db.from("signup_items").select("id, label").eq("event_id", copy!.id).single(),
+    db.from("event_plans").select("theme, supply_groups, hidden").eq("event_id", copy!.id).single(),
+    planRows(copy!.id),
+  ]);
+  expect(plan).toMatchObject({ theme: { name: "Garden party" }, supply_groups: ["Seating", "Food"], hidden: false });
+  const row = (label: string) => rows.find((r) => r.data.label === label || r.data.caption === label)!;
+  expect(rows.map((r) => r.kind).sort()).toEqual(["picture", "supply", "supply", "todo"]);
+  expect(row("Folding chairs").id).not.toBe(chairs);
+  expect(row("Folding chairs").data).toMatchObject({ who: `guest:${newGuest!.id}`, got: false, cost: null, paidBy: null });
+  expect(row("Cake").data).toMatchObject({ askGuests: true, signupItemId: newItem!.id });
+  // Still a week before the party.
+  expect(row("Pick up the chairs").data).toMatchObject({ who: [`host:${host.id}`], due: day(123), status: "todo", supplyIds: [row("Folding chairs").id] });
+  // The old event's plan is as it was.
+  expect((await planRows(event.id)).find((r) => r.id === chairs)!.data).toMatchObject({ got: true, cost: 80 });
+
+  await page.goto(`/dashboard/events/${copy!.id}?tab=planning&part=supplies`);
+  await expect(page.getByRole("checkbox", { name: "Got Folding chairs" })).not.toBeChecked();
 });

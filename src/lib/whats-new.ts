@@ -57,6 +57,16 @@ export const ANDROID_BETA_EMAIL =
 export const UPDATES: Update[] = [
   {
     date: "2026-12-22",
+    size: "small",
+    title: '"Plan it again" can bring the Planning tab along, with its to-dos moved to the new date',
+  },
+  {
+    date: "2026-12-22",
+    size: "small",
+    title: '"Needs you" on an event\'s Overview lists your planning to-dos when they\'re due',
+  },
+  {
+    date: "2026-12-22",
     size: "big",
     title: "Be reminded of your gift ideas",
     body: 'Say who "Mom" is among the people you follow, and we\'ll remind you of her gift ideas on her birthday, profile and invitations. Only you see it.',
