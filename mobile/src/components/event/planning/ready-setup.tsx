@@ -351,8 +351,8 @@ export function ReadySetup({
             </>
           ) : (
             <>
-              {!whole && at > 0 ? <Button title="Back" variant="ghost" size="medium" style={{ flex: 0.7 }} onPress={() => openStep(flow[at - 1].id)} /> : null}
-              <Button title="Use this plan" variant={whole || last ? "primary" : "secondary"} size="medium" style={{ flex: 1.3 }} onPress={use} />
+              {!whole && at > 0 ? <Button title="Back" variant="ghost" size="medium" style={{ flex: 0.8, paddingHorizontal: 0 }} onPress={() => openStep(flow[at - 1].id)} /> : null}
+              <Button title="Use this plan" variant={whole || last ? "primary" : "secondary"} size="medium" style={{ flex: 1.7, paddingHorizontal: 0 }} onPress={use} />
               {!whole && !last ? <Button title="Next" size="medium" style={{ flex: 1 }} onPress={() => openStep(flow[at + 1].id)} /> : null}
             </>
           )}

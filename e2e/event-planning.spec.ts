@@ -455,7 +455,7 @@ test("parents planning their own shower start as its hosts, and keep their picks
   await expect(setup).toHaveCount(0);
   await openPart(page, "Summary");
   // Back on the step they left, with what they picked.
-  await expect(setup.locator('[aria-current="step"]')).toHaveAccessibleName("The look");
+  await expect(setup.locator('[aria-current="step"]')).toHaveAccessibleName("Must-haves");
   await setup.getByRole("button", { name: "Use this plan" }).click();
   await saved(page);
   await expect(page.getByText(/· Park or yard ·/)).toBeVisible();
@@ -552,7 +552,8 @@ test("a host can go through the plan a step at a time and make it theirs", async
   await cake.click();
   for (let i = 0; i < 3; i++) await day.getByRole("button", { name: "5 minutes more" }).click();
   await expect(cake).toContainText("25 min");
-  await day.getByRole("button", { name: "Earlier" }).click();
+  // Past the group photo, then past the songs.
+  for (let i = 0; i < 2; i++) await day.getByRole("button", { name: "Earlier" }).click();
   await setup.getByRole("button", { name: "Use this plan" }).click();
   await saved(page);
 
