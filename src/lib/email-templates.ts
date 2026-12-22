@@ -1124,7 +1124,7 @@ export function rsvpHostNotificationHtml(opts: {
   const pendingText = plural(opts.pending, "1 guest hasn't", `${opts.pending} guests haven't`);
   const counts = opts.mealTrain
     ? ""
-    : `So far, ${plural(opts.attending, "1 person is", `${opts.attending} people are`)} coming and ${pendingText} replied.`;
+    : `So far, ${plural(opts.attending, "1 person is", `${opts.attending} people are`)} going and ${pendingText} replied.`;
   const signedUp =
     signups.length > 0 ? `<p style="margin-bottom:0;">They signed up for:</p>${signupList(signups)}` : "";
 

@@ -369,7 +369,7 @@ function OpenSupply({ supply, actions, onClose }: { supply: Supply; actions: Sup
           <Text variant="subhead" style={{ flex: 1 }}>
             One for each person{" "}
             <Text variant="subhead" tone="tertiary">
-              {count.coming} coming
+              {count.coming} going
             </Text>
           </Text>
           <Switch

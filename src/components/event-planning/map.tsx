@@ -327,7 +327,7 @@ function DayMap() {
           {seats > 0 && (
             <p className={cx("text-sm", mostSeats < count.coming ? "font-medium text-warning-primary" : "text-tertiary")}>
               {seats} {seats === 1 ? "seat" : "seats"}
-              {count.coming > 0 && ` for ${count.coming} coming`}
+              {count.coming > 0 && ` for ${count.coming} going`}
             </p>
           )}
           <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:ml-0 max-sm:w-full max-sm:gap-1.5">

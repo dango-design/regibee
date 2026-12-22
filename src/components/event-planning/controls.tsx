@@ -515,7 +515,7 @@ export function CountChip({
             <Option
               on={perGuest}
               onPick={() => onChange(perGuest ? { quantity, perGuest: false } : { quantity: Math.max(count.coming, quantity ?? 1, 1), perGuest: true })}
-              aside={perGuest ? undefined : `${count.coming} coming`}
+              aside={perGuest ? undefined : `${count.coming} going`}
             >
               One for each person
             </Option>
