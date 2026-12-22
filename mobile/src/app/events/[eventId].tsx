@@ -11,7 +11,7 @@ import * as Clipboard from "expo-clipboard";
 import { cancellationNotice, cancellationRecipients, dateIn, skippedForBounces } from "@shared/event-updates";
 import { stoppedNotice } from "@shared/email-bounces";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import {
   Platform,
   RefreshControl,
@@ -28,6 +28,7 @@ import { deletePhrase } from "@shared/delete-confirmation";
 import { eventBandLook } from "@shared/event-design";
 import { canEditEvent, canPlan, pageRole, roleNotice } from "@shared/event-host-roles";
 import { giftsTabLabel } from "@shared/event-gifts";
+import { isAnythingPlanned, type EventPlan } from "@shared/event-planning";
 import { eventTabs, readEventTab, type EventTab } from "@shared/event-tabs";
 import { eventHasPassed } from "@shared/events";
 import { usuallyHasGifts } from "@shared/occasions";
@@ -100,6 +101,10 @@ function EventHostScreen({
   const scrollY = useRef(0);
   const bandHeight = useRef(0);
   const [scrolled, setScrolled] = useState(false);
+  // Whether anything is on the Planning tab, with changes that aren't saved
+  // yet, for its switch on Settings. Null until the tab is opened.
+  const [plannedOnTab, setPlannedOnTab] = useState<boolean | null>(null);
+  const onPlanShown = useCallback((plan: EventPlan) => setPlannedOnTab(isAnythingPlanned(plan)), []);
 
   const { event } = data;
   const band = useEventBand({ ...event, look: eventBandLook(event) });
@@ -228,6 +233,7 @@ function EventHostScreen({
         data={data}
         asked={askedPart}
         onOpenTab={openTab}
+        onShown={onPlanShown}
         // Another part of the plan starts at its top, under the header.
         onMove={() => {
           if (scrollY.current > bandHeight.current) scroller.current?.scrollTo({ y: bandHeight.current, animated: false });
@@ -293,6 +299,7 @@ function EventHostScreen({
         data={data}
         viewOnly={viewOnly}
         wide={wide}
+        plannedOnTab={plannedOnTab}
         onEdit={edit}
         hosts={<HostsPanel data={data} onLeft={() => router.back()} />}
       />

@@ -180,12 +180,14 @@ export function PlanProvider({
   data,
   asked,
   reveal,
+  onShown,
   children,
 }: {
   data: EventPageData;
   /** The part a link on another tab opened last. A new object opens it again. */
   asked: AskedPart | null;
   reveal: (view: HostInstance) => void;
+  onShown?: (plan: EventPlan) => void;
   children: ReactNode;
 }) {
   const page = data.plan!;
@@ -196,6 +198,7 @@ export function PlanProvider({
   const canEdit = canPlan(pageRole(data)) && !event.cancelled_at;
   const canChangeInvitation = canEditEvent(pageRole(data)) && !event.cancelled_at;
   const [stored, setStored] = useState(fromServer);
+  useEffect(() => onShown?.(stored), [stored, onShown]);
   const [filter, setFilter] = useState<ListFilter>("all");
   const [status, setStatus] = useState<PlanContextValue["status"]>("idle");
   const [{ section, opened }, setPlace] = useState<{ section: PlanSection; opened: string | null }>({ section: asked?.section ?? "summary", opened: null });

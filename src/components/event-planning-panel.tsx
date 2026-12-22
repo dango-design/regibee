@@ -98,6 +98,8 @@ export interface EventPlanningPanelProps {
   uploadPicture: (file: File) => Promise<PhotoUploadResult>;
   /** Called with the plan after each change. The demo keeps its sign-up sheet in step with it. */
   onChange?: (plan: EventPlan) => void;
+  /** Called with the plan on screen, when the tab opens and each time it changes, before it's saved. */
+  onShown?: (plan: EventPlan) => void;
 }
 
 /** The parts in the row at the top. */
@@ -164,8 +166,10 @@ export function EventPlanningPanel({
   onUseScene,
   uploadPicture,
   onChange,
+  onShown,
 }: EventPlanningPanelProps) {
   const [stored, setPlan] = useState(fromServer);
+  useEffect(() => onShown?.(stored), [stored, onShown]);
   const fromAddress = readPart(useSearchParams()?.get("part"));
   const [section, setSection] = useState<PlanSection>(fromAddress);
   // Back and Forward change the address without a click here, so follow it.

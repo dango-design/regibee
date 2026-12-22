@@ -10,6 +10,7 @@ import {
   headcount,
   hostKey,
   goesWithActivity,
+  isAnythingPlanned,
   lengthLabel,
   likelyTotal,
   newActivity,
@@ -167,6 +168,26 @@ test("a saved plan reads back as it was", () => {
   });
   const read = planFromSaved({ pickedVenue: C, groups: ["Seating"] }, planRows(saved));
   assert.deepEqual(read, saved);
+});
+
+test("anything a host saved counts as planned, and a row made by hiding the tab doesn't", () => {
+  // The columns of an event_plans row with only its defaults.
+  const untouched = { theme: {}, pickedVenue: null, pickedQuote: null, quotePaidBy: null, splitBetween: null, groups: [], starter: null };
+  const planned = (fields: object, rows: Parameters<typeof planFromSaved>[1] = []) => isAnythingPlanned(planFromSaved({ ...untouched, ...fields }, rows));
+  assert.equal(isAnythingPlanned(emptyPlan()), false);
+  assert.equal(planned({}), false);
+  // A theme that was cleared again.
+  assert.equal(planned({ theme: { name: "", colors: [], note: "" } }), false);
+
+  assert.equal(planned({}, planRows(plan({ supplies: [newSupply("Seating", "Chairs", A)] }))), true);
+  assert.equal(planned({}, [{ id: A, kind: "picture", data: { src: "https://example.com/a.jpg" } }]), true);
+  assert.equal(planned({ theme: { name: "Garden" } }), true);
+  assert.equal(planned({ theme: { colors: ["#aabbcc"] } }), true);
+  assert.equal(planned({ theme: { note: "Lots of green" } }), true);
+  assert.equal(planned({ groups: ["Seating"] }), true);
+  assert.equal(planned({ quotePaidBy: HOST }), true);
+  assert.equal(planned({ splitBetween: [HOST] }), true);
+  assert.equal(planned({ starter: { kind: "baby_shower", people: 20 } }), true);
 });
 
 test("reading drops links to rows that are gone", () => {

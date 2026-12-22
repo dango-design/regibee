@@ -63,6 +63,7 @@ import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { getRsvpChanges } from "@/lib/rsvp-changes-server";
 import { claimsByGuest, describeClaim, hidesAddressUntilSignup, signupForPreview, signupRowsForHost, withAddressFor } from "@/lib/signups";
 import { claimsThatEmail } from "@/lib/signup-removals";
+import { isAnythingPlanned, planFromSaved } from "@/lib/event-planning";
 import { getSavedPlan, loadEventPlan, NO_PLAN_YET } from "@/lib/event-planning-server";
 import { canAddGuests, canEditEvent, canManageGuests, changeableGuestIds, type EventHostRole } from "@/lib/event-host-roles";
 import { linkedProfiles, readShownHosts, type LinkablePerson } from "@/lib/shown-hosts";
@@ -396,6 +397,7 @@ async function buildEventPage(
     plan,
     planHidden: savedPlan?.hidden ?? false,
     planStarted: savedPlan !== null,
+    anythingPlanned: savedPlan !== null && isAnythingPlanned(planFromSaved(savedPlan.fields, savedPlan.rows)),
     guestGifts: gifts.info,
     mealTrain: hidesAddressUntilSignup(event.event_type),
     questions: storedQuestions(event.rsvp_questions),

@@ -12,6 +12,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View, type HostInstance } from "react-native";
 
+import type { EventPlan } from "@shared/event-planning";
 import type { EventPageData } from "@shared/events-page-types";
 import type { EventTab } from "@shared/event-tabs";
 
@@ -48,6 +49,7 @@ export function PlanningPanel({
   onOpenTab,
   onMove,
   onReveal,
+  onShown,
 }: {
   data: EventPageData;
   /** The part a link on another tab opened, like a due to-do on the Overview. A new object each time. */
@@ -57,10 +59,12 @@ export function PlanningPanel({
   onMove?: () => void;
   /** Scrolls the screen so a row a link opened is in view. */
   onReveal?: (view: HostInstance) => void;
+  /** Called with the plan on screen, when the tab opens and each time it changes, before it's saved. */
+  onShown?: (plan: EventPlan) => void;
 }) {
   if (!data.plan) return null;
   return (
-    <PlanProvider data={data} asked={asked} reveal={onReveal ?? (() => {})}>
+    <PlanProvider data={data} asked={asked} reveal={onReveal ?? (() => {})} onShown={onShown}>
       <Parts data={data} onOpenTab={onOpenTab} onMove={onMove} />
     </PlanProvider>
   );

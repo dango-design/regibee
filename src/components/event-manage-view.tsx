@@ -329,7 +329,7 @@ export function EventManageView({
         answerCounts={answerCounts(guests.map((g) => g.answers))}
         mealTrain={mealTrain}
         exchange={exchange}
-        planning={data.plan ? "shown" : data.planHidden ? "hidden" : "none"}
+        planning={{ shown: Boolean(data.plan), planned: data.anythingPlanned ?? false }}
         designHref={viewOnly || readOnly ? null : designerHref(editPath, "settings")}
         hosts={
           <ReadOnly on={readOnly}>

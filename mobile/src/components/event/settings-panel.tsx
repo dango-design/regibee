@@ -9,7 +9,7 @@
 // its part of the event form, as everything typed does in the app. The
 // Planning tab's switch is saved with the plan, not with the event's settings.
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 
 import { GUEST_LIST_HINT, GUEST_LIST_WHEN, guestListGroups, guestListGroupsLabel } from "@shared/event-guest-list";
@@ -48,6 +48,7 @@ export function SettingsPanel({
   data,
   viewOnly,
   wide,
+  plannedOnTab,
   onEdit,
   hosts,
 }: {
@@ -55,6 +56,8 @@ export function SettingsPanel({
   viewOnly: boolean;
   /** Room for the hosts' card in a column beside the rows. */
   wide: boolean;
+  /** Whether anything is on the Planning tab, with changes that aren't saved yet. Null until it's opened. */
+  plannedOnTab: boolean | null;
   onEdit: (part: EventFormPart) => void;
   /** The hosts' card. */
   hosts: ReactNode;
@@ -64,6 +67,14 @@ export function SettingsPanel({
   const questionCount = data.questions.length;
   const join = joinMode(event);
   const row = { eventId: event.id, viewOnly };
+  // What the Planning tab had on it when it was hidden, until the page loads
+  // something newer. The tab's last change may still be saving then.
+  const [left, setLeft] = useState<{ page: boolean | undefined; planned: boolean } | null>(null);
+  const planned =
+    left && left.page === data.anythingPlanned
+      ? left.planned
+      : // An older server doesn't say. Its tab could mostly be hidden only once a plan was saved.
+        (data.anythingPlanned ?? Boolean(data.plan || data.planHidden));
 
   const rows = (
     <View style={{ gap: spacing.xl }}>
@@ -250,9 +261,12 @@ export function SettingsPanel({
           <ActionSwitch
             viewOnly={viewOnly}
             label="Planning tab"
-            hint={(on) => (on ? "Turning it off keeps your plan." : data.planHidden ? "Your plan is saved. Turn this on to see it again." : "A theme, to-dos, supplies, a schedule and costs.")}
+            hint={(on) => (on ? "Turning it off keeps your plan." : planned ? "Your plan is saved. Turn this on to see it again." : "A theme, to-dos, supplies, a schedule and costs.")}
             value={Boolean(data.plan)}
-            save={(on) => run("eventPlanning.showPlanningTab", event.id, on)}
+            save={(on) => {
+              setLeft(on || plannedOnTab === null ? null : { page: data.anythingPlanned, planned: plannedOnTab });
+              return run("eventPlanning.showPlanningTab", event.id, on);
+            }}
           />
         </SettingGroup>
       ) : null}

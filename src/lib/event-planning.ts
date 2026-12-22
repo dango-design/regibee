@@ -642,6 +642,15 @@ export function isEmptyPlan(plan: EventPlan): boolean {
   return planRows(plan).length === 0 && !plan.starter && !plan.theme.name && plan.groups.length === 0;
 }
 
+/**
+ * A host saved something on the plan, so hiding the Planning tab keeps
+ * something. isEmptyPlan leaves out what doesn't stop the ready-made plan
+ * from being offered: the theme's colors and note, and who pays.
+ */
+export function isAnythingPlanned(plan: EventPlan): boolean {
+  return !isEmptyPlan(plan) || plan.theme.colors.length > 0 || Boolean(plan.theme.note) || plan.quotePaidBy !== null || plan.splitBetween !== null;
+}
+
 /** The plan as the event's page gets it. */
 export interface EventPlanPage {
   plan: EventPlan;

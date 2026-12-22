@@ -35,7 +35,7 @@ import { SignupSheetManager, SignupSheetStarter, type SignupActions } from "@/co
 import { eventWhen } from "@/components/event-planning";
 import { readyPlanSetup } from "@/lib/ready-plans";
 import { EventPlanningPanel } from "@/components/event-planning-panel";
-import { emptyPlan, headcount, type EventPlan } from "@/lib/event-planning";
+import { emptyPlan, headcount, isAnythingPlanned, type EventPlan } from "@/lib/event-planning";
 import { demoPlan, demoPlanSignup, demoPlanWithMap } from "@/lib/demo-planning";
 import { eventDesign, storedDesign, withScene } from "@/lib/event-design";
 import { addDays } from "@/lib/demo-data";
@@ -877,7 +877,7 @@ function HostPage({ event: saved, today, planning }: { event: DemoEvent; today: 
         mealTrain={hidesAddressUntilSignup(event.event_type)}
         exchange={exchange}
         saveExchangeAction={saveExchange}
-        planning={planning ? (planShown ? "shown" : "hidden") : undefined}
+        planning={planning ? { shown: planShown, planned: isAnythingPlanned(plan) } : undefined}
         showPlanningAction={async (_eventId, shown) => {
           setPlanShown(shown);
           return ok;
