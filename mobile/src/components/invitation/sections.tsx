@@ -11,6 +11,7 @@ import { useId, useState } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 
 import { formatEventDate, storeName, type GuestWishList } from "@shared/events";
+import type { SavedIdeas } from "@shared/gift-ideas";
 import { groupGiftProgress, type EventGroupGift } from "@shared/group-gifts";
 import { initialsFor } from "@shared/initials";
 import { invitationGiftPath, type InvitationPageData, type InvitationRegistry } from "@shared/invitation-page-types";
@@ -20,6 +21,7 @@ import { offerPhotoAsk } from "@shared/photo-ask";
 
 import { Icon, type IconName } from "@/components/icon";
 import { ItemImage } from "@/components/item-image";
+import { SavedIdeasLink } from "@/components/saved-ideas-link";
 import { Button, haptic, ProgressBar, Text } from "@/components/ui";
 import { PhotoAskLine } from "@/components/photo-ask-line";
 import { errorMessage } from "@/lib/data";
@@ -587,6 +589,22 @@ export function SecretSantaCard({ santa }: { santa: NonNullable<InvitationPageDa
           )}
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * The signed-in viewer's own gift ideas for the people the event is for.
+ * Only the viewer sees them.
+ */
+export function SavedIdeasSection({ ideas }: { ideas: SavedIdeas[] }) {
+  const box = useSectionBox();
+  if (ideas.length === 0) return null;
+  return (
+    <View style={box}>
+      {ideas.map((saved) => (
+        <SavedIdeasLink key={saved.name} ideas={saved} onlyYou />
+      ))}
     </View>
   );
 }

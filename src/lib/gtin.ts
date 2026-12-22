@@ -4,7 +4,8 @@
 // two stores means the same product.
 //
 // Regibee saves one on an item or gift idea when the store's page has it
-// (supabase/migrations/20261118072620_item_barcodes.sql). Nothing shows it yet.
+// (supabase/migrations/20261118072620_item_barcodes.sql), and warns when a
+// product is already on the list (src/lib/item-match.ts).
 //
 // No imports, so the server, the site's dialogs and the extension can all use it.
 

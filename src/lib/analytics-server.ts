@@ -19,6 +19,7 @@
 
 import { after } from "next/server";
 import { inAppRequest } from "@/lib/app-request";
+import type { ItemOrigin } from "@/lib/item-source";
 import type { ListVisibility } from "@/lib/list-access";
 import type { SignupSource } from "@/lib/signup-source";
 
@@ -36,8 +37,12 @@ export type AnalyticsEvents = {
   /** A signed-in account opened the website. It never says which page. */
   account_active: NoProperties;
   list_created: { occasion: string; access: ListVisibility };
-  /** `count` is more than 1 when several saved items go on a list at once. */
-  item_added: { store: string | null; has_photo: boolean; has_price: boolean; count: number };
+  /**
+   * `count` is more than 1 when several items go on a list at once. `source`
+   * says how it was added, and `checklist_entry` which baby checklist entry it
+   * was added for (src/lib/item-source.ts). Never the item's name or link.
+   */
+  item_added: { store: string | null; has_photo: boolean; has_price: boolean; count: number } & ItemOrigin;
   fund_added: NoProperties;
   gift_reserved: { guest_signed_in: boolean };
   fund_contribution: NoProperties;

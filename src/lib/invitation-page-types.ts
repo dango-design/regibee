@@ -15,6 +15,7 @@ import type { RsvpAnswers, RsvpQuestion } from "./rsvp-questions";
 import type { GuestSignupRow } from "./signups";
 import type { HostedByPerson } from "./shown-hosts";
 import type { ListLook } from "./list-look";
+import type { SavedIdeas } from "./gift-ideas";
 
 /**
  * The event as its invitation shows it. Only these fields leave the server:
@@ -305,6 +306,12 @@ export interface InvitationPageData {
   guestList?: InvitationGuestList | null;
   /** The comment wall, for guests on their own link and hosts, when the host allows comments. */
   comments?: InvitationComments | null;
+  /**
+   * The signed-in viewer's own gift ideas for the people the event is for
+   * (src/lib/gift-idea-people-server.ts). Only the viewer may see them.
+   * Missing from older servers, and when there are none.
+   */
+  savedIdeas?: SavedIdeas[];
 }
 
 /**

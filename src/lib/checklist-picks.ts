@@ -16,7 +16,8 @@
 // show either in the app.
 //
 // Products change, go out of stock and get recalled, so check every pick
-// again when PICKS_CHECKED is more than three months old.
+// again when PICKS_CHECKED is more than three months old. In between, a weekly
+// job looks for dead links and new recalls (scripts/checklist-picks/check.mts).
 //
 // No imports but types, so the phone app and Node's test runner can load it.
 

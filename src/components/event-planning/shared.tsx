@@ -198,7 +198,7 @@ export function HeadcountNotice() {
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-sunshine-50 px-4 py-3 text-sm text-gray-900 dark:bg-sunshine-400/10 dark:text-sunshine-200">
       <Users aria-hidden="true" className="size-4.5 shrink-0" />
       <p className="min-w-0 flex-1">
-        {next.coming} are coming. The plan is for {next.planned}.
+        {next.coming} are going. The plan is for {next.planned}.
       </p>
       <Button variant="outline" onClick={() => ready.use(next.choices)}>
         Update the amounts

@@ -8,7 +8,6 @@ import {
   Dialog as AriaDialog,
   DialogTrigger,
   Heading as AriaHeading,
-  Popover as AriaPopover,
   RouterProvider,
   type PopoverProps as AriaPopoverProps,
 } from "react-aria-components";
@@ -29,6 +28,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/base/buttons/button";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
+import { Popover } from "@/components/base/popover";
 import { SelectField } from "@/components/base/select/select-field";
 import { Tooltip } from "@/components/base/tooltip/tooltip";
 import { ListProgressBar, ListProgressKey } from "@/components/list-progress-bar";
@@ -488,7 +488,7 @@ const TOOL =
 
 function Panel({ className, ...props }: Omit<AriaPopoverProps, "className"> & { className?: string }) {
   return (
-    <AriaPopover
+    <Popover
       placement="bottom end"
       offset={6}
       containerPadding={12}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AgreeToTerms } from "@/components/agree-to-terms";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/utils/supabase/client";
 import { PROVIDER_LABELS, type SignInProvider } from "@/lib/sign-in-providers";
@@ -16,6 +17,10 @@ import type { SignupSource } from "@/lib/signup-source";
  * of search, as if the sign-up page's "Let friends find me" box were clear:
  * the person never saw the box. They can turn it on on the Account page.
  * The callback counts it under `source`.
+ *
+ * The buttons have their own line about the terms, since both can make an
+ * account and the sign-up page's line is under its form, off the bottom of a
+ * phone's screen.
  */
 export function SocialSignIn({
   providers,
@@ -68,6 +73,7 @@ export function SocialSignIn({
         ))}
       </div>
       {error && <p className="text-sm text-error-primary">{error}</p>}
+      <AgreeToTerms by="continuing" />
       <div className="flex items-center gap-3 text-xs text-tertiary" aria-hidden="true">
         <span className="h-px flex-1 bg-border-secondary" />
         or

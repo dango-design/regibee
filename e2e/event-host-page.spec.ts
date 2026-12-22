@@ -67,7 +67,7 @@ test("the Overview opens what it shows, and copies the date and place", async ({
   await expect(page.frameLocator('iframe[title="Invitation"]').getByText("Bring a game you love.")).toBeVisible();
 
   // A click on the number, not only on "See all guests", opens the list.
-  await page.getByText("1 person coming").click({ force: true });
+  await page.getByText("1 person going").click({ force: true });
   await page.waitForURL("**?tab=guests");
   await expect(page.getByRole("heading", { name: "Guest list" })).toBeVisible();
   await page.goBack();

@@ -98,6 +98,7 @@ import {
 } from "@/lib/gift-reservations-server";
 import crypto from "crypto";
 import { storeDomain, track } from "@/lib/analytics-server";
+import { itemOrigin } from "@/lib/item-source";
 
 async function addToMyGiftsCookie(
   key: "items" | "funds",
@@ -695,7 +696,13 @@ export async function addRegistryItem(registryId: string, formData: FormData) {
   track(
     "item_added",
     { userId: user.id },
-    { store: storeDomain(externalUrl), has_photo: Boolean(imageUrl), has_price: Boolean(price), count: 1 },
+    {
+      store: storeDomain(externalUrl),
+      has_photo: Boolean(imageUrl),
+      has_price: Boolean(price),
+      count: 1,
+      ...itemOrigin({ title, url: externalUrl, entry: checklistEntry }),
+    },
   );
   revalidatePath(`/dashboard/registry/${registryId}`);
   revalidatePath("/dashboard/saved");
@@ -2447,6 +2454,8 @@ export async function acceptSuggestion(formData: FormData) {
         has_photo: false,
         has_price: item?.price != null,
         count: 1,
+        source: "suggestion",
+        checklist_entry: null,
       },
     );
   }

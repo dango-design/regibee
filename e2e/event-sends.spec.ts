@@ -651,7 +651,7 @@ test("a potluck suggests a nudge to the guests coming who haven't signed up", as
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
-  await expect(page.getByText("1 guest is coming and hasn't signed up")).toBeVisible();
+  await expect(page.getByText("1 guest is going and hasn't signed up")).toBeVisible();
   const composer = await openComposer(page, "Write sign-up reminder");
   // It suggests a week before the event. The host sends it now instead.
   await expect(composer.getByLabel("Day")).toHaveValue("2027-03-07");
@@ -660,7 +660,7 @@ test("a potluck suggests a nudge to the guests coming who haven't signed up", as
   const email = await waitForEmail(nessa.email, `What can you bring to ${event.title}?`);
   expect(email.html).toContain("Pick something");
   expect(await emailsTo(glinda.email)).toHaveLength(0);
-  await expect(page.getByText("1 guest is coming and hasn't signed up")).toHaveCount(0);
+  await expect(page.getByText("1 guest is going and hasn't signed up")).toHaveCount(0);
 
   // It's only emailed: it would be stale on her invitation once she signs up.
   await page.goto(`/e/${event.slug}?g=${nessa.token}`);

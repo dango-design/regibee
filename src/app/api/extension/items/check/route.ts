@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { authenticateExtension, isRegistryManager, jsonError, readJson } from "@/lib/extension-server";
 import { isUuid, itemMatchKey, MAX_ITEMS_PER_REQUEST, type CheckResponse } from "@/lib/extension";
 import { classifyStoreLink, planRegistryPageSwaps } from "@/lib/retailers";
+import { findSameItem, type MatchableItem } from "@/lib/item-match";
 import { LINK_COLUMNS, loadListItems, type LinkRow } from "@/lib/list-items";
 import { itemsWithLinkPutBack } from "@/lib/link-swaps-server";
 
@@ -15,7 +16,8 @@ import { itemsWithLinkPutBack } from "@/lib/link-swaps-server";
 // item called plain here, without asking. So an item whose old link a manager
 // put back isn't called plain there (src/lib/link-swaps.ts). It still is when
 // the extension asks about one product's own page, where the owner can choose
-// the registry link. That request has one link and no names.
+// the registry link. That request has one link and no names. It can carry the
+// product's barcode, to find the same product from another store.
 export async function POST(request: Request) {
   const auth = await authenticateExtension(request);
   if (auth.response) return auth.response;
@@ -35,11 +37,11 @@ export async function POST(request: Request) {
 
   // Items placed on this list from the owner's other lists count too
   // (src/lib/list-items.ts). The manager check above has passed.
-  let items: LinkRow[];
+  let items: (LinkRow & MatchableItem)[];
   let putBack = new Set<string>();
   const fromProductPage = urls.length === 1 && !Array.isArray(body?.items);
   try {
-    items = await loadListItems<LinkRow>(registryId, LINK_COLUMNS);
+    items = await loadListItems<LinkRow & MatchableItem>(registryId, `${LINK_COLUMNS}, gtin`);
     if (!fromProductPage) putBack = await itemsWithLinkPutBack(items);
   } catch {
     return jsonError("Couldn't read the registry.", 500);
@@ -70,6 +72,15 @@ export async function POST(request: Request) {
     if (!putBack.has(swap.id)) plain.add(swap.key);
   }
 
-  const response: CheckResponse = { existing: [...existing], plain: [...plain] };
+  const same =
+    fromProductPage && typeof body?.gtin === "string"
+      ? findSameItem(items, { url: typeof urls[0] === "string" ? urls[0] : null, gtin: body.gtin })
+      : null;
+
+  const response: CheckResponse = {
+    existing: [...existing],
+    plain: [...plain],
+    sameBarcode: same?.by === "barcode" ? { title: same.title, store: same.store } : null,
+  };
   return NextResponse.json(response);
 }

@@ -9,7 +9,6 @@ import {
   Dialog as AriaDialog,
   DialogTrigger as AriaDialogTrigger,
   Heading as AriaHeading,
-  Popover as AriaPopover,
   ToggleButton as AriaToggleButton,
   ToggleButtonGroup as AriaToggleButtonGroup,
   type PopoverProps as AriaPopoverProps,
@@ -17,6 +16,7 @@ import {
 import { AddItemDialog } from "@/components/add-item-dialog";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { Input } from "@/components/base/input/input";
+import { Popover } from "@/components/base/popover";
 import { SelectField } from "@/components/base/select/select-field";
 import { ItemImage } from "@/components/item-image";
 import { PandaMark } from "@/components/panda-mark";
@@ -102,7 +102,7 @@ function errorOf(result: unknown): string | null {
 /** A popover panel for choosing lists. Keyboard users get focus inside it. */
 function PopoverPanel({ className, ...props }: Omit<AriaPopoverProps, "className"> & { className?: string }) {
   return (
-    <AriaPopover
+    <Popover
       offset={6}
       containerPadding={16}
       {...props}

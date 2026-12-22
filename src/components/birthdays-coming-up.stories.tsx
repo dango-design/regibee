@@ -56,3 +56,26 @@ export const Mobile: Story = {
   parameters: { chromatic: { modes: PHONE_MODES } },
   globals: { viewport: { value: "mobile1" } },
 };
+
+// The viewer saved gift ideas for one of them. Only the viewer sees the line.
+export const WithGiftIdeas: Story = {
+  args: {
+    birthdays: [
+      {
+        key: "glinda",
+        name: "Glinda Upland",
+        date: "2026-03-03",
+        href: "/r/glindas-wishlist-7k2m",
+        linkTo: "list",
+        savedIdeas: { name: "Mom", count: 2 },
+      },
+      {
+        key: "oz",
+        name: "Oz Diggs",
+        date: "2026-03-24",
+        href: "/u/oz-diggs-z5t7q3mc9k",
+        linkTo: "profile",
+      },
+    ],
+  },
+};

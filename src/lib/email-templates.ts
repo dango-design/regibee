@@ -13,6 +13,7 @@
 
 import { answerLabel } from "@/lib/rsvp-questions";
 import { formatPrice } from "@/lib/money";
+import { savedIdeasText, type SavedIdeas } from "@/lib/gift-ideas";
 import { formatBirthdayDate } from "@/lib/gift-profile";
 import { giftSightText, type GiftSight } from "@/lib/gift-sight";
 import { holdLength } from "@/lib/gifts";
@@ -712,6 +713,8 @@ export interface BirthdayReminderEntry {
   linkUrl: string;
   /** What the link opens: their wishlist, or their profile. */
   linkTo: "list" | "profile";
+  /** The reader's own gift ideas for them: how many, never which. */
+  savedIdeas?: SavedIdeas;
 }
 
 /** "Glinda", "Glinda and Oz", "Glinda, Oz and Toto". */
@@ -731,17 +734,24 @@ export function birthdayReminderSubject(birthdays: { name: string }[], days: num
 /**
  * Sent 10 days before the birthday of someone the reader follows, who
  * approved them. One email covers every birthday on that day.
+ *
+ * It says how many gift ideas the reader saved for them, in the body only.
+ * The subject and the inbox preview can be read over a shoulder, so they
+ * never mention ideas.
  */
 export function birthdayReminderHtml(opts: {
   toName: string | null;
   days: number;
   birthdays: BirthdayReminderEntry[];
+  /** The reader's Gift ideas page. */
+  ideasUrl: string;
   settingsUrl: string;
 }): string {
   const linkLabel = (b: BirthdayReminderEntry) =>
     b.linkTo === "list" ? `See ${b.name}'s wishlist` : `See ${b.name}'s profile`;
   const whose = (b: BirthdayReminderEntry) =>
     `<strong>${escapeHtml(b.name)}</strong>${b.parentName ? ` (${escapeHtml(b.parentName)}'s list)` : ""}`;
+  const ideas = (b: BirthdayReminderEntry) => (b.savedIdeas ? emailLink(opts.ideasUrl, savedIdeasText(b.savedIdeas)) : "");
   const date = formatBirthdayDate(opts.birthdays[0].date);
   const one = opts.birthdays.length === 1;
 
@@ -755,13 +765,13 @@ export function birthdayReminderHtml(opts: {
           ? "Their wishlist shows what they'd love and what's already taken, with their sizes and the things to skip."
           : "Their profile has their wishlists, their sizes and the things to skip."
       }</p>
-      ${emailButton(b.linkUrl, linkLabel(b))}`;
+      ${emailButton(b.linkUrl, linkLabel(b))}${b.savedIdeas ? `\n      <p>${ideas(b)}. Only you can see them.</p>` : ""}`;
       })()
     : `
       <p>On ${escapeHtml(date)}:</p>
       <ul style="padding-left:20px;margin:12px 0;">
         ${opts.birthdays
-          .map((b) => `<li style="margin-bottom:8px;">${whose(b)}: ${emailLink(b.linkUrl, linkLabel(b))}</li>`)
+          .map((b) => `<li style="margin-bottom:8px;">${whose(b)}: ${emailLink(b.linkUrl, linkLabel(b))}${b.savedIdeas ? `<br/>${ideas(b)}` : ""}</li>`)
           .join("\n        ")}
       </ul>
       <p>Each wishlist shows what they'd love and what's already taken.</p>`;
@@ -1124,7 +1134,7 @@ export function rsvpHostNotificationHtml(opts: {
   const pendingText = plural(opts.pending, "1 guest hasn't", `${opts.pending} guests haven't`);
   const counts = opts.mealTrain
     ? ""
-    : `So far, ${plural(opts.attending, "1 person is", `${opts.attending} people are`)} coming and ${pendingText} replied.`;
+    : `So far, ${plural(opts.attending, "1 person is", `${opts.attending} people are`)} going and ${pendingText} replied.`;
   const signedUp =
     signups.length > 0 ? `<p style="margin-bottom:0;">They signed up for:</p>${signupList(signups)}` : "";
 

@@ -9,11 +9,12 @@ import {
 } from "react-aria-components";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { GiftIdeaDialog } from "@/components/gift-idea-dialog";
+import { IdeaPersonSelect } from "@/components/idea-person-select";
 import { ItemImage } from "@/components/item-image";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/tag";
 import { noAnswer } from "@/lib/action-answer";
-import { deleteGiftIdea, saveGiftIdea, setGiftIdeaBought } from "@/lib/actions/gift-ideas";
+import { deleteGiftIdea, linkGiftIdeaPerson, saveGiftIdea, setGiftIdeaBought } from "@/lib/actions/gift-ideas";
 import type { fetchProductDetails } from "@/lib/fetch-product";
 import {
   groupByRecipient,
@@ -22,6 +23,7 @@ import {
   ideaCount,
   recentRecipients,
   type GiftIdea,
+  type IdeaPeople,
   type RecipientGroup,
 } from "@/lib/gift-ideas";
 import { formatPrice } from "@/lib/money";
@@ -35,12 +37,15 @@ import { cx } from "@/lib/utils/cx";
 
 export interface GiftIdeasProps {
   ideas: GiftIdea[];
+  /** Who the names can stand for, and who they do. */
+  ideaPeople?: IdeaPeople;
   /** A product shared from a phone (/share): open the save dialog on it. */
   openWithLink?: { url: string; title?: string };
   // Stories pass stand-ins. The page uses the real server actions.
   saveAction?: typeof saveGiftIdea;
   deleteAction?: typeof deleteGiftIdea;
   setBoughtAction?: typeof setGiftIdeaBought;
+  linkAction?: typeof linkGiftIdeaPerson;
   readLink?: typeof fetchProductDetails;
 }
 
@@ -168,10 +173,13 @@ function PersonSection({
   group,
   children,
   addButton,
+  person,
 }: {
   group: RecipientGroup;
   children: React.ReactNode;
   addButton: React.ReactNode;
+  /** Which profile the name is (IdeaPersonSelect). */
+  person?: React.ReactNode;
 }) {
   const headingId = useId();
   const bought = group.ideas.length - group.openCount;
@@ -186,6 +194,7 @@ function PersonSection({
             {ideaCount(group.openCount)}
             {bought > 0 && ` · ${bought} bought`}
           </p>
+          {person}
         </div>
         {addButton}
       </div>
@@ -199,7 +208,18 @@ function PersonSection({
   );
 }
 
-export function GiftIdeas({ ideas, openWithLink, saveAction, deleteAction, setBoughtAction = setGiftIdeaBought, readLink }: GiftIdeasProps) {
+const NO_PEOPLE: IdeaPeople = { people: [], links: [] };
+
+export function GiftIdeas({
+  ideas,
+  ideaPeople = NO_PEOPLE,
+  openWithLink,
+  saveAction,
+  deleteAction,
+  setBoughtAction = setGiftIdeaBought,
+  linkAction = linkGiftIdeaPerson,
+  readLink,
+}: GiftIdeasProps) {
   const router = useRouter();
   const [, startRefresh] = useTransition();
   const [notice, setNotice] = useState("");
@@ -359,6 +379,25 @@ export function GiftIdeas({ ideas, openWithLink, saveAction, deleteAction, setBo
               <PersonSection
                 key={group.key}
                 group={group}
+                person={
+                  // Someone who follows nobody has nobody to pick.
+                  group.key && ideaPeople.people.length > 0 ? (
+                    <IdeaPersonSelect
+                      recipient={group.name}
+                      people={ideaPeople.people}
+                      linked={ideaPeople.links.find((link) => link.recipientKey === group.key)?.publicId ?? null}
+                      linkAction={linkAction}
+                      onSaved={(linked) => {
+                        setNotice(
+                          linked
+                            ? `We'll remind you of these on ${linked.name}'s birthday, profile and invitations.`
+                            : `${group.name} isn't linked to a profile now.`,
+                        );
+                        refresh();
+                      }}
+                    />
+                  ) : null
+                }
                 addButton={
                   <GiftIdeaDialog
                     recipients={recipients}
