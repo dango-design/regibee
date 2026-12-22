@@ -9,7 +9,7 @@
 // A baby shower or a birthday starts with a ready-made plan: while nothing is
 // on the plan, the tab opens on its choices, to use as they are or change.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View, type HostInstance } from "react-native";
 
 import type { EventPageData } from "@shared/events-page-types";
@@ -71,14 +71,17 @@ function Parts({ data, onOpenTab, onMove }: { data: EventPageData; onOpenTab: (t
   const place = { name: event.location_name, address: event.location_address };
 
   // Moving to another part starts it at its top, unless a link opened a row on it.
+  // `onMove` is a new function each time the event's screen draws, as it does
+  // after every save, so the effect must not run again because of it.
+  const toTop = useEffectEvent(() => onMove?.());
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
       first.current = false;
       return;
     }
-    if (!opened) onMove?.();
-  }, [section, opened, onMove]);
+    if (!opened) toTop();
+  }, [section, opened]);
 
   const counts: Partial<Record<PlanSection, number>> = {
     todos: plan.todos.filter((t) => t.status !== "done").length,

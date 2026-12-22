@@ -400,26 +400,23 @@ function ListingRow({
   }
 
   return (
-    // ProfileAudienceChips reaches out to the card's edges; this row already does.
-    <View style={{ paddingHorizontal: spacing.lg }}>
-      <ProfileAudienceChips
-        label={registry.title}
-        detail={`${listKindLabel(registry.registry_type, registry.event_type)} · ${LIST_ACCESS[visibility].short}`}
-        listTitle={registry.title}
-        visibility={visibility}
-        value={audience}
-        hasShippingAddress={registry.has_shipping_address}
-        onValueChange={async (next) => {
-          const before = audience;
-          setAudience(next);
-          try {
-            await run("profile.setRegistryProfileAudience", registry.id, next);
-          } catch (e) {
-            setAudience(before);
-            throw e;
-          }
-        }}
-      />
-    </View>
+    <ProfileAudienceChips
+      label={registry.title}
+      detail={`${listKindLabel(registry.registry_type, registry.event_type)} · ${LIST_ACCESS[visibility].short}`}
+      listTitle={registry.title}
+      visibility={visibility}
+      value={audience}
+      hasShippingAddress={registry.has_shipping_address}
+      onValueChange={async (next) => {
+        const before = audience;
+        setAudience(next);
+        try {
+          await run("profile.setRegistryProfileAudience", registry.id, next);
+        } catch (e) {
+          setAudience(before);
+          throw e;
+        }
+      }}
+    />
   );
 }

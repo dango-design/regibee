@@ -42,7 +42,16 @@ import { readMyGifts, rememberGifts } from "@/lib/my-gifts";
 import { publicListKeys } from "@/lib/public-list-data";
 import { SITE_URL } from "@/lib/supabase";
 import { fonts, useSitePageColors, type SitePageColors } from "@/lib/theme";
-import { freshAccessToken, nativeRoute, nativeScreenKey, signedInAddress, sitePath } from "@/lib/web";
+import {
+  freshAccessToken,
+  isCalendarFile,
+  nativeRoute,
+  nativeScreenKey,
+  openCalendarFile,
+  openInBrowser,
+  signedInAddress,
+  sitePath,
+} from "@/lib/web";
 
 /** The path of an address on the website, or null for another site. */
 function pathOnSite(url: string): string | null {
@@ -132,6 +141,27 @@ function HeaderTitle({
 export default function WebScreen() {
   const { path: pathParam } = useLocalSearchParams<{ path: string }>();
   const path = sitePath(pathParam ?? "/");
+  return isCalendarFile(path) ? <CalendarFile path={path} /> : <WebPage path={path} />;
+}
+
+/**
+ * An event's calendar file, from a link in an email. It opens in the browser
+ * and leaves the app where it was, or on its first screen when the link
+ * started it.
+ */
+function CalendarFile({ path }: { path: string }) {
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    void openCalendarFile(path);
+    if (router.canGoBack()) router.back();
+    else router.replace("/");
+  }, [path]);
+  return <LoadingState />;
+}
+
+function WebPage({ path }: { path: string }) {
   const { session, userId } = useSession();
   const queryClient = useQueryClient();
   const site = useSitePageColors();
@@ -304,7 +334,7 @@ export default function WebScreen() {
                 icon="external"
                 accessibilityLabel="Open in your browser"
                 color={onPage ? site.tint : undefined}
-                onPress={() => WebBrowser.openBrowserAsync(current)}
+                onPress={() => void openInBrowser(current)}
               />
             </View>
           ),
@@ -354,6 +384,10 @@ export default function WebScreen() {
             if (sitePathname === null) {
               // A store or any other site opens in the browser, signed out of Regibee.
               WebBrowser.openBrowserAsync(request.url);
+              return false;
+            }
+            if (isCalendarFile(sitePathname)) {
+              void openCalendarFile(sitePathname);
               return false;
             }
             return !openInApp(sitePathname);

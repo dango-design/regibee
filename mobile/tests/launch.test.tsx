@@ -10,6 +10,8 @@
 import { fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
 import * as Notifications from "expo-notifications";
 import Storage from "expo-sqlite/kv-store";
+import * as WebBrowser from "expo-web-browser";
+import { Linking, Platform } from "react-native";
 
 import type { DashboardData } from "@shared/dashboard-page-types";
 
@@ -210,5 +212,48 @@ describe("signed out, a link opens its own page", () => {
     await openApp("/web?path=/privacy");
     expect(await screen.findByText("http://site.test/api/app/open?next=%2Fprivacy")).toBeOnTheScreen();
     expect(screen).toHaveSegments(["web"]);
+  });
+});
+
+describe("an event's calendar file opens outside the app", () => {
+  // Where Android sends the calendar link in an event email (+native-intent.ts).
+  const link = `/web?path=${encodeURIComponent("/e/some-event/calendar?g=some-token")}`;
+  const file = "http://site.test/e/some-event/calendar?g=some-token";
+  let openURL: jest.SpyInstance;
+  let openBrowser: jest.SpyInstance;
+
+  beforeEach(() => {
+    // React Native's stand-in for Linking keeps its calls from one test to the next.
+    jest.clearAllMocks();
+    openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    openBrowser = jest.spyOn(WebBrowser, "openBrowserAsync").mockResolvedValue({ type: WebBrowser.WebBrowserResultType.OPENED });
+    jest
+      .spyOn(WebBrowser, "getCustomTabsSupportingBrowsersAsync")
+      .mockResolvedValue({ preferredBrowserPackage: "their.browser", browserPackages: ["their.browser"], servicePackages: [] });
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  // Safari on iPhone. On Android, a browser named by the app (calendar-file.test.ts).
+  async function expectOpenedOnce() {
+    if (Platform.OS === "ios") {
+      await waitFor(() => expect(openURL.mock.calls).toEqual([[file]]));
+      expect(openBrowser).not.toHaveBeenCalled();
+    } else {
+      await waitFor(() => expect(openBrowser.mock.calls).toEqual([[file, { browserPackage: "their.browser" }]]));
+      expect(openURL).not.toHaveBeenCalled();
+    }
+  }
+
+  test("signed in, over Home", async () => {
+    await saveSession();
+    await openApp(link);
+    await waitFor(() => expect(screen).toHaveSegments(HOME));
+    await expectOpenedOnce();
+  });
+
+  test("signed out, over sign-in", async () => {
+    await openApp(link);
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeOnTheScreen();
+    await expectOpenedOnce();
   });
 });

@@ -5,6 +5,8 @@
 // docs/native-guest-screens.md.
 
 import { router, type Href } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
+import { Alert, Linking, Platform } from "react-native";
 
 import { isWebViewPath, safeAppPath } from "@shared/in-app";
 import { ITEM_SHARE_PARAM, sharedItemParam } from "@shared/item-share";
@@ -175,6 +177,46 @@ export function demoSitePath(path: string): string | null {
   if (/^\/r\/(demo|remi-and-max)\/?$/.test(pathname)) return "/demo";
   if (!/^\/(e|r|u|group-gift)\/[^/]/.test(pathname)) return null;
   return `/demo${pathname}${rest}`;
+}
+
+/**
+ * Whether a website path is an event's calendar file (/e/<slug>/calendar).
+ * It's a download, so the web view would stay blank. On Android, a tap on it
+ * in an email reaches the app, since APP_LINK_PATHS (app.config.ts) can't
+ * leave out part of /e/.
+ */
+export function isCalendarFile(path: string): boolean {
+  return /^(\/demo)?\/e\/[^/]+\/calendar\/?$/.test(path.split(/[?#]/)[0]);
+}
+
+/**
+ * Opens a page of the website in the phone's browser, even one whose links
+ * open this app. On Android the browser has to be named: without that, Android
+ * hands the page to this app again (APP_LINK_PATHS in app.config.ts).
+ */
+export async function openInBrowser(url: string) {
+  try {
+    if (Platform.OS !== "android") {
+      await WebBrowser.openBrowserAsync(url);
+      return;
+    }
+    const { preferredBrowserPackage, browserPackages } = await WebBrowser.getCustomTabsSupportingBrowsersAsync();
+    const browserPackage = preferredBrowserPackage ?? browserPackages[0];
+    if (!browserPackage) throw new Error("No browser");
+    await WebBrowser.openBrowserAsync(url, { browserPackage });
+  } catch {
+    Alert.alert("Couldn't open your browser", "Try again, or open the link in a browser yourself.");
+  }
+}
+
+/**
+ * Opens an event's calendar file outside the app. Safari offers to add it to
+ * the calendar. A browser on Android downloads it, for a calendar app to open.
+ */
+export async function openCalendarFile(path: string) {
+  const url = `${SITE_URL}${path}`;
+  if (Platform.OS === "ios") await Linking.openURL(url).catch(() => {});
+  else await openInBrowser(url);
 }
 
 /** Opens a page of the website in the web view, even one the app has its own screen for. */
