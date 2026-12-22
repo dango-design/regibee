@@ -99,6 +99,8 @@ export default function AccountScreen() {
 
       <Section title="On regibee.com">
         <Row icon="lock" label="Privacy policy" onPress={() => open("/privacy")} />
+        <Divider inset={52} />
+        <Row icon="document" label="Terms of use" onPress={() => open("/terms")} />
       </Section>
 
       {demo ? (

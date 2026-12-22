@@ -1,8 +1,8 @@
 import { router, useLocalSearchParams } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import { useEffect, useRef, useState } from "react";
 import { View, type TextInputInstance } from "react-native";
 
+import { AgreeToTerms } from "@/components/agree-to-terms";
 import { AutofillFields } from "@/components/autofill-fields";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { SocialSignIn } from "@/components/social-sign-in";
@@ -11,7 +11,6 @@ import { trackSignupOpened } from "@/lib/analytics";
 import { signUp } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
 import { currentSignupSource } from "@/lib/signup-source";
-import { SITE_URL } from "@/lib/supabase";
 import { spacing, useTheme } from "@/lib/theme";
 import { pageContent } from "@/lib/layout";
 import { offerToSavePassword } from "../../modules/autofill-save";
@@ -134,17 +133,7 @@ export default function SignUpScreen() {
         </Text>
       ) : null}
       <Button title="Create account" onPress={submit} loading={loading} />
-      <Text variant="footnote" tone="secondary" style={{ textAlign: "center" }}>
-        View our{" "}
-        <Text
-          variant="footnote"
-          tone="tint"
-          accessibilityRole="link"
-          onPress={() => WebBrowser.openBrowserAsync(`${SITE_URL}/privacy`)}
-        >
-          privacy policy
-        </Text>
-      </Text>
+      <AgreeToTerms by="creating an account" />
     </KeyboardScrollView>
   );
 }
