@@ -183,6 +183,12 @@ export interface EventPageData {
    */
   planStarted?: boolean;
   /**
+   * Something is saved on the plan (isAnythingPlanned), also while the tab is
+   * hidden and `plan` is null. Hiding the tab starts a plan, so planStarted
+   * can't tell. Missing from older servers.
+   */
+  anythingPlanned?: boolean;
+  /**
    * What the guests' details can say about gifts: whether some are hidden
    * from this host, and whether they see every list (src/lib/guest-gifts.ts).
    * Null when the host manages none of the event's lists, or can only view.

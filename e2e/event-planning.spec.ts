@@ -581,11 +581,28 @@ test("the Planning tab shows from the start, hiding it from Settings keeps the p
   await expect(toggle).toBeChecked();
   await expect(planningTab).toBeVisible();
 
-  // Hiding it with nothing planned is saved too.
+  // Every hint the switch shows from here on, so one that flashes by is caught too.
+  const planSaved = "Your plan is saved. Turn this on to see it again.";
+  const nothingPlanned = "A theme, to-dos, supplies, a schedule and costs.";
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(window, { planningHints: seen });
+    const note = () => {
+      const id = document.querySelector('[role="switch"][aria-label="Planning tab"]')?.getAttribute("aria-describedby");
+      const hint = id && document.getElementById(id)?.textContent;
+      if (hint && hint !== seen.at(-1)) seen.push(hint);
+    };
+    new MutationObserver(note).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  const hintsSeen = () => page.evaluate(() => (window as unknown as { planningHints: string[] }).planningHints.splice(0));
+
+  // Hiding it with nothing planned is saved too, and doesn't claim there's a plan.
   await toggle.click({ force: true });
   await expect(planningTab).toHaveCount(0);
+  await expect(page.getByText(nothingPlanned)).toBeVisible();
   const hidden = async () => (await db.from("event_plans").select("hidden").eq("event_id", event.id).maybeSingle()).data;
   await expect.poll(hidden).toEqual({ hidden: true });
+  expect(await hintsSeen()).not.toContain(planSaved);
   await toggle.click({ force: true });
   await expect(planningTab).toBeVisible();
   await expect.poll(hidden).toEqual({ hidden: false });
@@ -594,12 +611,16 @@ test("the Planning tab shows from the start, hiding it from Settings keeps the p
 
   // Hidden right after a change, which is still saved.
   await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await hintsSeen();
   await toggle.click({ force: true });
   await expect(planningTab).toHaveCount(0);
-  await expect(page.getByText("Your plan is saved. Turn this on to see it again.")).toBeVisible();
+  await expect(page.getByText(planSaved)).toBeVisible();
   await expect.poll(async () => (await planRows(event.id)).map((row) => row.data.label)).toEqual(["Folding chairs"]);
   const { data: plan } = await db.from("event_plans").select("hidden").eq("event_id", event.id).single();
   expect(plan).toEqual({ hidden: true });
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByText(planSaved)).toBeVisible();
+  expect(await hintsSeen()).not.toContain(nothingPlanned);
 
   // A link to the tab opens the Overview, which doesn't offer to start over.
   await page.goto(`/dashboard/events/${event.id}?tab=planning`);
@@ -609,6 +630,7 @@ test("the Planning tab shows from the start, hiding it from Settings keeps the p
   await page.goto(`/dashboard/events/${event.id}?tab=settings`);
   await waitForReact(toggle);
   await expect(toggle).not.toBeChecked();
+  await expect(page.getByText(planSaved)).toBeVisible();
   await toggle.click({ force: true });
   await planningTab.click();
   await openPart(page, "Supplies");

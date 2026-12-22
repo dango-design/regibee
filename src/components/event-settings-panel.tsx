@@ -77,8 +77,11 @@ type SettingsEvent = Pick<
   | "retry_bounced_emails"
 >;
 
-/** The event's Planning tab: on the page, hidden with its plan still saved, or never started. */
-export type PlanningTab = "shown" | "hidden" | "none";
+/** The event's Planning tab: whether it's on the page, and whether anything is saved on its plan. */
+export interface PlanningTab {
+  shown: boolean;
+  planned: boolean;
+}
 
 export type ShowPlanningAction = (eventId: string, shown: boolean) => Promise<{ error: string | null }>;
 
@@ -290,36 +293,39 @@ export function EventSettingsPanel({
   );
 }
 
-const PLANNING_HINTS: Record<PlanningTab, string> = {
-  shown: "Turning it off keeps your plan.",
-  hidden: "Your plan is saved. Turn this on to see it again.",
-  none: "A theme, to-dos, supplies, a schedule and costs.",
-};
+function planningHint({ shown, planned }: PlanningTab): string {
+  if (shown) return "Turning it off keeps your plan.";
+  return planned ? "Your plan is saved. Turn this on to see it again." : "A theme, to-dos, supplies, a schedule and costs.";
+}
 
 /** Shows or hides the Planning tab for every host. It's saved with the plan, not with the event's settings. */
 function PlanningRow({
   eventId,
-  planning,
+  planning: { shown, planned },
   showAction = showPlanningTab,
 }: {
   eventId: string;
   planning: PlanningTab;
   showAction?: ShowPlanningAction;
 }) {
-  const page = useMemo(() => ({ planning }), [planning]);
+  const { plannedOnTab } = useEventSettings();
+  const page = useMemo(() => ({ shown, planned }), [shown, planned]);
   // What was just saved, until the refreshed page brings it.
   const [edits, setEdits] = useState<SavedEdits>({});
   useEffect(() => setEdits((current) => pendingEdits(page, current)), [page]);
-  const shown = withSavedEdits(page, edits).planning;
+  const now = withSavedEdits(page, edits);
   return (
     <SwitchRow
       label="Planning tab"
-      hint={PLANNING_HINTS[shown]}
-      value={shown === "shown"}
+      hint={planningHint(now)}
+      value={now.shown}
       onSave={async (on) => {
+        // Read before saving, since hiding the tab takes it off the page. The
+        // tab may hold a change the page's data doesn't have yet.
+        const onTab = plannedOnTab.current ?? planned;
         const result = await answerFrom(showAction(eventId, on));
         if (result.error) return result.error;
-        setEdits((current) => addSavedEdits(current, page, { planning: on ? "shown" : "hidden" }));
+        setEdits((current) => addSavedEdits(current, page, { shown: on, planned: onTab }));
         return null;
       }}
     />

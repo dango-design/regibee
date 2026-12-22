@@ -18,7 +18,7 @@ import { useEventSettings } from "@/components/setting-rows";
 import { putSceneOnInvitation, saveEventPlan, showPlanningTab } from "@/lib/actions/event-planning";
 import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import { eventDesign } from "@/lib/event-design";
-import { guestKey, headcount, hostKey, type EventPlanPage, type PlanChange, type VenueOption } from "@/lib/event-planning";
+import { guestKey, headcount, hostKey, isAnythingPlanned, type EventPlan, type EventPlanPage, type PlanChange, type VenueOption } from "@/lib/event-planning";
 import { formatEventDate, formatEventTime, type EventDetails, type EventGuest } from "@/lib/events";
 import { readyPlanSetup } from "@/lib/ready-plans";
 import { removalNotice, type HostSignupRow } from "@/lib/signups";
@@ -75,6 +75,21 @@ export function EventPlanning({
   const reload = useCallback(() => router.refresh(), [router]);
   const uploadPicture = useCallback((file: File) => uploadEventImage(eventId, file), [eventId]);
 
+  // For the "Planning tab" switch on Settings, which says whether a plan is saved.
+  const { plannedOnTab } = settings;
+  const onShown = useCallback(
+    (plan: EventPlan) => {
+      plannedOnTab.current = isAnythingPlanned(plan);
+    },
+    [plannedOnTab],
+  );
+  useEffect(
+    () => () => {
+      plannedOnTab.current = null;
+    },
+    [plannedOnTab],
+  );
+
   const saveSettings = settings.save;
   const putPlace = useCallback(
     async (venue: VenueOption) => {
@@ -125,6 +140,7 @@ export function EventPlanning({
       plan={page.plan}
       save={save}
       reload={reload}
+      onShown={onShown}
       canEdit={canEdit}
       people={page.people}
       hosts={hostKeys}

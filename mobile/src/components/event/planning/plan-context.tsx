@@ -171,7 +171,17 @@ function withDone(plan: EventPlan, isDone: ReadyPlanContext["isDone"]): EventPla
   return { ...plan, todos: plan.todos.map((t) => (t.status !== "done" && isDone(t) ? { ...t, status: "done" } : t)) };
 }
 
-export function PlanProvider({ data, reveal, children }: { data: EventPageData; reveal: (view: HostInstance) => void; children: ReactNode }) {
+export function PlanProvider({
+  data,
+  reveal,
+  onShown,
+  children,
+}: {
+  data: EventPageData;
+  reveal: (view: HostInstance) => void;
+  onShown?: (plan: EventPlan) => void;
+  children: ReactNode;
+}) {
   const page = data.plan!;
   const fromServer = page.plan;
   const { event } = data;
@@ -180,6 +190,7 @@ export function PlanProvider({ data, reveal, children }: { data: EventPageData; 
   const canEdit = canPlan(pageRole(data)) && !event.cancelled_at;
   const canChangeInvitation = canEditEvent(pageRole(data)) && !event.cancelled_at;
   const [stored, setStored] = useState(fromServer);
+  useEffect(() => onShown?.(stored), [stored, onShown]);
   const [filter, setFilter] = useState<ListFilter>("all");
   const [status, setStatus] = useState<PlanContextValue["status"]>("idle");
   const [{ section, opened }, setPlace] = useState<{ section: PlanSection; opened: string | null }>({ section: "summary", opened: null });

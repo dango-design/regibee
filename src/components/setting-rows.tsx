@@ -66,6 +66,11 @@ interface Settings {
   shown: <T extends object>(event: T) => T;
   /** An open editor says whether it has changes, so the page can ask before they're lost. */
   setUnsaved: (id: string, unsaved: boolean) => void;
+  /**
+   * Whether anything is on the Planning tab right now, with changes that
+   * aren't saved yet. Null while the tab isn't on the page or wasn't opened.
+   */
+  plannedOnTab: { current: boolean | null };
 }
 
 const SettingsContext = createContext<Settings>({
@@ -73,6 +78,7 @@ const SettingsContext = createContext<Settings>({
   save: async () => "This can't be changed here.",
   shown: (event) => event,
   setUnsaved: () => {},
+  plannedOnTab: { current: null },
 });
 
 export function useEventSettings() {
@@ -125,8 +131,9 @@ export function EventSettingsProvider({
     });
   }, []);
   useEffect(() => setEdits((current) => pendingEdits(event, current)), [event]);
+  const plannedOnTab = useRef<boolean | null>(null);
   const settings = useMemo(
-    () => ({ canEdit, save, shown: <T extends object>(row: T) => withSavedEdits(row, edits), setUnsaved }),
+    () => ({ canEdit, save, shown: <T extends object>(row: T) => withSavedEdits(row, edits), setUnsaved, plannedOnTab }),
     [canEdit, save, edits, setUnsaved],
   );
 
