@@ -65,8 +65,8 @@ export function hostPlanning(data: {
   event: Parameters<typeof readyPlanSetup>[0] & { cancelled_at?: string | null };
   plan?: { plan: EventPlan } | null;
   guests: { invited_at: string | null }[];
-  registries: unknown[];
-  hosts: { userId: string }[];
+  registries: Parameters<typeof readyPlanSetup>[2];
+  hosts: { userId: string; name: string; isOwner: boolean }[];
   viewerId: string;
 }): HostPlanning | null {
   if (!data.plan || data.event.cancelled_at) return null;
@@ -74,7 +74,7 @@ export function hostPlanning(data: {
     plan: data.plan.plan,
     me: hostKey(data.viewerId),
     onlyHost: data.hosts.every((host) => host.userId === data.viewerId),
-    facts: readyPlanSetup(data.event, data.guests, data.registries.length > 0)?.facts ?? null,
+    facts: readyPlanSetup(data.event, data.guests, data.registries, data.hosts)?.facts ?? null,
   };
 }
 

@@ -274,13 +274,13 @@ test("a hidden plan, a cancelled event and an older server say nothing", () => {
     },
     guests: [],
     registries: [{}],
-    hosts: [{ userId: "me" }],
+    hosts: [{ userId: "me", name: "Hal Host", isOwner: true }],
     viewerId: "me",
   };
   const plan = { plan: emptyPlan() };
   const planning = hostPlanning({ ...data, plan });
   assert.deepEqual([planning?.me, planning?.onlyHost, planning?.facts?.gifts], [ME, true, true]);
-  assert.equal(hostPlanning({ ...data, plan, hosts: [{ userId: "me" }, { userId: "them" }] })?.onlyHost, false);
+  assert.equal(hostPlanning({ ...data, plan, hosts: [...data.hosts, { userId: "them", name: "Vera Venue", isOwner: false }] })?.onlyHost, false);
   assert.equal(hostPlanning({ ...data, plan: null }), null);
   assert.equal(hostPlanning(data), null);
   assert.equal(hostPlanning({ ...data, plan, event: { ...data.event, cancelled_at: "2026-02-01T00:00:00Z" } }), null);

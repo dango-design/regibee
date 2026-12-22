@@ -60,6 +60,7 @@ const ICONS = {
   sparkles: { ios: "sparkles", android: "auto_awesome" },
   cake: { ios: "birthday.cake", android: "cake" },
   list: { ios: "list.bullet", android: "list" },
+  document: { ios: "doc.text", android: "description" },
   shuffle: { ios: "shuffle", android: "shuffle" },
   undo: { ios: "arrow.uturn.backward", android: "undo" },
   hand: { ios: "hand.raised", android: "back_hand" },

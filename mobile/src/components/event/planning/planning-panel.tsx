@@ -9,7 +9,7 @@
 // A baby shower or a birthday starts with a ready-made plan: while nothing is
 // on the plan, the tab opens on its choices, to use as they are or change.
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View, type HostInstance } from "react-native";
 
 import type { EventPageData } from "@shared/events-page-types";
@@ -25,7 +25,7 @@ import { PlanDaySheet } from "./day-sheet";
 import { PlanMap } from "./map";
 import { PlanPlace } from "./place";
 import { OPENS_FROM, PlanProvider, usePlan, useStarting, type AskedPart, type PlanSection } from "./plan-context";
-import { ReadySetup } from "./ready-setup";
+import { ReadySetup, type SetupDraft } from "./ready-setup";
 import { PlanSchedule } from "./schedule";
 import { PlanSummary } from "./summary";
 import { PlanSupplies } from "./supplies";
@@ -69,6 +69,7 @@ export function PlanningPanel({
 function Parts({ data, onOpenTab, onMove }: { data: EventPageData; onOpenTab: (tab: EventTab) => void; onMove?: () => void }) {
   const { section, opened, go, plan, ready, canEdit, status } = usePlan();
   const starting = useStarting();
+  const [draft, setDraft] = useState<SetupDraft | null>(null);
   const { event } = data;
   const place = { name: event.location_name, address: event.location_address };
 
@@ -90,7 +91,7 @@ function Parts({ data, onOpenTab, onMove }: { data: EventPageData; onOpenTab: (t
   const showSetup = ready !== null && canEdit && (section === "setup" || (section === "summary" && starting));
 
   let body: ReactNode;
-  if (showSetup) body = <ReadySetup ready={ready} onStep={onMove} />;
+  if (showSetup) body = <ReadySetup ready={ready} draft={draft} setDraft={setDraft} onStep={onMove} />;
   else if (section === "todos") body = <PlanTodos onOpenTab={onOpenTab} />;
   else if (section === "supplies") body = <PlanSupplies />;
   else if (section === "activities") body = <PlanActivities />;

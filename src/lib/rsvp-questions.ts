@@ -116,6 +116,14 @@ export function isNamesQuestion(question: Pick<RsvpQuestion, "kind">): boolean {
   return question.kind === "plus_ones";
 }
 
+/**
+ * Whether it asks what guests can't or don't eat. It goes by the words, since
+ * the ready-made question saves the same kind as a meal choice (legacyKind).
+ */
+export function asksDiet(question: Pick<RsvpQuestion, "kind" | "label" | "options">): boolean {
+  return question.kind === "diet" || [question.label, ...question.options].some((words) => /\bdiet|allerg/i.test(words));
+}
+
 /** Whether guests pick from choices. */
 export function isChoice(question: Pick<RsvpQuestion, "type">): boolean {
   return question.type === "one" || question.type === "many";

@@ -174,6 +174,9 @@ export function EventTabs({ panels, top }: { panels: EventTabPanel[]; /** Shown 
   );
 }
 
+/** Opens another tab from inside one, at an element's id when given. For a button that does something first. */
+export const useOpenEventTab = () => useContext(OpenTab);
+
 /** A link inside a tab that opens another tab, like "See all guests" on the Overview. */
 export function EventTabLink({
   tab,
