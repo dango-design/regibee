@@ -4,6 +4,7 @@
 // @shared/* path.
 
 import type { GiftProfile } from "./gift-profile";
+import type { SavedIdeas } from "./gift-ideas";
 import type { HeaderChoice } from "./list-headers";
 import type { PersonSummary } from "./people-page-types";
 import type { ListedRegistry } from "./registry-listing";
@@ -35,6 +36,12 @@ export interface ProfilePageData {
    * On their own profile it holds their choices of who sees each part too.
    */
   giftProfile: GiftProfile;
+  /**
+   * The signed-in viewer's own gift ideas for this person, when they linked a
+   * name to them (src/lib/gift-idea-people-server.ts). Only the viewer may
+   * see it. Missing from older servers, and when there are none.
+   */
+  savedIdeas?: SavedIdeas;
   isOwnProfile: boolean;
   /** How the viewer follows this person, for the Follow button. */
   relation: {

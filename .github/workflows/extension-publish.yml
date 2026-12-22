@@ -28,6 +28,7 @@ on:
       - src/lib/extension.ts
       - src/lib/gtin.ts
       - src/lib/item-categories.ts
+      - src/lib/item-match.ts
       - src/lib/retailers.ts
       - src/lib/store-item-name.ts
       - src/lib/wishlist-import.ts

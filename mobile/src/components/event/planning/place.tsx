@@ -61,7 +61,7 @@ export function PlanPlace() {
           {where}
         </Text>
         <Text variant="footnote" tone="tertiary">
-          {count.coming} coming{count.waiting > 0 ? ` · ${count.waiting} haven't said yes or no` : ""}
+          {count.coming} going{count.waiting > 0 ? ` · ${count.waiting} haven't said yes or no` : ""}
         </Text>
       </View>
 

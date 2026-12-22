@@ -66,6 +66,18 @@ export const UPDATES: Update[] = [
     title: '"Needs you" on an event\'s Overview lists your planning to-dos when they\'re due',
   },
   {
+    date: "2026-12-22",
+    size: "big",
+    title: "Be reminded of your gift ideas",
+    body: 'Say who "Mom" is among the people you follow, and we\'ll remind you of her gift ideas on her birthday, profile and invitations. Only you see it.',
+    icon: "idea",
+  },
+  {
+    date: "2026-12-22",
+    size: "small",
+    title: "Adding something that's already on your list now says so, even when it's from another store",
+  },
+  {
     date: "2026-12-21",
     size: "small",
     title: "Every event now has a Planning tab. Don't need it? Turn it off in Settings",

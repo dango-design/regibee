@@ -64,6 +64,8 @@ export interface Item {
   category_id: string | null;
   title: string;
   external_url: string | null;
+  /** The product's barcode number, 14 digits. Missing from older servers' answers. */
+  gtin?: string | null;
   image_url: string | null;
   /** The picture picked for it when it has no photo (@shared/gift-art). Missing from older servers' answers. */
   gift_art?: string | null;

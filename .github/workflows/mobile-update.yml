@@ -85,6 +85,7 @@ on:
       - src/lib/home-feed.ts
       - src/lib/host-todos.ts
       - src/lib/groups.ts
+      - src/lib/gtin.ts
       - src/lib/guest-activity.ts
       - src/lib/guest-density.ts
       - src/lib/guest-details.ts
@@ -105,6 +106,7 @@ on:
       - src/lib/initials.ts
       - src/lib/invitation-page-types.ts
       - src/lib/item-categories.ts
+      - src/lib/item-match.ts
       - src/lib/item-details.ts
       - src/lib/invite-page-types.ts
       - src/lib/invite-words.ts

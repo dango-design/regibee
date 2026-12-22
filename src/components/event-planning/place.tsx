@@ -30,7 +30,7 @@ export function PlanPlace() {
     <section aria-label="Place" className="flex flex-col gap-5">
       <SectionTop title="Place" sub={where}>
         <p className="text-sm text-secondary">
-          <span className="font-semibold text-primary">{count.coming} coming</span>
+          <span className="font-semibold text-primary">{count.coming} going</span>
           {count.waiting > 0 && ` · ${count.waiting} haven't said yes or no`}
         </p>
       </SectionTop>

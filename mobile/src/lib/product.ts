@@ -1,7 +1,7 @@
 // Turning a shared or pasted link into a product: name, price, pictures and
 // barcode number.
 
-import { detectStore, storeItemKey } from "@shared/retailers";
+import { detectStore } from "@shared/retailers";
 
 /** What the product reader found on a page (extension/src/product-reader.ts). */
 export interface ReadProduct {
@@ -98,24 +98,6 @@ export function normalizeLink(raw: string): string | null {
     const url = new URL(withScheme);
     if (!url.hostname.includes(".")) return null;
     return url.toString();
-  } catch {
-    return null;
-  }
-}
-
-/**
- * How two links count as the same item, the same as the website and the
- * extension (itemMatchKey in src/lib/extension.ts): the product ID at a store
- * Regibee knows, otherwise the address without its #fragment.
- */
-export function itemMatchKey(raw: string | null | undefined): string | null {
-  const key = storeItemKey(raw);
-  if (key) return key;
-  if (!raw) return null;
-  try {
-    const url = new URL(raw.trim());
-    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
-    return `url:${url.hostname.toLowerCase().replace(/^www\./, "")}${url.pathname.replace(/\/+$/, "")}${url.search}`;
   } catch {
     return null;
   }

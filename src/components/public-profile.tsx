@@ -8,6 +8,8 @@ import { ProfileListCard } from "@/components/profile-list-card";
 import { PandaMark } from "@/components/panda-mark";
 import { GiftProfileCard } from "@/components/gift-profile-card";
 import { ProfileAvatar } from "@/components/profile-avatar";
+import { SavedIdeasLink } from "@/components/saved-ideas-link";
+import type { SavedIdeas } from "@/lib/gift-ideas";
 import { giftProfileAudiences, hasGiftDetails, type GiftProfile } from "@/lib/gift-profile";
 import type { PersonSummary } from "@/lib/people-page-types";
 import { displayName as nameToShow } from "@/lib/profile-link";
@@ -130,6 +132,7 @@ export function PublicProfile({
   moreAction,
   publicNote = null,
   giftProfile = {},
+  savedIdeas,
   showBirthday = false,
   header = listHeader(),
   saveHeaderAction,
@@ -175,6 +178,8 @@ export function PublicProfile({
    * too, for the line that says who sees each part.
    */
   giftProfile?: GiftProfile;
+  /** The viewer's own gift ideas for this person. Only the viewer sees the line. */
+  savedIdeas?: SavedIdeas;
   /** Shows the birthday too, when the viewer may see it. */
   showBirthday?: boolean;
   /** The band's color and pattern: profileHeader (src/lib/list-headers.ts). */
@@ -225,7 +230,7 @@ export function PublicProfile({
           </div>
         </div>
 
-        {(publicNote || next || sharedEvents.length > 0 || friendsInCommon.length > 0) && (
+        {(publicNote || next || sharedEvents.length > 0 || friendsInCommon.length > 0 || savedIdeas) && (
           <div className="mt-4 flex flex-col items-center gap-3 text-center sm:items-start sm:text-left">
             {publicNote && (
               <p className="max-w-xl break-words whitespace-pre-line text-secondary">{publicNote}</p>
@@ -243,6 +248,7 @@ export function PublicProfile({
                 )}
               </div>
             )}
+            {savedIdeas && <SavedIdeasLink ideas={savedIdeas} onlyYou />}
           </div>
         )}
 

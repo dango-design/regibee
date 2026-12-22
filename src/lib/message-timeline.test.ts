@@ -268,7 +268,7 @@ test("a suggestion says who it's for in plain words", () => {
     suggestionWords({ type: "suggestion", id, date: null, count }).who;
   assert.equal(words("invitation", 1), "1 guest isn't invited yet");
   assert.equal(words("reply_reminder", 3), "3 guests haven't replied");
-  assert.equal(words("signup", 1), "1 guest is coming and hasn't signed up");
+  assert.equal(words("signup", 1), "1 guest is going and hasn't signed up");
 });
 
 test("the reminder to reply can move to a day that's still ahead, and keeps the one it has", () => {

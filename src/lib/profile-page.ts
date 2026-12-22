@@ -11,6 +11,7 @@
 import { isSuspended } from "@/lib/suspensions-server";
 import { cache } from "react";
 import { loadFriendsInCommon } from "@/lib/friends-in-common-server";
+import { reminderOf, savedIdeasFor } from "@/lib/gift-idea-people-server";
 import { cleanPublicNote, parseGiftProfile, visibleGiftProfile } from "@/lib/gift-profile";
 import { sharedRegistrySlugsFrom } from "@/lib/groups-server";
 import { profileAudience, profileViewer, seesOnProfile } from "@/lib/list-access";
@@ -106,7 +107,7 @@ export async function loadProfilePage(segment: string): Promise<ProfilePageData 
   // with this person. Neither is for the owner or for someone who blocked them.
   const viewer = isOwnProfile || followState === "blocked" ? null : await getViewer();
   const today = new Date().toISOString().slice(0, 10);
-  const [{ data: listed }, sharedSlugs, giftRow, noteRow, sharedEvents, orderRow, savedHeader, friendsInCommon] = await Promise.all([
+  const [{ data: listed }, sharedSlugs, giftRow, noteRow, sharedEvents, orderRow, savedHeader, friendsInCommon, saved] = await Promise.all([
     supabaseAdmin
       .from("registries")
       .select(`id, ${LISTED_REGISTRY_COLUMNS}, ${PROFILE_AUDIENCE_COLUMNS}`)
@@ -134,7 +135,10 @@ export async function loadProfilePage(segment: string): Promise<ProfilePageData 
     savedProfileHeader(profile.id),
     // Only a friend sees who else is friends with both of them.
     viewer && viewerKind === "friend" ? loadFriendsInCommon(viewer.id, profile.id) : Promise.resolve([]),
+    // The viewer's own, never the person's. `viewer` is null on your own profile.
+    viewer ? savedIdeasFor(viewer.id) : Promise.resolve([]),
   ]);
+  const savedIdeas = reminderOf(saved.find((person) => person.personId === profile.id));
   // The person chooses who sees their birthday, their sizes, and their likes
   // and dislikes (src/lib/gift-profile.ts). The parts this viewer may not see
   // never leave the server.
@@ -170,6 +174,7 @@ export async function loadProfilePage(segment: string): Promise<ProfilePageData 
     sharedEvents,
     friendsInCommon,
     giftProfile,
+    ...(savedIdeas ? { savedIdeas } : {}),
     isOwnProfile,
     relation: { state: followState, followsYou: relation.followsYou },
     today,
