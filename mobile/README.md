@@ -249,6 +249,7 @@ npx expo-doctor
 - When you add a screen for a guest link, add the link to the list in `tests/launch.test.tsx`.
 - `tests/event-designer.test.tsx` checks that "Edit design" opens the invitation designer with no form behind it, and that Done saves and the X doesn't.
 - `tests/agree-to-terms.test.tsx` checks where the app asks people to agree to the terms of use, and that its links open them.
+- `tests/planning-scroll.test.tsx` checks that using a ready-made plan goes to the top of the Planning tab, and that saving it leaves the page where it is.
 - `tests/app-links.test.ts` checks that iPhones and Android open the same website links in the app, and that the app has a page for each (see "How links open the app").
 - Keep tests out of `src/app/`: Expo Router makes a screen of every file there.
 - `fingerprint.config.js` leaves the `test` script out of the native fingerprint (see "Updates"). Any other change to the npm scripts counts as a native change, so installed builds stop getting updates.
