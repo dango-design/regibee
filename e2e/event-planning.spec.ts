@@ -7,7 +7,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./test";
-import { createAccount, db, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
+import { createAccount, createWishlist, db, signIn, uniqueEmail, uniqueId, waitForReact } from "./fixtures";
 import { waitForEmail } from "./mailbox";
 
 /** A baby shower with one guest who's coming and hasn't been sent the invitation. */
@@ -432,6 +432,35 @@ test("a game is written once: the schedule and its supplies link to it, and a li
   await expect
     .poll(async () => (await planRows(event.id)).find((r) => r.kind === "time" && r.data.label === "Photo corner")?.data)
     .toMatchObject({ time: "14:00", until: "16:00" });
+});
+
+test("parents planning their own shower start as its hosts, and keep their picks while they look around", async ({ page }) => {
+  const parent = await createAccount("Pat Parent");
+  const { event } = await createShower(parent.id);
+  // Their own registry is on the invitation, so the shower is for them.
+  const { registry } = await createWishlist(parent.id);
+  expect((await db.from("event_registries").insert({ event_id: event.id, registry_id: registry.id, linked_by: parent.id })).error).toBeNull();
+  await signIn(page, parent);
+  await page.goto(`/dashboard/events/${event.id}?tab=planning`);
+  const setup = page.getByRole("region", { name: "Ready-made plan" });
+  const next = setup.getByRole("button", { name: "Next" });
+  await waitForReact(next);
+  await expect(setup.getByRole("checkbox", { name: "The parents" })).toBeChecked();
+  await expect(setup.getByRole("checkbox", { name: "Friends or family" })).not.toBeChecked();
+
+  await setup.getByRole("button", { name: "Park or yard" }).click();
+  await next.click();
+  await expect(setup.getByRole("button", { name: "Next" })).toBeVisible();
+  await openPart(page, "To-dos");
+  await expect(setup).toHaveCount(0);
+  await openPart(page, "Summary");
+  // Back on the step they left, with what they picked.
+  await expect(setup.locator('[aria-current="step"]')).toHaveAccessibleName("The look");
+  await setup.getByRole("button", { name: "Use this plan" }).click();
+  await saved(page);
+  await expect(page.getByText(/· Park or yard ·/)).toBeVisible();
+  // They know what they'd like, so nobody has to ask them.
+  expect((await planRows(event.id)).map((row) => row.data.key)).not.toContain("todo.wishes");
 });
 
 test("a host can go through the plan a step at a time and make it theirs", async ({ page }) => {

@@ -19,7 +19,7 @@
 // open in a sheet. The bar with "Use this plan" ends the step, since the
 // event's screen scrolls the whole tab.
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { formatDollars, formatPlanDate, likelyTotal, partyTimes, timingLabel, USUAL_START } from "@shared/event-planning";
@@ -61,11 +61,27 @@ const WHEN: { label: string; from: number; to: number }[] = [
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/** What a host has picked in the setup so far, and where in it they are. Nothing here is saved. */
+export interface SetupDraft {
+  choices: ReadyChoices;
+  step: StepId;
+  /** The whole plan is open, not a step. */
+  whole: boolean;
+  /** "Use it on the invitation too" is on. */
+  onInvite: boolean;
+  /** What it was started from. It's dropped when the event's type or the saved plan has changed since. */
+  from: string;
+}
+
 export function ReadySetup({
   ready,
+  draft,
+  setDraft,
   onStep,
 }: {
   ready: ReadyPlanContext;
+  draft: SetupDraft | null;
+  setDraft: Dispatch<SetStateAction<SetupDraft | null>>;
   /** Called when another step opens, so the screen can show its top. */
   onStep?: () => void;
 }) {
@@ -73,11 +89,21 @@ export function ReadySetup({
   const { go, startTime, sceneInUse, applyScene } = usePlan();
   const { kind, minutes } = ready;
   const changing = ready.choices !== null;
-  const [choices, setChoices] = useState<ReadyChoices>(ready.start);
-  const [step, setStep] = useState<StepId>("basics");
-  const [whole, setWhole] = useState(changing);
+  // Kept by the tab, so looking at another part and coming back loses nothing.
+  const from = `${kind.id}:${JSON.stringify(ready.choices)}`;
+  const kept = draft?.from === from ? draft : null;
+  const choices = kept?.choices ?? ready.start;
+  const step = kept?.step ?? "basics";
+  const whole = kept?.whole ?? changing;
+  const onInvite = kept?.onInvite ?? false;
+  const change = (next: (now: SetupDraft) => Partial<SetupDraft>) =>
+    setDraft((now) => {
+      const base: SetupDraft = now?.from === from ? now : { choices: ready.start, step: "basics", whole: changing, onInvite: false, from };
+      return { ...base, ...next(base) };
+    });
+  const setChoices = (next: (now: ReadyChoices) => ReadyChoices) => change((now) => ({ choices: next(now.choices) }));
+  const setOnInvite = (on: boolean) => change(() => ({ onInvite: on }));
   const [panel, setPanel] = useState<PanelId | null>(null);
-  const [onInvite, setOnInvite] = useState(false);
   const set = (change: Partial<ReadyChoices>) => setChoices((now) => ({ ...now, ...change }));
   const onKeep = (key: string, on: boolean) => setChoices((now) => withRow(now, key, on));
 
@@ -96,19 +122,23 @@ export function ReadySetup({
       .map((supply) => ({ key: supply.key, label: supply.label, extra: supply.quantity !== null && supply.quantity > 1 ? `× ${supply.quantity}` : undefined, note: supply.note }));
 
   const openStep = (next: StepId) => {
-    setStep(next);
-    setWhole(false);
+    change(() => ({ step: next, whole: false }));
     setPanel(null);
     onStep?.();
   };
   const showWhole = () => {
-    setWhole(true);
+    change(() => ({ whole: true }));
     onStep?.();
   };
   const use = () => {
     haptic("success");
     if (onInvite && applyScene && look.scene && look.scene !== sceneInUse) void applyScene(look.scene);
     ready.use(choices);
+    setDraft(null);
+    go("summary");
+  };
+  const cancel = () => {
+    setDraft(null);
     go("summary");
   };
 
@@ -306,7 +336,7 @@ export function ReadySetup({
         <View style={{ flexDirection: "row", gap: spacing.sm }}>
           {changing ? (
             <>
-              <Button title="Cancel" variant="secondary" size="medium" style={{ flex: 1 }} onPress={() => go("summary")} />
+              <Button title="Cancel" variant="secondary" size="medium" style={{ flex: 1 }} onPress={cancel} />
               <Button title="Update the plan" size="medium" style={{ flex: 1 }} onPress={use} />
             </>
           ) : (
@@ -350,32 +380,32 @@ const PLACES: { left: `${number}%`; top: `${number}%`; width: `${number}%`; rota
   { left: "59%", top: "52%", width: "33%", rotate: "-5deg" },
 ];
 
-/** The top of the first step: what this is, and a few pictures of what's in it. */
+/** The top of the first step: what this is, and a few pictures of what's in it. It's short, so the first choice is close by. */
 function Welcome({ title, intro, children }: { title: string; intro: string; children: ReactNode[] }) {
   const theme = useTheme();
   return (
     <View style={[styles.welcome, { backgroundColor: theme.dark ? "#302325" : "#fbe9e6" }]}>
-      <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ height: 170 }}>
-        {children.map((picture, i) => (
-          <View
-            key={i}
-            style={[
-              styles.welcomePicture,
-              { left: PLACES[i].left, top: PLACES[i].top, width: PLACES[i].width, zIndex: PLACES[i].z ?? 0, transform: [{ rotate: PLACES[i].rotate }] },
-            ]}
-          >
-            {picture}
-          </View>
-        ))}
-      </View>
-      <View style={{ gap: spacing.sm }}>
-        <Text variant="title" accessibilityRole="header" style={{ fontSize: 26, lineHeight: 32 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
+        <Text variant="title" accessibilityRole="header" style={{ flex: 1, fontSize: 24, lineHeight: 30 }}>
           {title}
         </Text>
-        <Text variant="callout" tone="secondary">
-          {intro}
-        </Text>
+        <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ width: 140, height: 100 }}>
+          {children.map((picture, i) => (
+            <View
+              key={i}
+              style={[
+                styles.welcomePicture,
+                { left: PLACES[i].left, top: PLACES[i].top, width: PLACES[i].width, zIndex: PLACES[i].z ?? 0, transform: [{ rotate: PLACES[i].rotate }] },
+              ]}
+            >
+              {picture}
+            </View>
+          ))}
+        </View>
       </View>
+      <Text variant="callout" tone="secondary">
+        {intro}
+      </Text>
     </View>
   );
 }
@@ -423,7 +453,7 @@ function pickedPicture(kind: ReadyPlanContext["kind"], choices: ReadyChoices, st
 const styles = StyleSheet.create({
   stepTap: { flex: 1, minHeight: 44, justifyContent: "center" },
   stepBar: { height: 6, borderRadius: 3 },
-  welcome: { borderRadius: radius.xl, padding: spacing.lg, gap: spacing.lg, overflow: "hidden" },
-  welcomePicture: { position: "absolute", borderRadius: radius.md, borderWidth: 3, borderColor: "#FFFFFF", overflow: "hidden" },
+  welcome: { borderRadius: radius.xl, padding: spacing.lg, gap: spacing.md, overflow: "hidden" },
+  welcomePicture: { position: "absolute", borderRadius: radius.sm, borderWidth: 2, borderColor: "#FFFFFF", overflow: "hidden" },
   bar: { borderWidth: 1, borderRadius: radius.lg, padding: spacing.md, gap: spacing.md },
 });

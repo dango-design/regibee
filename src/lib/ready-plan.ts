@@ -229,6 +229,8 @@ export interface ReadyStart {
   scene: string | null;
   /** The event's title, which often says the age, like "Max Turns 30". */
   title?: string;
+  /** Whether the person the party is for is hosting it, alone ("self") or with others ("both"). Null when nothing says so. */
+  hosting?: "self" | "both" | null;
 }
 
 /**

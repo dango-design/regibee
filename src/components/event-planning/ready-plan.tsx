@@ -12,7 +12,7 @@
 //
 // The steps' choices are in ready-steps.tsx and the day's timeline in ready-day.tsx.
 
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -51,15 +51,34 @@ const WHEN: { label: string; from: number; to: number }[] = [
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function ReadyPlanSetup({ ready }: { ready: ReadyPlanContext }) {
+/** What a host has picked in the setup so far, and where in it they are. Nothing here is saved. */
+export interface SetupDraft {
+  choices: ReadyChoices;
+  step: StepId;
+  /** The whole plan is open, not a step. */
+  whole: boolean;
+  /** "Use it on the invitation too" is on. */
+  onInvite: boolean;
+  /** What it was started from. It's dropped when the event's type or the saved plan has changed since. */
+  from: string;
+}
+
+export function ReadyPlanSetup({ ready, draft, setDraft }: { ready: ReadyPlanContext; draft: SetupDraft | null; setDraft: Dispatch<SetStateAction<SetupDraft | null>> }) {
   const { go, startTime, sceneInUse, applyScene } = usePlan();
   const { kind, minutes } = ready;
   const changing = ready.choices !== null;
-  const [choices, setChoices] = useState<ReadyChoices>(ready.start);
-  const [step, setStep] = useState<StepId>("basics");
-  const [whole, setWhole] = useState(changing);
+  // Kept by the tab, so looking at another part and coming back loses nothing.
+  const from = `${kind.id}:${JSON.stringify(ready.choices)}`;
+  const fresh: SetupDraft = { choices: ready.start, step: "basics", whole: changing, onInvite: false, from };
+  const { choices, step, whole, onInvite } = draft?.from === from ? draft : fresh;
+  const change = (next: (now: SetupDraft) => Partial<SetupDraft>) =>
+    setDraft((now) => {
+      const base = now?.from === from ? now : fresh;
+      return { ...base, ...next(base) };
+    });
+  const setChoices = (next: (now: ReadyChoices) => ReadyChoices) => change((now) => ({ choices: next(now.choices) }));
+  const setOnInvite = (on: boolean) => change(() => ({ onInvite: on }));
   const [panel, setPanel] = useState<PanelId | null>(null);
-  const [onInvite, setOnInvite] = useState(false);
   const top = useRef<HTMLElement>(null);
   const set = (change: Partial<ReadyChoices>) => setChoices((now) => ({ ...now, ...change }));
   const onKeep = (key: string, on: boolean) => setChoices((now) => withRow(now, key, on));
@@ -81,14 +100,18 @@ export function ReadyPlanSetup({ ready }: { ready: ReadyPlanContext }) {
   // On a phone a long step can be scrolled far down, so the next one starts at its top.
   const toTop = () => requestAnimationFrame(() => top.current && top.current.getBoundingClientRect().top < 0 && top.current.scrollIntoView());
   const openStep = (next: StepId) => {
-    setStep(next);
-    setWhole(false);
+    change(() => ({ step: next, whole: false }));
     setPanel(null);
     toTop();
   };
   const use = () => {
     if (onInvite && applyScene && look.scene && look.scene !== sceneInUse) applyScene(look.scene);
     ready.use(choices);
+    setDraft(null);
+    go("summary");
+  };
+  const cancel = () => {
+    setDraft(null);
     go("summary");
   };
 
@@ -96,7 +119,8 @@ export function ReadyPlanSetup({ ready }: { ready: ReadyPlanContext }) {
   const open = useLast(panel);
   const picked = kind.activitiesFor(choices).filter((a) => choices.activities.includes(a.id));
   const at = STEPS.findIndex((s) => s.id === step);
-  const first = !whole && at === 0;
+  // The first step also says what this is. Later on, a host knows.
+  const welcome = !whole && at === 0 && !changing;
   const last = at === STEPS.length - 1;
   const steps: Record<Exclude<StepId, "day">, ReactNode> = {
     basics: <BasicsStep {...props} />,
@@ -184,27 +208,31 @@ export function ReadyPlanSetup({ ready }: { ready: ReadyPlanContext }) {
             </button>
           );
         })}
-        <button type="button" onClick={() => (whole ? openStep(step) : (setWhole(true), toTop()))} className={cx(TEXT_BUTTON, "ml-auto min-h-11 pl-2 max-md:pl-3")}>
+        <button type="button" onClick={() => (whole ? openStep(step) : (change(() => ({ whole: true })), toTop()))} className={cx(TEXT_BUTTON, "ml-auto min-h-11 pl-2 max-md:pl-3")}>
           {whole ? "Go step by step" : "See the whole plan"}
         </button>
       </nav>
 
-      {first && !changing ? (
-        <Welcome title={kind.title} intro={kind.intro}>
-          <PlanPicture name="food-dessert" />
-          <PlanPicture name={(picked.find((a) => a.kind === "game") ?? picked[0])?.picture ?? "photos"} />
-          <LookPicture look={look} />
-          <PlanPicture name={pickedPicture(kind, choices, "food")?.picture ?? "food-meal"} />
-          <PlanPicture name={pickedPicture(kind, choices, "gifts")?.picture ?? "gifts-open"} />
-        </Welcome>
-      ) : (
+      {!welcome && (
         <div>
           <h2 className="font-display text-2xl font-semibold text-primary sm:text-3xl">{whole ? (changing ? "Change the plan" : "The whole plan") : STEPS[at].title}</h2>
           {whole && <p className="text-secondary">{changing ? "What you've edited, finished or given to someone stays." : "Tap a card to change it."}</p>}
         </div>
       )}
 
-      {whole ? (
+      {welcome ? (
+        // Beside the choices when there's room, so the first one shows without scrolling.
+        <div className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-8 xl:grid-cols-[20rem_minmax(0,1fr)]">
+          <Welcome title={kind.title} intro={kind.intro}>
+            <PlanPicture name="food-dessert" />
+            <PlanPicture name={(picked.find((a) => a.kind === "game") ?? picked[0])?.picture ?? "photos"} />
+            <LookPicture look={look} />
+            <PlanPicture name={pickedPicture(kind, choices, "food")?.picture ?? "food-meal"} />
+            <PlanPicture name={pickedPicture(kind, choices, "gifts")?.picture ?? "gifts-open"} />
+          </Welcome>
+          {steps.basics}
+        </div>
+      ) : whole ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
           <PlanCard className="lg:col-span-2" picture={<LookPicture look={look} />} label="The look" value={look.name} onClick={() => setPanel("look")}>
             <ThemeColors colors={look.colors} size="size-5" />
@@ -241,14 +269,15 @@ export function ReadyPlanSetup({ ready }: { ready: ReadyPlanContext }) {
       )}
 
       {/* From scratch, the other parts are there to fill in, and the plan stays on offer here. */}
-      {first && !changing && (
+      {welcome && (
         <button type="button" onClick={() => go("todos")} className={cx(TEXT_BUTTON, "self-start text-tertiary")}>
           Start from scratch
         </button>
       )}
 
       <div className="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-t border-secondary bg-primary px-4 py-3 sm:bottom-4 sm:mx-0 sm:rounded-2xl sm:border sm:px-5 sm:shadow-lg">
-        <div className="max-w-md min-w-0 flex-1 max-sm:max-w-none max-sm:basis-full">
+        {/* A phone has no room for it under the first step's welcome. */}
+        <div className={cx("max-w-md min-w-0 flex-1 max-sm:max-w-none max-sm:basis-full", welcome && "max-sm:hidden")}>
           <DayStrip kind={kind} choices={choices} plan={made} />
           <p className="mt-1 flex justify-between text-sm text-tertiary">
             <span>{partyTimes(startTime ?? USUAL_START, dayEnd(made) / 60)}</span>
@@ -258,7 +287,7 @@ export function ReadyPlanSetup({ ready }: { ready: ReadyPlanContext }) {
         <div className="flex items-center gap-2 max-sm:w-full max-sm:*:flex-1">
           {changing ? (
             <>
-              <Button variant="outline" onClick={() => go("summary")}>
+              <Button variant="outline" onClick={cancel}>
                 Cancel
               </Button>
               <Button onClick={use}>Update the plan</Button>
@@ -304,7 +333,7 @@ const dayEnd = (plan: Pick<ReadyPlan, "schedule">) => dayParts(plan).reduce((sum
 
 const activityNames = (names: string[]) => (names.length === 0 ? "None" : names.length <= 2 ? names.join(", ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`);
 
-/** The top of the first step: what this is, and a few pictures of what's in it. */
+/** What this is, and a few pictures of what's in it, on the first step. It's short, or the first choice ends up below the window. */
 function Welcome({ title, intro, children }: { title: string; intro: string; children: ReactNode[] }) {
   const PLACES = [
     "top-1 left-0 -rotate-8",
@@ -314,14 +343,12 @@ function Welcome({ title, intro, children }: { title: string; intro: string; chi
     "right-[8%] bottom-0 -rotate-5",
   ];
   return (
-    <header className="grid items-center gap-x-6 gap-y-3 overflow-hidden rounded-3xl bg-linear-[105deg] from-[#fdf3e6] via-[#fbe9e6] to-[#e9f5f1] p-5 sm:p-7 md:grid-cols-2 md:py-5 md:pl-9 dark:from-[#2d2620] dark:via-[#302325] dark:to-[#1e2b2a]">
-      <div className="max-md:order-2">
-        <h2 className="font-display text-3xl leading-tight font-semibold text-primary lg:text-4xl">{title}</h2>
-        <p className="mt-3 text-md text-secondary lg:text-lg">{intro}</p>
-      </div>
-      <div aria-hidden="true" className="relative h-36 sm:h-52 md:h-48 lg:h-56">
+    <header className="grid grid-cols-[minmax(0,1fr)_8.5rem] items-center gap-x-4 gap-y-3 overflow-hidden rounded-3xl bg-linear-[105deg] from-[#fdf3e6] via-[#fbe9e6] to-[#e9f5f1] p-5 sm:grid-cols-[minmax(0,1fr)_16rem] sm:gap-x-6 lg:sticky lg:top-20 lg:grid-cols-1 lg:self-start dark:from-[#2d2620] dark:via-[#302325] dark:to-[#1e2b2a]">
+      <h2 className="font-display text-2xl leading-tight font-semibold text-primary sm:self-end sm:text-3xl lg:text-2xl">{title}</h2>
+      <p className="text-secondary max-sm:col-span-2 max-sm:row-start-2 sm:self-start">{intro}</p>
+      <div aria-hidden="true" className="relative h-24 max-sm:col-start-2 max-sm:row-start-1 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:h-40 lg:col-start-1 lg:row-span-1 lg:row-start-3 lg:h-44">
         {children.map((picture, i) => (
-          <span key={PLACES[i]} className={cx("absolute w-1/3 overflow-hidden rounded-xl border-4 border-white shadow-lg sm:rounded-2xl", PLACES[i])}>
+          <span key={PLACES[i]} className={cx("absolute w-1/3 overflow-hidden rounded-lg border-2 border-white shadow-lg sm:rounded-xl sm:border-3", PLACES[i])}>
             {picture}
           </span>
         ))}

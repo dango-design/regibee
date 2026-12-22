@@ -132,6 +132,9 @@ export function OverviewPanel({
         </Card>
       ) : null}
 
+      {/* With no guests there are no replies to read yet, so the plan comes first. */}
+      {summary.guests === 0 ? readyPlan : null}
+
       <Card
         onPress={summary.guests > 0 ? goToGuests : undefined}
         accessibilityRole="button"
@@ -169,7 +172,7 @@ export function OverviewPanel({
         )}
       </Card>
 
-      {readyPlan}
+      {summary.guests > 0 ? readyPlan : null}
 
       {replies.length > 0 ? (
         <Card

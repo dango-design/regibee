@@ -591,6 +591,11 @@ export interface EventRegistry extends LinkedRegistry {
   /** How many items still need a giver. */
   itemsLeft: number;
   /**
+   * The account that owns the list, with withOwnerIds only, or null for one a
+   * parent keeps for a child. It stays on the server.
+   */
+  ownerId?: string | null;
+  /**
    * Who owns the list, with withItems only. `name` is their account name
    * when they show this list on their profile, as the list's own page does,
    * and otherwise null. `accountName` is always their account name, for
@@ -614,10 +619,12 @@ export async function getEventRegistries(
   eventId: string,
   {
     withItems = false,
+    withOwnerIds = false,
     managedByViewer,
     viewerId,
   }: {
     withItems?: boolean;
+    withOwnerIds?: boolean;
     managedByViewer?: (registryIds: string[]) => Promise<string[]>;
     viewerId?: string | null;
   } = {},
@@ -669,6 +676,7 @@ export async function getEventRegistries(
     linked_by: row.linked_by,
     items: [],
     itemsLeft: 0,
+    ...(withOwnerIds && { ownerId: (row.registries!.settings as { for_child?: unknown } | null)?.for_child === true ? null : row.registries!.owner_id }),
   }));
   if (!withItems || registries.length === 0) return registries;
 

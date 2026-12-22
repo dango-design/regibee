@@ -42,7 +42,7 @@ import { PlanCosts } from "./event-planning/costs";
 import { PlanDaySheet } from "./event-planning/day-sheet";
 import { PlanMap } from "./event-planning/map";
 import { PlanPlace } from "./event-planning/place";
-import { ReadyPlanSetup } from "./event-planning/ready-plan";
+import { ReadyPlanSetup, type SetupDraft } from "./event-planning/ready-plan";
 import { PlanSchedule } from "./event-planning/schedule";
 import { PlanContext, TEXT_BUTTON, newId, type ListFilter, type PlanContextValue, type PlanSpot, type PlanSection, type ReadyPlanContext } from "./event-planning/shared";
 import { PlanSummary } from "./event-planning/summary";
@@ -179,6 +179,7 @@ export function EventPlanningPanel({
   const [arrival, setArrival] = useState<PlanContextValue["arrival"]>(null);
   const [removing, setRemoving] = useState<{ title: string; description: string; confirmLabel?: string; onConfirm: () => void } | null>(null);
   const [activitiesOpen, setActivitiesOpen] = useState(false);
+  const [draft, setDraft] = useState<SetupDraft | null>(null);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle");
 
   // ── Saving ──
@@ -306,11 +307,11 @@ export function EventPlanningPanel({
     const isDone: ReadyPlanContext["isDone"] = (todo) => isDoneAlready(todo.key, readySetup.facts);
     const made = (on: EventPlan, next: ReadyChoices) =>
       withReadyPlan(on, kind.plan(next), planFromStarter(on.starter), { newId, today, starter: kind.store(next) });
-    const { minutes, title } = readySetup;
+    const { minutes, title, hosting } = readySetup;
     return {
       kind,
       choices,
-      start: choices ?? kind.start({ expected: count.coming + count.waiting, count, minutes, scene: sceneInUse, title }),
+      start: choices ?? kind.start({ expected: count.coming + count.waiting, count, minutes, scene: sceneInUse, title, hosting }),
       minutes,
       preview: (next) => withDone(planOnDay(made(stored, next), eventDate, startTime), isDone),
       use: (next) => update((p) => made(p, next)),
@@ -423,7 +424,7 @@ export function EventPlanningPanel({
         )}
         {/* The Summary's links to the other parts stay live for a host who can't edit. It shuts off the rest itself. */}
         {section === "summary" && !(starting && canEdit) && <PlanSummary />}
-        {ready && canEdit && (section === "setup" || (section === "summary" && starting)) && <ReadyPlanSetup ready={ready} />}
+        {ready && canEdit && (section === "setup" || (section === "summary" && starting)) && <ReadyPlanSetup ready={ready} draft={draft} setDraft={setDraft} />}
         {/* A host who can't edit the plan can still go through the day on the map, and print the sheet. These shut off the rest themselves. */}
         {section === "schedule" && <PlanSchedule />}
         {section === "map" && <PlanMap />}
