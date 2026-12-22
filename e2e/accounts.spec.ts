@@ -29,6 +29,8 @@ test("someone signs up, confirms their email, and starts on an empty dashboard",
   // The "Let friends find me" box mentions email too.
   await page.getByRole("textbox", { name: /^Email/ }).fill(email);
   await page.getByLabel("Password").fill(password);
+  await expect(page.getByText("By creating an account, you agree to our terms of use.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "terms of use" })).toHaveAttribute("href", "/terms");
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("Check your email")).toBeVisible();
   await expect(page.getByText(`We sent a link to ${email}. Open it to confirm your account`)).toBeVisible();

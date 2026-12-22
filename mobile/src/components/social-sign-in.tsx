@@ -4,7 +4,9 @@
 //
 // On an iPhone or iPad, Apple's button is the system's own, as Apple's review
 // guidelines ask. A new account made this way starts out of search, as on the
-// website: the person never saw sign-up's "Let friends find me" switch.
+// website: the person never saw sign-up's "Let friends find me" switch. The
+// buttons have their own line about the terms, since both can make an account
+// and sign-up's line is under its form, off the bottom of a phone's screen.
 
 import * as AppleAuthentication from "expo-apple-authentication";
 import { Image } from "expo-image";
@@ -13,6 +15,7 @@ import { ActivityIndicator, Pressable, Text as RNText, useColorScheme, View } fr
 
 import { PROVIDER_LABELS, type SignInProvider } from "@shared/sign-in-providers";
 
+import { AgreeToTerms } from "@/components/agree-to-terms";
 import { haptic, Text } from "@/components/ui";
 import { errorMessage } from "@/lib/data";
 import { NATIVE_APPLE, signInWithProvider, useSignInProviders } from "@/lib/social-sign-in";
@@ -70,6 +73,7 @@ export function SocialSignIn() {
           {error}
         </Text>
       ) : null}
+      <AgreeToTerms by="continuing" />
       <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <View style={{ flex: 1, height: 1, backgroundColor: theme.border }} />
         <Text variant="footnote" tone="secondary">
