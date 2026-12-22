@@ -1,13 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dateMover, planChoices, readPlanOptions, yearLater } from "./plan-again.ts";
+import { emptyPlan, newTodo } from "./event-planning.ts";
+import { PLAN_PARTS, dateMover, planAgainEvent, planChoices, readPlanOptions, yearLater } from "./plan-again.ts";
 
-const bare = { guests: 0, coHosts: 0, hasMessage: false, hasPlace: false, hasGifts: false, hasSignups: false, hasExchange: false };
+const bare = { guests: 0, coHosts: 0, hasMessage: false, hasPlace: false, hasPlan: false, hasGifts: false, hasSignups: false, hasExchange: false };
 
 test("offers only what the event has", () => {
   assert.deepEqual(planChoices(bare).map((c) => c.id), ["design", "rsvps"]);
-  const all = planChoices({ guests: 12, coHosts: 2, hasMessage: true, hasPlace: true, hasGifts: true, hasSignups: true, hasExchange: true });
-  assert.equal(all.length, 9);
+  const all = planChoices({ guests: 12, coHosts: 2, hasMessage: true, hasPlace: true, hasPlan: true, hasGifts: true, hasSignups: true, hasExchange: true });
+  assert.deepEqual(all.map((c) => c.id), PLAN_PARTS);
   assert.equal(all[0].label, "12 guests");
 });
 
@@ -33,4 +34,22 @@ test("the other dates move as far as the event did", () => {
   assert.equal(move("2026-02-28"), "2026-06-06");
   assert.equal(move(null), null);
   assert.equal(dateMover("2026-03-14", null)("2026-03-01"), null);
+});
+
+test("offers the plan only when the Planning tab shows with something on it", () => {
+  const data = {
+    event: { event_date: "2026-03-14", message: null, location_name: null, location_address: null, gift_note: null },
+    guests: [],
+    hosts: [],
+    viewerId: "me",
+    registries: [],
+    signupSheet: null,
+    exchange: null,
+  };
+  const plan = { ...emptyPlan(), todos: [newTodo("Order the cake", "t1")] };
+  assert.equal(planAgainEvent({ ...data, plan: { plan } }).hasPlan, true);
+  assert.equal(planAgainEvent({ ...data, plan: { plan: emptyPlan() } }).hasPlan, false);
+  // Hidden, and a page from before plans.
+  assert.equal(planAgainEvent({ ...data, plan: null }).hasPlan, false);
+  assert.equal(planAgainEvent(data).hasPlan, false);
 });

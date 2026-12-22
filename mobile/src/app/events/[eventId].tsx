@@ -47,6 +47,7 @@ import { EventHostTabs } from "@/components/event/host-tabs";
 import { HostsPanel } from "@/components/event/hosts-panel";
 import { MessageTimeline } from "@/components/event/message-timeline";
 import { OverviewPanel } from "@/components/event/overview-panel";
+import type { AskedPart, PlanSection } from "@/components/event/planning/plan-context";
 import { PlanningPanel } from "@/components/event/planning/planning-panel";
 import { PlanStarter } from "@/components/event/planning/plan-starter";
 import { SettingsPanel } from "@/components/event/settings-panel";
@@ -134,6 +135,7 @@ function EventHostScreen({
       : null;
   const [tab, setTab] = useState<EventTab>(() => readEventTab(startTab, tabs));
   const [opened, setOpened] = useState<EventTab[]>(() => [readEventTab(startTab, tabs)]);
+  const [askedPart, setAskedPart] = useState<AskedPart | null>(null);
   // A tab can go, such as Sign-ups when its sheet is deleted: show the Overview then.
   const current = tabs.includes(tab) ? tab : "overview";
   if (!opened.includes(current)) setOpened((list) => [...list, current]);
@@ -212,8 +214,10 @@ function EventHostScreen({
   };
 
   // Opening a tab from low on the page starts it at its top, under the header.
-  const openTab = (next: EventTab) => {
+  // `planPart` opens a part of the Planning tab. Without one, it stays on the part it was on.
+  const openTab = (next: EventTab, planPart?: PlanSection) => {
     setTab(next);
+    if (planPart) setAskedPart({ section: planPart });
     setOpened((list) => (list.includes(next) ? list : [...list, next]));
     if (scrollY.current > bandHeight.current) scroller.current?.scrollTo({ y: bandHeight.current, animated: false });
   };
@@ -222,6 +226,7 @@ function EventHostScreen({
     planning: data.plan ? (
       <PlanningPanel
         data={data}
+        asked={askedPart}
         onOpenTab={openTab}
         // Another part of the plan starts at its top, under the header.
         onMove={() => {

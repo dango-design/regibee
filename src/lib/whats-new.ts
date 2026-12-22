@@ -56,6 +56,16 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-22",
+    size: "small",
+    title: '"Plan it again" can bring the Planning tab along, with its to-dos moved to the new date',
+  },
+  {
+    date: "2026-12-22",
+    size: "small",
+    title: '"Needs you" on an event\'s Overview lists your planning to-dos when they\'re due',
+  },
+  {
     date: "2026-12-21",
     size: "small",
     title: "Every event now has a Planning tab. Don't need it? Turn it off in Settings",

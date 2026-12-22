@@ -24,10 +24,10 @@ export interface EventTabPanel {
   content: ReactNode;
 }
 
-const OpenTab = createContext<(tab: EventTab, part?: string) => void>(() => {});
+const OpenTab = createContext<(tab: EventTab, part?: string, planPart?: string) => void>(() => {});
 
-function tabHref(tab: EventTab, part?: string): string {
-  return `${tab === "overview" ? "?" : `?tab=${tab}`}${part ? `#${part}` : ""}`;
+function tabHref(tab: EventTab, part?: string, planPart?: string): string {
+  return `${tab === "overview" ? "?" : `?tab=${tab}`}${planPart ? `&part=${planPart}` : ""}${part ? `#${part}` : ""}`;
 }
 
 /**
@@ -101,11 +101,13 @@ export function EventTabs({ panels, top }: { panels: EventTabPanel[]; /** Shown 
     void document.fonts?.ready.then(show);
   }, [tab]);
 
-  const open = (next: EventTab, partId?: string) => {
+  const open = (next: EventTab, partId?: string, planPart?: string) => {
     show(next);
     const url = new URL(window.location.href);
     if (next === "overview") url.searchParams.delete("tab");
     else url.searchParams.set("tab", next);
+    // The Planning tab follows this (EventPlanningPanel). Without one, it stays on the part it was on.
+    if (planPart) url.searchParams.set("part", planPart);
     // Only for the page it was opened with, like ?image=failed.
     url.searchParams.delete("image");
     url.hash = partId ?? "";
@@ -176,6 +178,7 @@ export function EventTabs({ panels, top }: { panels: EventTabPanel[]; /** Shown 
 export function EventTabLink({
   tab,
   part,
+  planPart,
   className,
   children,
   "aria-label": ariaLabel,
@@ -183,6 +186,8 @@ export function EventTabLink({
   tab: EventTab;
   /** The id of an element on that tab to scroll to. */
   part?: string;
+  /** The part of the Planning tab to open, like "todos". */
+  planPart?: string;
   className?: string;
   children: ReactNode;
   "aria-label"?: string;
@@ -190,12 +195,12 @@ export function EventTabLink({
   const open = useContext(OpenTab);
   return (
     <a
-      href={tabHref(tab, part)}
+      href={tabHref(tab, part, planPart)}
       aria-label={ariaLabel}
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
-        open(tab, part);
+        open(tab, part, planPart);
       }}
       className={className}
     >

@@ -12,7 +12,7 @@ import type { EventTab } from "@shared/event-tabs";
 import { dateIn } from "@shared/event-updates";
 import { appleMapsUrl, formatEventDate, mapsUrl, RSVP_LABELS, summarizeRsvps } from "@shared/events";
 import type { EventPageData } from "@shared/events-page-types";
-import { hostTodosFor, latestReplies } from "@shared/host-todos";
+import { hostPlanning, hostTodosFor, latestReplies } from "@shared/host-todos";
 import { setByHost, setByText, type ChangedGuest } from "@shared/rsvp-changes";
 import { pageRole } from "@shared/event-host-roles";
 import { guestPageNoun } from "@shared/occasions";
@@ -20,6 +20,7 @@ import { emailName } from "@shared/shown-hosts";
 
 import { Icon } from "@/components/icon";
 import { STATUS_TONE } from "@/components/event/activity-list";
+import type { PlanSection } from "@/components/event/planning/plan-context";
 import { InvitationPreview } from "@/components/invitation/invitation-preview";
 import { showToast } from "@/components/toast";
 import { Button, Card, GroupHeading, haptic, IconButton, Pill, Text } from "@/components/ui";
@@ -69,7 +70,8 @@ export function OverviewPanel({
   /** The occasion usually has gifts and none were added. */
   needsGifts: boolean;
   publicUrl: string;
-  onOpenTab: (tab: EventTab) => void;
+  /** `planPart` is the part of the Planning tab to open. */
+  onOpenTab: (tab: EventTab, planPart?: PlanSection) => void;
   /** What guests did, newest first, on its own screen. */
   onOpenActivity: () => void;
   onEdit: (part: EventFormPart) => void;
@@ -84,7 +86,14 @@ export function OverviewPanel({
   const fromName = emailName(event);
   const requests = data.requests ?? [];
   const summary = summarizeRsvps(guests);
-  const todos = hostTodosFor(pageRole(data), { event, guests, requests, needsGifts, drawStale: Boolean(data.exchangeStatus?.stale) });
+  const todos = hostTodosFor(pageRole(data), {
+    event,
+    guests,
+    requests,
+    needsGifts,
+    drawStale: Boolean(data.exchangeStatus?.stale),
+    planning: hostPlanning(data),
+  });
   const replies = latestReplies(guests);
   const capacity = event.capacity ?? null;
   const spotsLeft = spotsLeftFor(event.capacity, guests);
@@ -114,7 +123,7 @@ export function OverviewPanel({
               accessibilityRole="button"
               onPress={() => {
                 haptic();
-                onOpenTab(todo.tab);
+                onOpenTab(todo.tab, todo.planPart);
               }}
               style={({ pressed }) => [
                 styles.row,

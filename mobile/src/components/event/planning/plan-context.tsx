@@ -171,7 +171,23 @@ function withDone(plan: EventPlan, isDone: ReadyPlanContext["isDone"]): EventPla
   return { ...plan, todos: plan.todos.map((t) => (t.status !== "done" && isDone(t) ? { ...t, status: "done" } : t)) };
 }
 
-export function PlanProvider({ data, reveal, children }: { data: EventPageData; reveal: (view: HostInstance) => void; children: ReactNode }) {
+/** A part of the tab that a link on another tab opens. */
+export interface AskedPart {
+  section: PlanSection;
+}
+
+export function PlanProvider({
+  data,
+  asked,
+  reveal,
+  children,
+}: {
+  data: EventPageData;
+  /** The part a link on another tab opened last. A new object opens it again. */
+  asked: AskedPart | null;
+  reveal: (view: HostInstance) => void;
+  children: ReactNode;
+}) {
   const page = data.plan!;
   const fromServer = page.plan;
   const { event } = data;
@@ -182,7 +198,13 @@ export function PlanProvider({ data, reveal, children }: { data: EventPageData; 
   const [stored, setStored] = useState(fromServer);
   const [filter, setFilter] = useState<ListFilter>("all");
   const [status, setStatus] = useState<PlanContextValue["status"]>("idle");
-  const [{ section, opened }, setPlace] = useState<{ section: PlanSection; opened: string | null }>({ section: "summary", opened: null });
+  const [{ section, opened }, setPlace] = useState<{ section: PlanSection; opened: string | null }>({ section: asked?.section ?? "summary", opened: null });
+  // The tab may have been open already, on another part.
+  const [followed, setFollowed] = useState(asked);
+  if (asked !== followed) {
+    setFollowed(asked);
+    if (asked) setPlace({ section: asked.section, opened: null });
+  }
   // The screen's own, kept in a ref so a new one each draw doesn't draw every row again.
   const revealRef = useRef(reveal);
   useEffect(() => {

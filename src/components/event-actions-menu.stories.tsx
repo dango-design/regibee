@@ -21,6 +21,7 @@ const meta: Meta<typeof EventActionsMenu> = {
       coHosts: 1,
       hasMessage: true,
       hasPlace: true,
+      hasPlan: true,
       hasGifts: true,
       hasSignups: false,
       hasExchange: false,
@@ -68,7 +69,7 @@ export const PlanAgainWithoutGuests: Story = {
     await context.userEvent.click(dialog.getByRole("button", { name: "Make the event" }));
     await expect(context.args.planAction).toHaveBeenCalledWith("e1", {
       date: "2027-03-14",
-      bring: ["co_hosts", "design", "message", "place", "rsvps", "gifts"],
+      bring: ["co_hosts", "design", "message", "place", "rsvps", "plan", "gifts"],
     });
   },
 };

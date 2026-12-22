@@ -1,21 +1,28 @@
 // What an event's Overview tab lists under "Needs you", most urgent first, and
 // its latest replies. Each to-do opens the tab where the host does it: the
 // Guests tab sends invitations, texts and reminders with the same rules as
-// its own buttons (src/components/event-guest-manager.tsx).
+// its own buttons (src/components/event-guest-manager.tsx), and the Planning
+// tab has the to-dos the hosts gave each other (src/lib/event-planning.ts).
 //
-// Only relative imports of files with no imports, so the phone app can share it.
+// Only relative imports of files the phone app shares too.
 
 import type { EventTab } from "./event-tabs";
 import { canAddGuests, canChangeGuest, canEditEvent, canManageGuests, type EventHostRole } from "./event-host-roles.ts";
 import { canEmail } from "./guest-emails.ts";
-import { guestsToNudge, remindableGuests, type NudgeEvent } from "./event-updates.ts";
+import { daysAfter, hostKey, planOnDay, sortByDue, type EventPlan, type PersonKey, type Todo } from "./event-planning.ts";
+import { dateIn, guestsToNudge, remindableGuests, type NudgeEvent } from "./event-updates.ts";
 import { emailChangeRequests, emailChangeTodo } from "./guest-email-change.ts";
+import { dueLabel } from "./plan-quick-add.ts";
+import { isDoneAlready, type ReadyFacts } from "./ready-plan.ts";
+import { readyPlanSetup } from "./ready-plans.ts";
 
 export interface HostTodo {
-  id: "add_guests" | "requests" | "email_changes" | "send" | "remind" | "gifts" | "draw_again";
+  id: "add_guests" | "requests" | "email_changes" | "send" | "remind" | "planning" | "gifts" | "draw_again";
   text: string;
   /** The tab where the host does it. */
   tab: EventTab;
+  /** The part of the Planning tab it opens. */
+  planPart?: "todos";
 }
 
 interface TodoGuest {
@@ -37,6 +44,78 @@ function guests(count: number): string {
   return count === 1 ? "1 guest" : `${count} guests`;
 }
 
+// ── To-dos on the Planning tab ──
+
+/** What the viewer's own to-dos are worked out from (hostPlanning). */
+export interface HostPlanning {
+  plan: EventPlan;
+  me: PersonKey;
+  /** Nobody else hosts, so a to-do with no name on it is the viewer's. */
+  onlyHost: boolean;
+  /** What the event has already, for a ready-made plan's to-dos. Null for an event without one. */
+  facts: ReadyFacts | null;
+}
+
+/**
+ * That, from what the host's page has (EventPageData). Null when there's no
+ * plan to show: a host hid the tab, the event is cancelled, or an older
+ * server sent none.
+ */
+export function hostPlanning(data: {
+  event: Parameters<typeof readyPlanSetup>[0] & { cancelled_at?: string | null };
+  plan?: { plan: EventPlan } | null;
+  guests: { invited_at: string | null }[];
+  registries: unknown[];
+  hosts: { userId: string }[];
+  viewerId: string;
+}): HostPlanning | null {
+  if (!data.plan || data.event.cancelled_at) return null;
+  return {
+    plan: data.plan.plan,
+    me: hostKey(data.viewerId),
+    onlyHost: data.hosts.every((host) => host.userId === data.viewerId),
+    facts: readyPlanSetup(data.event, data.guests, data.registries.length > 0)?.facts ?? null,
+  };
+}
+
+/** How far ahead a to-do counts as due soon. */
+export const DUE_SOON_DAYS = 3;
+
+/**
+ * The viewer's own open to-dos that are past due or due soon, the earliest
+ * first. Once the party is over, only the ones for after it are left to do.
+ */
+export function planTodosDue({ plan, me, onlyHost, facts }: HostPlanning, eventDate: string | null, today: string): (Todo & { due: string })[] {
+  const over = eventDate !== null && eventDate < today;
+  const due = planOnDay(plan, eventDate, null).todos.filter(
+    (todo): todo is Todo & { due: string } =>
+      todo.status !== "done" &&
+      !(facts && isDoneAlready(todo.key, facts)) &&
+      (todo.who.includes(me) || (onlyHost && todo.who.length === 0 && !todo.askGuests)) &&
+      todo.due !== null &&
+      todo.due <= daysAfter(today, DUE_SOON_DAYS) &&
+      !(over && todo.due <= eventDate),
+  );
+  return sortByDue(due);
+}
+
+/** One line for all of them, or null for none. */
+function planningTodo(planning: HostPlanning | null | undefined, event: NudgeEvent, now = Date.now()): HostTodo | null {
+  if (!planning) return null;
+  const today = dateIn(event.time_zone, new Date(now));
+  const due = planTodosDue(planning, event.event_date, today);
+  if (due.length === 0) return null;
+  const line = (text: string): HostTodo => ({ id: "planning", text, tab: "planning", planPart: "todos" });
+  if (due.length === 1) {
+    const [{ label, due: date }] = due;
+    const day = dueLabel(date, today);
+    return line(`${date < today ? "Past due" : `Due ${date <= daysAfter(today, 1) ? day.toLowerCase() : day}`}: ${label}`);
+  }
+  const late = due.filter((todo) => todo.due < today).length;
+  const when = late === due.length ? "past due" : late === 0 ? "due soon" : "past due or due soon";
+  return line(`${due.length} of your to-dos are ${when}`);
+}
+
 export function hostTodos(input: {
   /** For when guests who haven't replied are due a nudge (guestsToNudge). */
   event: NudgeEvent;
@@ -47,6 +126,8 @@ export function hostTodos(input: {
   needsGifts: boolean;
   /** Someone joined or left the gift exchange after its draw (ExchangeStatus.stale). */
   drawStale: boolean;
+  /** For the viewer's own to-dos on the Planning tab. Null or missing with no plan to show. */
+  planning?: HostPlanning | null;
   now?: number;
 }): HostTodo[] {
   const todos: HostTodo[] = [];
@@ -94,6 +175,9 @@ export function hostTodos(input: {
     });
   }
 
+  const planning = planningTodo(input.planning, input.event, input.now);
+  if (planning) todos.push(planning);
+
   if (input.drawStale) {
     todos.push({ id: "draw_again", text: "Someone joined or left the gift exchange. Draw names again.", tab: "exchange" });
   }
@@ -109,10 +193,14 @@ export function hostTodos(input: {
  * The to-dos this host can do something about, by their role
  * (src/lib/event-host-roles.ts): a co-host who can only add guests hears
  * about the ones they added, and one who can't edit the event isn't asked to
- * add gifts or draw names.
+ * add gifts or draw names. Every host sees the Planning tab, so anyone can
+ * have a to-do of their own there.
  */
 export function hostTodosFor(role: EventHostRole, input: Parameters<typeof hostTodos>[0]): HostTodo[] {
-  if (!canAddGuests(role)) return [];
+  if (!canAddGuests(role)) {
+    const planning = planningTodo(input.planning, input.event, input.now);
+    return planning ? [planning] : [];
+  }
   const editor = canEditEvent(role);
   return hostTodos({
     ...input,

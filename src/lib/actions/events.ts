@@ -37,6 +37,7 @@ import { copySignupSheet, insertSignupSheet } from "@/lib/signups-server";
 import { track } from "@/lib/analytics-server";
 import { reminderFromInvitation, sendAudience } from "@/lib/event-sends";
 import { latestSendContent, sendRightAway } from "@/lib/event-sends-server";
+import { copyEventPlan } from "@/lib/event-planning-server";
 import { changeNoticeRecipients, changeSubject, sendChangeNotice } from "@/lib/event-change-server";
 import { holdEmail } from "@/lib/held-emails-server";
 import {
@@ -3491,10 +3492,12 @@ async function copyEvent(
 
   // Co-hosts carry over, each with their role. Whoever made the copy owns it;
   // if that was a co-host, the old owner becomes a co-host of the new one.
+  const hostIds = [ownerId];
   if (bring.has("co_hosts")) {
     const roles = new Map((hostRows.data || []).map((h) => [h.user_id as string, h.role as string]));
     roles.set(old.owner_id, "edit");
     roles.delete(ownerId);
+    hostIds.push(...roles.keys());
     if (roles.size > 0) {
       await supabaseAdmin
         .from("event_hosts")
@@ -3509,7 +3512,21 @@ async function copyEvent(
   }
 
   // With no date picked, the sheet's own days move a year, so they aren't in the past.
-  if (bring.has("signups")) await copySignupSheet(old.id, copy.id, newDate ? move : (date) => yearLater(date));
+  const signupItems = bring.has("signups")
+    ? await copySignupSheet(old.id, copy.id, newDate ? move : (date) => yearLater(date))
+    : new Map<string, string>();
+
+  // After the guests, the hosts and the sign-up sheet, since the plan names them.
+  await copyEventPlan(old.id, copy.id, {
+    bring: bring.has("plan"),
+    move,
+    today: dateIn(old.time_zone),
+    hostIds,
+    guestIds: newIds,
+    signupItems,
+    // A place the host left behind isn't this party's. An event with no place yet had nothing to leave.
+    keepPlace: bring.has("place") || !(old.location_name || old.location_address || old.video_url),
+  });
 
   if (bring.has("exchange") && exchange) {
     await supabaseAdmin.from("gift_exchanges").insert({
