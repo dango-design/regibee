@@ -241,6 +241,13 @@ export async function chooseOption(scope: Page | Locator, field: string | RegExp
  * net::ERR_ABORTED (issue #273). So this also waits until no fetch of a
  * page's server data has run for half a second. Next.js marks those fetches
  * with an "rsc" header.
+ *
+ * It leaves out the pages Next.js loads ahead for the links on screen, which
+ * have a "next-router-prefetch" header too. They don't move the browser, so
+ * they can't cancel a page.goto. On a built site some of them also never end:
+ * when a page signs in a second time, the browser has /signup in its cache,
+ * uses that, and asks for a new copy in the background. Playwright can see
+ * that request start and never hear that it finished.
  */
 export async function signIn(page: Page, account: { email: string; password: string }) {
   await page.goto("/login");
@@ -251,7 +258,8 @@ export async function signIn(page: Page, account: { email: string; password: str
   const running = new Set<Request>();
   let lastChange = Date.now();
   const started = (request: Request) => {
-    if (!request.headers()["rsc"]) return;
+    const headers = request.headers();
+    if (!headers["rsc"] || headers["next-router-prefetch"]) return;
     running.add(request);
     lastChange = Date.now();
   };
