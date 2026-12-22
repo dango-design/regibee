@@ -484,7 +484,7 @@ export function suggestionWords(item: Extract<TimelineItem, { type: "suggestion"
     case "signup":
       return {
         title: "Sign-up reminder",
-        who: `${guestsWord(item.count, "is", "are")} coming and ${item.count === 1 ? "hasn't" : "haven't"} signed up`,
+        who: `${guestsWord(item.count, "is", "are")} going and ${item.count === 1 ? "hasn't" : "haven't"} signed up`,
         why: item.date ? "A week before the event" : null,
       };
   }

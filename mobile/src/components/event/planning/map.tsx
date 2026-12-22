@@ -290,7 +290,7 @@ function DayMap({ title }: { title: string }) {
           {seats > 0 ? (
             <Text variant="subhead" style={{ color: mostSeats < count.coming ? theme.onAccentSoft : theme.textTertiary, fontWeight: mostSeats < count.coming ? "600" : "400" }}>
               {seats} {seats === 1 ? "seat" : "seats"}
-              {count.coming > 0 ? ` for ${count.coming} coming` : ""}
+              {count.coming > 0 ? ` for ${count.coming} going` : ""}
             </Text>
           ) : null}
         </View>

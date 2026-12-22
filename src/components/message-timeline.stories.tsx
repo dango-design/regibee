@@ -179,7 +179,7 @@ export const WritingASuggestion: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Write sign-up reminder" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Email guests" }));
-    await expect(dialog.getByRole("button", { name: /^Coming, not signed up yet.*Send to$/ })).toBeInTheDocument();
+    await expect(dialog.getByRole("button", { name: /^Going, not signed up yet.*Send to$/ })).toBeInTheDocument();
     await expect(dialog.getByRole("radio", { name: "Later" })).toBeChecked();
     await expect(dialog.getByRole("textbox", { name: "Message" })).toHaveValue("We still need a few things. Pick one when you get a minute.");
   },
