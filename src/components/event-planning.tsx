@@ -8,19 +8,20 @@
 // guests. The theme can put a matching design on the invitation.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { EventPlanningPanel } from "@/components/event-planning-panel";
+import { useOpenEventTab } from "@/components/event-tabs";
 import { useEventSettings } from "@/components/setting-rows";
 import { putSceneOnInvitation, saveEventPlan, showPlanningTab } from "@/lib/actions/event-planning";
 import { MAY_HAVE_SAVED, answerFrom } from "@/lib/action-answer";
 import { eventDesign } from "@/lib/event-design";
 import { guestKey, headcount, hostKey, type EventPlanPage, type PlanChange, type VenueOption } from "@/lib/event-planning";
 import { formatEventDate, formatEventTime, type EventDetails, type EventGuest } from "@/lib/events";
-import { readyPlanSetup } from "@/lib/ready-plans";
+import { readyPlanSetup, type ListOwnedBy } from "@/lib/ready-plans";
 import { removalNotice, type HostSignupRow } from "@/lib/signups";
 import { uploadEventImage } from "@/lib/upload-event-image";
 
@@ -39,7 +40,7 @@ export function EventPlanning({
   viewerId,
   guests,
   signupRows,
-  hasRegistry,
+  registries,
   canEdit,
   canChangeInvitation,
   canShare,
@@ -47,12 +48,12 @@ export function EventPlanning({
 }: {
   event: EventDetails;
   page: EventPlanPage;
-  hosts: { userId: string }[];
+  hosts: { userId: string; name: string; isOwner: boolean }[];
   viewerId: string;
   guests: Pick<EventGuest, "id" | "name" | "rsvp_status" | "party_size" | "kids_count" | "invited_at">[];
   signupRows: HostSignupRow[];
-  /** A registry is on the invitation. */
-  hasRegistry: boolean;
+  /** The lists on the invitation. */
+  registries: { ownedBy?: ListOwnedBy }[];
   /** False for a host who can't change the plan, and for the support team. */
   canEdit: boolean;
   /** False for a host who can plan but not edit the event: the plan can't put a place or a scene on the invitation. */
@@ -118,7 +119,7 @@ export function EventPlanning({
     [shownEvent.location_name, shownEvent.location_address],
   );
 
-  const readySetup = useMemo(() => readyPlanSetup(shownEvent, guests, hasRegistry), [shownEvent, guests, hasRegistry]);
+  const readySetup = useMemo(() => readyPlanSetup(shownEvent, guests, registries, hosts), [shownEvent, guests, registries, hosts]);
 
   return (
     <EventPlanningPanel
@@ -155,8 +156,7 @@ export function EventPlanning({
  * Planning tab.
  */
 export function PlanStarter({ eventId, readyTitle }: { eventId: string; readyTitle: string }) {
-  const router = useRouter();
-  const pathname = usePathname();
+  const openTab = useOpenEventTab();
   const [busy, setBusy] = useState(false);
   const start = async () => {
     setBusy(true);
@@ -166,7 +166,9 @@ export function PlanStarter({ eventId, readyTitle }: { eventId: string; readyTit
       toast.error(result.error);
       return;
     }
-    router.push(`${pathname}?tab=planning`);
+    setBusy(false);
+    // The plan starts right under the event's tabs, so its first question is in view.
+    openTab("planning", "event-tabs");
   };
   return <ReadyPlanCard title={readyTitle} busy={busy} onStart={start} />;
 }

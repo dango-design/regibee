@@ -817,7 +817,7 @@ function HostPage({ event: saved, today, planning }: { event: DemoEvent; today: 
         }))}
         eventName={event.title}
         eventWhen={eventWhen(event)}
-        readySetup={readyPlanSetup(event, guests, Boolean(registry))}
+        readySetup={readyPlanSetup(event, guests, registry ? [{ ownedBy: "owner" }] : [], hosts)}
         eventPlace={{ name: event.location_name, address: event.location_address }}
         onPutPlace={(venue) => setEdits((current) => ({ ...current, location_name: venue.name, location_address: venue.address || null }))}
         onUseScene={(scene) => setEdits((current) => ({ ...current, design: storedDesign(withScene(eventDesign(event.design), scene)) }))}
