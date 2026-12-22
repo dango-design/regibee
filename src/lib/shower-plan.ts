@@ -483,12 +483,12 @@ export const usualActivities = (hours: number): string[] => (hours < 3 ? ["wishe
 // ── Starting choices and saved ones ──────────────────────────
 
 /** Everything picked already, from what the event knows, so a host can use the plan as it is. */
-export function startingChoices({ expected, minutes, scene }: ReadyStart): ShowerChoices {
+export function startingChoices({ expected, minutes, scene, hosting }: ReadyStart): ShowerChoices {
   const hours = minutes === null ? 3 : minutes <= 150 ? 2 : minutes <= 210 ? 3 : partyHours(minutes / 60);
   return {
     people: expected >= 5 ? people(expected) : 20,
     hours,
-    planner: "others",
+    planner: hosting === "self" ? "parents" : (hosting ?? "others"),
     place: "home",
     menu: "bites",
     cooking: "make",

@@ -6,8 +6,8 @@
 
 import { BIRTHDAY, KIDS_BIRTHDAY } from "./birthday-plan.ts";
 import type { PlanStarterChoices } from "./event-planning.ts";
-import type { ReadyFacts, ReadyPlan, ReadyPlanKind } from "./ready-plan.ts";
-import { storedQuestions } from "./rsvp-questions.ts";
+import type { ReadyFacts, ReadyPlan, ReadyPlanKind, ReadyStart } from "./ready-plan.ts";
+import { asksDiet, storedQuestions } from "./rsvp-questions.ts";
 import { SHOWER } from "./shower-plan.ts";
 
 export const READY_PLANS: ReadyPlanKind[] = [SHOWER, BIRTHDAY, KIDS_BIRTHDAY];
@@ -33,6 +33,27 @@ export interface ReadySetup {
   facts: ReadyFacts;
   /** How long the party is, when it has an end time. */
   minutes: number | null;
+  /** Whether the person it's for is hosting (hostingFrom). */
+  hosting?: ReadyStart["hosting"];
+}
+
+/** Whose a linked list is, when it's one of the event's hosts'. */
+export type ListOwnedBy = "owner" | "cohost" | null;
+
+const wordsIn = (text: string) => text.toLowerCase().split(/[\s&+,.:!?()/'’"“”–—-]+/).filter(Boolean);
+
+/**
+ * Whether the person the party is for is one of its hosts, going by two
+ * things: a host owns a list on the invitation, or the event's title has a
+ * host's first name in it, like "Remi's Baby Shower". When only a co-host
+ * fits, whoever made the event is hosting with them. It's a guess the host
+ * can change on the first step, so null, for friends or family hosting, is fine.
+ */
+export function hostingFrom(title: string, lists: { ownedBy?: ListOwnedBy }[], hosts: { name: string; isOwner: boolean }[]): ReadyStart["hosting"] {
+  const inTitle = new Set(wordsIn(title));
+  const isFor = (owner: boolean) =>
+    lists.some((list) => list.ownedBy === (owner ? "owner" : "cohost")) || hosts.some((host) => host.isOwner === owner && inTitle.has(wordsIn(host.name)[0] ?? ""));
+  return isFor(true) ? "self" : isFor(false) ? "both" : null;
 }
 
 /**
@@ -51,7 +72,8 @@ export function readyPlanSetup(
     rsvp_questions?: unknown;
   },
   guests: { invited_at: string | null }[],
-  hasRegistry: boolean,
+  lists: { ownedBy?: ListOwnedBy }[],
+  hosts: { name: string; isOwner: boolean }[],
 ): ReadySetup | null {
   if (!readyPlanFor(event.event_type)) return null;
   const at = (time: string | null) => (time ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) : null);
@@ -64,9 +86,10 @@ export function readyPlanSetup(
       place: Boolean(event.location_name),
       guests: guests.length > 0,
       invited: guests.some((guest) => guest.invited_at),
-      gifts: hasRegistry || Boolean(event.gift_note),
-      diet: storedQuestions(event.rsvp_questions).some((question) => question.kind === "diet"),
+      gifts: lists.length > 0 || Boolean(event.gift_note),
+      diet: storedQuestions(event.rsvp_questions).some(asksDiet),
     },
     minutes: from !== null && to !== null && to > from ? to - from : null,
+    hosting: hostingFrom(event.title, lists, hosts),
   };
 }

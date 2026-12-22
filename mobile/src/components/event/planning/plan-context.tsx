@@ -292,8 +292,7 @@ export function PlanProvider({ data, reveal, children }: { data: EventPageData; 
   }, [flush]);
 
   // ── The ready-made plan ──
-  const hasRegistry = data.registries.length > 0;
-  const readySetup = useMemo(() => readyPlanSetup(event, data.guests, hasRegistry), [event, data.guests, hasRegistry]);
+  const readySetup = useMemo(() => readyPlanSetup(event, data.guests, data.registries, data.hosts), [event, data.guests, data.registries, data.hosts]);
   const kind = readySetup ? readyPlanFor(readySetup.eventType) : null;
   const count = useMemo(() => headcount(data.guests), [data.guests]);
   const choices = useMemo(() => kind?.read(stored.starter) ?? null, [kind, stored.starter]);
@@ -302,7 +301,7 @@ export function PlanProvider({ data, reveal, children }: { data: EventPageData; 
   const isDone = useMemo(() => (facts ? (todo: Pick<Todo, "key">) => isDoneAlready(todo.key, facts) : null), [facts]);
   const ready: ReadyPlanContext | null = useMemo(() => {
     if (!kind || !readySetup || !isDone) return null;
-    const { minutes, title } = readySetup;
+    const { minutes, title, hosting } = readySetup;
     const made = (on: EventPlan, next: ReadyChoices) =>
       withReadyPlan(on, kind.plan(next), planFromStarter(on.starter), { newId, today, starter: kind.store(next) });
     const day = event.event_date;
@@ -310,7 +309,7 @@ export function PlanProvider({ data, reveal, children }: { data: EventPageData; 
     return {
       kind,
       choices,
-      start: choices ?? kind.start({ expected: count.coming + count.waiting, count, minutes, scene: sceneInUse, title }),
+      start: choices ?? kind.start({ expected: count.coming + count.waiting, count, minutes, scene: sceneInUse, title, hosting }),
       minutes,
       preview: (next) => withDone(planOnDay(made(stored, next), day, start), isDone),
       use: (next) => update((p) => made(p, next)),

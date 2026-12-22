@@ -134,6 +134,9 @@ export function EventOverview({
           </Card>
         )}
 
+        {/* With no guests there are no replies to read yet, so the plan comes first. */}
+        {summary.guests === 0 && readyPlan}
+
         <Card className={cx("gap-0 py-0", summary.guests > 0 && "clickable-card")}>
           <CardContent className="flex flex-col gap-4 p-5">
             <div className="flex items-start justify-between gap-3">
@@ -174,7 +177,7 @@ export function EventOverview({
           </CardContent>
         </Card>
 
-        {readyPlan}
+        {summary.guests > 0 && readyPlan}
 
         {replies.length > 0 && (
           <Card className="clickable-card gap-0 py-0">

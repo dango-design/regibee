@@ -10,6 +10,7 @@ paths:
   - "src/lib/auth-email-templates.ts"
   - "supabase/config.toml"
   - "src/components/social-sign-in*"
+  - "src/components/agree-to-terms*"
   - "src/components/email-change*"
   - "src/components/password-change*"
   - "src/components/name-step*"
@@ -17,6 +18,7 @@ paths:
   - "mobile/src/app/account/email*"
   - "mobile/src/app/account/password*"
   - "mobile/src/components/social-sign-in*"
+  - "mobile/src/components/agree-to-terms*"
   - "mobile/src/lib/social-sign-in.ts"
   - "mobile/src/lib/people-data.ts"
   - "mobile/src/lib/auth.tsx"
@@ -54,6 +56,12 @@ paths:
 - An account made with Google or Apple has no password. The card then says so and offers "Set a password", with no current one to type. `account_has_password` (`20261218214609_account_has_password.sql`) says whether there is one, and until that migration has run the card is left out. Don't go by Supabase's `identities`: an account made with Google that later sets a password still lists only Google.
 - Supabase signs the account out everywhere else, emails the `password_changed` notice, and ends the link of an email address change that was waiting. The forms say the first. The Email address card then says the link has ended.
 - A reset link asked for on the website brings `/auth/callback` a code. One asked for in the app brings the session after a `#`, which the server can't see, so the callback sends it on to `/reset-password`, and that page signs in with it (`recoverySession`). Until December 2026 those links opened the sign-in page and reset nothing.
+
+## Agreeing to the terms
+
+- Making an account means agreeing to the terms of use, and the page says so. Google Play asks for this in an app where people post things. The line is `AgreeToTerms`, one for the website (`src/components/agree-to-terms.tsx`) and one for the app (`mobile/src/components/agree-to-terms.tsx`), with the same words.
+- It goes right under each button that can make an account: "Create account" on sign-up, and Continue with Google and Apple on both pages (inside `SocialSignIn`, so it shows only when one is turned on). With those on, sign-up shows it twice. The one under the form is off the bottom of a phone's screen, so someone who taps Continue with Google wouldn't see it.
+- Nothing records that someone agreed. A new way to make an account needs the line too.
 
 ## Matching people by email
 

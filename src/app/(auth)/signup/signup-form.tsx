@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { AgreeToTerms } from "@/components/agree-to-terms";
 import { AuthPage } from "@/components/auth-page";
 import { MarkedWords } from "@/components/landing-decor";
 import { Button } from "@/components/ui/button";
@@ -143,12 +144,7 @@ export function SignupForm({ providers }: { providers: SignInProvider[] }) {
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? "Creating account..." : "Create account"}
           </Button>
-          <p className="text-center text-xs text-tertiary">
-            View our{" "}
-            <Link href="/privacy" target="_blank" className="text-brand-tertiary underline underline-offset-4 hover:text-brand-secondary">
-              privacy policy
-            </Link>
-          </p>
+          <AgreeToTerms by="creating an account" />
         </form>
         <p className="text-center text-sm text-tertiary">
           Already have an account?{" "}

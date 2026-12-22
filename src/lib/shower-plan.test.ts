@@ -13,8 +13,11 @@ import {
 } from "./event-planning.ts";
 import { sceneForTheme } from "./event-plan-scene.ts";
 import { EVENT_SCENES, eventScene } from "./event-scenes.ts";
+import { occasionFor } from "./occasions.ts";
 import { PLAIN_LOOKS, SCENES_WITH_WORDS, lookOf, sceneLooks } from "./plan-looks.ts";
+import { hostingFrom, readyPlanSetup } from "./ready-plans.ts";
 import { TODO_TABS, activitiesOn, activityPlan, dayParts, isDoneAlready, withLength, withMove, withPartAfter, withReadyPlan, withRow } from "./ready-plan.ts";
+import { defaultQuestions } from "./rsvp-questions.ts";
 import {
   COOKING_OPTIONS,
   GIFTS_OPTIONS,
@@ -78,6 +81,37 @@ test("every mix of choices makes a plan that saves as it is", () => {
     for (const row of ready.schedule) for (const key of row.activities) assert.ok(activities.has(key), `${name}: ${row.key} names ${key}`);
     for (const row of [...ready.todos, ...ready.schedule, ...ready.activities]) for (const key of row.supplies) assert.ok(supplies.has(key), `${name}: ${row.key} names ${key}`);
   }
+});
+
+test("the parents are hosting when a host owns the registry or is in the title, and friends when nothing says so", () => {
+  const pat = { name: "Pat Parent", isOwner: true };
+  const friend = { name: "Jess Friend", isOwner: true };
+  const patToo = { name: "Pat Parent", isOwner: false };
+  assert.equal(hostingFrom("Our shower", [{ ownedBy: "owner" }], [pat]), "self");
+  assert.equal(hostingFrom("Pat & Sam's Baby Shower", [], [pat]), "self");
+  assert.equal(hostingFrom("A shower for pat", [], [pat]), "self");
+  // A friend made the event and the parent co-hosts.
+  assert.equal(hostingFrom("Our shower", [{ ownedBy: "cohost" }], [friend, patToo]), "both");
+  assert.equal(hostingFrom("Pat\u2019s Baby Shower", [], [friend, patToo]), "both");
+  // A list that belongs to nobody hosting, an older server that doesn't say, and a name that only starts the same.
+  assert.equal(hostingFrom("Pat & Sam's Baby Shower", [{ ownedBy: null }, {}], [friend]), null);
+  assert.equal(hostingFrom("Patricia's Baby Shower", [], [pat]), null);
+
+  assert.equal(startingChoices({ expected: 0, minutes: null, scene: null, hosting: "self" }).planner, "parents");
+  assert.equal(startingChoices({ expected: 0, minutes: null, scene: null, hosting: "both" }).planner, "both");
+  assert.equal(startingChoices({ expected: 0, minutes: null, scene: null, hosting: null }).planner, "others");
+  // The first thing to do is no longer to ask themselves what they'd like.
+  assert.ok(!showerPlan({ ...usual, planner: "parents" }).todos.some((t) => t.key === "todo.wishes"));
+  const event = { event_type: "baby_shower", title: "Pat's Baby Shower", event_date: null, start_time: null, end_time: null, location_name: null, gift_note: null };
+  assert.equal(readyPlanSetup(event, [], [{ ownedBy: "owner" }], [pat])?.hosting, "self");
+  assert.equal(readyPlanSetup(event, [], [{}], [friend])?.facts.gifts, true);
+});
+
+test("a new shower's RSVP asks about allergies, so its to-do is done from the start", () => {
+  const questions = defaultQuestions(occasionFor("baby_shower").defaults?.questions);
+  const event = { event_type: "baby_shower", title: "Shower", event_date: null, start_time: null, end_time: null, location_name: null, gift_note: null, rsvp_questions: questions };
+  assert.deepEqual(questions.map((q) => [q.label, q.required]), [["Dietary needs", false]]);
+  assert.ok(isDoneAlready("todo.diet", readyPlanSetup(event, [], [], [])!.facts));
 });
 
 test("the plan reads back the same once it's saved", () => {
