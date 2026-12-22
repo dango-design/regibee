@@ -19,6 +19,7 @@ import { useTintColors } from "@/components/invitation/colors";
 import { ItemImage } from "@/components/item-image";
 import { ListSwatch } from "@/components/list-swatch";
 import { ProfileAvatar } from "@/components/profile-avatar";
+import { SavedIdeasLink } from "@/components/saved-ideas-link";
 import { Card, Text } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
@@ -123,7 +124,7 @@ export function BirthdayPost({ birthday, today }: { birthday: UpcomingBirthday; 
   const parts = birthdayText(birthday, today);
   const action = birthday.linkTo === "list" ? "See wishlist" : "See profile";
   const parent = birthday.parentName ? `${birthday.parentName}'s list` : null;
-  return (
+  const card = (
     <Card
       accessibilityRole="link"
       accessibilityLabel={[plainText(parts), parent, action].filter(Boolean).join(". ")}
@@ -153,6 +154,14 @@ export function BirthdayPost({ birthday, today }: { birthday: UpcomingBirthday; 
         </View>
       </View>
     </Card>
+  );
+  if (!birthday.savedIdeas) return card;
+  // Under the card, not in it: the card is one button to a screen reader.
+  return (
+    <View style={{ gap: spacing.xs }}>
+      {card}
+      <SavedIdeasLink ideas={birthday.savedIdeas} style={{ paddingHorizontal: spacing.lg }} />
+    </View>
   );
 }
 

@@ -69,7 +69,7 @@ export type BackgroundRequest =
   // From the popup, opened by the right-click menu.
   | { type: "menu-click" }
   // From the popup's "Add to Regibee" form on a product page.
-  | { type: "check-url"; registryId: string; url: string }
+  | { type: "check-url"; registryId: string; url: string; gtin?: string | null }
   | { type: "add-product"; registryId: string; item: ProductItem }
   | { type: "add-category"; registryId: string; name: string }
   | { type: "estimate-tax"; registryId: string; price: number }

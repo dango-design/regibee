@@ -7,7 +7,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 
-import { GIFT_IDEA_COLUMNS, toGiftIdea, type GiftIdea, type GiftIdeaInput, type GiftIdeaRow } from "@shared/gift-ideas";
+import { GIFT_IDEA_COLUMNS, toGiftIdea, type GiftIdea, type GiftIdeaInput, type GiftIdeaRow, type IdeaPeople } from "@shared/gift-ideas";
 import type { GiftsGivenData } from "@shared/gifts-given";
 import type { SavedItemsData, SavedList } from "@shared/saved-items-types";
 
@@ -19,6 +19,7 @@ import { supabase } from "@/lib/supabase";
 export const savedKeys = {
   items: (userId: string) => ["saved", "items", userId] as const,
   ideas: (userId: string) => ["saved", "ideas", userId] as const,
+  ideaPeople: (userId: string) => ["saved", "ideaPeople", userId] as const,
   given: (userId: string) => ["saved", "given", userId] as const,
 };
 
@@ -263,4 +264,41 @@ export function useDeleteIdea() {
     (id: string) => act("giftIdeas.deleteGiftIdea", id),
     (ideas, id) => ideas.filter((i) => i.id !== id)
   );
+}
+
+/**
+ * Who the names in Gift ideas can stand for, and who they do (the website's
+ * loader, src/lib/gift-idea-people-server.ts). An older server doesn't have
+ * it, and then no name offers a profile.
+ */
+export function useIdeaPeople() {
+  const { userId } = useSession();
+  return useQuery({
+    queryKey: savedKeys.ideaPeople(userId),
+    enabled: Boolean(userId),
+    queryFn: async (): Promise<IdeaPeople> => {
+      if (isDemo()) return { people: [], links: [] };
+      return (await loadPage<IdeaPeople>("giftIdeaPeople")) ?? { people: [], links: [] };
+    },
+  });
+}
+
+/** Says which profile a name is, or that it's nobody's (null). */
+export function useLinkIdeaPerson() {
+  const queryClient = useQueryClient();
+  const { userId } = useSession();
+  return useMutation({
+    mutationFn: async ({ recipient, publicId }: { recipient: string; publicId: string | null }) => {
+      if (isDemo()) notInDemo();
+      return act("giftIdeas.linkGiftIdeaPerson", recipient, publicId);
+    },
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: savedKeys.ideaPeople(userId) }),
+        // Home and Friends show the reminder with a birthday, and the person's profile shows it too.
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+        queryClient.invalidateQueries({ queryKey: ["following"] }),
+        queryClient.invalidateQueries({ queryKey: ["profile-page"] }),
+      ]),
+  });
 }

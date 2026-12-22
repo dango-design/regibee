@@ -18,6 +18,9 @@ const PICTURE = Buffer.from(
   "base64",
 );
 
+// The barcode number the shop's page gives for the Hatch Rest, as it's saved.
+const BARCODE = "00012345678905";
+
 let shop: http.Server;
 let shopUrl = "";
 
@@ -104,7 +107,6 @@ test("a product link fills in the item's name, price and picture, and saves its 
 test("an item's barcode stays only while it keeps the link it came from", async ({ page }) => {
   const { owner, registry, item } = await createRegistryWithItem();
   // The item was added from the sound machine's page, which has a barcode.
-  const BARCODE = "00012345678905";
   await db
     .from("registry_items")
     .update({ external_url: `${shopUrl}/products/hatch-rest-sound-machine`, gtin: BARCODE })
@@ -204,4 +206,28 @@ test("a store that won't let the server in still leaves the link and a name from
     .single();
   expect(item?.title).toMatch(/organic cotton swaddle set/i);
   expect(item?.price).toBe(24);
+});
+
+test("a product that's already on the list from another store is pointed out, and can still be added", async ({ page }) => {
+  const { registry, dialog } = await openAddItem(page);
+  await db
+    .from("registry_items")
+    .insert({ registry_id: registry.id, title: "Hatch Rest", external_url: "https://www.target.com/p/hatch-rest/-/A-12345678", gtin: BARCODE });
+
+  await fetchFromLink(dialog, `${shopUrl}/products/hatch-rest-sound-machine`);
+  await expect(dialog.getByText("“Hatch Rest” from Target is the same product, and it's already on this list.")).toBeVisible();
+
+  // Another link hasn't been read yet, so nothing is said about it.
+  await dialog.getByLabel("Product link").fill(`${shopUrl}/products/something-else`);
+  await expect(dialog.getByText(/is the same product/)).toHaveCount(0);
+
+  await fetchFromLink(dialog, `${shopUrl}/products/hatch-rest-sound-machine`);
+  await dialog.getByRole("button", { name: "Add it anyway" }).click();
+  await expect(dialog).toBeHidden();
+  const { count } = await db
+    .from("registry_items")
+    .select("id", { count: "exact", head: true })
+    .eq("registry_id", registry.id)
+    .eq("gtin", BARCODE);
+  expect(count).toBe(2);
 });

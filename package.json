@@ -22,7 +22,7 @@
     "fonts:update": "node src/assets/fonts/update.mjs",
     "check:migrations": "node supabase/check-migrations.mjs",
     "auth-emails": "node supabase/auth-emails.mts",
-    "test": "node --test src/lib/*.test.ts supabase/*.test.mts scripts/*.test.mts"
+    "test": "node --test src/lib/*.test.ts supabase/*.test.mts scripts/*.test.mts scripts/*/*.test.mts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

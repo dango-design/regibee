@@ -20,7 +20,9 @@
 // A profile's public note (profiles.public_note) is separate: anyone who
 // opens the profile sees it. cleanPublicNote is at the end of this file.
 //
-// No imports, so tests can run this file with Node directly.
+// It imports only types, so tests can run this file with Node directly.
+
+import type { SavedIdeas } from "./gift-ideas";
 
 export interface MonthDay {
   month: number;
@@ -401,6 +403,12 @@ export interface UpcomingBirthday {
   publicId?: string;
   /** The person's profile photo, checked with profilePhotoUrl, or null. Left out for a child. */
   photoUrl?: string | null;
+  /**
+   * The reader's own gift ideas for this person, when they linked a name to
+   * them (src/lib/gift-idea-people-server.ts). Only the reader may see it.
+   * Never on a child's birthday. Missing from older servers.
+   */
+  savedIdeas?: SavedIdeas;
 }
 
 /** The parts of a listed registry that pickBirthdayList looks at. */

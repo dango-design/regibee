@@ -246,3 +246,68 @@ export function recentRecipients(ideas: Pick<GiftIdea, "recipient" | "createdAt"
 export function ideaCount(count: number): string {
   return `${count} ${count === 1 ? "idea" : "ideas"}`;
 }
+
+// ── Who a name stands for ────────────────────────────────────
+// The owner can say which account a name is, among the people they follow:
+// "Mom" is Linda Chen (gift_idea_people). Then they're reminded of the ideas
+// where Linda's occasions come up. Linda never learns of it.
+
+/** Someone the owner follows, who a name can stand for. */
+export interface IdeaPerson {
+  /** The id in their profile's link. */
+  publicId: string;
+  name: string;
+  photoUrl: string | null;
+}
+
+/** Which of `people` each linked name stands for. */
+export interface IdeaPeople {
+  /** Everyone the owner follows who approved it, by name. */
+  people: IdeaPerson[];
+  /** A list, not an object by name: the names are whatever the owner typed. */
+  links: { recipientKey: string; publicId: string }[];
+}
+
+/** What a reminder says about the ideas for one person. Never which ideas. */
+export interface SavedIdeas {
+  /** What the owner calls them: "Mom". */
+  name: string;
+  /** Ideas not bought yet. At least 1. */
+  count: number;
+}
+
+/** "You saved 2 gift ideas for Mom". */
+export function savedIdeasText({ name, count }: SavedIdeas): string {
+  return `You saved ${count} gift ${count === 1 ? "idea" : "ideas"} for ${name}`;
+}
+
+/**
+ * The ideas not bought yet for each linked person, by their account id. Two
+ * names for one person, such as "Mom" and "Linda", are added up under the
+ * name on the newest idea. A person with nothing left to buy isn't there.
+ */
+export function savedIdeasByPerson(
+  ideas: Pick<GiftIdea, "recipient" | "boughtAt" | "createdAt">[],
+  links: { recipientKey: string; personId: string }[],
+): Map<string, SavedIdeas> {
+  const personOf = new Map(links.map((link) => [link.recipientKey, link.personId]));
+  const found = new Map<string, SavedIdeas>();
+  for (const idea of [...ideas].sort(newestFirst)) {
+    const person = idea.boughtAt ? undefined : personOf.get(recipientKey(idea.recipient));
+    if (!person) continue;
+    const saved = found.get(person);
+    if (saved) saved.count++;
+    else found.set(person, { name: oneLine(idea.recipient), count: 1 });
+  }
+  return found;
+}
+
+/**
+ * The people a name could stand for, the likeliest first: anyone with a word
+ * of the name in theirs ("Sam" and Sam Lee), then the rest in their order.
+ */
+export function likeliestFirst(people: IdeaPerson[], recipient: string): IdeaPerson[] {
+  const words = new Set(recipientKey(recipient).split(" ").filter(Boolean));
+  const matches = (person: IdeaPerson) => recipientKey(person.name).split(" ").some((word) => words.has(word));
+  return [...people.filter(matches), ...people.filter((person) => !matches(person))];
+}

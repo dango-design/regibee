@@ -9,6 +9,7 @@ import { PHONE_MODES } from "@/stories/viewports";
 const mockSave = async () => ({ success: true as const, id: "new-idea" });
 const mockDelete = async (id: string) => ({ success: true as const, id });
 const mockSetBought = async (id: string) => ({ success: true as const, id });
+const mockLink = async () => ({ success: true as const });
 const mockRead = async () => ({ error: "Storybook can't read links." });
 
 function idea(
@@ -60,6 +61,7 @@ const meta: Meta<typeof GiftIdeas> = {
     saveAction: mockSave,
     deleteAction: mockDelete,
     setBoughtAction: mockSetBought,
+    linkAction: mockLink,
     readLink: mockRead,
   },
 };
@@ -105,6 +107,21 @@ export const Saving: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("checkbox", { name: /Bought it\W+Wool scarf in forest green/ }));
     await canvas.findByText("Saving…");
+  },
+};
+
+/** Mom is linked to a profile, so her ideas come up on Linda's birthday. Sam and Dad aren't. */
+export const LinkedToAProfile: Story = {
+  name: "Linked to a profile",
+  args: {
+    ideaPeople: {
+      people: [
+        { publicId: "a7k2m9q4xt", name: "Ana Ruiz", photoUrl: null },
+        { publicId: "k3m9q2xa7t", name: "Linda Chen", photoUrl: null },
+        { publicId: "z5t7q3mc9k", name: "Sam Lee", photoUrl: null },
+      ],
+      links: [{ recipientKey: "mom", publicId: "k3m9q2xa7t" }],
+    },
   },
 };
 

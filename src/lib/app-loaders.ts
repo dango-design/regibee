@@ -5,6 +5,7 @@
 
 import { loadDashboard } from "@/lib/dashboard-page";
 import { demoEventPage, demoEventsTab, demoFollowingTab, demoGiftsGiven, demoHome } from "@/lib/demo-app-loaders";
+import { loadIdeaPeople } from "@/lib/gift-idea-people-server";
 import { loadGiftsGiven } from "@/lib/gifts-given-server";
 import { loadEventForm, loadEventPage, loadEventsTab, loadGroupPage, loadPlanPicker } from "@/lib/events-page";
 import { loadGroupGiftPage } from "@/lib/group-gift-page";
@@ -27,6 +28,8 @@ export const APP_LOADERS = {
   dashboard: () => loadDashboard(),
   listPage: (registryId: unknown) => (typeof registryId === "string" ? loadListPage(registryId) : null),
   saved: () => forViewer(loadSavedItems),
+  // Saved → Gift ideas: who the names can stand for. The app reads the ideas themselves.
+  giftIdeaPeople: () => forViewer(loadIdeaPeople),
   // Saved → Given: the gifts the account has given, matched by its confirmed email.
   giftsGiven: () => loadGiftsGiven(),
   eventsTab: () => loadEventsTab(),

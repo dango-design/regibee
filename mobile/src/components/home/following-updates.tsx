@@ -15,6 +15,7 @@ import { UpdateText } from "@/components/home/update-text";
 import { ItemImage } from "@/components/item-image";
 import { NavRow } from "@/components/nav-row";
 import { ProfileAvatar } from "@/components/profile-avatar";
+import { SavedIdeasLink } from "@/components/saved-ideas-link";
 import { Card, Divider, Section, Text } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import { openSite } from "@/lib/web";
@@ -52,6 +53,9 @@ export function FollowingUpdates({
                   external
                   onPress={() => openSite(birthday.href)}
                 />
+                {birthday.savedIdeas ? (
+                  <SavedIdeasLink ideas={birthday.savedIdeas} style={{ paddingLeft: 52, paddingRight: spacing.lg, paddingBottom: spacing.md }} />
+                ) : null}
               </Fragment>
             ))}
           </Section>

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { GiftIdeas } from "@/components/gift-ideas";
 import { GIFT_IDEA_COLUMNS, toGiftIdea, type GiftIdeaRow } from "@/lib/gift-ideas";
+import { loadIdeaPeople } from "@/lib/gift-idea-people-server";
 import { findSharedLink } from "@/lib/shared-link";
 import { getSessionUser } from "@/lib/viewer";
 import { createClient } from "@/utils/supabase/server";
@@ -29,16 +30,25 @@ export default async function GiftIdeasPage({ searchParams }: { searchParams: Pr
   }
 
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("gift_ideas")
-    .select(GIFT_IDEA_COLUMNS)
-    .eq("owner_id", user.id)
-    .order("created_at", { ascending: false })
-    .limit(2000);
+  const [{ data, error }, ideaPeople] = await Promise.all([
+    supabase
+      .from("gift_ideas")
+      .select(GIFT_IDEA_COLUMNS)
+      .eq("owner_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(2000),
+    loadIdeaPeople(user.id),
+  ]);
   if (error) throw error;
 
   // A product shared from a phone (/share): open the save dialog on it.
   const shared = params.add ? findSharedLink({ url: params.url, title: params.title }) : null;
 
-  return <GiftIdeas ideas={((data ?? []) as GiftIdeaRow[]).map(toGiftIdea)} openWithLink={shared ?? undefined} />;
+  return (
+    <GiftIdeas
+      ideas={((data ?? []) as GiftIdeaRow[]).map(toGiftIdea)}
+      ideaPeople={ideaPeople}
+      openWithLink={shared ?? undefined}
+    />
+  );
 }

@@ -43,6 +43,7 @@ import { useInvitationColors } from "@/components/invitation/colors";
 import { eventIconName } from "@/components/invitation/event-icon";
 import { useListFill } from "@/components/list-cover-fill";
 import { ProfileAvatar } from "@/components/profile-avatar";
+import { SavedIdeasLink } from "@/components/saved-ideas-link";
 import { FollowControl } from "@/components/profile/follow-control";
 import { FriendsInCommon } from "@/components/profile/friends-in-common";
 import { ProfileHeaderSheet } from "@/components/profile/profile-header-sheet";
@@ -297,6 +298,7 @@ function Profile({ data, page }: { data: ProfilePageData; page: ReturnType<typeo
               ) : null}
             </View>
           ) : null}
+          {data.savedIdeas ? <SavedIdeasLink ideas={data.savedIdeas} onlyYou /> : null}
         </View>
 
         {/* On a phone the sizes and likes come first, since they help with any

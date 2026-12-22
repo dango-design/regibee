@@ -1,7 +1,7 @@
 "use server";
 
 import { lookup } from "node:dns/promises";
-import { isBlockedAddress, readProductPage, type ProductDetails } from "@/lib/product-page";
+import { isBlockedAddress, PAGE_REQUEST_HEADERS, readProductPage, type ProductDetails } from "@/lib/product-page";
 import { createClient } from "@/utils/supabase/server";
 
 const MAX_REDIRECTS = 5;
@@ -14,25 +14,6 @@ const MAX_REDIRECTS = 5;
 const ALLOW_TEST_PAGES = !process.env.VERCEL && process.env.SCRAPE_ALLOW_LOCAL_TEST_PAGES === "true";
 const BLOCKED_URL_ERROR =
   "This URL can't be fetched automatically. Please enter the item details manually.";
-
-const REQUEST_HEADERS = {
-  "User-Agent":
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-  Accept:
-    "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
-  "Accept-Language": "en-US,en;q=0.9",
-  "Accept-Encoding": "gzip, deflate, br",
-  "Sec-Fetch-Dest": "document",
-  "Sec-Fetch-Mode": "navigate",
-  "Sec-Fetch-Site": "none",
-  "Sec-Fetch-User": "?1",
-  "Sec-Ch-Ua":
-    '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
-  "Sec-Ch-Ua-Mobile": "?0",
-  "Sec-Ch-Ua-Platform": '"macOS"',
-  "Upgrade-Insecure-Requests": "1",
-  "Cache-Control": "max-age=0",
-};
 
 /**
  * Returns an error message if the server should not request this URL, or null
@@ -108,7 +89,7 @@ export async function scrapeProductUrl(url: string): Promise<ProductDetails> {
 
       const res = await fetch(currentUrl.toString(), {
         signal: controller.signal,
-        headers: REQUEST_HEADERS,
+        headers: PAGE_REQUEST_HEADERS,
         redirect: "manual",
       });
 
