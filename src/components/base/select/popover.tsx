@@ -1,17 +1,16 @@
 "use client";
 
-import type { RefAttributes } from "react";
 import type { PopoverProps as AriaPopoverProps } from "react-aria-components";
-import { Popover as AriaPopover } from "react-aria-components";
+import { Popover as BasePopover } from "@/components/base/popover";
 import { cx } from "@/lib/utils/cx";
 
-interface PopoverProps extends AriaPopoverProps, RefAttributes<HTMLElement> {
+interface PopoverProps extends AriaPopoverProps {
     size: "sm" | "md";
 }
 
 export const Popover = (props: PopoverProps) => {
     return (
-        <AriaPopover
+        <BasePopover
             placement="bottom"
             containerPadding={0}
             offset={4}

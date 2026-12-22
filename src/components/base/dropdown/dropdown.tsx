@@ -16,10 +16,10 @@ import {
     MenuItem as AriaMenuItem,
     MenuSection as AriaMenuSection,
     MenuTrigger as AriaMenuTrigger,
-    Popover as AriaPopover,
     Separator as AriaSeparator,
     Text as AriaText,
 } from "react-aria-components";
+import { Popover } from "@/components/base/popover";
 import { cx } from "@/lib/utils/cx";
 
 interface DropdownItemProps extends AriaMenuItemProps {
@@ -138,7 +138,7 @@ interface DropdownPopoverProps extends AriaPopoverProps {}
 
 const DropdownPopover = (props: DropdownPopoverProps) => {
     return (
-        <AriaPopover
+        <Popover
             placement="bottom right"
             {...props}
             className={(state) =>
@@ -156,7 +156,7 @@ const DropdownPopover = (props: DropdownPopoverProps) => {
             }
         >
             {props.children}
-        </AriaPopover>
+        </Popover>
     );
 };
 

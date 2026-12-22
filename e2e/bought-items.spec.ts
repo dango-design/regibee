@@ -146,3 +146,25 @@ test("a guest can still see an item and its store after it's bought", async ({ p
   await expect(details.getByRole("link", { name: "See it at Target" })).toHaveAttribute("href", url);
   await visitor.close();
 });
+
+test("a menu opened again while it's still closing takes the keyboard, so Escape closes it", async ({ page }) => {
+  const owner = await createAccount("Remi Owner");
+  const { registry } = await createWishlist(owner.id);
+  await signIn(page, owner);
+  await page.goto(`/dashboard/registry/${registry.id}`);
+  // A menu fades out for 100 ms. Slowed down, so the second click always lands before it's gone.
+  await page.addStyleTag({ content: "[data-exiting] { animation-duration: 5s !important; }" });
+
+  const button = page.getByRole("button", { name: /^More actions for / }).first();
+  const menu = page.getByRole("menu", { name: /^More actions for / });
+  await button.click();
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-exiting]")).toBeAttached();
+
+  await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await expect(menu).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+});
