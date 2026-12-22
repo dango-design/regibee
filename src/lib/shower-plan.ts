@@ -35,6 +35,8 @@ import {
   fives,
   labelOf,
   people,
+  readWords,
+  wordsKey,
   hostsField,
   partyHours,
   pickOption,
@@ -48,6 +50,7 @@ import {
   type ReadyNote,
   type ReadyPlan,
   type ReadyPlanKind,
+  type ReadyQuestions,
   type ReadyStart,
   type ReadySupply,
   type ReadyTheme,
@@ -66,8 +69,16 @@ export type ShowerPlace = "home" | "outdoors" | "hall" | "restaurant";
 export type ShowerMenu = "bites" | "brunch" | "meal" | "dessert";
 export type ShowerCooking = "make" | "order" | "potluck";
 export type ShowerGifts = "open" | "later" | "none";
+/** "easy" has fewer to-dos and less to get. */
+export type ShowerEffort = "easy" | "full";
 
 export interface ShowerChoices extends ReadyChoices {
+  effort: ShowerEffort;
+  /** What has to be there and what to skip: ids from MUST_OPTIONS and SKIP_OPTIONS, and words the host typed. */
+  must: string[];
+  mustWords: string[];
+  skip: string[];
+  skipWords: string[];
   /** Everyone there, the hosts and the guest of honor included. */
   people: number;
   /** 2 or 3, or the party's own length from 4 up. A longer one only has more time to talk at the end. */
@@ -83,6 +94,27 @@ export interface ShowerChoices extends ReadyChoices {
   activities: string[];
   favors: boolean;
 }
+
+export const EFFORT_OPTIONS: Option<ShowerEffort>[] = [
+  { value: "easy", label: "Keep it easy" },
+  { value: "full", label: "The full plan" },
+];
+/** Common answers to "What has to be there?". Each puts something on the plan. */
+export const MUST_OPTIONS: Option<string>[] = [
+  { value: "group-photo", label: "A group photo" },
+  { value: "toast", label: "Someone to give a toast" },
+  { value: "video", label: "Someone joining by video" },
+  { value: "quiet", label: "A quiet spot to rest" },
+  { value: "kids", label: "Things for kids to do" },
+  { value: "drink", label: "A special drink, no alcohol" },
+];
+/** Common answers to "What would you skip?". Each takes something off the plan or changes it. Opening gifts is the Gifts choice. */
+export const SKIP_OPTIONS: Option<string>[] = [
+  { value: "games", label: "Games" },
+  { value: "balloons", label: "Balloons" },
+  { value: "posting", label: "Photos posted online" },
+];
+const OPENING_GIFTS = "opening-gifts";
 
 export const SHOWER_PLANNERS: ShowerPlanner[] = ["others", "parents", "both", "surprise"];
 export const PLACE_OPTIONS: Option<ShowerPlace>[] = [
@@ -478,7 +510,9 @@ export const SHOWER_ACTIVITIES: ReadyActivity[] = [
 const activityFor = (id: string) => SHOWER_ACTIVITIES.find((activity) => activity.id === id);
 
 /** What a party of each length has time for, with something quiet and something playful. After three hours people just talk. */
-export const usualActivities = (hours: number): string[] => (hours < 3 ? ["wishes", "clothespins", "price"] : ["wishes", "clothespins", "price", "diaper-notes"]);
+export const usualActivities = (hours: number, effort: ShowerEffort = "full"): string[] =>
+  // The easy ones only need cards and pens put out.
+  effort === "easy" ? ["wishes", "stats"] : (hours < 3 ? ["wishes", "clothespins", "price"] : ["wishes", "clothespins", "price", "diaper-notes"]);
 
 // ── Starting choices and saved ones ──────────────────────────
 
@@ -486,6 +520,11 @@ export const usualActivities = (hours: number): string[] => (hours < 3 ? ["wishe
 export function startingChoices({ expected, minutes, scene, hosting }: ReadyStart): ShowerChoices {
   const hours = minutes === null ? 3 : minutes <= 150 ? 2 : minutes <= 210 ? 3 : partyHours(minutes / 60);
   return {
+    effort: "full",
+    must: [],
+    mustWords: [],
+    skip: [],
+    skipWords: [],
     people: expected >= 5 ? people(expected) : 20,
     hours,
     planner: hosting === "self" ? "parents" : (hosting ?? "others"),
@@ -509,7 +548,14 @@ export function storeChoices(choices: ShowerChoices): PlanStarterChoices {
 export function readChoices(saved: PlanStarterChoices | null): ShowerChoices | null {
   if (!saved || saved.kind !== "baby_shower") return null;
   const usual = startingChoices({ expected: 0, minutes: null, scene: null });
+  const known = (picked: unknown, options: Option<string>[]) => options.map((o) => o.value).filter((id) => Array.isArray(picked) && picked.includes(id));
   return {
+    // Plans from before this choice are full ones.
+    effort: pickOption(saved.effort, EFFORT_OPTIONS, usual.effort),
+    must: known(saved.must, MUST_OPTIONS),
+    mustWords: readWords(saved.mustWords),
+    skip: known(saved.skip, SKIP_OPTIONS),
+    skipWords: readWords(saved.skipWords),
     people: typeof saved.people === "number" ? people(saved.people) : usual.people,
     hours: partyHours(saved.hours),
     planner: SHOWER_PLANNERS.find((planner) => planner === saved.planner) ?? usual.planner,
@@ -604,7 +650,12 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
   const making = !restaurant && cooking === "make";
   const ordering = !restaurant && cooking === "order";
   const theme = lookOf(SHOWER_THEMES, choices);
-  const activities = SHOWER_ACTIVITIES.filter((a) => choices.activities.includes(a.id) && (!a.withGifts || gifts === "open"));
+  const activities = activitiesFor(choices).filter((a) => choices.activities.includes(a.id));
+  // The easy version: one order for the food, one for everything else, and a few helpers.
+  const easy = choices.effort === "easy";
+  const oneOrder = easy && ordering;
+  const must = new Set(choices.must);
+  const skip = new Set(choices.skip);
   // The parents are hosting, alone or with others.
   const parents = planner === "parents" || planner === "both";
   const honor = planner === "parents" ? "you" : "the guest of honor";
@@ -627,6 +678,15 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
     bring("food.potluck.main", POTLUCK_MAIN[menu], 6);
     bring("food.potluck.side", "Salad, vegetables or fruit to share", 8);
     if (menu !== "dessert") bring("food.potluck.sweet", "Dessert to share", 12);
+  } else if (oneOrder) {
+    // One row to order from, with the amounts in its note.
+    const dishes = DISHES[menu].map((dish) => ({ ...dish, count: dish.quantity(n) ?? 1 }));
+    food.push(
+      supply("food.trays", FOOD, `Food to order: ${labelOf(MENU_OPTIONS, menu).toLowerCase()}`, {
+        estimate: dollars(dishes.reduce((sum, dish) => sum + dish.count * dish.each * ORDERED, 0)),
+        note: `For ${n}: ${dishes.map((dish) => `${dish.count} ${dish.label.charAt(0).toLowerCase()}${dish.label.slice(1)}`).join(", ")}. Or what the store has like it.`,
+      }),
+    );
   } else if (!restaurant) {
     for (const dish of DISHES[menu]) {
       const quantity = dish.quantity(n);
@@ -651,6 +711,8 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
       note: "Ask for the price for each person with tax and tip.",
     });
   }
+  const drinks = restaurant ? [] : ["food.drinks"];
+  if (must.has("drink")) drinks.push(supply("food.special", FOOD, "Something special to drink, with no alcohol", { estimate: dollars(n * 1.5), note: `Like berry lemonade in nice glasses. ${planner === "parents" ? "Pick your favorite." : "Ask what they'd like."}` }));
 
   // ── Plates, tables and chairs ──
   const tableware: string[] = [];
@@ -658,13 +720,16 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
   const tables = Math.ceil(n / 8) + 2;
   if (!restaurant) {
     const extra = Math.ceil(n * 1.1);
-    tableware.push(
+    if (easy) {
+      tableware.push(supply("ware.all", TABLEWARE, "Party pack of plates, cups, forks and napkins", { estimate: dollars(extra * 1.15), note: `For ${extra}, with two plates each.` }));
+    } else tableware.push(
       supply("ware.plates", TABLEWARE, "Plates, for food and for cake", { quantity: extra * 2, estimate: dollars(extra * 2 * 0.25) }),
       supply("ware.cups", TABLEWARE, "Cups", { quantity: n * 2, estimate: dollars(n * 2 * 0.15) }),
       supply("ware.forks", TABLEWARE, "Forks and spoons", { quantity: extra * 2, estimate: dollars(extra * 2 * 0.08) }),
       supply("ware.napkins", TABLEWARE, "Napkins", { quantity: n * 3, estimate: dollars(n * 3 * 0.06) }),
     );
-    supply("ware.serving", TABLEWARE, "Platters and serving spoons", { source: "borrow" });
+    // Food that's ordered comes on trays.
+    if (!oneOrder) supply("ware.serving", TABLEWARE, "Platters and serving spoons", { source: "borrow" });
     const from: Partial<ReadySupply> =
       place === "outdoors"
         ? { source: "rent" }
@@ -685,14 +750,16 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
       supply("seat.coolers", SEATING, "Coolers", { quantity: Math.max(1, Math.ceil(n / 15)), source: "borrow" });
     }
   }
-  supply("seat.honor", SEATING, "Comfortable chair with a back", { quantity: 1, source: "have", note: `For ${honor}.` });
+  if (!easy) supply("seat.honor", SEATING, "Comfortable chair with a back", { quantity: 1, source: "have", note: `For ${honor}.` });
 
   // ── Decorations ──
-  const decor = [
+  const decor: string[] = [];
+  if (!skip.has("balloons")) decor.push(
     supply("decor.balloons", DECOR, `Balloons: ${theme.shades.charAt(0).toLowerCase()}${theme.shades.slice(1)}`, { quantity: 40, estimate: 18 }),
-    supply("decor.table", DECOR, theme.table.label, { estimate: theme.table.estimate }),
-    supply("decor.wall", DECOR, theme.wall.label, { estimate: theme.wall.estimate }),
-  ];
+  );
+  if (!easy) decor.push(supply("decor.table", DECOR, theme.table.label, { estimate: theme.table.estimate }));
+  // One thing says the theme, so it stays when the balloons go.
+  if (!easy || skip.has("balloons")) decor.push(supply("decor.wall", DECOR, theme.wall.label, { estimate: theme.wall.estimate }));
   if (!restaurant) decor.push(supply("decor.covers", DECOR, "Table covers", { quantity: tables, estimate: tables * 3 }));
 
   // ── Activities ──
@@ -717,15 +784,16 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
   if (prizes > 0) activityKeys.push(supply("activity.prizes", ACTIVITIES, "Small prizes", { quantity: prizes, estimate: prizes * 8, note: "Candles, chocolate or a plant. Add one for a tie." }));
   if (choices.favors) activityKeys.push(supply("activity.favors", ACTIVITIES, "Favors to take home", { quantity: n, estimate: n * 2, note: "Cookies, tea or seed packets." }));
 
+  if (must.has("kids")) activityKeys.push(supply("activity.kids", ACTIVITIES, "Crayons, paper and a few toys", { estimate: 12, note: "For the kids who come." }));
+
   // ── For the day ──
-  const box = [
-    supply("day.kit", DAY_BOX, "Tape, scissors, string and a marker", { source: "have" }),
-    supply("day.labels", DAY_BOX, "Food labels for allergies", { estimate: 4 }),
-  ];
-  if (!restaurant) box.push(supply("day.bags", DAY_BOX, "Trash and recycling bags", { estimate: 6 }));
-  box.push(supply("day.cake", DAY_BOX, "Cake knife and lighter", { source: "have" }));
+  const box: string[] = [];
+  if (!easy) box.push(supply("day.kit", DAY_BOX, "Tape, scissors, string and a marker", { source: "have" }));
+  box.push(supply("day.labels", DAY_BOX, "Food labels for allergies", { estimate: 4 }));
+  if (!restaurant && !easy) box.push(supply("day.bags", DAY_BOX, "Trash and recycling bags", { estimate: 6 }));
+  if (!easy) box.push(supply("day.cake", DAY_BOX, "Cake knife and lighter", { source: "have" }));
   if (gifts === "open") box.push(supply("day.gift-log", DAY_BOX, "Notebook and pen for the gift list", { source: "have", note: "Write down who gave what as gifts are opened." }));
-  if (!restaurant) box.push(supply("day.speaker", DAY_BOX, "Speaker and phone charger", { source: "have" }));
+  if (!restaurant && !easy) box.push(supply("day.speaker", DAY_BOX, "Speaker and phone charger", { source: "have" }));
   if (place === "outdoors") box.push(supply("day.outside", DAY_BOX, "Sunscreen, bug spray and table clips", { estimate: 15 }));
 
   // ── To-dos, earliest first ──
@@ -740,7 +808,7 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
   else if (place === "outdoors") todo("place.outdoors", 52, "Choose the spot", { priority: "high", note: "Look for shade, power and a bathroom close by. Many parks need a permit for a group." });
   else todo("place.home", 52, "Decide whose home", { priority: "high", note: "Think about steps, parking, the bathroom and room to sit." });
   todo("guests", 49, "Make the guest list", { note: parents ? undefined : "Check it with the parents' families, so nobody is left out." });
-  todo("budget", 49, "Agree on a budget and who pays for what", { note: "The Costs part adds it up and splits it." });
+  if (!easy) todo("budget", 49, "Agree on a budget and who pays for what", { note: "The Costs part adds it up and splits it." });
   if (gifts === "none") todo("no-gifts", 37, "Say \"No gifts\" on the invitation");
   else if (planner === "surprise") {
     // Linking a registry emails its owners, who'd find out.
@@ -753,38 +821,51 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
     todo("rain", 10, "Decide what you'll do if it rains", { note: "A canopy, a garage or a home close by." });
   }
   if (potluck) todo("potluck", 28, "Ask guests to bring a dish", { supplies: food, note: choices.dishSignup ? "The dishes are on the sign-up sheet. See who has taken what." : "Open a dish under Supplies and choose \"Ask guests to bring it\"." });
-  if (ordering) todo("catering", 21, "Order the food", { supplies: food, note: "Ask when they need the final count." });
-  if (restaurant) todo("menu", 21, "Choose the menu", { note: "Ask them to leave out the foods in the pregnancy note." });
-  todo("decor", 21, "Order the decorations", { supplies: decor });
-  if (place === "home") todo("borrow", 14, "Borrow tables and chairs", { supplies: seating });
-  todo("cake", 14, "Order the cake", { supplies: ["food.cake"] });
-  todo("replies", 14, "Remind guests who haven't replied");
-  if (activityKeys.length > 0) todo("activities", 12, choices.favors ? "Get things for the activities and favors" : "Get things for the activities", { supplies: activityKeys });
-  todo("helpers", 10, "Ask two people to help on the day", { note: gifts === "open" ? "One writes down who gave what. One takes photos." : "One looks after the food. One takes photos." });
+  if (oneOrder) todo("catering", 21, "Order the food, the cake and the drinks", { supplies: [...food, "food.cake", ...drinks], note: "One store can often do all of it. Ask if they deliver, and when they need the final count." });
+  else if (ordering) todo("catering", 21, "Order the food", { supplies: food, note: "Ask when they need the final count." });
+  if (restaurant) todo("menu", 21, "Choose the menu", { supplies: drinks, note: "Ask them to leave out the foods in the pregnancy note." });
+  if (must.has("toast")) todo("toast", 21, "Ask someone to give a toast", { note: "Two minutes is plenty. It goes with the cake." });
+  if (easy) todo("shop", 14, "Order everything else at once", { supplies: [...tableware, ...decor, ...activityKeys, ...box], note: "One online order can cover most of it." });
+  else todo("decor", 21, "Order the decorations", { supplies: decor });
+  if (place === "home" && !easy) todo("borrow", 14, "Borrow tables and chairs", { supplies: seating });
+  if (!oneOrder) todo("cake", 14, "Order the cake", { supplies: ["food.cake"] });
+  if (!easy) todo("replies", 14, "Remind guests who haven't replied");
+  if (activityKeys.length > 0 && !easy) todo("activities", 12, choices.favors ? "Get things for the activities and favors" : "Get things for the activities", { supplies: activityKeys });
+  if (easy) todo("helpers", 14, "Ask two people to help on the day", { priority: "high", supplies: place === "home" ? seating : [], note: `${place === "home" ? "One brings extra chairs and a folding table. " : ""}Give one the food and one the setup, so you can sit down.` });
+  else todo("helpers", 10, "Ask two people to help on the day", { note: gifts === "open" ? "One writes down who gave what. One takes photos." : "One looks after the food. One takes photos." });
   todo("count", 7, "Check the final count", { priority: "high", note: "Then update the amounts and tell anyone you ordered from." });
-  if (place === "hall" || restaurant || ordering) todo("confirm", 6, "Confirm the bookings", { note: "The time, the count and who to call on the day." });
-  if (!restaurant) todo("dry", 6, "Buy plates, cups and napkins", { supplies: tableware });
-  todo("playlist", 4, "Make a playlist", { priority: "low" });
-  todo("box", 3, "Pack a box for the day", { supplies: box });
-  if (!restaurant) todo("groceries", 2, making ? "Buy the groceries and drinks" : "Buy the drinks", { supplies: making ? [...food, "food.drinks", "food.ice"] : ["food.drinks", "food.ice"] });
+  if (!easy && (place === "hall" || restaurant || ordering)) todo("confirm", 6, "Confirm the bookings", { note: "The time, the count and who to call on the day." });
+  if (!restaurant && !easy) todo("dry", 6, "Buy plates, cups and napkins", { supplies: tableware });
+  if (must.has("video")) todo("video", 3, "Try the video call", { note: "Add its link to the event. Test it with whoever is joining, and pick who holds the phone." });
+  if (must.has("kids")) todo("kids", 3, "Pick a corner for the kids");
+  if (!easy) todo("playlist", 4, "Make a playlist", { priority: "low" });
+  if (!easy) todo("box", 3, "Pack a box for the day", { supplies: box });
+  if (!restaurant && !oneOrder) todo("groceries", 2, making ? "Buy the groceries and drinks" : "Buy the drinks", { supplies: making ? [...food, ...drinks, "food.ice"] : [...drinks, "food.ice"] });
   if (making) todo("cook", 1, "Make what you can ahead", { note: menu === "bites" ? "Bake the quiches and cut the vegetables. Make the sandwiches on the day." : menu === "brunch" ? "Put the egg bakes together and bake them on the day. Cut the fruit." : menu === "meal" ? "Cook the chicken and put the pasta together. Dress the salad on the day." : "Bake everything. Put the cheese out on the day." });
-  if (place === "home") todo("tidy", 1, "Tidy up and clear a spot for coats and gifts");
-  if (!restaurant && place !== "hall") todo("setup", 1, "Set up tables and decorations", { note: place === "outdoors" ? "Or early on the day, if it can't stay out." : undefined });
-  if (gifts === "open" && planner !== "parents") todo("gift-log", -1, "Give the parents the list of who gave what");
+  if (must.has("quiet")) todo("quiet", 1, "Set aside a quiet spot to rest", { note: "A chair with a back, water, and away from the music." });
+  if (place === "home" && !easy) todo("tidy", 1, "Tidy up and clear a spot for coats and gifts");
+  // With no trip for groceries, the ice is all that's left to pick up.
+  if (oneOrder) todo("setup", 1, "Pick up ice and set up what you can", { supplies: ["food.ice"] });
+  else if (!restaurant && place !== "hall") todo("setup", 1, "Set up tables and decorations", { note: place === "outdoors" ? "Or early on the day, if it can't stay out." : undefined });
+  if (gifts === "open" && planner !== "parents" && !easy) todo("gift-log", -1, "Give the parents the list of who gave what");
   if (place === "outdoors") todo("return", -1, "Take back what you rented and borrowed", { supplies: seating });
-  else if (place === "home") todo("return", -2, "Take back what you borrowed", { supplies: seating });
+  else if (place === "home" && !easy) todo("return", -2, "Take back what you borrowed", { supplies: seating });
   if (parents) todo("thanks", -14, gifts === "none" ? "Thank everyone who came" : "Send the thank-yous");
   if (planner === "both") todo("thanks-helpers", -3, "Thank everyone who helped");
   else if (!parents) todo("thanks", -3, "Thank everyone who helped");
+  if (skip.has("posting")) todo("posting", 36, "Ask guests not to post photos", { note: "Add a line to the invitation before you send it." });
+  // What a host typed is a to-do of its own, so it isn't forgotten.
+  for (const words of choices.mustWords) todo(`want.${wordsKey(words)}`, 21, words, { priority: "high", note: "It has to be there." });
 
   // ── The day ──
   const schedule: ReadyTime[] = [];
   // An activity's supplies come with the activity, so they aren't named again here.
   const at = (key: string, fromStart: number, label: string, uses: string[] = [], playing: ReadyActivity[] = []) =>
     schedule.push({ key: `time.${key}`, fromStart, label, supplies: uses, activities: playing.map((a) => activityKey(a.id)), until: null });
-  at("setup", restaurant ? -30 : place === "hall" ? -90 : -150, restaurant ? "Put out the decorations" : "Set up the room, the food table and the gift table", decor);
-  if (!restaurant) at("cake-pickup", place === "hall" ? -75 : -120, "Pick up the cake", ["food.cake"]);
-  if (ordering) at("food-pickup", -60, "Food arrives, or someone picks it up", food);
+  at("setup", restaurant ? -30 : place === "hall" || easy ? -90 : -150, restaurant ? "Put out the decorations" : "Set up the room, the food table and the gift table", decor);
+  if (!restaurant && !oneOrder) at("cake-pickup", place === "hall" ? -75 : -120, "Pick up the cake", ["food.cake"]);
+  if (oneOrder) at("food-pickup", -60, "Food and cake arrive, or someone picks them up", [...food, "food.cake"]);
+  else if (ordering) at("food-pickup", -60, "Food arrives, or someone picks it up", food);
   if (making && menu !== "dessert") at("heat", -60, "Heat and plate the food", food);
   if (!restaurant) at("food-out", -20, "Put out the food and ice the drinks", ["food.drinks", "food.ice"]);
   at("breathe", -10, "Sit down for ten minutes");
@@ -796,7 +877,8 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
   const cakeTime = menu === "dessert" ? 30 : 10;
   // One to two minutes a gift, and some guests give one together.
   const giftTime = gifts === "open" ? giftMinutes(n) : 0;
-  const busy = arrival + EATING[menu] + timed.reduce((sum, a) => sum + a.minutes, 0) + cakeTime + giftTime + 10;
+  const photoTime = must.has("group-photo") ? 5 : 0;
+  const busy = arrival + EATING[menu] + timed.reduce((sum, a) => sum + a.minutes, 0) + photoTime + cakeTime + giftTime + 10;
   // A party of four hours or more runs like one of three, and ends with time to talk.
   const spare = Math.max(Math.min(end, 180) - busy, 0);
   // Time left over goes to arriving and eating first, then to talking.
@@ -815,6 +897,9 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
     schedule.push(activityTime(activity, now));
     now += activity.minutes;
   }
+  // Before the cake, while everyone is still there.
+  if (photoTime > 0) at("group-photo", now, "Group photo");
+  now += photoTime;
   at("cake", now, menu === "dessert" ? "Dessert, cake and a toast" : "Cake and a toast", menu === "dessert" ? ["food.cake", ...food] : ["food.cake"]);
   now += cakeTime;
   if (gifts === "open") {
@@ -828,7 +913,12 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
   at("cleanup", goodbye + 10, restaurant ? "Pack up the gifts and decorations" : "Clean up");
 
   // ── Notes ──
+  const chosen = (options: Option<string>[], picked: Set<string>, words: string[]) => [...options.filter((o) => picked.has(o.value)).map((o) => o.label), ...words];
+  const wanted = chosen(MUST_OPTIONS, must, choices.mustWords);
+  const skipped = chosen(SKIP_OPTIONS, skip, choices.skipWords);
   const notes: ReadyNote[] = [
+    ...(wanted.length > 0 ? [{ key: "note.must", title: "What has to be there", body: wanted.join("\n") }] : []),
+    ...(skipped.length > 0 ? [{ key: "note.skip", title: "What to skip", body: skipped.join("\n") }] : []),
     {
       key: "note.food-safety",
       title: "Food to skip in pregnancy",
@@ -867,7 +957,42 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
 
 // ── For the Planning tab ─────────────────────────────────────
 
-const activitiesFor = (choices: ShowerChoices) => SHOWER_ACTIVITIES.filter((a) => !a.withGifts || choices.gifts === "open");
+function activitiesFor(choices: ShowerChoices): ReadyActivity[] {
+  return SHOWER_ACTIVITIES.filter((a) => (!a.withGifts || choices.gifts === "open") && (a.kind !== "game" || !choices.skip.includes("games")));
+}
+
+const toggled = (list: string[], value: string) => (list.includes(value) ? list.filter((other) => other !== value) : [...list, value]);
+
+/** What changes with how much a host wants to do. What they picked themselves stays. */
+function withEffort(choices: ShowerChoices, effort: ShowerEffort): Partial<ShowerChoices> {
+  const usual = JSON.stringify(choices.activities) === JSON.stringify(usualActivities(choices.hours, choices.effort));
+  const cooking = (much: ShowerEffort): ShowerCooking => (much === "easy" ? "order" : "make");
+  return {
+    effort,
+    ...(usual && { activities: usualActivities(choices.hours, effort) }),
+    ...(choices.cooking === cooking(choices.effort) && { cooking: cooking(effort) }),
+  };
+}
+
+/** What a friend can text the parents, or their partner when it's a surprise. The answers go on the setup screen. */
+function questionsFor({ planner }: ShowerChoices): ReadyQuestions | null {
+  if (planner === "parents") return null;
+  const secret = planner === "surprise";
+  const [you, your] = secret ? ["they", "their"] : ["you", "your"];
+  return {
+    who: secret ? "their partner" : "the parents",
+    title: "Baby shower questions",
+    text: [
+      secret ? "I'm planning a surprise baby shower and want to get it right. Can you help with a few questions?" : "I'm helping plan your baby shower and want it to feel like yours. A few questions:",
+      `1. What has to be there? A food, a person, a tradition, anything.`,
+      `2. What would ${you} skip? Games, opening gifts in front of everyone, photos online?`,
+      `3. Who should be on the guest list?`,
+      `4. Any foods to avoid?`,
+      `5. Which days work for ${secret ? "them" : you}, at least a month before ${your} due date?`,
+      ...(secret ? ["Please keep it a secret!"] : []),
+    ].join("\n"),
+  };
+}
 
 export const SHOWER: ReadyPlanKind<ShowerChoices> = {
   id: "baby_shower",
@@ -883,12 +1008,24 @@ export const SHOWER: ReadyPlanKind<ShowerChoices> = {
   store: storeChoices,
   plan: (choices) => tuned(showerPlan(choices), choices),
   line: choicesLine,
+  questions: questionsFor,
   players: (choices) => choices.people,
   resize: (choices, count) => {
     const next = peopleToPlanFor(choices, count);
     return next === null ? null : { choices: { ...choices, people: next }, coming: String(count.coming), planned: String(choices.people) };
   },
   fields: (choices) => [
+    {
+      look: "segments",
+      step: "basics",
+      label: "How much do you want to do?",
+      options: EFFORT_OPTIONS.map((option) => {
+        const count = showerPlan({ ...choices, ...withEffort(choices, option.value) }).todos.length;
+        return { ...option, sub: option.value === "easy" ? `About ${count} to-dos. Order the food, and leave out the extras.` : `About ${count} to-dos, with more to make and decorate.` };
+      }),
+      value: choices.effort,
+      set: (value) => withEffort(choices, value as ShowerEffort),
+    },
     { look: "pictures", step: "basics", label: "Where", options: PLACE_OPTIONS, value: choices.place, set: (value) => ({ place: value as ShowerPlace }) },
     { look: "number", step: "basics", label: "About how many people", value: choices.people, min: 2, max: 200, set: (people) => ({ people }) },
     {
@@ -899,11 +1036,32 @@ export const SHOWER: ReadyPlanKind<ShowerChoices> = {
       value: choices.hours,
       // A longer or shorter party gets the usual activities for it, until a host picks their own.
       set: (hours) => {
-        const usual = JSON.stringify(choices.activities) === JSON.stringify(usualActivities(choices.hours));
-        return { hours, ...(usual && { activities: usualActivities(hours) }) };
+        const usual = JSON.stringify(choices.activities) === JSON.stringify(usualActivities(choices.hours, choices.effort));
+        return { hours, ...(usual && { activities: usualActivities(hours, choices.effort) }) };
       },
     },
     hostsField(choices.planner, { value: "parents", label: "The parents", picture: "host-parents" }, (planner) => ({ planner })),
+    {
+      look: "words",
+      step: "wants",
+      label: "What has to be there?",
+      options: MUST_OPTIONS.map((option) => ({ ...option, on: choices.must.includes(option.value) })),
+      set: (value) => ({ must: toggled(choices.must, value) }),
+      words: choices.mustWords,
+      setWords: (words) => ({ mustWords: readWords(words) }),
+      placeholder: "Grandma's lemon cake",
+    },
+    {
+      look: "words",
+      step: "wants",
+      label: "What would you skip?",
+      // Opening gifts is a choice of its own later on, so this one picks it there.
+      options: [...SKIP_OPTIONS.map((option) => ({ ...option, on: choices.skip.includes(option.value) })), { value: OPENING_GIFTS, label: "Opening gifts in front of everyone", on: choices.gifts !== "open" }],
+      set: (value) => (value === OPENING_GIFTS ? { gifts: choices.gifts === "open" ? "later" : "open" } : { skip: toggled(choices.skip, value) }),
+      words: choices.skipWords,
+      setWords: (words) => ({ skipWords: readWords(words) }),
+      placeholder: "Pink and blue",
+    },
     { look: "pictures", step: "food", label: "Food", options: MENU_OPTIONS, value: choices.menu, set: (value) => ({ menu: value as ShowerMenu }) },
     ...(choices.place === "restaurant"
       ? []

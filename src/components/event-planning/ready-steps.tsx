@@ -1,7 +1,8 @@
 "use client";
 
 // The choices on the ready-made plan's setup screen, a step at a time
-// (ready-plan.tsx): the basics, the look, the food, and gifts and games. The
+// (ready-plan.tsx): the basics, what has to be there, the look, the food, and
+// gifts and games. The
 // whole-plan view opens the same ones in a dialog. The kind of event says
 // which choices there are (src/lib/ready-plan.ts), so nothing here names one.
 
@@ -16,10 +17,11 @@ import { USUAL_START, partyTimes } from "@/lib/event-planning";
 import { EVENT_SCENES, eventScene } from "@/lib/event-scenes";
 import type { HeaderOccasion } from "@/lib/list-headers";
 import { MOST_OWN_COLORS, OWN_LOOK, PLAIN_LOOKS, lookOf, sceneLooks } from "@/lib/plan-looks";
-import { FOOD, type ChoiceField, type ChoiceStep, type ReadyActivity, type ReadyChoices, type ReadyPlanKind, type ReadyTheme } from "@/lib/ready-plan";
+import { FOOD, MOST_WORDS, WORDS_LENGTH, type ChoiceField, type ChoiceStep, type ReadyActivity, type ReadyChoices, type ReadyPlanKind, type ReadyQuestions, type ReadyTheme } from "@/lib/ready-plan";
 import { cx } from "@/lib/utils/cx";
 import { LookPicture, PlanPicture } from "./pictures";
 import { ActivityCard, ActivityDialog, Crowd, Fold, KeepList, PartyClock, PictureCheck, PictureTile, tileClass, type PlanLine } from "./ready-parts";
+import { ShareText } from "./share-text";
 import { TEXT_BUTTON, chipClass } from "./shared";
 import { ThemeColors } from "./theme";
 
@@ -85,6 +87,7 @@ function Field({ field, set, startTime, minutes }: { field: ChoiceField<ReadyCho
       </Labeled>
     );
   }
+  if (field.look === "words") return <WordsField field={field} set={set} />;
   const check = field.check && <Checkbox size="md" label={field.check.label} hint={field.check.hint} isSelected={field.check.on} onChange={(on) => set(field.check!.set(on))} />;
   if (field.look === "many") {
     return (
@@ -99,6 +102,8 @@ function Field({ field, set, startTime, minutes }: { field: ChoiceField<ReadyCho
     );
   }
   const pick = (value: string) => set(field.set(value));
+  // A picture has its own words under it.
+  const sub = field.look === "pictures" ? undefined : field.options.find((option) => option.value === field.value)?.sub;
   return (
     <Labeled label={field.label}>
       {field.look === "pictures" ? (
@@ -126,7 +131,55 @@ function Field({ field, set, startTime, minutes }: { field: ChoiceField<ReadyCho
       ) : (
         <SegmentedControl label={field.label} hideLabel options={field.options} value={field.value} onChange={pick} className="max-w-md" />
       )}
+      {sub && <p className="text-sm text-tertiary">{sub}</p>}
       {check}
+    </Labeled>
+  );
+}
+
+/** Common answers to tick, and a field for words of the host's own. Enter, Add or leaving the field adds them. */
+function WordsField({ field, set }: { field: Extract<ChoiceField<ReadyChoices>, { look: "words" }> } & Pick<StepProps, "set">) {
+  const [typed, setTyped] = useState("");
+  const add = () => {
+    if (typed.trim()) set(field.setWords([...field.words, typed]));
+    setTyped("");
+  };
+  return (
+    <Labeled label={field.label}>
+      <div className="flex flex-wrap gap-2">
+        {field.options.map((option) => (
+          <button key={option.value} type="button" aria-pressed={option.on} onClick={() => set(field.set(option.value))} className={cx(chipClass(option.on), "min-h-11 px-4 text-left text-md")}>
+            {option.label}
+          </button>
+        ))}
+        {field.words.map((words) => (
+          <span key={words} className={cx(chipClass(true), "inline-flex min-h-11 min-w-0 cursor-auto items-center gap-1 pr-1 pl-4 text-md")}>
+            <span className="min-w-0 break-words">{words}</span>
+            <button
+              type="button"
+              aria-label={`Remove ${words}`}
+              onClick={() => set(field.setWords(field.words.filter((other) => other !== words)))}
+              className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full outline-focus-ring hover:bg-primary focus-visible:outline-2"
+            >
+              <X aria-hidden="true" className="size-4" />
+            </button>
+          </span>
+        ))}
+      </div>
+      {field.words.length < MOST_WORDS && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            add();
+          }}
+          className="flex max-w-md items-center gap-2"
+        >
+          <Input aria-label={`Something else for "${field.label}"`} placeholder={field.placeholder} maxLength={WORDS_LENGTH} value={typed} onChange={setTyped} onBlur={add} className="flex-1" />
+          <Button type="submit" variant="outline">
+            Add
+          </Button>
+        </form>
+      )}
     </Labeled>
   );
 }
@@ -147,8 +200,8 @@ function Fields({ step, className, ...props }: StepProps & { step: ChoiceStep; c
 
 // ── The basics ───────────────────────────────────────────────
 
-/** Pictures take the whole row. So do more than three lengths, or their times break onto two lines. */
-const isWide = (field: ChoiceField<ReadyChoices>) => field.look === "pictures" || field.look === "many" || (field.look === "hours" && field.options.length > 3);
+/** Pictures take the whole row. So do more than three lengths, or their times break onto two lines, and a choice that says what it means underneath. */
+const isWide = (field: ChoiceField<ReadyChoices>) => field.look === "pictures" || (field.look === "segments" && field.options.some((option) => option.sub)) || field.look === "many" || (field.look === "hours" && field.options.length > 3);
 
 export function BasicsStep(props: StepProps) {
   const fields = props.kind.fields(props.choices).filter((field) => field.step === "basics");
@@ -159,6 +212,31 @@ export function BasicsStep(props: StepProps) {
           <Field field={field} {...props} />
         </div>
       ))}
+    </div>
+  );
+}
+
+// ── What has to be there ─────────────────────────────────────
+
+export function WantsStep(props: StepProps) {
+  const questions = props.kind.questions?.(props.choices);
+  return (
+    <div className="flex flex-col gap-8">
+      <Fields step="wants" {...props} className="lg:grid lg:grid-cols-2 lg:gap-x-10" />
+      {questions && <AskThem questions={questions} />}
+    </div>
+  );
+}
+
+/** For a host who's planning it for someone else: the questions as text, to send them. */
+function AskThem({ questions }: { questions: ReadyQuestions }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl border border-secondary px-4 py-3">
+      <p>
+        <span className="block font-semibold text-primary">Not sure? Ask {questions.who}.</span>
+        <span className="text-sm text-secondary">A few questions to text them. Add their answers here.</span>
+      </p>
+      <ShareText title={questions.title} text={() => questions.text} copyLabel="Copy the questions" shareLabel="Send the questions" failed="Couldn't copy the questions." />
     </div>
   );
 }

@@ -58,11 +58,31 @@ const opens = (name: string): Story["play"] => async ({ canvasElement }) => {
   await userEvent.click(await within(canvasElement).findByRole("button", { name }));
 };
 
+// What has to be there and what to skip, with one of each picked and one typed.
+export const ShowerMustHaves: Story = {
+  args: shower,
+  play: async (context) => {
+    await opens("Must-haves")!(context);
+    const step = within(context.canvasElement);
+    await userEvent.click(await step.findByRole("button", { name: "A group photo" }));
+    await userEvent.click(step.getByRole("button", { name: "Games" }));
+    await userEvent.type(step.getByRole("textbox", { name: /What has to be there/ }), "Dad's playlist{Enter}");
+    (document.activeElement as HTMLElement | null)?.blur();
+  },
+};
 // Any of the invitation's pictures can be the look.
 export const ShowerLook: Story = { args: shower, play: opens("The look") };
 // What to do with gifts, and the games, each with a picture and what it is.
 export const ShowerGiftsAndGames: Story = { args: shower, play: opens("Gifts and games") };
 // The day as a timeline, where longer things are taller but not to scale.
 export const ShowerDay: Story = { args: shower, play: opens("The day") };
+// The short version of the plan, with fewer to-dos and less to get.
+export const ShowerKeptEasy: Story = {
+  args: shower,
+  play: async (context) => {
+    await userEvent.click(await within(context.canvasElement).findByRole("radio", { name: "Keep it easy" }));
+    await opens("See the whole plan")!(context);
+  },
+};
 // Everything at once, as cards that open their choices.
 export const ShowerWholePlan: Story = { args: shower, play: opens("See the whole plan") };

@@ -19,17 +19,18 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { cx } from "@/lib/utils/cx";
 import { USUAL_START, formatDollars, formatPlanDate, likelyTotal, partyTimes, timingLabel } from "@/lib/event-planning";
 import { lookOf } from "@/lib/plan-looks";
-import { FOOD, dayParts, withRow, type ReadyChoices, type ReadyPlan } from "@/lib/ready-plan";
+import { FOOD, dayParts, pickedWords, withRow, type ReadyChoices, type ReadyPlan } from "@/lib/ready-plan";
 import { roughly } from "./costs";
 import { LookPicture, PlanPicture } from "./pictures";
 import { DayStrip, DayTimeline } from "./ready-day";
 import { Fold, KeepList, tileClass, useLast, type PlanLine } from "./ready-parts";
-import { BasicsStep, FoodStep, GamesStep, LookStep } from "./ready-steps";
+import { BasicsStep, FoodStep, GamesStep, LookStep, WantsStep } from "./ready-steps";
 import { TEXT_BUTTON, usePlan, type ReadyPlanContext } from "./shared";
 import { ThemeColors } from "./theme";
 
 const STEPS = [
   { id: "basics", label: "The basics", title: "The basics" },
+  { id: "wants", label: "Must-haves", title: "Make it yours" },
   { id: "look", label: "The look", title: "Pick a look" },
   { id: "food", label: "Food", title: "What will you serve?" },
   { id: "gifts", label: "Gifts and games", title: "What will you do?" },
@@ -39,7 +40,7 @@ type StepId = (typeof STEPS)[number]["id"];
 
 /** What a card on the whole plan opens, besides a step. */
 type PanelId = Exclude<StepId, "day"> | "todos" | "supplies" | "notes";
-const PANEL_TITLES: Record<PanelId, string> = { basics: "The basics", look: "The look", food: "Food", gifts: "Gifts and games", todos: "To-dos", supplies: "Things to get", notes: "Good to know" };
+const PANEL_TITLES: Record<PanelId, string> = { basics: "The basics", wants: "Must-haves", look: "The look", food: "Food", gifts: "Gifts and games", todos: "To-dos", supplies: "Things to get", notes: "Good to know" };
 
 const WHEN: { label: string; from: number; to: number }[] = [
   { label: "Six weeks or more before", from: 38, to: Infinity },
@@ -117,13 +118,17 @@ export function ReadyPlanSetup({ ready, draft, setDraft }: { ready: ReadyPlanCon
 
   const props = { kind, choices, set, startTime, minutes };
   const open = useLast(panel);
+  const wants = wantsLines(kind, choices);
   const picked = kind.activitiesFor(choices).filter((a) => choices.activities.includes(a.id));
-  const at = STEPS.findIndex((s) => s.id === step);
+  // A kind with nothing to ask there has no such step.
+  const flow = STEPS.filter((s) => s.id !== "wants" || kind.fields(choices).some((field) => field.step === "wants"));
+  const at = flow.findIndex((s) => s.id === step);
   // The first step also says what this is. Later on, a host knows.
   const welcome = !whole && at === 0 && !changing;
-  const last = at === STEPS.length - 1;
+  const last = at === flow.length - 1;
   const steps: Record<Exclude<StepId, "day">, ReactNode> = {
     basics: <BasicsStep {...props} />,
+    wants: <WantsStep {...props} />,
     look: <LookStep {...props} sceneInUse={sceneInUse} onInvite={onInvite} setOnInvite={applyScene ? setOnInvite : null} />,
     food: <FoodStep {...props} rows={supplyLines(FOOD)} onKeep={onKeep} />,
     gifts: <GamesStep {...props} />,
@@ -181,7 +186,7 @@ export function ReadyPlanSetup({ ready, draft, setDraft }: { ready: ReadyPlanCon
   return (
     <section ref={top} aria-label="Ready-made plan" className="flex scroll-mt-20 flex-col gap-6">
       <nav aria-label="Steps" className="flex items-center gap-1">
-        {STEPS.map((s, i) => {
+        {flow.map((s, i) => {
           const on = !whole && s.id === step;
           const done = !whole && i < at;
           return (
@@ -192,30 +197,30 @@ export function ReadyPlanSetup({ ready, draft, setDraft }: { ready: ReadyPlanCon
               aria-current={on ? "step" : undefined}
               onClick={() => openStep(s.id)}
               className={cx(
-                "flex min-h-11 cursor-pointer items-center gap-2 rounded-full text-sm font-medium whitespace-nowrap outline-focus-ring focus-visible:outline-2 max-md:flex-1 md:pr-3 md:pl-1.5 md:hover:bg-secondary",
+                "flex min-h-11 cursor-pointer items-center gap-2 rounded-full text-sm font-medium whitespace-nowrap outline-focus-ring focus-visible:outline-2 max-lg:flex-1 lg:pr-3 lg:pl-1.5 lg:hover:bg-secondary",
                 on ? "font-semibold text-primary" : "text-tertiary",
               )}
             >
               <span
                 className={cx(
-                  "flex items-center justify-center rounded-full text-xs font-semibold max-md:h-1.5 max-md:w-full max-md:text-[0px] md:size-6.5 md:border",
-                  on ? "border-brand bg-brand-solid text-primary_on-brand" : done ? "border-transparent max-md:bg-brand-solid md:bg-tertiary" : "border-primary max-md:bg-tertiary",
+                  "flex items-center justify-center rounded-full text-xs font-semibold max-lg:h-1.5 max-lg:w-full max-lg:text-[0px] lg:size-6.5 lg:border",
+                  on ? "border-brand bg-brand-solid text-primary_on-brand" : done ? "border-transparent max-lg:bg-brand-solid lg:bg-tertiary" : "border-primary max-lg:bg-tertiary",
                 )}
               >
-                {done ? <Check aria-hidden="true" className="size-3.5 max-md:hidden" strokeWidth={3} /> : i + 1}
+                {done ? <Check aria-hidden="true" className="size-3.5 max-lg:hidden" strokeWidth={3} /> : i + 1}
               </span>
-              <span className="max-md:hidden">{s.label}</span>
+              <span className="max-lg:hidden">{s.label}</span>
             </button>
           );
         })}
-        <button type="button" onClick={() => (whole ? openStep(step) : (change(() => ({ whole: true })), toTop()))} className={cx(TEXT_BUTTON, "ml-auto min-h-11 pl-2 max-md:pl-3")}>
+        <button type="button" onClick={() => (whole ? openStep(step) : (change(() => ({ whole: true })), toTop()))} className={cx(TEXT_BUTTON, "ml-auto min-h-11 shrink-0 pl-2 whitespace-nowrap max-lg:pl-3")}>
           {whole ? "Go step by step" : "See the whole plan"}
         </button>
       </nav>
 
       {!welcome && (
         <div>
-          <h2 className="font-display text-2xl font-semibold text-primary sm:text-3xl">{whole ? (changing ? "Change the plan" : "The whole plan") : STEPS[at].title}</h2>
+          <h2 className="font-display text-2xl font-semibold text-primary sm:text-3xl">{whole ? (changing ? "Change the plan" : "The whole plan") : flow[at].title}</h2>
           {whole && <p className="text-secondary">{changing ? "What you've edited, finished or given to someone stays." : "Tap a card to change it."}</p>}
         </div>
       )}
@@ -238,7 +243,10 @@ export function ReadyPlanSetup({ ready, draft, setDraft }: { ready: ReadyPlanCon
             <ThemeColors colors={look.colors} size="size-5" />
           </PlanCard>
           <div className="flex flex-col gap-4 lg:col-span-4">
-            <PlanCard label="The basics" value={kind.line(choices)} onClick={() => setPanel("basics")} />
+            <div className="grid gap-4 sm:auto-cols-fr sm:grid-flow-col">
+              <PlanCard label="The basics" value={kind.line(choices)} onClick={() => setPanel("basics")} />
+              {wants.length > 0 && <PlanCard label="Must-haves" value={wants[0] || "Nothing yet"} sub={wants[1] ? `Skip: ${wants[1]}` : undefined} onClick={() => setPanel("wants")} />}
+            </div>
             <PlanCard className="flex-1" label="The day" value={startTime ? partyTimes(startTime, dayEnd(made) / 60) : "Set a time on the event"} onClick={() => openStep("day")}>
               <DayStrip kind={kind} choices={choices} plan={made} className="h-10 w-full" />
               <span className="line-clamp-2 text-sm text-secondary">
@@ -295,14 +303,14 @@ export function ReadyPlanSetup({ ready, draft, setDraft }: { ready: ReadyPlanCon
           ) : (
             <>
               {!whole && at > 0 && (
-                <Button variant="ghost" onClick={() => openStep(STEPS[at - 1].id)}>
+                <Button variant="ghost" onClick={() => openStep(flow[at - 1].id)}>
                   Back
                 </Button>
               )}
               <Button variant={whole || last ? "default" : "outline"} onClick={use}>
                 Use this plan
               </Button>
-              {!whole && !last && <Button onClick={() => openStep(STEPS[at + 1].id)}>Next</Button>}
+              {!whole && !last && <Button onClick={() => openStep(flow[at + 1].id)}>Next</Button>}
             </>
           )}
         </div>
@@ -375,6 +383,11 @@ function PlanCard({ picture, label, value, sub, onClick, className, children }: 
 /** The picked choice of a step that has pictures, or undefined, such as the food at a venue. */
 function pickedPicture(kind: ReadyPlanContext["kind"], choices: ReadyChoices, step: "food" | "gifts") {
   for (const field of kind.fields(choices)) if (field.step === step && field.look === "pictures") return field.options.find((option) => option.value === field.value);
+}
+
+/** What a host said has to be there, and what to skip: the two "words" choices, or nothing for a kind without them. */
+function wantsLines(kind: ReadyPlanContext["kind"], choices: ReadyChoices): string[] {
+  return kind.fields(choices).flatMap((field) => (field.look === "words" ? [pickedWords(field).join(", ")] : []));
 }
 
 /** The card for a choice that's made from pictures, with the picked one. */

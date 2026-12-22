@@ -56,6 +56,13 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-22",
+    size: "big",
+    title: "A baby shower plan that asks less of you",
+    body: "Pick \"Keep it easy\" and the plan has about half the to-dos, with the food ordered. Say what has to be there and what to skip, and the plan follows. Planning it for someone else? Send them the questions.",
+    icon: "event",
+  },
+  {
     date: "2026-12-21",
     size: "small",
     title: "Every event now has a Planning tab. Don't need it? Turn it off in Settings",
