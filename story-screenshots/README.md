@@ -35,7 +35,7 @@ The run takes every story when:
 
 - the branch changes something a story can use without importing it: `public/`, a file under `src/` that isn't `.ts` or `.tsx` (CSS and fonts), `.storybook/`, this folder, `package.json` or another of the settings files listed under "How it works",
 - the branch changes a file `.storybook/preview.ts` imports, such as `src/app/fonts.ts`, or a file in `externals` in `chromatic.config.json`,
-- the trace fails, or
+- the trace fails, or lists something that can't be matched to a story file, or
 - the run isn't for a pull request: the daily run, or one started by hand (`gh workflow run story-screenshots.yml --ref <branch>`).
 
 The last job checks that every picked story was opened. If one wasn't, the check fails and lists it as "never compared". A story that was left out is never read as deleted: a baseline is offered for removal only when Storybook no longer has its story, or when the story was opened and opts out.

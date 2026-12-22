@@ -40,9 +40,31 @@ export function traceStories(files) {
   console.log(output);
   // It prints this for a file .storybook/preview.ts imports, such as globals.css.
   if (output.includes("TurboSnap disabled")) return { every: "a file every story uses changed" };
-  const found = output.match(/Traced \d+ changed files? to (\d+) potentially affected story file/);
-  // One per line: "— src/components/x.stories.tsx + 3 modules"
-  const stories = [...output.matchAll(/^— (.+?\.stories\.tsx?)(?: \+ \d+ modules?)?$/gm)].map((match) => match[1]);
-  if (trace.status !== 0 || Number(found?.[1]) !== stories.length) return { every: "the trace failed" };
-  return { stories };
+  const stories = trace.status === 0 && storiesInTrace(output, readBundles());
+  return stories ? { stories } : { every: "the trace failed" };
+}
+
+// The files in each bundle of the built Storybook, in the order `trace` reads
+// them. Webpack bundles a story file with the files only it imports.
+const readBundles = () =>
+  JSON.parse(readFileSync("storybook-static/preview-stats.json", "utf8"))
+    .modules.filter((module) => module.modules?.length)
+    .map((module) => module.modules.map((file) => file.name.replace(/^\.\//, "")));
+
+// The story files in what `trace --mode compact` printed, or null when a line
+// can't be matched to one. Missing a story is worse than taking them all.
+//
+// It prints one line per story file: "— src/components/x.stories.tsx", or for a
+// bundle, its first file: "— src/components/x.stories.tsx + 3 modules". The
+// first file isn't always the story file. Since Storybook 10.6 the Flow canvas
+// is "— node_modules/storybook/dist/_browser-chunks/chunk-….js + 5 modules". So
+// each line is looked up in `bundles`, and one with no story file gives null.
+export function storiesInTrace(output, bundles) {
+  const count = output.match(/Traced \d+ changed files? to (\d+) potentially affected story file/)?.[1];
+  const lines = [...output.matchAll(/^— (.+?)(?: \+ \d+ modules?)?$/gm)].map((match) => match[1]);
+  if (Number(count) !== lines.length) return null;
+  const found = lines.map((file) =>
+    [file, ...bundles.filter((bundle) => bundle[0] === file).flat()].filter((name) => /\.stories\.tsx?$/.test(name)),
+  );
+  return found.every((stories) => stories.length) ? [...new Set(found.flat())] : null;
 }
