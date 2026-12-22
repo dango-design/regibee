@@ -851,13 +851,13 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             &ldquo;added an item&rdquo;, &ldquo;gave a gift&rdquo;, &ldquo;opened a page&rdquo; or &ldquo;used
             Regibee while signed in&rdquo;, with your account&apos;s ID if you&apos;re signed in, the kind of device
             and browser, your rough location (country,
-            region and city), which website or app it came from, and which store a product came from. When you add an item, it gets how
-            you added it, such as from a link or one of our baby checklist&apos;s suggestions, and which entry on
-            our checklist it was for, such as &ldquo;stroller&rdquo;. When you make an
-            account, it also gets what kind of page or email led you to sign up, such as an invitation or a
-            registry, but not which one. These counts never include your name, your email,
-            messages, what a registry holds, the words of a comment, the private part of a registry&apos;s or
-            invitation&apos;s link, or anything about your gift ideas. Guests&apos; gifts and RSVPs are counted
+            region and city), which website or app it came from, and which store a product came from. When you add an
+            item, it gets how you added it, such as from a link or one of our baby checklist&apos;s suggestions, and
+            which entry on our checklist it was for, such as &ldquo;stroller&rdquo;. When you make an account, it also
+            gets what kind of page or email led you to sign up, such as an invitation or a registry, but not which one.
+            Apart from the checklist entry, these counts never include your name, your email, messages, what a registry
+            holds, the words of a comment, the private part of a registry&apos;s or invitation&apos;s link, or anything
+            about your gift ideas. Guests&apos; gifts and RSVPs are counted
             without any ID that ties them to each other or to a person. On the website, PostHog also gets where
             people click and scroll on each page and whether the offer of an account was seen, tapped or closed, and
             records some visits: the page as it looked, how it changed,
