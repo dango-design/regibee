@@ -16,17 +16,20 @@ import { EVENT_SCENES, eventScene } from "./event-scenes.ts";
 import { occasionFor } from "./occasions.ts";
 import { PLAIN_LOOKS, SCENES_WITH_WORDS, lookOf, sceneLooks } from "./plan-looks.ts";
 import { hostingFrom, readyPlanSetup } from "./ready-plans.ts";
-import { TODO_TABS, activitiesOn, activityPlan, dayParts, isDoneAlready, withLength, withMove, withPartAfter, withReadyPlan, withRow } from "./ready-plan.ts";
+import { MOST_WORDS, TODO_TABS, activitiesOn, activityPlan, dayParts, isDoneAlready, readWords, withLength, withMove, withPartAfter, withReadyPlan, withRow, wordsKey } from "./ready-plan.ts";
 import { defaultQuestions } from "./rsvp-questions.ts";
 import {
   COOKING_OPTIONS,
+  EFFORT_OPTIONS,
   GIFTS_OPTIONS,
   MENU_OPTIONS,
+  MUST_OPTIONS,
   PLACE_OPTIONS,
-  SHOWER_PLANNERS,
-  SHOWER_ACTIVITIES,
   SHOWER,
+  SHOWER_ACTIVITIES,
+  SHOWER_PLANNERS,
   SHOWER_THEMES,
+  SKIP_OPTIONS,
   peopleToPlanFor,
   readChoices,
   showerPlan,
@@ -61,6 +64,14 @@ function* everyChoice(): Generator<ShowerChoices> {
           for (const { value: gifts } of GIFTS_OPTIONS)
             for (const [people, activities] of [[2, []], [20, usual.activities], [200, SHOWER_ACTIVITIES.map((a) => a.id)]] as const)
               yield { ...usual, planner, place, menu, cooking, gifts, people, activities: [...activities], favors: people === 200 };
+  // The easy version, alone and with every answer to "What has to be there?" and "What would you skip?".
+  const answers = { must: MUST_OPTIONS.map((o) => o.value), mustWords: ["Grandma's lemon cake", "祝福"], skip: SKIP_OPTIONS.map((o) => o.value), skipWords: ["Pink and blue"] };
+  for (const { value: effort } of EFFORT_OPTIONS)
+    for (const planner of SHOWER_PLANNERS)
+      for (const { value: place } of PLACE_OPTIONS)
+        for (const { value: menu } of MENU_OPTIONS)
+          for (const { value: cooking } of COOKING_OPTIONS)
+            for (const said of effort === "easy" ? [{}, answers] : [answers]) yield { ...usual, effort, planner, place, menu, cooking, activities: usualActivities(3, effort), ...said };
 }
 
 test("every mix of choices makes a plan that saves as it is", () => {
@@ -112,6 +123,102 @@ test("a new shower's RSVP asks about allergies, so its to-do is done from the st
   const event = { event_type: "baby_shower", title: "Shower", event_date: null, start_time: null, end_time: null, location_name: null, gift_note: null, rsvp_questions: questions };
   assert.deepEqual(questions.map((q) => [q.label, q.required]), [["Dietary needs", false]]);
   assert.ok(isDoneAlready("todo.diet", readyPlanSetup(event, [], [], [])!.facts));
+});
+
+/** `choices` after a host picks `value` in the choice called `label`. */
+function pick(choices: ShowerChoices, label: string, value: string): ShowerChoices {
+  const field = SHOWER.fields(choices).find((f) => f.label === label);
+  assert.ok(field && field.look !== "number" && field.look !== "hours", label);
+  return { ...choices, ...field.set(value) };
+}
+const HOW_MUCH = "How much do you want to do?";
+
+test("keeping it easy halves the to-dos and what there is to get, and still covers everything", () => {
+  const easy = pick(usual, HOW_MUCH, "easy");
+  assert.deepEqual([easy.effort, easy.cooking, easy.activities], ["easy", "order", ["wishes", "stats"]]);
+  const [full, less] = [showerPlan(usual), showerPlan(easy)];
+  assert.ok(less.todos.length <= full.todos.length * 0.6, `${less.todos.length} of ${full.todos.length} to-dos`);
+  assert.ok(less.supplies.length <= full.supplies.length * 0.5, `${less.supplies.length} of ${full.supplies.length} supplies`);
+  // Everything to buy or borrow is on someone's to-do, wherever the party is and however it's fed.
+  for (const choices of everyChoice()) {
+    if (choices.effort !== "easy") continue;
+    const { supplies, todos } = showerPlan(choices);
+    const covered = new Set(todos.flatMap((t) => t.supplies));
+    const left = supplies.filter((s) => s.source === "buy" && !covered.has(s.key)).map((s) => s.key);
+    assert.deepEqual(left.filter((key) => !["food.restaurant"].includes(key)), [], JSON.stringify(choices));
+  }
+  // The amounts to order are still there.
+  assert.match(byKey(less.supplies, "food.trays").note ?? "", /40 mini quiches/);
+  // Changing back brings the full plan back.
+  assert.deepEqual(pick(easy, HOW_MUCH, "full"), usual);
+});
+
+test("how much to do leaves alone what a host picked", () => {
+  const picked = { ...usual, cooking: "potluck" as const, activities: ["songs"] };
+  assert.deepEqual(pick(picked, HOW_MUCH, "easy"), { ...picked, effort: "easy" });
+  // A shorter easy party keeps the easy activities.
+  const easy = pick(usual, HOW_MUCH, "easy");
+  const hours = SHOWER.fields(easy).find((f) => f.label === "How long");
+  assert.ok(hours?.look === "hours");
+  assert.deepEqual(hours.set(2), { hours: 2, activities: ["wishes", "stats"] });
+  // A plan from before this choice is a full one.
+  const { effort: _effort, must: _must, mustWords: _mustWords, skip: _skip, skipWords: _skipWords, ...before } = storeChoices(usual);
+  assert.deepEqual(readChoices(before), usual);
+});
+
+test("making it easy later keeps what a host edited or finished", () => {
+  const plan = use(emptyPlan(), usual);
+  const edited = {
+    ...plan,
+    todos: plan.todos.map((t) => (t.key === "todo.playlist" ? { ...t, status: "done" as const } : t)),
+    supplies: plan.supplies.map((s) => (s.key === "food.quiches" ? { ...s, who: "Jess" } : s)),
+  };
+  const easy = use(edited, pick(usual, HOW_MUCH, "easy"));
+  assert.ok(has(easy.todos, "todo.playlist") && has(easy.supplies, "food.quiches"));
+  assert.ok(!has(easy.todos, "todo.budget") && !has(easy.supplies, "food.sandwiches"));
+});
+
+test("what has to be there is on the plan, and what to skip is off it", () => {
+  let choices = pick(usual, "What has to be there?", "group-photo");
+  choices = pick(choices, "What would you skip?", "games");
+  choices = pick(choices, "What would you skip?", "balloons");
+  choices = { ...choices, mustWords: ["Grandma's lemon cake"], skipWords: ["Pink and blue"] };
+  const plan = showerPlan(choices);
+  assert.ok(has(plan.schedule, "time.group-photo"));
+  assert.deepEqual([byKey(plan.todos, "todo.want.grandma-s-lemon-cake").label, byKey(plan.todos, "todo.want.grandma-s-lemon-cake").priority], ["Grandma's lemon cake", "high"]);
+  assert.equal(byKey(plan.notes, "note.must").body, "A group photo\nGrandma's lemon cake");
+  assert.equal(byKey(plan.notes, "note.skip").body, "Games\nBalloons\nPink and blue");
+  assert.ok(!has(plan.supplies, "decor.balloons") && !plan.activities.some((a) => a.key === "activity.clothespins"));
+  // Games aren't offered either, until it's taken off.
+  assert.ok(SHOWER.activitiesFor(choices).every((a) => a.kind === "easy"));
+  assert.ok(SHOWER.activitiesFor(pick(choices, "What would you skip?", "games")).some((a) => a.kind === "game"));
+  // Not opening gifts in front of everyone is the Gifts choice.
+  assert.equal(pick(usual, "What would you skip?", "opening-gifts").gifts, "later");
+  assert.equal(pick({ ...usual, gifts: "none" }, "What would you skip?", "opening-gifts").gifts, "open");
+});
+
+test("typed answers are tidied, and each keeps its own row", () => {
+  assert.deepEqual(readWords([" Lemon cake ", "lemon cake!", "", 4, "x".repeat(80)]), ["Lemon cake", "x".repeat(60)]);
+  assert.equal(readWords(Array.from({ length: 20 }, (_, i) => `Thing ${i}`)).length, MOST_WORDS);
+  // Words with no letters a key takes still get one, and it stays the same.
+  assert.match(wordsKey("祝福"), /^w\d+$/);
+  assert.notEqual(wordsKey("祝福"), wordsKey("音乐"));
+  // Taking one away leaves the other's to-do as it is.
+  const both = use(emptyPlan(), { ...usual, mustWords: ["Lemon cake", "Aunt Jo's song"] });
+  const one = use(both, { ...usual, mustWords: ["Aunt Jo's song"] });
+  assert.deepEqual(byKey(one.todos, "todo.want.aunt-jo-s-song"), byKey(both.todos, "todo.want.aunt-jo-s-song"));
+  assert.ok(!has(one.todos, "todo.want.lemon-cake"));
+});
+
+test("a friend can send the parents the questions, and a surprise asks someone else", () => {
+  const ask = (planner: ShowerChoices["planner"]) => SHOWER.questions!({ ...usual, planner });
+  assert.equal(ask("parents"), null);
+  assert.equal(ask("others")?.who, "the parents");
+  assert.match(ask("others")!.text, /What has to be there\?[^]*What would you skip\?/);
+  assert.equal(ask("surprise")?.who, "their partner");
+  assert.match(ask("surprise")!.text, /What would they skip\?[^]*keep it a secret/);
+  // It's sent as a text by hand, so it has no link to the plan.
+  for (const planner of SHOWER_PLANNERS) assert.doesNotMatch(ask(planner)?.text ?? "", /http|regibee/i);
 });
 
 test("the plan reads back the same once it's saved", () => {

@@ -456,12 +456,48 @@ test("parents planning their own shower start as its hosts, and keep their picks
   await expect(setup).toHaveCount(0);
   await openPart(page, "Summary");
   // Back on the step they left, with what they picked.
-  await expect(setup.locator('[aria-current="step"]')).toHaveAccessibleName("The look");
+  await expect(setup.locator('[aria-current="step"]')).toHaveAccessibleName("Must-haves");
   await setup.getByRole("button", { name: "Use this plan" }).click();
   await saved(page);
   await expect(page.getByText(/· Park or yard ·/)).toBeVisible();
   // They know what they'd like, so nobody has to ask them.
   expect((await planRows(event.id)).map((row) => row.data.key)).not.toContain("todo.wishes");
+});
+
+test("a host who wants it easy gets a shorter plan, and can go back to the full one", async ({ page }) => {
+  const host = await createAccount("Hal Host");
+  const { event } = await createShower(host.id);
+  expect((await db.from("event_plans").insert({ event_id: event.id })).error).toBeNull();
+  await signIn(page, host);
+  await page.goto(`/dashboard/events/${event.id}?tab=planning`);
+  const setup = page.getByRole("region", { name: "Ready-made plan" });
+  const easy = setup.getByRole("radio", { name: "Keep it easy" });
+  await waitForReact(easy);
+  await expect(setup.getByRole("radio", { name: "The full plan" })).toBeChecked();
+  await easy.click();
+  await expect(setup.getByText(/^About \d+ to-dos\. Order the food/)).toBeVisible();
+  await setup.getByRole("button", { name: "Use this plan" }).click();
+  await saved(page);
+  const kept = async () => {
+    const rows = await planRows(event.id);
+    return { todos: rows.filter((row) => row.kind === "todo").length, keys: rows.map((row) => row.data.key) };
+  };
+  const short = await kept();
+  expect(short.todos).toBeLessThan(16);
+  expect(short.keys).toContain("food.trays");
+  expect(short.keys).not.toContain("food.quiches");
+
+  const change = page.getByRole("button", { name: "Change the plan" });
+  await change.click();
+  // The card, not the step of the same name above it.
+  await setup.getByRole("button", { name: /^The basics .*people/ }).click();
+  await page.getByRole("dialog").getByRole("radio", { name: "The full plan" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+  await setup.getByRole("button", { name: "Update the plan" }).click();
+  await expect.poll(async () => (await kept()).todos).toBeGreaterThan(20);
+  const full = await kept();
+  expect(full.keys).toContain("food.quiches");
+  expect(full.keys).not.toContain("food.trays");
 });
 
 test("a host can go through the plan a step at a time and make it theirs", async ({ page }) => {
@@ -479,6 +515,16 @@ test("a host can go through the plan a step at a time and make it theirs", async
   await setup.getByRole("checkbox", { name: "The parents" }).click();
   await expect(setup.getByRole("checkbox", { name: "Friends or family" })).toBeChecked();
   await expect(setup.getByRole("checkbox", { name: "It's a surprise" })).toHaveCount(0);
+
+  // What has to be there, picked or typed, and what to skip.
+  await next.click();
+  await setup.getByRole("button", { name: "A group photo" }).click();
+  await setup.getByRole("textbox", { name: /What has to be there/ }).fill("Grandma's lemon cake");
+  await setup.getByRole("textbox", { name: /What has to be there/ }).press("Enter");
+  await setup.getByRole("button", { name: "Balloons" }).click();
+  // Leaving the field keeps what was typed.
+  await setup.getByRole("textbox", { name: /What would you skip/ }).fill("Pink and blue");
+  await expect(setup.getByText("Ask the parents")).toHaveCount(1);
 
   // Any invitation picture can be the look, not only the ones for babies.
   await next.click();
@@ -508,7 +554,8 @@ test("a host can go through the plan a step at a time and make it theirs", async
   await cake.click();
   for (let i = 0; i < 3; i++) await day.getByRole("button", { name: "5 minutes more" }).click();
   await expect(cake).toContainText("25 min");
-  await day.getByRole("button", { name: "Earlier" }).click();
+  // Past the group photo, then past the songs.
+  for (let i = 0; i < 2; i++) await day.getByRole("button", { name: "Earlier" }).click();
   await setup.getByRole("button", { name: "Use this plan" }).click();
   await saved(page);
 
@@ -516,6 +563,10 @@ test("a host can go through the plan a step at a time and make it theirs", async
   const named = (key: string) => rows.find((row) => row.data.key === key)?.data;
   expect(named("food.quiches")).toBeUndefined();
   expect(named("time.gifts")).toBeUndefined();
+  expect(named("todo.want.grandma-s-lemon-cake")).toMatchObject({ label: "Grandma's lemon cake", priority: "high" });
+  expect(named("time.group-photo")).toBeTruthy();
+  expect(named("decor.balloons")).toBeUndefined();
+  expect(named("note.skip")).toMatchObject({ body: "Balloons\nPink and blue" });
   expect(named("activity.songs.2")).toBeTruthy();
   expect(named("decor.wall")).toMatchObject({ label: "Paper suns and cactuses to hang" });
   expect(named("todo.thanks-helpers")).toBeTruthy();

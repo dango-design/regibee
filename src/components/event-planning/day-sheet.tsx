@@ -5,12 +5,10 @@
 // src/lib/event-planning-sheet.ts. Guests never see the plan, so there's no
 // link to it: a host hands it out.
 
-import { useEffect, useMemo, useState } from "react";
-import { Check, Copy, Printer, Share2 } from "lucide-react";
-import { toast } from "sonner";
+import { useMemo } from "react";
+import { Check, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ReadOnly } from "@/components/read-only";
-import { useCopiedNotice } from "@/components/share-item-button";
 import { LIST_DOT, daySheet, daySheetText, type DaySheet } from "@/lib/event-planning-sheet";
 import { USUAL_START, formatClock } from "@/lib/event-planning";
 import { mapTimes } from "@/lib/event-planning-map";
@@ -18,6 +16,7 @@ import { cx } from "@/lib/utils/cx";
 import { chip } from "./controls";
 import { MAP_IN_PRINT, VenueBoard } from "./map-board";
 import { EmptyList } from "./rows";
+import { ShareText } from "./share-text";
 import { SectionTop, TEXT_BUTTON, usePlan } from "./shared";
 
 /**
@@ -56,7 +55,7 @@ export function PlanDaySheet() {
       >
         {!empty && (
           <ReadOnly on={!canShare} className="flex flex-wrap gap-2">
-            <SendSheet sheet={sheet} />
+            <ShareText title={sheet.title} text={() => daySheetText(sheet)} copyLabel="Copy as text" shareLabel="Share" failed="Couldn't copy the sheet." />
             <Button onClick={() => window.print()}>
               <span className="inline-flex items-center gap-1.5">
                 <Printer aria-hidden="true" className="size-4" />
@@ -109,47 +108,6 @@ export function PlanDaySheet() {
 }
 
 /** Opens the phone's share menu, or copies the text on a computer, as sharing an item does. */
-function SendSheet({ sheet }: { sheet: DaySheet }) {
-  const [copied, showCopied] = useCopiedNotice();
-  // The server can't tell, so the button starts as a computer's.
-  const [shares, setShares] = useState(false);
-  useEffect(() => setShares(window.matchMedia("(pointer: coarse)").matches && typeof navigator.share === "function"), []);
-
-  const send = async () => {
-    const text = daySheetText(sheet);
-    if (shares) {
-      try {
-        await navigator.share({ title: sheet.title, text });
-        return;
-      } catch (err) {
-        // Closing the menu throws AbortError. Anything else falls back to copying.
-        if (err instanceof DOMException && err.name === "AbortError") return;
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(text);
-      showCopied();
-    } catch {
-      toast.error("Couldn't copy the sheet.");
-    }
-  };
-  const Icon = copied ? Check : shares ? Share2 : Copy;
-  return (
-    <>
-      <Button variant="outline" onClick={send}>
-        <span className="inline-flex items-center gap-1.5">
-          <Icon aria-hidden="true" className="size-4" />
-          {copied ? "Copied" : shares ? "Share" : "Copy as text"}
-        </span>
-      </Button>
-      {/* Outside the button: a status inside one takes its name away. */}
-      <span role="status" className="sr-only">
-        {copied ? "Copied" : ""}
-      </span>
-    </>
-  );
-}
-
 const HEADING = "mb-[0.4em] text-[1.1em] font-semibold text-primary";
 
 /** The page itself. Its sizes are in em, so a full one prints smaller all over and still fits. */

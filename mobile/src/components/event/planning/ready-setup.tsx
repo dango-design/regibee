@@ -1,7 +1,7 @@
 // The ready-made plan on the app's Planning tab: a baby shower's or a
 // birthday's, with every choice already made, so a host can use it from the
-// first step. It goes a step at a time: the basics, the look, food, gifts and
-// games, and the day. "Use this plan" is on every step, and "See the whole
+// first step. It goes a step at a time: the basics, what has to be there, the
+// look, food, gifts and games, and the day. "Use this plan" is on every step, and "See the whole
 // plan" shows all of it as cards. Nothing is saved until a host uses it.
 // "Change the plan" on the Summary opens it again as the cards, and what the
 // hosts changed or finished since then stays (@shared/ready-plan).
@@ -19,12 +19,12 @@
 // open in a sheet. The bar with "Use this plan" ends the step, since the
 // event's screen scrolls the whole tab.
 
-import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { formatDollars, formatPlanDate, likelyTotal, partyTimes, timingLabel, USUAL_START } from "@shared/event-planning";
 import { lookOf } from "@shared/plan-looks";
-import { FOOD, dayParts, withRow, type ReadyChoices, type ReadyPlan } from "@shared/ready-plan";
+import { FOOD, dayParts, pickedWords, withRow, type ReadyChoices, type ReadyPlan } from "@shared/ready-plan";
 
 import { Icon } from "@/components/icon";
 import { Sheet } from "@/components/sheet";
@@ -36,10 +36,11 @@ import { roughly } from "./costs";
 import { usePlan, type ReadyPlanContext } from "./plan-context";
 import { DayStrip, DayTimeline } from "./ready-day";
 import { ColorDots, Fold, KeepList, LookPicture, PlanPicture, tileStyle, useLast, type PlanLine } from "./ready-parts";
-import { BasicsStep, FoodStep, GamesStep, LookStep, TwoUp } from "./ready-steps";
+import { BasicsStep, FoodStep, GamesStep, LookStep, TwoUp, WantsStep } from "./ready-steps";
 
 const STEPS = [
   { id: "basics", label: "The basics", title: "The basics" },
+  { id: "wants", label: "Must-haves", title: "Make it yours" },
   { id: "look", label: "The look", title: "Pick a look" },
   { id: "food", label: "Food", title: "What will you serve?" },
   { id: "gifts", label: "Gifts and games", title: "What will you do?" },
@@ -105,6 +106,8 @@ export function ReadySetup({
   const setOnInvite = (on: boolean) => change(() => ({ onInvite: on }));
   const [panel, setPanel] = useState<PanelId | null>(null);
   const set = (change: Partial<ReadyChoices>) => setChoices((now) => ({ ...now, ...change }));
+  // Words a host has typed on a step and not added yet.
+  const typingRef = useRef<(() => Partial<ReadyChoices>) | null>(null);
   const onKeep = (key: string, on: boolean) => setChoices((now) => withRow(now, key, on));
 
   const made = useMemo(() => kind.plan(choices), [kind, choices]);
@@ -122,18 +125,20 @@ export function ReadySetup({
       .map((supply) => ({ key: supply.key, label: supply.label, extra: supply.quantity !== null && supply.quantity > 1 ? `× ${supply.quantity}` : undefined, note: supply.note }));
 
   const openStep = (next: StepId) => {
-    change(() => ({ step: next, whole: false }));
+    const typed = typingRef.current?.();
+    change((now) => ({ choices: { ...now.choices, ...typed }, step: next, whole: false }));
     setPanel(null);
     onStep?.();
   };
   const showWhole = () => {
-    change(() => ({ whole: true }));
+    const typed = typingRef.current?.();
+    change((now) => ({ choices: { ...now.choices, ...typed }, whole: true }));
     onStep?.();
   };
   const use = () => {
     haptic("success");
     if (onInvite && applyScene && look.scene && look.scene !== sceneInUse) void applyScene(look.scene);
-    ready.use(choices);
+    ready.use({ ...choices, ...typingRef.current?.() });
     setDraft(null);
     go("summary");
   };
@@ -142,16 +147,20 @@ export function ReadySetup({
     go("summary");
   };
 
-  const props = { kind, choices, set, startTime, minutes };
+  const props = { kind, choices, set, startTime, minutes, typingRef };
   const open = useLast(panel);
+  const wants = wantsLines(kind, choices);
   const picked = kind.activitiesFor(choices).filter((a) => choices.activities.includes(a.id));
-  const at = STEPS.findIndex((s) => s.id === step);
+  // A kind with nothing to ask there has no such step.
+  const flow = STEPS.filter((s) => s.id !== "wants" || kind.fields(choices).some((field) => field.step === "wants"));
+  const at = flow.findIndex((s) => s.id === step);
   const first = !whole && at === 0;
-  const last = at === STEPS.length - 1;
+  const last = at === flow.length - 1;
   const end = dayEnd(made);
 
   const steps: Record<Exclude<StepId, "day">, ReactNode> = {
     basics: <BasicsStep {...props} />,
+    wants: <WantsStep {...props} />,
     look: <LookStep {...props} sceneInUse={sceneInUse} onInvite={onInvite} setOnInvite={applyScene ? setOnInvite : null} />,
     food: <FoodStep {...props} rows={supplyLines(FOOD)} onKeep={onKeep} />,
     gifts: <GamesStep {...props} />,
@@ -212,7 +221,7 @@ export function ReadySetup({
     <View style={{ gap: spacing.xl }} accessibilityLabel="Ready-made plan">
       <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
         <View accessibilityLabel="Steps" style={{ flex: 1, flexDirection: "row", gap: 4 }}>
-          {STEPS.map((s, i) => {
+          {flow.map((s, i) => {
             const on = !whole && s.id === step;
             const done = !whole && i < at;
             return (
@@ -260,11 +269,11 @@ export function ReadySetup({
         <View style={{ gap: spacing.xs }}>
           {!whole ? (
             <Text variant="footnote" tone="tertiary">
-              {`Step ${at + 1} of ${STEPS.length}`}
+              {`Step ${at + 1} of ${flow.length}`}
             </Text>
           ) : null}
           <Text variant="title" accessibilityRole="header">
-            {whole ? (changing ? "Change the plan" : "The whole plan") : STEPS[at].title}
+            {whole ? (changing ? "Change the plan" : "The whole plan") : flow[at].title}
           </Text>
           {whole ? (
             <Text variant="subhead" tone="secondary">
@@ -280,6 +289,7 @@ export function ReadySetup({
             <ColorDots colors={look.colors} />
           </PlanCard>
           <PlanCard label="The basics" value={kind.line(choices)} onPress={() => openStep("basics")} />
+          {wants.length > 0 ? <PlanCard label="Must-haves" value={wants[0] || "Nothing yet"} sub={wants[1] ? `Skip: ${wants[1]}` : undefined} onPress={() => openStep("wants")} /> : null}
           <PlanCard label="The day" value={startTime ? partyTimes(startTime, end / 60) : "Set a time on the event"} onPress={() => openStep("day")}>
             <DayStrip kind={kind} choices={choices} plan={made} style={{ height: 16 }} />
             <Text variant="footnote" tone="secondary" numberOfLines={2}>
@@ -341,9 +351,9 @@ export function ReadySetup({
             </>
           ) : (
             <>
-              {!whole && at > 0 ? <Button title="Back" variant="ghost" size="medium" style={{ flex: 0.7 }} onPress={() => openStep(STEPS[at - 1].id)} /> : null}
-              <Button title="Use this plan" variant={whole || last ? "primary" : "secondary"} size="medium" style={{ flex: 1.3 }} onPress={use} />
-              {!whole && !last ? <Button title="Next" size="medium" style={{ flex: 1 }} onPress={() => openStep(STEPS[at + 1].id)} /> : null}
+              {!whole && at > 0 ? <Button title="Back" variant="ghost" size="medium" style={{ flex: 0.8, paddingHorizontal: 0 }} onPress={() => openStep(flow[at - 1].id)} /> : null}
+              <Button title="Use this plan" variant={whole || last ? "primary" : "secondary"} size="medium" style={{ flex: 1.7, paddingHorizontal: 0 }} onPress={use} />
+              {!whole && !last ? <Button title="Next" size="medium" style={{ flex: 1 }} onPress={() => openStep(flow[at + 1].id)} /> : null}
             </>
           )}
         </View>
@@ -443,6 +453,11 @@ function PlanCard({ picture, label, value, sub, onPress, children }: { picture?:
       </View>
     </Pressable>
   );
+}
+
+/** What a host said has to be there, and what to skip: the two "words" choices, or nothing for a kind without them. */
+function wantsLines(kind: ReadyPlanContext["kind"], choices: ReadyChoices): string[] {
+  return kind.fields(choices).flatMap((field) => (field.look === "words" ? [pickedWords(field).join(", ")] : []));
 }
 
 /** The picked choice of a step that has pictures, or undefined, such as the food at a venue. */

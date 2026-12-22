@@ -129,8 +129,8 @@ export interface ReadyChoices {
   order?: string[];
 }
 
-/** Which step of the setup screen a choice is on. */
-export type ChoiceStep = "basics" | "food" | "gifts";
+/** Which step of the setup screen a choice is on. "wants" only shows for a kind that has a choice on it. */
+export type ChoiceStep = "basics" | "wants" | "food" | "gifts";
 
 /** A checkbox under a choice, for an answer that brings up another question. */
 export interface ChoiceCheck<C> {
@@ -171,7 +171,32 @@ export type ChoiceField<C> =
       /** What changes when this one is turned on or off. */
       set: (value: string) => Partial<C>;
       check?: ChoiceCheck<C>;
+    }
+  | {
+      /** A few common answers to tick, and words of the host's own. */
+      look: "words";
+      step: ChoiceStep;
+      label: string;
+      options: (Option<string> & { on: boolean })[];
+      /** What changes when this one is turned on or off. */
+      set: (value: string) => Partial<C>;
+      /** What the host typed. */
+      words: string[];
+      setWords: (words: string[]) => Partial<C>;
+      placeholder: string;
     };
+
+/** A message for a host to send someone, such as the parents, whose answers go on the setup screen. */
+export interface ReadyQuestions {
+  /** Who it's for, as in "Ask the parents". */
+  who: string;
+  /** Its name in a share menu. */
+  title: string;
+  text: string;
+}
+
+/** What's picked in a "words" choice, as a host reads it. */
+export const pickedWords = <C,>(field: Extract<ChoiceField<C>, { look: "words" }>): string[] => [...field.options.filter((option) => option.on).map((option) => option.label), ...field.words];
 
 export interface ReadyTheme {
   id: string;
@@ -263,6 +288,8 @@ export interface ReadyPlanKind<C extends ReadyChoices = ReadyChoices> {
   plan(choices: C): ReadyPlan & { over: number };
   /** "20 people · At a home · Light bites · 3 hours" */
   line(choices: C): string;
+  /** What to ask the person the party is for, when they aren't the one hosting. Null when they are. */
+  questions?(choices: C): ReadyQuestions | null;
   /** How many an activity's amounts are for. */
   players(choices: C): number;
   /** New choices when the count no longer fits the plan, and both counts in words. Null when it's close enough. */
@@ -284,6 +311,28 @@ export const dollars = (amount: number) => Math.max(1, Math.round(amount));
 export const fives = (minutes: number) => Math.round(minutes / 5) * 5;
 /** A count of people a plan can be made for. */
 export const people = (count: number) => Math.min(Math.max(Math.round(count), 2), 200);
+
+/** The most a host can type in one "words" choice, and how long each can be. What's saved is cut to 60 letters. */
+export const MOST_WORDS = 12;
+export const WORDS_LENGTH = 60;
+
+/** What was typed, as part of a row's key: "Grandma's lemon cake" is "grandma-s-lemon-cake". Words with no letters a key takes get a number. */
+export function wordsKey(words: string): string {
+  const letters = words
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/, "");
+  return letters || `w${[...words].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)!) % 1_000_003, 7)}`;
+}
+
+/** Saved or typed words, tidied: no blanks, nothing twice, and not too many. */
+export function readWords(saved: unknown): string[] {
+  const words = (Array.isArray(saved) ? saved : []).flatMap((word) => (typeof word === "string" && word.trim() ? [word.trim().slice(0, WORDS_LENGTH).trim()] : []));
+  return words.filter((word, i) => words.findIndex((other) => wordsKey(other) === wordsKey(word)) === i).slice(0, MOST_WORDS);
+}
 
 /** A saved or worked out length: 2 or 3 hours, or anything from 4 to 12. */
 export function partyHours(hours: unknown): number {
@@ -359,6 +408,8 @@ export const TODO_TABS: Record<string, { tab: EventTab; label: string }> = {
   "todo.registry": { tab: "gifts", label: "Open Gifts" },
   "todo.no-gifts": { tab: "gifts", label: "Open Gifts" },
   "todo.diet": { tab: "settings", label: "Open Settings" },
+  "todo.posting": { tab: "overview", label: "Open Overview" },
+  "todo.video": { tab: "overview", label: "Open Overview" },
   "todo.replies": { tab: "messages", label: "Open Messages" },
   "todo.count": { tab: "guests", label: "Open Guests" },
 };

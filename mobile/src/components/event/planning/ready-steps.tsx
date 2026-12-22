@@ -1,17 +1,18 @@
 // The choices on the ready-made plan's setup screen, a step at a time
-// (ready-setup.tsx): the basics, the look, the food, and gifts and games. The
+// (ready-setup.tsx): the basics, what has to be there, the look, the food, and
+// gifts and games. The
 // whole-plan view opens the same ones in a sheet. The kind of event says which
 // choices there are (@shared/ready-plan), so nothing here names one. The
 // website's are in src/components/event-planning/ready-steps.tsx.
 
-import { Children, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Children, useEffect, useState, type ReactNode, type RefObject } from "react";
+import { Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
 
 import { partyTimes } from "@shared/event-planning";
 import { EVENT_SCENES, eventScene } from "@shared/event-scenes";
 import type { HeaderOccasion } from "@shared/list-headers";
 import { MOST_OWN_COLORS, OWN_LOOK, PLAIN_LOOKS, lookOf, sceneLooks } from "@shared/plan-looks";
-import { FOOD, type ChoiceCheck, type ChoiceField, type ChoiceStep, type ReadyActivity, type ReadyChoices, type ReadyPlanKind, type ReadyTheme } from "@shared/ready-plan";
+import { FOOD, MOST_WORDS, WORDS_LENGTH, type ChoiceCheck, type ChoiceField, type ChoiceStep, type ReadyActivity, type ReadyChoices, type ReadyPlanKind, type ReadyTheme } from "@shared/ready-plan";
 
 import { Icon } from "@/components/icon";
 import { SegmentedControl } from "@/components/segmented-control";
@@ -30,6 +31,8 @@ export interface StepProps {
   startTime: string | null;
   /** How long the invitation says it is, in minutes, or null. */
   minutes: number | null;
+  /** Adds the words a host has typed on the step and not added yet, or null. */
+  typingRef: RefObject<(() => Partial<ReadyChoices>) | null>;
 }
 
 function Labeled({ label, children }: { label: string; children: ReactNode }) {
@@ -97,7 +100,7 @@ export function CheckRow({ label, hint, on, onChange }: { label: string; hint?: 
 
 // ── Any choice ───────────────────────────────────────────────
 
-function Field({ field, set, startTime, minutes }: { field: ChoiceField<ReadyChoices> } & Pick<StepProps, "set" | "startTime" | "minutes">) {
+function Field({ field, set, startTime, minutes, typingRef }: { field: ChoiceField<ReadyChoices> } & Pick<StepProps, "set" | "startTime" | "minutes" | "typingRef">) {
   const theme = useTheme();
   if (field.look === "number") {
     return (
@@ -162,6 +165,7 @@ function Field({ field, set, startTime, minutes }: { field: ChoiceField<ReadyCho
       </Labeled>
     );
   }
+  if (field.look === "words") return <WordsField field={field} set={set} typingRef={typingRef} />;
   const pick = (value: string) => set(field.set(value));
   let control: ReactNode;
   if (field.look === "pictures") {
@@ -203,6 +207,73 @@ function Field({ field, set, startTime, minutes }: { field: ChoiceField<ReadyCho
   );
 }
 
+/**
+ * Common answers to tick, and a field for words of the host's own. Done on the
+ * keyboard, Add or leaving the field adds them. A tap on another button leaves
+ * the keyboard up, so what's typed waits in `typingRef` for "Use this plan", and
+ * is added when another step opens.
+ */
+function WordsField({ field, set, typingRef }: { field: Extract<ChoiceField<ReadyChoices>, { look: "words" }> } & Pick<StepProps, "set" | "typingRef">) {
+  const theme = useTheme();
+  const [typed, setTyped] = useState("");
+  useEffect(() => {
+    if (!typed.trim()) return;
+    const words = () => field.setWords([...field.words, typed]);
+    typingRef.current = words;
+    return () => {
+      if (typingRef.current === words) typingRef.current = null;
+    };
+  }, [typed, field, typingRef]);
+  const add = () => {
+    if (typed.trim()) set(field.setWords([...field.words, typed]));
+    setTyped("");
+  };
+  return (
+    <Labeled label={field.label}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+        {field.options.map((option) => (
+          <Chip key={option.value} label={option.label} selected={option.on} onPress={() => set(field.set(option.value))} />
+        ))}
+        {field.words.map((words) => (
+          <Pressable
+            key={words}
+            accessibilityRole="button"
+            accessibilityLabel={`Remove ${words}`}
+            hitSlop={hitSlopFor(36)}
+            onPress={() => {
+              haptic();
+              set(field.setWords(field.words.filter((other) => other !== words)));
+            }}
+            style={({ pressed }) => [styles.word, { backgroundColor: theme.tintSoft, borderColor: theme.tint, opacity: pressed ? 0.7 : 1 }]}
+          >
+            <Text variant="subhead" tone="tint" style={{ flexShrink: 1, fontWeight: "600" }}>
+              {words}
+            </Text>
+            <Icon name="close" size={12} color={theme.tint} weight="bold" />
+          </Pressable>
+        ))}
+      </View>
+      {field.words.length < MOST_WORDS ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+          <View style={{ flex: 1 }}>
+            <TextField
+              accessibilityLabel={`Something else for "${field.label}"`}
+              placeholder={field.placeholder}
+              maxLength={WORDS_LENGTH}
+              value={typed}
+              onChangeText={setTyped}
+              onSubmitEditing={add}
+              onBlur={add}
+              returnKeyType="done"
+            />
+          </View>
+          <Button title="Add" variant="secondary" size="medium" onPress={add} />
+        </View>
+      ) : null}
+    </Labeled>
+  );
+}
+
 /** A kind's choices for one step. */
 function Fields({ step, ...props }: StepProps & { step: ChoiceStep }) {
   return (
@@ -221,6 +292,37 @@ function Fields({ step, ...props }: StepProps & { step: ChoiceStep }) {
 
 export function BasicsStep(props: StepProps) {
   return <Fields step="basics" {...props} />;
+}
+
+// ── What has to be there ─────────────────────────────────────
+
+export function WantsStep(props: StepProps) {
+  const theme = useTheme();
+  const questions = props.kind.questions?.(props.choices);
+  return (
+    <View style={{ gap: spacing.xl }}>
+      <Fields step="wants" {...props} />
+      {/* For a host who's planning it for someone else: the questions as text, to send them. */}
+      {questions ? (
+        <View style={[styles.lookCard, { borderColor: theme.border }]}>
+          <Text variant="headline">Not sure? Ask {questions.who}.</Text>
+          <Text variant="footnote" tone="secondary">
+            A few questions to text them. Add their answers here.
+          </Text>
+          <Button
+            title="Send the questions"
+            variant="secondary"
+            size="medium"
+            style={{ alignSelf: "flex-start" }}
+            onPress={() => {
+              haptic();
+              void Share.share({ title: questions.title, message: questions.text });
+            }}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
 // ── The look ─────────────────────────────────────────────────
@@ -498,6 +600,7 @@ export function GamesStep(props: StepProps) {
 const styles = StyleSheet.create({
   check: { flexDirection: "row", alignItems: "flex-start", gap: spacing.md, minHeight: 44, paddingVertical: spacing.sm },
   hours: { alignItems: "center", justifyContent: "center", gap: 2, paddingVertical: spacing.md, paddingHorizontal: spacing.xs, minHeight: 64 },
+  word: { flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 36, maxWidth: "100%", borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 6 },
   lookCard: { borderWidth: 1, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.sm },
   swatch: { width: 52, height: 52, borderRadius: radius.md, borderWidth: 1 },
   addColor: { borderStyle: "dashed", alignItems: "center", justifyContent: "center" },
