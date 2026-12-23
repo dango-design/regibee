@@ -1,18 +1,17 @@
 // The choices on the ready-made plan's setup screen, a step at a time
-// (ready-setup.tsx): the basics, what has to be there, the look, the food, and
-// gifts and games. The
-// whole-plan view opens the same ones in a sheet. The kind of event says which
+// (ready-setup.tsx): the basics, what has to be there, the look, the food, gifts
+// and games, and who's helping. A card on the whole plan opens the same ones. The kind of event says which
 // choices there are (@shared/ready-plan), so nothing here names one. The
 // website's are in src/components/event-planning/ready-steps.tsx.
 
-import { Children, useEffect, useState, type ReactNode, type RefObject } from "react";
+import { Children, useEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
 import { Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
 
 import { partyTimes } from "@shared/event-planning";
 import { EVENT_SCENES, eventScene } from "@shared/event-scenes";
 import type { HeaderOccasion } from "@shared/list-headers";
 import { MOST_OWN_COLORS, OWN_LOOK, PLAIN_LOOKS, lookOf, sceneLooks } from "@shared/plan-looks";
-import { FOOD, MOST_WORDS, WORDS_LENGTH, type ChoiceCheck, type ChoiceField, type ChoiceStep, type ReadyActivity, type ReadyChoices, type ReadyPlanKind, type ReadyTheme } from "@shared/ready-plan";
+import { FOOD, MOST_WORDS, WORDS_LENGTH, helperParts, helpersOf, partPicture, withHelper, type ChoiceCheck, type ChoiceField, type ChoiceStep, type ReadyActivity, type ReadyChoices, type ReadyPlanKind, type ReadyTheme } from "@shared/ready-plan";
 
 import { Icon } from "@/components/icon";
 import { SegmentedControl } from "@/components/segmented-control";
@@ -20,7 +19,7 @@ import { Sheet } from "@/components/sheet";
 import { Button, Chip, CHIP_ROW, Field as TextField, GroupHeading, haptic, hitSlopFor, Stepper, Text } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
-import { SheetBody } from "./controls";
+import { PersonPicker, SheetBody } from "./controls";
 import { ActivityCard, ActivitySheet, Box, ColorDots, Fold, KeepList, LookPicture, PictureCheck, PictureTile, PlanPicture, tileStyle, type PlanLine } from "./ready-parts";
 
 export interface StepProps {
@@ -597,7 +596,49 @@ export function GamesStep(props: StepProps) {
   );
 }
 
+// ── Who's helping ────────────────────────────────────────────
+
+/** A card for each part of the plan, to give to one person. Nobody is told: the host sends each their part from the Summary. */
+export function HelpersStep({ kind, choices, set }: StepProps) {
+  const theme = useTheme();
+  // Without the helpers, so a part lists the same to-dos whoever has it.
+  const parts = useMemo(() => helperParts(kind.plan({ ...choices, helpers: [] })), [kind, choices]);
+  const given = helpersOf(choices.helpers);
+  return (
+    <View style={{ gap: spacing.md }}>
+      <Text variant="subhead" tone="secondary">
+        Nobody hears about it until you send them their part, from the Summary.
+      </Text>
+      {parts.map(({ id, label, todos }) => {
+        const who = given.get(id);
+        const picture = partPicture(kind, choices, id);
+        return (
+          <View key={id} style={[styles.part, { borderColor: theme.border, backgroundColor: theme.surface }]}>
+            <View style={{ width: 104 }}>
+              {picture ? <PlanPicture name={picture} style={styles.partPicture} /> : <LookPicture look={lookOf(kind.themes, choices)} style={styles.partPicture} />}
+            </View>
+            <View style={{ flex: 1, minWidth: 0, gap: 4, padding: spacing.md }}>
+              <Text variant="headline">{label}</Text>
+              {todos.length > 0 ? (
+                <Text variant="footnote" tone="tertiary" numberOfLines={2}>
+                  {todos.join(" · ")}
+                </Text>
+              ) : null}
+              <View style={{ flexDirection: "row", marginTop: spacing.xs }}>
+                <PersonPicker action="Choose someone" what={label} value={who ? [who] : []} onChange={([next]) => set(withHelper(choices, id, next ?? null))} />
+              </View>
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  part: { flexDirection: "row", borderWidth: 1, borderRadius: radius.lg, overflow: "hidden" },
+  // As tall as the words beside it.
+  partPicture: { flex: 1, aspectRatio: undefined },
   check: { flexDirection: "row", alignItems: "flex-start", gap: spacing.md, minHeight: 44, paddingVertical: spacing.sm },
   hours: { alignItems: "center", justifyContent: "center", gap: 2, paddingVertical: spacing.md, paddingHorizontal: spacing.xs, minHeight: 64 },
   word: { flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 36, maxWidth: "100%", borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 6 },

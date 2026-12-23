@@ -260,7 +260,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           and each copy goes on its own, so nobody in the family sees another&apos;s address. You and your co-hosts
           can also plan the event on its Planning tab: a theme with pictures you upload and links, the places
           you&apos;re considering, to-dos, supplies, a schedule, a simple map of where things go, rental prices, costs with who paid, and notes. If you use a
-          ready-made plan, we keep what you picked for it, such as how many people, what kind of food and, for a kid&apos;s party, their age group.
+          ready-made plan, we keep what you picked for it, such as how many people, what kind of food, who helps with which part and, for a kid&apos;s party, their age group.
+          When you copy or share what a helper has to do, we keep the date and a short code that shows whether it has changed since, not the text.
           Only the event&apos;s hosts and our support team see the plan. Guests don&apos;t, except for a supply
           or a to-do you put on the sign-up sheet. We only add the costs up and don&apos;t handle the money. We keep a copy of each
           email you send guests, and of the ones Regibee sends them about a new date, time or place and the day
@@ -709,6 +710,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             chip in, with their own link to change it and when it&apos;s bought or called off, and to the person
             who started it when it reaches its goal;
           </li>
+          <li>to hosts who can change an event&apos;s plan, on Mondays before it, with what&apos;s due that week;</li>
           <li>to the person an event is for, when its host asks them to make a gift list;</li>
           <li>
             to owners when someone links their registry to an event, or when a store&apos;s completion discount
@@ -716,8 +718,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           </li>
         </List>
         <P>
-          You can choose how you get gift emails, and turn off follow request emails and birthday emails, on
-          your Account page. You can turn off RSVP emails and the reply-by reminder for each event you host.
+          You can choose how you get gift emails, and turn off follow request emails, birthday emails and weekly
+          planning emails, on your Account page. You can turn off RSVP emails and the reply-by reminder for each event you host.
         </P>
         <P>
           Our email service, Resend, records when one of our emails is opened and which of its links are

@@ -1,12 +1,11 @@
 "use client";
 
 // The choices on the ready-made plan's setup screen, a step at a time
-// (ready-plan.tsx): the basics, what has to be there, the look, the food, and
-// gifts and games. The
-// whole-plan view opens the same ones in a dialog. The kind of event says
+// (ready-plan.tsx): the basics, what has to be there, the look, the food, gifts
+// and games, and who's helping. The whole-plan view opens the same ones in a dialog. The kind of event says
 // which choices there are (src/lib/ready-plan.ts), so nothing here names one.
 
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
@@ -17,8 +16,24 @@ import { USUAL_START, partyTimes } from "@/lib/event-planning";
 import { EVENT_SCENES, eventScene } from "@/lib/event-scenes";
 import type { HeaderOccasion } from "@/lib/list-headers";
 import { MOST_OWN_COLORS, OWN_LOOK, PLAIN_LOOKS, lookOf, sceneLooks } from "@/lib/plan-looks";
-import { FOOD, MOST_WORDS, WORDS_LENGTH, type ChoiceField, type ChoiceStep, type ReadyActivity, type ReadyChoices, type ReadyPlanKind, type ReadyQuestions, type ReadyTheme } from "@/lib/ready-plan";
+import {
+  FOOD,
+  MOST_WORDS,
+  WORDS_LENGTH,
+  helperParts,
+  helpersOf,
+  partPicture,
+  withHelper,
+  type ChoiceField,
+  type ChoiceStep,
+  type ReadyActivity,
+  type ReadyChoices,
+  type ReadyPlanKind,
+  type ReadyQuestions,
+  type ReadyTheme,
+} from "@/lib/ready-plan";
 import { cx } from "@/lib/utils/cx";
+import { PersonChip } from "./controls";
 import { LookPicture, PlanPicture } from "./pictures";
 import { ActivityCard, ActivityDialog, Crowd, Fold, KeepList, PartyClock, PictureCheck, PictureTile, tileClass, type PlanLine } from "./ready-parts";
 import { ShareText } from "./share-text";
@@ -462,6 +477,40 @@ export function GamesStep(props: StepProps) {
         )}
       </Labeled>
       <ActivityDialog activity={how} people={people} added={how !== null && isOn(how)} onToggle={() => how && toggle(how)} onClose={() => setHow(null)} />
+    </div>
+  );
+}
+
+// ── Who's helping ────────────────────────────────────────────
+
+/** A card for each part of the plan, to give to one person. Nobody is told: the host sends each their part from the Summary. */
+export function HelpersStep({ kind, choices, set }: StepProps) {
+  // Without the helpers, so a part lists the same to-dos whoever has it.
+  const parts = useMemo(() => helperParts(kind.plan({ ...choices, helpers: [] })), [kind, choices]);
+  const given = helpersOf(choices.helpers);
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-secondary">Nobody hears about it until you send them their part, from the Summary.</p>
+      <ul className="grid gap-3 lg:grid-cols-2">
+        {parts.map(({ id, label, todos }) => {
+          const who = given.get(id);
+          const picture = partPicture(kind, choices, id);
+          return (
+            <li key={id} aria-label={label} className="flex items-stretch overflow-hidden rounded-2xl border border-primary bg-primary">
+              <span aria-hidden="true" className="w-28 shrink-0 overflow-hidden sm:w-40 [&>*]:size-full [&>*]:object-cover">
+                {picture ? <PlanPicture name={picture} /> : <LookPicture look={lookOf(kind.themes, choices)} />}
+              </span>
+              <div className="flex min-w-0 flex-1 flex-col items-start gap-1 px-4 py-3">
+                <h3 className="text-lg leading-snug font-semibold text-primary">{label}</h3>
+                <p className="line-clamp-2 text-sm text-tertiary">{todos.join(" · ")}</p>
+                <span className="mt-auto max-w-full pt-2">
+                  <PersonChip action="Choose someone" what={label} value={who ? [who] : []} onChange={([next]) => set(withHelper(choices, id, next ?? null))} />
+                </span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

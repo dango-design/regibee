@@ -122,12 +122,15 @@ async function buildAccountPage(
   // setting, until 20261214023336_friends_in_common.sql has run: it's left out.
   // Whether it has a password errors until 20261218214609_account_has_password.sql
   // has run, and then the Password section is left out. Only the service role may ask.
-  const [{ data: giftEmailsRow }, orderRow, commonRow, shippingAddress, passwordRow] = await Promise.all([
+  // So does the weekly planning email's switch, until
+  // 20261223064756_plan_helpers_and_weekly_email.sql has run: it's left out.
+  const [{ data: giftEmailsRow }, orderRow, commonRow, shippingAddress, passwordRow, planEmailsRow] = await Promise.all([
     supabase.from("profiles").select("gift_emails").eq("id", user.id).maybeSingle(),
     supabase.from("profiles").select("profile_list_order").eq("id", user.id).maybeSingle(),
     supabase.from("profiles").select("show_friends_in_common").eq("id", user.id).maybeSingle(),
     getSavedAddress(user.id),
     supabaseAdmin.rpc("account_has_password", { p_user_id: user.id }),
+    supabase.from("profiles").select("plan_emails").eq("id", user.id).maybeSingle(),
   ]);
   const gift = giftRow.error ? null : giftRow.data;
   const profileOrder = orderRow.error ? null : ((orderRow.data?.profile_list_order as string[] | null) ?? null);
@@ -160,6 +163,7 @@ async function buildAccountPage(
     giftProfile: parseGiftProfile(gift?.gift_profile),
     birthdayEmails: gift?.email_birthday_reminders ?? true,
     giftEmails: parseGiftEmails(giftEmailsRow?.gift_emails),
+    planEmails: planEmailsRow.error ? undefined : planEmailsRow.data?.plan_emails !== false,
     shippingAddress,
     email,
     hasPassword: passwordRow.error ? undefined : Boolean(passwordRow.data),

@@ -458,6 +458,7 @@ export const AccountPage: Story = {
         giftProfile={{ birthday: { month: 3, day: 12 }, sizes: { shoes: "8" }, likes: ["Coffee"], audience: { sizes: "friends" } }}
         birthdayEmails
         giftEmails="daily"
+        planEmails
         readOnly
       />
     </SupportSubpage>

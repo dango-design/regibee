@@ -1,5 +1,6 @@
 /**
- * HTML for the emails about co-hosts, linked registries and gift exchanges.
+ * HTML for the emails about co-hosts, linked registries, gift exchanges and
+ * the hosts' weekly to-dos.
  * Pure functions, like src/lib/email-templates.ts: event-email.ts sends them
  * and Storybook previews them. Every value is escaped, because guests and
  * hosts type names, wishlists and addresses. Every template returns its HTML
@@ -8,6 +9,7 @@
 
 import {
   EMAIL_BOX_STYLE,
+  EMAIL_MUTED,
   EMAIL_SMALL_STYLE,
   emailButton,
   emailCopyLink,
@@ -17,6 +19,7 @@ import {
   multiline,
 } from "./email-font.ts";
 import type { CoHostRole } from "./event-host-roles.ts";
+import { planCountdown, type PlanWeek } from "./plan-week.ts";
 
 /** Tells a registry's owners that someone linked it to their event. */
 export function registryLinkedHtml(opts: {
@@ -232,5 +235,41 @@ export function exchangeAssignmentHtml(opts: {
       ${emailButton(opts.pageUrl, "See your Secret Santa page")}
       <p style="${EMAIL_SMALL_STYLE}">This link is just for you. It always shows your person's latest wishlist${opts.mailed ? " and address" : ""}.</p>`,
     footer: `You're getting this because you joined the gift exchange for ${escapeHtml(opts.eventTitle)} on Regibee. Reply to this email to reach ${escapeHtml(opts.hostName)}.`,
+  });
+}
+
+/** Dark enough to read on the white card (6.6:1). */
+const PAST_DUE = "#b42318";
+
+/**
+ * On a Monday before the party, to each host who can change the plan: the
+ * to-dos that are past due or due by Sunday, and whose each one is
+ * (src/lib/plan-week.ts). It has no costs in it.
+ */
+export function planWeekHtml(opts: { eventTitle: string; week: PlanWeek; todosUrl: string; settingsUrl: string }): string {
+  const { count, groups, more, daysToGo } = opts.week;
+  const first = groups[0].todos.slice(0, 3).map((todo) => todo.label);
+  const row = (todo: PlanWeek["groups"][number]["todos"][number]) => `
+        <tr>
+          <td style="padding:8px 12px 8px 0;border-top:1px solid #e9eaeb;vertical-align:top;">${escapeHtml(todo.label)}</td>
+          <td style="padding:8px 0;border-top:1px solid #e9eaeb;vertical-align:top;text-align:right;white-space:nowrap;font-size:13px;line-height:23px;color:${todo.late ? PAST_DUE : EMAIL_MUTED};">${escapeHtml(todo.when)}</td>
+        </tr>`;
+  return emailLayout({
+    preheader: `${first.join(", ")}${count > first.length ? " and more" : ""}.`,
+    eyebrow: opts.eventTitle,
+    heading: count === 1 ? "1 thing to do this week" : `${count} things to do this week`,
+    body: `
+      <p>${escapeHtml(planCountdown(daysToGo))}.</p>
+      ${groups
+        .map(
+          (group) => `
+      ${group.who ? `<p style="margin:20px 0 6px;font-weight:600;">${escapeHtml(group.who)}</p>` : ""}
+      <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:0 0 8px;">${group.todos.map(row).join("")}
+      </table>`,
+        )
+        .join("")}
+      ${more > 0 ? `<p style="${EMAIL_SMALL_STYLE}">And ${more} more on the Planning tab.</p>` : ""}
+      ${emailButton(opts.todosUrl, "Open the to-dos")}`,
+    footer: `You're getting this because you help host ${escapeHtml(opts.eventTitle)} on Regibee. It goes out on Mondays before the party, when something is due. ${emailLink(opts.settingsUrl, "Turn off planning emails")}`,
   });
 }

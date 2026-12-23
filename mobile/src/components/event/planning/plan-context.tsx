@@ -34,6 +34,7 @@ import {
   type Todo,
   type VenueOption,
 } from "@shared/event-planning";
+import { formatEventDate, formatEventTime } from "@shared/events";
 import type { EventPageData } from "@shared/events-page-types";
 import { isDoneAlready, withReadyPlan, type ReadyChoices, type ReadyPlanKind } from "@shared/ready-plan";
 import { planFromStarter, readyPlanFor, readyPlanSetup } from "@shared/ready-plans";
@@ -107,6 +108,9 @@ export interface PlanContextValue {
   count: Headcount;
   /** YYYY-MM-DD, on the phone. */
   today: string;
+  eventName: string;
+  /** The date and the time, as the website's day-of sheet says them (eventWhen in src/components/event-planning.tsx). */
+  eventWhen: string | null;
   eventDate: string | null;
   /** HH:MM. */
   startTime: string | null;
@@ -373,7 +377,9 @@ export function PlanProvider({
   );
   const uploadPicture = useCallback((asset: ImagePickerAsset) => uploadEventImage(eventId, asset), [eventId]);
 
+  const eventName = event.title;
   const eventDate = event.event_date;
+  const eventWhen = eventDate ? [formatEventDate(eventDate), formatEventTime(event)].filter(Boolean).join(" · ") : null;
   const startTime = event.start_time ? event.start_time.slice(0, 5) : null;
   const endTime = event.end_time ? event.end_time.slice(0, 5) : null;
   // What the tab shows: dates and times from the party's own, and to-dos the event has done already.
@@ -399,6 +405,8 @@ export function PlanProvider({
       label: (key) => (key === me ? "Me" : nameOf(key)),
       count,
       today,
+      eventName,
+      eventWhen,
       eventDate,
       startTime,
       endTime,
@@ -431,7 +439,7 @@ export function PlanProvider({
       applyScene: canChangeInvitation ? applyScene : null,
       uploadPicture,
     };
-  }, [canChangeInvitation, eventPlace, putPlaceOnInvitation, sceneInUse, applyScene, uploadPicture, section, opened, go, arrival, clearArrival, revealView, plan, stored, update, eventId, data.viewerId, data.hosts, data.guests, data.signupSheet, page.people, canEdit, count, today, eventDate, startTime, endTime, filter, ready, status]);
+  }, [canChangeInvitation, eventPlace, putPlaceOnInvitation, sceneInUse, applyScene, uploadPicture, section, opened, go, arrival, clearArrival, revealView, plan, stored, update, eventId, data.viewerId, data.hosts, data.guests, data.signupSheet, page.people, canEdit, count, today, eventName, eventWhen, eventDate, startTime, endTime, filter, ready, status]);
 
   return (
     <PlanContext.Provider value={value}>

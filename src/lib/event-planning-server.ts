@@ -69,6 +69,7 @@ export async function getSavedPlan(eventId: string): Promise<SavedPlan | null> {
       splitBetween: plan.split_between,
       groups: plan.supply_groups,
       starter: plan.starter,
+      handedOut: plan.handed_out,
     },
     rows: (rows || []) as SavedRow[],
   };
@@ -80,7 +81,7 @@ export async function getSavedPlan(eventId: string): Promise<SavedPlan | null> {
  */
 export const NO_PLAN_YET: SavedPlan = {
   hidden: false,
-  fields: { theme: null, pickedVenue: null, pickedQuote: null, quotePaidBy: null, splitBetween: null, groups: null, starter: null },
+  fields: { theme: null, pickedVenue: null, pickedQuote: null, quotePaidBy: null, splitBetween: null, groups: null, starter: null, handedOut: null },
   rows: [],
 };
 
@@ -121,6 +122,7 @@ const FIELD_COLUMNS: Record<keyof PlanFields, string> = {
   splitBetween: "split_between",
   groups: "supply_groups",
   starter: "starter",
+  handedOut: "handed_out",
 };
 
 const fieldColumns = (fields: Partial<PlanFields>): Record<string, unknown> =>
@@ -429,6 +431,8 @@ export async function applyPlanChanges(
 
   // ── The plan's own fields ──
   const fields = cleanPlanFields(sentFields, cleaning);
+  // Two hosts can each send someone their part, so one doesn't take away what the other's saved.
+  if (fields.handedOut) fields.handedOut = { ...cleanPlanFields({ handedOut: saved.fields.handedOut }, cleaning).handedOut, ...fields.handedOut };
   const columns = fieldColumns(fields);
   if (Object.keys(columns).length > 0) {
     const { error } = await supabaseAdmin.from("event_plans").update(columns).eq("event_id", event.id);

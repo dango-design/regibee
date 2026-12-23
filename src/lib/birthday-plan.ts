@@ -156,8 +156,8 @@ function startPlan() {
     at: (key: string, fromStart: number, label: string, uses: string[] = []) => {
       schedule.push({ key: `time.${key}`, fromStart, label, supplies: uses, activities: [], until: null });
     },
-    note: (key: string, title: string, body: string) => {
-      notes.push({ key: `note.${key}`, title, body });
+    note: (key: string, title: string, body: string, tell?: ReadyNote["tell"]) => {
+      notes.push({ key: `note.${key}`, title, body, ...(tell && { tell }) });
     },
     finish: (theme: ReadyTheme, over: number): ReadyPlan & { over: number } => ({
       theme: { name: theme.name, colors: theme.colors, note: theme.note },
@@ -1047,13 +1047,14 @@ export function kidsPlan(choices: KidsChoices): ReadyPlan & { over: number } {
       "Under 8: a popped or empty balloon can choke them. Throw the pieces away at once.",
       "From the AAP, the CDC and the Consumer Product Safety Commission.",
     ].join("\n"),
+    { part: "food" },
   );
   note(
     "allergies",
     "Allergies",
     `${ALLERGIES} Keep the packages so parents can read them. Put safe food out first, with its own spoons, away from the rest.${parents === "drop" ? " If a child has an allergy, ask the parent what to do in a reaction and where the medicine is." : ""}`,
   );
-  if (!venue) note("food-safety", "Keeping food safe", `${KEEP_FOOD}${menu === "cookout" ? " Cook burgers to 160°F and check with a food thermometer. Use a clean plate for cooked meat." : ""} From the CDC.`);
+  if (!venue) note("food-safety", "Keeping food safe", `${KEEP_FOOD}${menu === "cookout" ? " Cook burgers to 160°F and check with a food thermometer. Use a clean plate for cooked meat." : ""} From the CDC.`, { part: "food" });
   else note("venue", "At the venue", "Ask about the rules for each age. The AAP says children under 6 shouldn't use a trampoline. Count the kids when you arrive, before you eat and before you leave.");
   if (place === "outdoors" || activities.some((a) => a.id === "water" || a.id === "sand"))
     note("water", "Near water", "If there's a pool, a pond or a tub of water, one adult watches the kids in and near it and does nothing else. No phone and no drinks. Take turns.");
@@ -1727,7 +1728,7 @@ export function birthdayPlan(choices: BirthdayChoices): ReadyPlan & { over: numb
   if (drinks !== "none")
     note("rides", "If there's alcohol", "Have plenty without it, and make sure everyone leaves with a driver who hasn't been drinking. That's the CDC's advice for hosts. Serve food the whole time, and no alcohol to anyone under 21.");
   note("allergies", "Allergies", `${ALLERGIES} Label what's in each dish, and give each its own spoon.`);
-  if (!restaurant) note("food-safety", "Keeping food safe", `${KEEP_FOOD} That's from the CDC. Put out small plates and refill them.`);
+  if (!restaurant) note("food-safety", "Keeping food safe", `${KEEP_FOOD} That's from the CDC. Put out small plates and refill them.`, { part: "food" });
   if (planner === "surprise")
     note("surprise", "Keeping the secret", "Send invitations to an address they don't see, and don't put it on a shared calendar. Have a story ready for why they're busy that day. Give them a minute to themselves once they've walked in.");
   if (activities.some((a) => a.id === "toasts")) note("toast", "A good toast", "Two minutes, one story and a wish. Skip anything they wouldn't tell their family. Make sure everyone has a drink first.");

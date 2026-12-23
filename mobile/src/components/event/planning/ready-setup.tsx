@@ -1,8 +1,9 @@
 // The ready-made plan on the app's Planning tab: a baby shower's or a
 // birthday's, with every choice already made, so a host can use it from the
 // first step. It goes a step at a time: the basics, what has to be there, the
-// look, food, gifts and games, and the day. "Use this plan" is on every step, and "See the whole
-// plan" shows all of it as cards. Nothing is saved until a host uses it.
+// look, food, gifts and games, who's helping, and the day. "Use this plan" is on
+// every step, and "See the whole plan" shows all of it as cards. Nothing is
+// saved until a host uses it.
 // "Change the plan" on the Summary opens it again as the cards, and what the
 // hosts changed or finished since then stays (@shared/ready-plan).
 //
@@ -22,9 +23,9 @@
 import { useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
-import { formatDollars, formatPlanDate, likelyTotal, partyTimes, timingLabel, USUAL_START } from "@shared/event-planning";
+import { formatDollars, formatPlanDate, likelyTotal, partyTimes, shortName, timingLabel, USUAL_START } from "@shared/event-planning";
 import { lookOf } from "@shared/plan-looks";
-import { FOOD, dayParts, pickedWords, withRow, type ReadyChoices, type ReadyPlan } from "@shared/ready-plan";
+import { FOOD, dayParts, helpersOf, pickedWords, withRow, type ReadyChoices, type ReadyPlan } from "@shared/ready-plan";
 
 import { Icon } from "@/components/icon";
 import { Sheet } from "@/components/sheet";
@@ -36,7 +37,7 @@ import { roughly } from "./costs";
 import { usePlan, type ReadyPlanContext } from "./plan-context";
 import { DayStrip, DayTimeline } from "./ready-day";
 import { ColorDots, Fold, KeepList, LookPicture, PlanPicture, tileStyle, useLast, type PlanLine } from "./ready-parts";
-import { BasicsStep, FoodStep, GamesStep, LookStep, TwoUp, WantsStep } from "./ready-steps";
+import { BasicsStep, FoodStep, GamesStep, HelpersStep, LookStep, TwoUp, WantsStep } from "./ready-steps";
 
 const STEPS = [
   { id: "basics", label: "The basics", title: "The basics" },
@@ -44,6 +45,7 @@ const STEPS = [
   { id: "look", label: "The look", title: "Pick a look" },
   { id: "food", label: "Food", title: "What will you serve?" },
   { id: "gifts", label: "Gifts and games", title: "What will you do?" },
+  { id: "helpers", label: "Helpers", title: "Who's helping?" },
   { id: "day", label: "The day", title: "Here's the day" },
 ] as const;
 type StepId = (typeof STEPS)[number]["id"];
@@ -87,7 +89,7 @@ export function ReadySetup({
   onStep?: () => void;
 }) {
   const theme = useTheme();
-  const { go, startTime, sceneInUse, applyScene } = usePlan();
+  const { go, startTime, sceneInUse, applyScene, label } = usePlan();
   const { kind, minutes } = ready;
   const changing = ready.choices !== null;
   // Kept by the tab, so looking at another part and coming back loses nothing.
@@ -152,6 +154,7 @@ export function ReadySetup({
   const props = { kind, choices, set, startTime, minutes, typingRef };
   const open = useLast(panel);
   const wants = wantsLines(kind, choices);
+  const helpers = [...new Set(helpersOf(choices.helpers).values())].map((key) => shortName(key, label(key)));
   const picked = kind.activitiesFor(choices).filter((a) => choices.activities.includes(a.id));
   // A kind with nothing to ask there has no such step.
   const flow = STEPS.filter((s) => s.id !== "wants" || kind.fields(choices).some((field) => field.step === "wants"));
@@ -166,6 +169,7 @@ export function ReadySetup({
     look: <LookStep {...props} sceneInUse={sceneInUse} onInvite={onInvite} setOnInvite={applyScene ? setOnInvite : null} />,
     food: <FoodStep {...props} rows={supplyLines(FOOD)} onKeep={onKeep} />,
     gifts: <GamesStep {...props} />,
+    helpers: <HelpersStep {...props} />,
   };
   const panels: Record<PanelId, ReactNode> = {
     todos: WHEN.map((when) => ({
@@ -304,7 +308,8 @@ export function ReadySetup({
             <PlanCard picture={<PlanPicture name={foodPick?.picture ?? "food-meal"} />} label="Food" value={foodPick?.label ?? "From the venue"} sub={foodPick?.sub} onPress={() => openStep("food")} />
             <PlanCard picture={<PlanPicture name={giftsPick?.picture ?? "gifts-open"} />} label="Gifts" value={giftsPick?.label ?? "From the venue"} sub={giftsPick?.sub} onPress={() => openStep("gifts")} />
           </TwoUp>
-          <PlanCard picture={<PlanPicture name={picked[0]?.picture ?? "photos"} />} label="Games and activities" value={activityNames(picked.map((a) => a.name))} onPress={() => openStep("gifts")} />
+          <PlanCard picture={<PlanPicture name={picked[0]?.picture ?? "photos"} />} label="Games and activities" value={picked.length > 0 ? namesOf(picked.map((a) => a.name)) : "None"} onPress={() => openStep("gifts")} />
+          <PlanCard label="Helpers" value={helpers.length > 0 ? namesOf(helpers) : "Nobody yet"} onPress={() => openStep("helpers")} />
           {listCards}
         </View>
       ) : step === "day" ? (
@@ -381,7 +386,7 @@ export function ReadySetup({
 /** How many minutes the day runs, from when guests arrive. */
 const dayEnd = (plan: Pick<ReadyPlan, "schedule">) => dayParts(plan).reduce((sum, part) => sum + part.minutes, 0);
 
-const activityNames = (names: string[]) => (names.length === 0 ? "None" : names.length <= 2 ? names.join(", ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`);
+const namesOf = (names: string[]) => (names.length <= 2 ? names.join(", ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`);
 
 /** Where each of the welcome's pictures sits, and how it's turned. The middle one is the look, on top. */
 const PLACES: { left: `${number}%`; top: `${number}%`; width: `${number}%`; rotate: string; z?: number }[] = [

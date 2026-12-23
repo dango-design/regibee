@@ -53,7 +53,7 @@ export const LIST_DOT = " · ";
 const lines = (address: string | null) => (address ?? "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
 
 /** The place guests were told. The plan's picked place stands in while the invitation has none. */
-function sheetPlace(plan: EventPlan, onInvitation: DaySheetInput["eventPlace"]): DaySheet["place"] {
+export function sheetPlace(plan: EventPlan, onInvitation: DaySheetInput["eventPlace"]): DaySheet["place"] {
   const picked = plan.venues.find((v) => v.id === plan.pickedVenue);
   const place = onInvitation.name || onInvitation.address || !picked ? onInvitation : picked;
   const address = lines(place.address);
@@ -62,18 +62,19 @@ function sheetPlace(plan: EventPlan, onInvitation: DaySheetInput["eventPlace"]):
 }
 
 /** A to-do for the day itself: due that day, or with no date. One due before or after it isn't. */
-function isOnTheDay(todo: Todo, eventDate: string | null): boolean {
+export function isOnTheDay(todo: Todo, eventDate: string | null): boolean {
   if (todo.timing) return todo.timing.daysBefore === 0;
   return todo.due === null || todo.due === eventDate;
 }
 
 /** A to-do for after the party, like taking the chairs back. Whoever does it isn't the one who brings them. */
-function isAfter(todo: Todo, eventDate: string | null): boolean {
+export function isAfter(todo: Todo, eventDate: string | null): boolean {
   if (todo.timing) return todo.timing.daysBefore < 0;
   return todo.due !== null && eventDate !== null && todo.due > eventDate;
 }
 
-const counted = (supply: Supply) => (supply.quantity !== null && supply.quantity > 1 ? `${supply.label} (${supply.quantity})` : supply.label);
+/** "Croissants (20)" */
+export const counted = (supply: Supply) => (supply.quantity !== null && supply.quantity > 1 ? `${supply.label} (${supply.quantity})` : supply.label);
 
 export function daySheet({ plan, title, when, eventDate, endTime, eventPlace, signupRows, nameOf }: DaySheetInput): DaySheet {
   const people = new Map<string, { brings: string[]; does: string[] }>();
