@@ -5,7 +5,7 @@
 // with the same rules (@shared/shown-hosts) and words.
 
 import { useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputInstance } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View, type TextInputInstance } from "react-native";
 
 import type { EventFormHost } from "@shared/events-page-types";
 import {
@@ -28,7 +28,7 @@ import {
 import { Icon, type IconName } from "@/components/icon";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { Sheet } from "@/components/sheet";
-import { Button, Field, FieldLabel, haptic, Text } from "@/components/ui";
+import { Button, Field, FieldLabel, haptic, Text, TextInput } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
 /** A round icon button in a row, dimmed when it can't be used. */

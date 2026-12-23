@@ -22,7 +22,7 @@ import {
 
 import { EditSheet } from "@/components/edit-sheet";
 import { Icon } from "@/components/icon";
-import { Field, FieldLabel, haptic, Text } from "@/components/ui";
+import { Field, haptic, Text } from "@/components/ui";
 import { runAction } from "@/lib/api";
 import { errorMessage } from "@/lib/data";
 import { radius, spacing, useTheme } from "@/lib/theme";
@@ -127,17 +127,14 @@ export function ReportSheet({
           );
         })}
       </View>
-      <View style={{ gap: 6 }}>
-        <FieldLabel>Note (optional)</FieldLabel>
-        <Field
-          accessibilityLabel="Note (optional)"
-          value={note}
-          onChangeText={setNote}
-          maxLength={MAX_REPORT_NOTE_LENGTH}
-          multiline
-          editable={!sending}
-        />
-      </View>
+      <Field
+        label="Note (optional)"
+        value={note}
+        onChangeText={setNote}
+        maxLength={MAX_REPORT_NOTE_LENGTH}
+        multiline
+        editable={!sending}
+      />
     </EditSheet>
   );
 }

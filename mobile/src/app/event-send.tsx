@@ -885,7 +885,7 @@ function Composer({ data, setup, start: opened }: { data: EventPageData; setup: 
                         return (
                           <View key={field.id} style={{ gap: 6 }}>
                             <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
-                              <FieldLabel style={{ flex: 1 }}>
+                              <FieldLabel readWithField={field.shown} style={{ flex: 1 }}>
                                 {field.label}
                                 {field.shown ? null : (
                                   <Text variant="footnote" tone="tertiary">
