@@ -49,7 +49,8 @@ import {
 } from "@/lib/email-templates";
 import { AUTH_EMAILS, AUTH_NOTIFICATIONS } from "@/lib/auth-email-templates";
 import { SAMPLE_DESIGN_CARD_URL } from "@/lib/event-sample-data";
-import { coHostInviteHtml, exchangeAssignmentHtml, listMadeHtml, listRequestHtml, registryLinkedHtml } from "@/lib/event-email-templates";
+import { coHostInviteHtml, exchangeAssignmentHtml, listMadeHtml, listRequestHtml, planWeekHtml, registryLinkedHtml } from "@/lib/event-email-templates";
+import { planWeekSubject, type PlanWeek } from "@/lib/plan-week";
 
 const meta: Meta<typeof EmailPreview> = {
   title: "Email Templates",
@@ -1483,6 +1484,51 @@ export const OwnerThanksReminder: Story = {
       gifts: digestGifts,
       listUrl: "https://regibee.com/dashboard/registry/abc?tab=purchases",
       settingsUrl: "https://regibee.com/dashboard/account#gift-emails",
+    }),
+  },
+};
+
+const planWeek: PlanWeek = {
+  count: 5,
+  daysToGo: 26,
+  more: 0,
+  groups: [
+    {
+      who: "You",
+      todos: [
+        { id: "a", label: "Pick a theme and colors", when: "Past due, Feb 25", late: true },
+        { id: "b", label: "Order the cake", when: "Thursday", late: false },
+      ],
+    },
+    { who: "Maria", todos: [{ id: "c", label: "Buy decorations, plates and cups", when: "Friday", late: false }] },
+    { who: "Nobody yet", todos: [{ id: "d", label: "Ask who has folding chairs and a table to borrow", when: "Saturday", late: false }] },
+    { who: "Nobody has signed up yet", todos: [{ id: "e", label: "Bring a cooler of ice", when: "Sunday", late: false }] },
+  ],
+};
+
+// On a Monday before the party, to each host who can change the plan.
+export const HostsPlanWeek: Story = {
+  args: {
+    subject: planWeekSubject("Sam's Baby Shower", planWeek),
+    html: planWeekHtml({
+      eventTitle: "Sam's Baby Shower",
+      week: planWeek,
+      todosUrl: "https://regibee.com/dashboard/events/abc?tab=planning&part=todos",
+      settingsUrl: "https://regibee.com/dashboard/account#plan-emails",
+    }),
+  },
+};
+
+// The only host, with one thing due. Everything is theirs, so there are no names.
+export const HostsPlanWeekAlone: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: {
+    subject: planWeekSubject("Jordan's 6th Birthday", { count: 1 }),
+    html: planWeekHtml({
+      eventTitle: "Jordan's 6th Birthday",
+      week: { count: 1, daysToGo: 5, more: 0, groups: [{ who: null, todos: [{ id: "a", label: "Pick up the balloons", when: "Friday", late: false }] }] },
+      todosUrl: "https://regibee.com/dashboard/events/abc?tab=planning&part=todos",
+      settingsUrl: "https://regibee.com/dashboard/account#plan-emails",
     }),
   },
 };

@@ -12,6 +12,7 @@ import { Icon, type IconName } from "@/components/icon";
 import { PASSWORD_WORDS } from "@shared/account-password";
 import { BIRTHDAY_REMINDER_DAYS } from "@shared/gift-profile";
 import { GIFT_EMAIL_CHOICES, GIFT_EMAILS_HINT, type GiftEmails } from "@shared/gift-emails";
+import { PLAN_EMAILS_HINT, PLAN_EMAILS_LABEL } from "@shared/plan-week";
 
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { NavRow } from "@/components/nav-row";
@@ -168,7 +169,7 @@ function ProfilePhotoButton({
 
 /**
  * The website's Account page (src/components/account-settings.tsx), as
- * screens: your profile, gift profile, follows and birthday emails.
+ * screens: your profile, gift profile, follows and which emails to get.
  */
 function AccountSections() {
   const page = useAccountPage();
@@ -180,6 +181,8 @@ function AccountSections() {
   const notifications = useNotificationsSwitch();
   const [birthdayEmails, setBirthdayEmails] = useState<boolean | null>(null);
   const emailsOn = birthdayEmails ?? data?.birthdayEmails ?? true;
+  const [planEmails, setPlanEmails] = useState<boolean | null>(null);
+  const planEmailsOn = planEmails ?? data?.planEmails ?? true;
   const [giftEmails, setGiftEmails] = useState<GiftEmails | null>(null);
   const giftChoice = giftEmails ?? data?.giftEmails ?? "instant";
   return (
@@ -290,6 +293,25 @@ function AccountSections() {
           }}
         />
       </Section>
+      {/* An older website sends no choice, so the section waits for one. */}
+      {data && data.planEmails !== undefined ? (
+        <Section title="Planning emails" footer={PLAN_EMAILS_HINT}>
+          <SwitchRow
+            icon="mail"
+            label={PLAN_EMAILS_LABEL}
+            value={planEmailsOn}
+            onValueChange={async (on) => {
+              setPlanEmails(on);
+              try {
+                await run("giftProfile.setPlanEmails", on);
+              } catch (e) {
+                setPlanEmails(!on);
+                Alert.alert("That didn't save", errorMessage(e));
+              }
+            }}
+          />
+        </Section>
+      ) : null}
     </>
   );
 }

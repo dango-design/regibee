@@ -24,6 +24,8 @@ import {
 } from "@/lib/events-server";
 import { loadDetailReviews, loadFollowingUpdates, loadFollowRequests, loadSoonBirthdays, loadUpdates } from "@/lib/home-feed-server";
 import { dueCheckIns } from "@/lib/gift-checkin-server";
+import { historyViewer } from "@/lib/gift-history-server";
+import { homeRoundup } from "@/lib/gift-roundup-server";
 import { UPDATE_DAYS } from "@/lib/home-feed";
 import { eventCardLook } from "@/lib/event-design";
 import { rsvpClosedReason } from "@/lib/event-rsvp-rules";
@@ -468,7 +470,7 @@ export async function loadDashboard({ feed = true }: { feed?: boolean } = {}): P
   // per request.
   const [supabase, user] = await Promise.all([createClient(), getSessionUser()]);
   if (!user) return null;
-  return buildDashboard(supabase, user, { feed, acceptInvites: true });
+  return buildDashboard(supabase, user, { feed, ownVisit: true });
 }
 
 /**
@@ -484,14 +486,18 @@ export async function loadDashboardForSupport(userId: string): Promise<Dashboard
   const { data } = await supabaseAdmin.auth.admin.getUserById(userId);
   const user = data?.user;
   if (!user || user.is_anonymous) return null;
-  return buildDashboard(supabaseAdmin, user, { feed: true, acceptInvites: false });
+  return buildDashboard(supabaseAdmin, user, { feed: true, ownVisit: false });
 }
 
-/** Home for one account, with a client allowed to read its lists. */
+/**
+ * Home for one account, with a client allowed to read its lists. `ownVisit` is
+ * false for the support team's copy: it accepts no invites, and leaves out the
+ * gift history, which only its owner sees.
+ */
 async function buildDashboard(
   supabase: ServerClient,
   user: User,
-  { feed, acceptInvites }: { feed: boolean; acceptInvites: boolean },
+  { feed, ownVisit }: { feed: boolean; ownVisit: boolean },
 ): Promise<DashboardData> {
   // Dates are YYYY-MM-DD in UTC, like the Following tab's (following/page.tsx).
   const now = new Date();
@@ -521,13 +527,14 @@ async function buildDashboard(
     birthdays,
     hostInvites,
     addressRequests,
+    giftRoundup,
   ] = await Promise.all([
     supabase
       .from("registries")
       .select(REGISTRY_CARD_FIELDS)
       .eq("owner_id", user.id)
       .order("created_at", { ascending: false }),
-    loadSharedRegistries(supabase, user, acceptInvites),
+    loadSharedRegistries(supabase, user, ownVisit),
     user.is_anonymous ? 0 : countFollowRequests(user.id),
     // Guests (anonymous sessions) can't plan events. A failure here leaves
     // "Coming up" and the invitations out rather than the whole tab.
@@ -545,6 +552,12 @@ async function buildDashboard(
     withFeed ? loadSoonBirthdays(user.id, today) : [],
     withFeed ? loadHostInvites(user, today) : [],
     withFeed ? loadOpenAddressRequests(user.id) : [],
+    withFeed && ownVisit
+      ? homeRoundup(historyViewer(user), today).catch((error) => {
+          console.error("[dashboard] Failed to load the gift round-up:", error);
+          return null;
+        })
+      : null,
   ]);
 
   const owned = registries || [];
@@ -638,5 +651,6 @@ async function buildDashboard(
     updates,
     followingUpdates,
     birthdays,
+    giftRoundup,
   };
 }

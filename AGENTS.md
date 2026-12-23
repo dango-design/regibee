@@ -9,7 +9,7 @@ This file repeats some rules from `CLAUDE.md`. When you change a rule here, make
 Each file is in `.claude/rules/`. "Rules by area" in `CLAUDE.md` lists the sections in each one.
 
 - **Events:** `event-hosting.md`, `event-rsvps.md`, `event-guest-list.md`, `event-families-and-groups.md`, `event-messages-and-sends.md`, `event-sent-emails.md`, `event-invitation-design.md`, `event-planning.md`
-- **Lists and gifts:** `lists.md`, `gifts.md`, `gift-ideas.md`, `products.md`
+- **Lists and gifts:** `lists.md`, `gifts.md`, `gift-ideas.md`, `gift-history.md`, `products.md`
 - **People and accounts:** `home-and-profiles.md`, `sign-in.md`, `emails.md`, `support-view.md`, `reports.md`
 - **Website:** `website-ui.md`, `search-engines.md`, `analytics.md`
 - **Phone app and extension:** `mobile-app.md`, `browser-extension.md`

@@ -218,6 +218,22 @@ export interface DashboardAddressRequest {
   listTitle: string;
 }
 
+/**
+ * "Who gave you what this Christmas?" (src/lib/gift-roundup.ts). Only for the
+ * account whose Home it is, never on the support team's copy.
+ */
+export interface DashboardGiftRoundup {
+  /** Names its page, /dashboard/following/gifts/round-up/<key>. */
+  key: string;
+  question: string;
+  /** "8 people are ready to fill in." */
+  line: string;
+  /** A few of the people, a couple's two together. `linked`: the viewer follows them. */
+  faces: { name: string; photoUrl: string | null; linked: boolean }[][];
+  /** How many more there are. */
+  more: number;
+}
+
 export interface DashboardData {
   /** The user's own lists, newest first. */
   owned: DashboardCard[];
@@ -267,4 +283,6 @@ export interface DashboardData {
   followingUpdates?: DashboardFollowingUpdate[];
   /** Birthdays coming up soon of people the user follows. */
   birthdays?: UpcomingBirthday[];
+  /** Gifts to write down after Christmas or the user's own party. Null for none. */
+  giftRoundup?: DashboardGiftRoundup | null;
 }

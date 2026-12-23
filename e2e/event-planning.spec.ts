@@ -256,6 +256,11 @@ test("a co-host who can only view sees the plan and can't change it", async ({ p
   // The summary shows what's next, with nothing in it to click, and leads to the other parts.
   await expect(page.getByText("Book the rentals")).toBeVisible();
   await expect(page.locator("[inert]").getByRole("checkbox", { name: "Book the rentals is done" })).toBeAttached();
+  // They can read what someone has, and not send it: that saves when it was sent.
+  const helpers = page.getByRole("list", { name: "Helpers" });
+  await helpers.getByRole("button", { name: /^Olive Owner/ }).click();
+  await expect(helpers.getByText(/TO GET/)).toBeVisible();
+  await expect(helpers.getByRole("button")).toHaveCount(1);
   await openPart(page, "Supplies");
   await expect(page.getByText("Folding chairs")).toBeVisible();
   // Whoever has it shows by their initials, and nothing there can be used.
@@ -543,6 +548,10 @@ test("a host can go through the plan a step at a time and make it theirs", async
   await setup.getByRole("button", { name: "How Name that tune works" }).click();
   await expect(page.getByRole("dialog")).toContainText("Play ten seconds of a song");
   await page.getByRole("dialog").getByRole("button", { name: "Add it" }).click();
+
+  // Handing out the parts is a step of its own, and can be left for later (e2e/plan-helpers.spec.ts).
+  await next.click();
+  await expect(setup.getByRole("heading", { name: "Who's helping?" })).toBeVisible();
 
   // The day: gifts are off it, and a longer cake takes its time from the talking.
   await next.click();

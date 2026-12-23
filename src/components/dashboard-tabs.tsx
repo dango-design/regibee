@@ -15,7 +15,7 @@ const useLinkStatus: () => { pending: boolean } =
 // Guests (anonymous sessions from reserving a gift) only get Home.
 // `inDemo: false` leaves a tab out of the demo (/demo), which has no page for it.
 // `hasViews: true` keeps the tab current on its pages below it, like Saved's
-// Gift ideas view at /dashboard/saved/ideas.
+// Gift ideas view at /dashboard/saved/ideas and Friends' Gifts view.
 // The phone app's tabs are the same five (mobile/src/app/(tabs)/_layout.tsx).
 // Friends is the page of people you follow; it keeps its old address.
 const TABS = [
@@ -23,7 +23,7 @@ const TABS = [
   { href: "/dashboard/lists", label: "Gift lists", accountOnly: true, inDemo: false, hasViews: false },
   { href: "/dashboard/saved", label: "Saved", accountOnly: true, inDemo: false, hasViews: true },
   { href: "/dashboard/events", label: "Events", accountOnly: true, inDemo: true, hasViews: false },
-  { href: "/dashboard/following", label: "Friends", accountOnly: true, inDemo: true, hasViews: false },
+  { href: "/dashboard/following", label: "Friends", accountOnly: true, inDemo: true, hasViews: true },
 ];
 
 /**

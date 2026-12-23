@@ -206,6 +206,7 @@ export function demoPlan(today: string, eventDate: string | null): EventPlan {
     groups: ["Place and rentals", "Decorations", "Food and drinks", "Games", "Music"],
     splitBetween: null,
     starter: null,
+    handedOut: {},
   };
 }
 

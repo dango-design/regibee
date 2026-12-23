@@ -5,7 +5,7 @@
 // Rental quotes are only on the website for now.
 
 import { useState } from "react";
-import { Alert, Pressable, StyleSheet, Switch, TextInput, View } from "react-native";
+import { Alert, Pressable, StyleSheet, Switch, View } from "react-native";
 
 import {
   formatClock,
@@ -28,7 +28,7 @@ import { dueLabel, notYet, readSupply, SUPPLY_SUGGESTIONS } from "@shared/plan-q
 import { ChoiceSheet } from "@/components/choice-sheet";
 import { Icon } from "@/components/icon";
 import { Sheet } from "@/components/sheet";
-import { Button, haptic, hitSlopFor, Text } from "@/components/ui";
+import { Button, haptic, hitSlopFor, Text, TextInput } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
 import {

@@ -71,6 +71,7 @@ const meta: Meta<typeof AccountSettings> = {
     giftProfileAction: mockSave,
     birthdayEmailsAction: mockList,
     giftEmailsAction: mockList,
+    planEmailsAction: mockList,
     deleteAccountActions: {
       loadSummary: async () => ({ deleted: [], handedOver: [], leaving: [], events: 0 }),
       deleteAction: async () => ({}),
@@ -95,6 +96,7 @@ export const NewAccount: Story = {
     giftProfile: {},
     birthdayEmails: true,
     giftEmails: "instant",
+    planEmails: true,
   },
 };
 
@@ -113,6 +115,7 @@ export const WithPhoto: Story = {
     giftProfile: {},
     birthdayEmails: true,
     giftEmails: "instant",
+    planEmails: true,
   },
 };
 

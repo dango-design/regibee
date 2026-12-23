@@ -1,7 +1,7 @@
 // The app's building blocks, styled with Regibee's colors and fonts.
 
 import * as Haptics from "expo-haptics";
-import { forwardRef, useImperativeHandle, useRef, useState, type ReactNode } from "react";
+import { forwardRef, useId, useImperativeHandle, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -9,7 +9,7 @@ import {
   StyleSheet,
   Switch,
   Text as RNText,
-  TextInput,
+  TextInput as RNTextInput,
   View,
   type PressableProps,
   type StyleProp,
@@ -376,18 +376,59 @@ export function GroupHeading({
 }
 
 /** The label over one field or control. See GroupHeading for the other levels. */
-export function FieldLabel({ children, style }: { children: ReactNode; style?: StyleProp<TextStyle> }) {
+export function FieldLabel({
+  children,
+  style,
+  readWithField = false,
+}: {
+  children: ReactNode;
+  style?: StyleProp<TextStyle>;
+  /** The field below has this name too, so screen readers skip the text and don't say it twice. */
+  readWithField?: boolean;
+}) {
   return (
-    <Text variant="footnote" tone="secondary" style={[{ fontWeight: "600" }, style]}>
+    <Text
+      variant="footnote"
+      tone="secondary"
+      accessibilityElementsHidden={readWithField}
+      importantForAccessibility={readWithField ? "no" : "auto"}
+      style={[{ fontWeight: "600" }, style]}
+    >
       {children}
     </Text>
   );
 }
 
+/**
+ * React Native's text input, for a box that isn't a Field. Give it an
+ * `accessibilityLabel`. Use this one, not React Native's, so Android reads it.
+ *
+ * TalkBack skips a field's own label while the field shows text, even a
+ * placeholder, and says only "you@example.com, edit box". It does read the label
+ * of a view that names the field, so then the field is set to name itself:
+ * "you@example.com, edit box for Email". A field with nothing in it, or with a
+ * password, is read by its label already, and would say it twice.
+ */
+export const TextInput = forwardRef<TextInputInstance, TextInputProps>(function TextInput(props, ref) {
+  const id = useId();
+  const { accessibilityLabel, placeholder, secureTextEntry, value } = props;
+  const shown = (secureTextEntry ? null : value) || placeholder;
+  const namesItself = Platform.OS === "android" && accessibilityLabel && shown && shown !== accessibilityLabel;
+  return <RNTextInput ref={ref} id={id} accessibilityLabelledBy={namesItself ? id : undefined} {...props} />;
+});
+
+/**
+ * A text field. Screen readers call it by its `label`. A field without one, such
+ * as a search box, needs an `accessibilityLabel`: a placeholder isn't a name,
+ * and it goes away once someone types.
+ */
 export const Field = forwardRef<
   TextInputInstance,
   TextInputProps & { label?: string; hint?: string; error?: string | null; leading?: ReactNode; trailing?: ReactNode }
->(function Field({ label, hint, error, leading, trailing, style, autoFocus = false, onLayout, ...props }, ref) {
+>(function Field(
+  { label, hint, error, leading, trailing, style, autoFocus = false, onLayout, accessibilityLabel = label, accessibilityHint, ...props },
+  ref,
+) {
   const theme = useTheme();
   // On Android, autoFocus takes focus before the field has a place on the
   // screen, so the page jumps to its top. Closing the keyboard goes back
@@ -397,7 +438,7 @@ export const Field = forwardRef<
   useImperativeHandle(ref, () => input.current!, []);
   return (
     <View style={{ gap: 6 }}>
-      {label ? <FieldLabel>{label}</FieldLabel> : null}
+      {label ? <FieldLabel readWithField>{label}</FieldLabel> : null}
       <View
         style={[
           styles.field,
@@ -408,6 +449,8 @@ export const Field = forwardRef<
         {leading}
         <TextInput
           ref={input}
+          accessibilityLabel={accessibilityLabel}
+          accessibilityHint={accessibilityHint ?? (error || hint)}
           placeholderTextColor={theme.placeholder}
           selectionColor={theme.tint}
           autoFocus={autoFocus && Platform.OS !== "android"}

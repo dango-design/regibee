@@ -79,6 +79,9 @@ test("keeps only the origin of another site's referrer", () => {
 test("never tracks gift ideas or support pages", () => {
   assert.equal(isUntrackedPath("/dashboard/saved/ideas"), true);
   assert.equal(isUntrackedPath("/dashboard/saved/ideas?x=1"), true);
+  assert.equal(isUntrackedPath("/dashboard/following/gifts"), true);
+  assert.equal(isUntrackedPath("/dashboard/following/gifts/round-up/christmas-2026"), true);
+  assert.equal(isUntrackedPath("/dashboard/following"), false);
   assert.equal(isUntrackedPath("/support"), true);
   assert.equal(isUntrackedPath(`/support/users/${ID}`), true);
   assert.equal(isUntrackedPath("/idea"), true);

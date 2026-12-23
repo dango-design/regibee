@@ -4,13 +4,13 @@
 // src/components/event-planning/costs.tsx.
 
 import { useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { costLines, formatDollars, likelyTotal, splitCosts, type CostLine, type EventPlan, type PersonKey } from "@shared/event-planning";
 import { iconFor, supplyIcon, type PlanIcon } from "@shared/plan-icons";
 
 import { HeaderMenu } from "@/components/header-menu";
-import { Button, Text } from "@/components/ui";
+import { Button, Text, TextInput } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
 import { dollarsFrom, EmptyList, FilterChip, ListHeading, PersonPicker, RowLine, RowList } from "./controls";

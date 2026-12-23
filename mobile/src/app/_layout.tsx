@@ -20,9 +20,17 @@ import { useOtaUpdateChecks } from "@/lib/ota-update";
 import { usePlayUpdateChecks } from "@/lib/play-update";
 import { QueryProvider } from "@/lib/query";
 import { opensDesigner } from "@/lib/event-form-parts";
+import { keepFirstScreen } from "@/lib/first-screen";
 import { fonts, useTheme } from "@/lib/theme";
 
 SplashScreen.preventAutoHideAsync();
+
+/**
+ * Puts Home under a page that a link started the app on, such as an invitation
+ * tapped in a text message, so back goes there and not out of the app. Signed
+ * out, keepFirstScreen puts sign-in there instead (src/lib/first-screen.ts).
+ */
+export const unstable_settings = { anchor: "(tabs)" };
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -94,6 +102,7 @@ function RootNavigator({ ready }: { ready: boolean }) {
       <StatusBar style={theme.dark ? "light" : "dark"} />
       <ShareRouter signedIn={Boolean(session)} />
       <Stack
+        UNSTABLE_router={keepFirstScreen}
         screenOptions={{
           headerTintColor: theme.tint,
           headerTitleStyle: { fontFamily: fonts.displayMedium, color: theme.text },
@@ -107,7 +116,10 @@ function RootNavigator({ ready }: { ready: boolean }) {
             allowed screen with the shortest name, which is "web": the
             website's home page, with no way to sign in. */}
         <Stack.Protected guard={signedIn} redirectTo="/sign-in">
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          {/* The title is what VoiceOver reads for the back button on the
+              screen over this one. It isn't "Home", since that screen can
+              open from any tab. */}
+          <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "Back" }} />
           {/* Every screen past a tab's first one opens here, on top of the
               tabs, not inside a tab. Then back always returns to the screen
               it was opened from, whichever tab or page that was. A screen
@@ -203,7 +215,7 @@ function RootNavigator({ ready }: { ready: boolean }) {
         <Stack.Screen name="list-request/[token]" options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
         <Stack.Screen name="address-request/[id]" options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
         <Stack.Protected guard={!signedIn}>
-          <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+          <Stack.Screen name="sign-in" options={{ headerShown: false, title: "Sign in" }} />
           <Stack.Screen name="sign-up" options={{ title: "Create an account" }} />
           <Stack.Screen name="forgot-password" options={{ title: "Reset your password" }} />
         </Stack.Protected>

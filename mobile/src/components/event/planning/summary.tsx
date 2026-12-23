@@ -1,14 +1,16 @@
 // The first thing on the app's Planning tab: the countdown, the place, the
-// guests, the theme and the costs, each opening its own part, then what to do next, the day, and what's
-// left to get, ready to tick right here. The hosts' notes are folded away
+// guests, the theme and the costs, each opening its own part, then what to do
+// next, the day, what's left to get, ready to tick right here, and who's
+// helping, to send each person their part. The hosts' notes are folded away
 // until someone opens one. The website's is in
 // src/components/event-planning/summary.tsx.
 
-import { useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useMemo, useState, type ReactNode } from "react";
+import { Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 
-import { costLines, dayRows, daysBetween, formatClock, formatDollars, likelyTotal, runsTime, sortByDue, splitCosts, venueFit, type PlanNote } from "@shared/event-planning";
+import { costLines, dayRows, daysBetween, formatClock, formatDollars, formatPlanDate, likelyTotal, runsTime, shortName, sortByDue, splitCosts, venueFit, type PlanNote } from "@shared/event-planning";
+import { handOut, helperLine, helperText, planHelpers, type Helper, type HelperInput } from "@shared/event-planning-helper";
 import { sceneForTheme } from "@shared/event-plan-scene";
 import { eventScene, scenePicture } from "@shared/event-scenes";
 import type { EventTab } from "@shared/event-tabs";
@@ -20,9 +22,9 @@ import { SITE_URL } from "@/lib/supabase";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
 import { roughly } from "./costs";
-import { EmptyList, OpenRow, QuickAdd, RowLine, RowList, SavedText, WhoseFilter } from "./controls";
+import { EmptyList, Face, OpenRow, QuickAdd, RowLine, RowList, SavedText, WhoseFilter } from "./controls";
 import { HeadcountNotice } from "./headcount";
-import { newId, shownBy, useEmptyText, usePlan, type PlanSection } from "./plan-context";
+import { filterPerson, newId, shownBy, useEmptyText, usePlan, type PlanSection } from "./plan-context";
 import { IconTile } from "./plan-icons";
 import { SupplyTile, useShownSupplies, useSupplies } from "./supplies";
 import { ThemeColors } from "./theme";
@@ -45,6 +47,7 @@ export function PlanSummary({ onOpenTab, place }: { onOpenTab: (tab: EventTab) =
       <NextUp onOpenTab={onOpenTab} />
       <TheDay />
       <StillToGet />
+      <Helpers />
       <Notes />
     </View>
   );
@@ -185,6 +188,98 @@ function StillToGet() {
         ))}
       </View>
     </Block>
+  );
+}
+
+/** Everyone else who has something on the plan, and a button to send each of them their part (@shared/event-planning-helper). */
+function Helpers() {
+  const { plan, me, hosts, filter, eventDate, startTime, endTime, eventPlace } = usePlan();
+  const input = useMemo(() => ({ plan, eventDate, startTime, endTime, eventPlace }), [plan, eventDate, startTime, endTime, eventPlace]);
+  const person = filterPerson(filter);
+  const helpers = useMemo(() => planHelpers(input, { me, hosts }), [input, me, hosts]).filter((helper) => person === null || helper.key === person);
+  if (helpers.length === 0) return null;
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <Text variant="headline" accessibilityRole="header">
+        Helpers
+      </Text>
+      <RowList>
+        {helpers.map((helper, i) => (
+          <View key={helper.key}>
+            {i > 0 ? <RowLine /> : null}
+            <HelperRow helper={helper} input={input} />
+          </View>
+        ))}
+      </RowList>
+    </View>
+  );
+}
+
+function HelperRow({ helper, input }: { helper: Helper; input: HelperInput }) {
+  const theme = useTheme();
+  const { update, canEdit, nameOf, today, eventName, eventWhen } = usePlan();
+  const [open, setOpen] = useState(false);
+  const { key, sent } = helper;
+  const name = nameOf(key);
+  const text = helperText(helper, input, { title: eventName, when: eventWhen });
+  const send = async () => {
+    haptic();
+    try {
+      const { action } = await Share.share({ title: eventName, message: text });
+      // An iPhone says when the share sheet was closed with nothing picked. Android never does.
+      if (action === Share.dismissedAction) return;
+    } catch {
+      return;
+    }
+    const part = handOut(input, key, today);
+    update((p) => ({ ...p, handedOut: { ...p.handedOut, [key]: part } }));
+  };
+  return (
+    <View>
+      <View style={styles.helper}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          onPress={() => {
+            haptic();
+            setOpen(!open);
+          }}
+          style={({ pressed }) => [styles.helperName, { opacity: pressed ? 0.6 : 1 }]}
+        >
+          <Face who={key} size={32} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text variant="body" numberOfLines={1} style={{ fontWeight: "500" }}>
+              {name}
+            </Text>
+            <Text variant="footnote" tone="tertiary">
+              {helperLine(helper)}
+            </Text>
+            {sent ? (
+              <Text variant="footnote" tone="tertiary" style={sent.changed ? { fontWeight: "600", color: theme.onAccentSoft } : undefined}>
+                {sent.changed ? `Changed since ${formatPlanDate(sent.on)}` : `Sent ${formatPlanDate(sent.on)}`}
+              </Text>
+            ) : null}
+          </View>
+        </Pressable>
+        {canEdit ? (
+          <Button
+            title={sent ? "Send again" : "Send"}
+            // Once it's sent there's nothing to do until it changes.
+            variant={!sent || sent.changed ? "secondary" : "ghost"}
+            size="small"
+            accessibilityLabel={`${sent ? "Send again" : "Send"}, ${shortName(key, name)}'s part`}
+            onPress={() => void send()}
+          />
+        ) : null}
+      </View>
+      {open ? (
+        <View style={[styles.helperText, { backgroundColor: theme.surfaceAlt }]}>
+          <Text variant="footnote" tone="secondary" selectable>
+            {text}
+          </Text>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -444,5 +539,8 @@ const styles = StyleSheet.create({
   glance: { flexGrow: 1, flexBasis: "45%", flexDirection: "row", alignItems: "center", gap: spacing.sm, borderRadius: radius.lg, borderWidth: 1, padding: spacing.md },
   day: { borderRadius: radius.lg, borderWidth: 1 },
   dayItem: { width: 92, alignItems: "center", gap: 6, paddingVertical: spacing.sm, paddingHorizontal: 4 },
+  helper: { flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingRight: spacing.md },
+  helperName: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: spacing.md, paddingLeft: spacing.md, paddingVertical: spacing.sm, minHeight: 60 },
+  helperText: { borderRadius: radius.md, padding: spacing.md, marginHorizontal: spacing.md, marginBottom: spacing.md },
   note: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingHorizontal: spacing.md, minHeight: 52 },
 });

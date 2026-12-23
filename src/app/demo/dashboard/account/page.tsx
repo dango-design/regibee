@@ -56,6 +56,8 @@ export default function DemoAccountPage() {
         giftProfileAction={demoOk}
         birthdayEmails
         birthdayEmailsAction={demoOk}
+        planEmails
+        planEmailsAction={demoOk}
         deleteAccountActions={{
           // What deleting the demo account would do, if it were real.
           loadSummary: async () => ({

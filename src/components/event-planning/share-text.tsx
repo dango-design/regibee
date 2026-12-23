@@ -9,7 +9,28 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useCopiedNotice } from "@/components/share-item-button";
 
-export function ShareText({ title, text, copyLabel, shareLabel, failed }: { title: string; text: () => string; copyLabel: string; shareLabel: string; /** Said when it can't be copied. */ failed: string }) {
+export function ShareText({
+  title,
+  text,
+  copyLabel,
+  shareLabel,
+  failed,
+  whose,
+  variant = "outline",
+  onSent,
+}: {
+  title: string;
+  text: () => string;
+  copyLabel: string;
+  shareLabel: string;
+  /** Said when it can't be copied. */
+  failed: string;
+  /** Read by screen readers after the label, where several of these are on a page. */
+  whose?: string;
+  variant?: "outline" | "ghost";
+  /** It was handed to the share menu's app, or copied. Whether it was sent from there, nobody can tell. */
+  onSent?: () => void;
+}) {
   const [copied, showCopied] = useCopiedNotice();
   // The server can't tell, so the button starts as a computer's.
   const [shares, setShares] = useState(false);
@@ -19,6 +40,7 @@ export function ShareText({ title, text, copyLabel, shareLabel, failed }: { titl
     if (shares) {
       try {
         await navigator.share({ title, text: text() });
+        onSent?.();
         return;
       } catch (err) {
         // Closing the menu throws AbortError. Anything else falls back to copying.
@@ -28,6 +50,7 @@ export function ShareText({ title, text, copyLabel, shareLabel, failed }: { titl
     try {
       await navigator.clipboard.writeText(text());
       showCopied();
+      onSent?.();
     } catch {
       toast.error(failed);
     }
@@ -35,10 +58,11 @@ export function ShareText({ title, text, copyLabel, shareLabel, failed }: { titl
   const Icon = copied ? Check : shares ? Share2 : Copy;
   return (
     <>
-      <Button variant="outline" onClick={send}>
+      <Button variant={variant} onClick={send}>
         <span className="inline-flex items-center gap-1.5">
           <Icon aria-hidden="true" className="size-4" />
           {copied ? "Copied" : shares ? shareLabel : copyLabel}
+          {whose && <span className="sr-only">{whose}</span>}
         </span>
       </Button>
       {/* Outside the button: a status inside one takes its name away. */}

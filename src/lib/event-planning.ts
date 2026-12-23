@@ -610,6 +610,16 @@ export interface EventPlan {
   splitBetween: PersonKey[] | null;
   /** What a host chose for the ready-made plan (src/lib/ready-plans.ts), or null when they didn't use one. */
   starter: PlanStarterChoices | null;
+  /** Who a host has sent their part of the plan to (src/lib/event-planning-helper.ts). */
+  handedOut: Record<PersonKey, HandedOut>;
+}
+
+/** The last time a host sent someone their part. */
+export interface HandedOut {
+  /** YYYY-MM-DD. */
+  on: string;
+  /** A short mark of what it covered, to tell whether it has changed since. */
+  mark: string;
 }
 
 /** Saved as it's sent, as long as it's small and flat. The ready-made plan's own file reads it. */
@@ -634,6 +644,7 @@ export function emptyPlan(): EventPlan {
     groups: [],
     splitBetween: null,
     starter: null,
+    handedOut: {},
   };
 }
 
@@ -977,9 +988,10 @@ export interface PlanFields {
   splitBetween: PersonKey[] | null;
   groups: string[];
   starter: PlanStarterChoices | null;
+  handedOut: Record<PersonKey, HandedOut>;
 }
 
-export const PLAN_FIELDS = ["theme", "pickedVenue", "pickedQuote", "quotePaidBy", "splitBetween", "groups", "starter"] as const;
+export const PLAN_FIELDS = ["theme", "pickedVenue", "pickedQuote", "quotePaidBy", "splitBetween", "groups", "starter", "handedOut"] as const;
 
 /** One change to save: a row to add or replace, a row to remove, or some of the plan's own fields. */
 export type PlanChange =
@@ -1020,6 +1032,7 @@ export function planFields(plan: EventPlan): PlanFields {
     splitBetween: plan.splitBetween,
     groups: plan.groups,
     starter: plan.starter,
+    handedOut: plan.handedOut,
   };
 }
 
@@ -1111,18 +1124,26 @@ function todoTiming(value: unknown): TodoTiming | null {
   return daysBefore === null || !isDate(from.since) ? null : { daysBefore, since: from.since };
 }
 
-/** A ready-made plan's choices: short texts, numbers, yes or no, and lists of short texts. Null for none. */
 /** HH:MM on a 24-hour clock, or null. */
 const clock = (value: unknown): string | null => (typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : null);
 
-function starterChoices(value: unknown): PlanStarterChoices | null {
+/**
+ * A ready-made plan's choices: short texts, numbers, yes or no, and lists of
+ * short texts. Null for none. An entry like "food:guest:<guest id>" says who
+ * has a part of the plan, and goes when they aren't on the event any more.
+ */
+function starterChoices(value: unknown, cleaning: PlanCleaning): PlanStarterChoices | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const choices: PlanStarterChoices = {};
+  const named = (entry: string) => {
+    const key = entry.match(/^[a-z]+:((?:host|guest):.+)$/)?.[1];
+    return !key || !cleaning.person || cleaning.person(key);
+  };
   for (const [name, choice] of Object.entries(value).slice(0, 30)) {
     if (!/^[a-zA-Z]{1,30}$/.test(name)) continue;
     if (typeof choice === "boolean" || (typeof choice === "number" && Number.isFinite(choice))) choices[name] = choice;
     else if (typeof choice === "string") choices[name] = choice.slice(0, 60);
-    else if (Array.isArray(choice)) choices[name] = choice.filter((c): c is string => typeof c === "string").slice(0, 150).map((c) => c.slice(0, 60));
+    else if (Array.isArray(choice)) choices[name] = choice.filter((c): c is string => typeof c === "string").slice(0, 150).map((c) => c.slice(0, 60)).filter((c) => named(c));
   }
   return Object.keys(choices).length > 0 ? choices : null;
 }
@@ -1132,6 +1153,21 @@ function person(value: unknown, cleaning: PlanCleaning): PersonKey | null {
   if (!key) return null;
   if (isAccountKey(key) && cleaning.person && !cleaning.person(key)) return null;
   return key;
+}
+
+/** The most people one plan remembers sending a part to. */
+const MOST_HANDED_OUT_TO = 60;
+
+function handedOutTo(value: unknown, cleaning: PlanCleaning): Record<PersonKey, HandedOut> {
+  const sent: Record<PersonKey, HandedOut> = {};
+  const given = value && typeof value === "object" && !Array.isArray(value) ? Object.entries(value as Record<string, unknown>) : [];
+  for (const [to, raw] of given) {
+    const key = person(to, cleaning);
+    const from = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+    if (!key || !isDate(from.on) || Object.keys(sent).length >= MOST_HANDED_OUT_TO) continue;
+    sent[key] = { on: from.on, mark: text(from.mark, 20) };
+  }
+  return sent;
 }
 
 function people(value: unknown, max: number, cleaning: PlanCleaning): PersonKey[] {
@@ -1347,7 +1383,8 @@ export function cleanPlanFields(raw: unknown, cleaning: PlanCleaning = {}): Part
     const names = Array.isArray(from.groups) ? from.groups.map((g) => text(g, 60)).filter(Boolean) : [];
     fields.groups = [...new Set(names)].slice(0, 30);
   }
-  if ("starter" in from) fields.starter = starterChoices(from.starter);
+  if ("starter" in from) fields.starter = starterChoices(from.starter, cleaning);
+  if ("handedOut" in from) fields.handedOut = handedOutTo(from.handedOut, cleaning);
   return fields;
 }
 
@@ -1364,7 +1401,7 @@ export function planFromSaved(
 ): EventPlan {
   const plan = emptyPlan();
   const saved = cleanPlanFields(
-    { theme: null, pickedVenue: null, pickedQuote: null, quotePaidBy: null, splitBetween: null, groups: null, starter: null, ...(fields as object) },
+    { theme: null, pickedVenue: null, pickedQuote: null, quotePaidBy: null, splitBetween: null, groups: null, starter: null, handedOut: null, ...(fields as object) },
     cleaning,
   ) as PlanFields;
   const lists: Record<PlanRowKind, { id: string }[]> = {
@@ -1408,6 +1445,7 @@ export function planFromSaved(
     splitBetween: saved.splitBetween,
     groups: saved.groups,
     starter: saved.starter,
+    handedOut: saved.handedOut,
   });
 }
 

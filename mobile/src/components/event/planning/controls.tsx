@@ -8,7 +8,7 @@
 // sheet.
 
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, TextInput, View, type HostInstance } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View, type HostInstance } from "react-native";
 
 import { shortName, type PersonKey, type PlanRowKind } from "@shared/event-planning";
 import { initialsFor } from "@shared/initials";
@@ -19,7 +19,7 @@ import { DateField } from "@/components/date-field";
 import { HeaderMenu, type HeaderMenuChoice } from "@/components/header-menu";
 import { Icon, type IconName } from "@/components/icon";
 import { Sheet } from "@/components/sheet";
-import { Divider, haptic, hitSlopFor, Text } from "@/components/ui";
+import { Divider, haptic, hitSlopFor, Text, TextInput } from "@/components/ui";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
 import { filterPerson, useFilterPeople, usePlan, type ListFilter } from "./plan-context";

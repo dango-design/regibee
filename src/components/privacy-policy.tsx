@@ -18,7 +18,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 22, 2026",
+  effectiveDate: "December 23, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -95,8 +95,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             There are no ads and no tracking cookies. With PostHog, we count things like how many lists are made
             and which pages are opened, without your name, your email or anything about your gift ideas. We also
             record some visits to the website to see how people use its pages. A recording shows what was on the
-            page and where you clicked, but never what you type into a field, your gift ideas or the private part
-            of a link. Our emails record whether they&apos;re opened and clicked. We don&apos;t sell your information or
+            page and where you clicked, but never what you type into a field, your gift ideas, your gift history or
+            the private part of a link. Our emails record whether they&apos;re opened and clicked. We don&apos;t sell your information or
             share it for advertising.
           </li>
           <li>Regibee doesn&apos;t handle money. Guests pay owners directly, with Venmo, PayPal, Zelle or however the owner asks.</li>
@@ -260,7 +260,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           and each copy goes on its own, so nobody in the family sees another&apos;s address. You and your co-hosts
           can also plan the event on its Planning tab: a theme with pictures you upload and links, the places
           you&apos;re considering, to-dos, supplies, a schedule, a simple map of where things go, rental prices, costs with who paid, and notes. If you use a
-          ready-made plan, we keep what you picked for it, such as how many people, what kind of food and, for a kid&apos;s party, their age group.
+          ready-made plan, we keep what you picked for it, such as how many people, what kind of food, who helps with which part and, for a kid&apos;s party, their age group.
+          When you copy or share what a helper has to do, we keep the date and a short code that shows whether it has changed since, not the text.
           Only the event&apos;s hosts and our support team see the plan. Guests don&apos;t, except for a supply
           or a to-do you put on the sign-up sheet. We only add the costs up and don&apos;t handle the money. We keep a copy of each
           email you send guests, and of the ones Regibee sends them about a new date, time or place and the day
@@ -367,6 +368,19 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           how many ideas you saved for them: on their birthday, their profile and their invitations, and in your
           birthday reminder email. Only you see these reminders. The person isn&apos;t told, and can&apos;t find
           out from Regibee.
+        </P>
+
+        <H3>Your gift history</H3>
+        <P>
+          You can write down gifts you got and gave, in Gifts under Friends. We keep what you write: each gift and
+          your note about it, what it was for and when, who it was from or for, who&apos;s in a couple or family,
+          who your partner is, and whether you&apos;ve thanked someone. After a holiday or a party of yours, we also
+          keep who you said gave you nothing, and whether you finished or skipped filling it in.
+        </P>
+        <P>
+          Your gift history also shows gifts you gave and got through Regibee, and links to the profiles of people you
+          follow. No one else using Regibee can see it, not even the people in it or your partner. They aren&apos;t told
+          about it.
         </P>
 
         <H3>Following and blocking</H3>
@@ -696,6 +710,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             chip in, with their own link to change it and when it&apos;s bought or called off, and to the person
             who started it when it reaches its goal;
           </li>
+          <li>to hosts who can change an event&apos;s plan, on Mondays before it, with what&apos;s due that week;</li>
           <li>to the person an event is for, when its host asks them to make a gift list;</li>
           <li>
             to owners when someone links their registry to an event, or when a store&apos;s completion discount
@@ -703,8 +718,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           </li>
         </List>
         <P>
-          You can choose how you get gift emails, and turn off follow request emails and birthday emails, on
-          your Account page. You can turn off RSVP emails and the reply-by reminder for each event you host.
+          You can choose how you get gift emails, and turn off follow request emails, birthday emails and weekly
+          planning emails, on your Account page. You can turn off RSVP emails and the reply-by reminder for each event you host.
         </P>
         <P>
           Our email service, Resend, records when one of our emails is opened and which of its links are
@@ -848,7 +863,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           <li>
             <strong className="font-semibold text-primary">PostHog</strong> counts how Regibee is used, and
             stores what it collects in the United States. It gets events such as &ldquo;made a registry&rdquo;,
-            &ldquo;added an item&rdquo;, &ldquo;gave a gift&rdquo;, &ldquo;opened a page&rdquo; or &ldquo;used
+            &ldquo;added an item&rdquo;, &ldquo;gave a gift&rdquo;, &ldquo;wrote down a gift&rdquo;, &ldquo;opened a page&rdquo; or &ldquo;used
             Regibee while signed in&rdquo;, with your account&apos;s ID if you&apos;re signed in, the kind of device
             and browser, your rough location (country,
             region and city), which website or app it came from, and which store a product came from. When you add an
@@ -857,13 +872,14 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             gets what kind of page or email led you to sign up, such as an invitation or a registry, but not which one.
             Apart from the checklist entry, these counts never include your name, your email, messages, what a registry
             holds, the words of a comment, the private part of a registry&apos;s or invitation&apos;s link, or anything
-            about your gift ideas. Guests&apos; gifts and RSVPs are counted
+            about your gift ideas. For a gift you write down, they never say what it was, who it was from or for, or
+            when. Guests&apos; gifts and RSVPs are counted
             without any ID that ties them to each other or to a person. On the website, PostHog also gets where
             people click and scroll on each page and whether the offer of an account was seen, tapped or closed, and
             records some visits: the page as it looked, how it changed,
             and where the mouse moved and clicked. A recording shows the words and pictures on the page, so it
             can show the names of registries, items and people, and messages and comments that were on the
-            screen. It never shows what you type into a field, your gift ideas or the support team&apos;s pages,
+            screen. It never shows what you type into a field, your gift ideas, your gift history or the support team&apos;s pages,
             and the private part of every registry&apos;s and invitation&apos;s link is hidden. Recordings
             aren&apos;t tied to your account. The app isn&apos;t recorded. PostHog works out the rough location
             from your IP address when an event arrives, then throws the address away without keeping it.
@@ -896,7 +912,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
         <List>
           <li>
             <strong className="font-semibold text-primary">See and change.</strong> Edit your registries, items,
-            funds, events and gift ideas wherever you see them on your dashboard. Change your name and how people can find
+            funds, events, gift ideas and gift history wherever you see them on your dashboard. Change your name and how people can find
             you on your{" "}
             <Link href="/dashboard/account" className={linkClass}>
               Account page
@@ -904,13 +920,13 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             .
           </li>
           <li>
-            <strong className="font-semibold text-primary">Delete.</strong> Delete items, registries, events and
-            gift ideas whenever you like. Delete your whole account on your{" "}
+            <strong className="font-semibold text-primary">Delete.</strong> Delete items, registries, events,
+            gift ideas and gifts you wrote down whenever you like. Delete your whole account on your{" "}
             <Link href="/dashboard/account" className={linkClass}>
               Account page
             </Link>
             , or on the Account tab in the app. That deletes your sign-in and profile, your follows, follow
-            requests and blocks, your groups, your gift ideas, your phones&apos; notification tokens and the records of notifications sent to them, the events you made with their guest lists and RSVPs, and what PostHog counted under your account&apos;s ID. It signs you out of
+            requests and blocks, your groups, your gift ideas, your gift history, your phones&apos; notification tokens and the records of notifications sent to them, the events you made with their guest lists and RSVPs, and what PostHog counted under your account&apos;s ID. It signs you out of
             the website, the app and the extension.
           </li>
           <li>
@@ -960,7 +976,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
       <Section id="security">
         <P>
           Every connection to Regibee is encrypted. Access rules in the database let each person reach only what
-          they&apos;re allowed to. Guest lists, gift exchanges, groups, group gifts, follows, blocks, the
+          they&apos;re allowed to. Guest lists, gift exchanges, groups, group gifts, gift histories, follows, blocks, the
           notes of birthday emails sent, the records of notifications and reply emails sent, reports and suspensions can be read only by our server. Our support team can access the
           information in your account, including private registries and gift ideas, when they need to help with
           a problem. No system

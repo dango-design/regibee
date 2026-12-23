@@ -23,6 +23,7 @@ import { DeleteAccountCard } from "@/components/delete-account-card";
 import { FollowLists } from "@/components/follow-lists";
 import { GiftProfileForm, type SaveGiftProfile } from "@/components/gift-profile-form";
 import { BirthdayEmailsSetting } from "@/components/birthday-emails-setting";
+import { PlanEmailsSetting } from "@/components/plan-emails-setting";
 import { GiftEmailsSetting } from "@/components/gift-emails-setting";
 import { EmailChangeForm } from "@/components/email-change-form";
 import { PasswordChangeForm } from "@/components/password-change-form";
@@ -216,6 +217,8 @@ export function AccountSettings({
   birthdayEmailsAction,
   giftEmails,
   giftEmailsAction,
+  planEmails,
+  planEmailsAction,
   shippingAddress,
   shippingAddressAction,
   email,
@@ -268,6 +271,9 @@ export function AccountSettings({
   /** How they hear about gifts on their lists. Leave out to hide the section. */
   giftEmails?: GiftEmails;
   giftEmailsAction?: React.ComponentProps<typeof GiftEmailsSetting>["action"];
+  /** Whether the weekly planning email is on. Without it, the switch is left out. */
+  planEmails?: boolean;
+  planEmailsAction?: React.ComponentProps<typeof PlanEmailsSetting>["action"];
   /** The account's saved address, or null. Leave out to hide the section. */
   shippingAddress?: string | null;
   shippingAddressAction?: React.ComponentProps<typeof SavedAddressForm>["action"];
@@ -379,6 +385,7 @@ export function AccountSettings({
       : []),
     ...(giftEmails !== undefined ? [{ id: "gift-emails", label: "Gift emails" }] : []),
     ...(birthdayEmails !== undefined ? [{ id: "birthday-emails", label: "Birthday emails" }] : []),
+    ...(planEmails !== undefined ? [{ id: "plan-emails", label: "Planning emails" }] : []),
     { id: "profile-registries", label: "Registries on your profile" },
     { id: "account-management", label: "Account management" },
   ];
@@ -609,6 +616,17 @@ export function AccountSettings({
               </CardHeader>
               <CardContent>
                 <BirthdayEmailsSetting initial={birthdayEmails} action={birthdayEmailsAction} />
+              </CardContent>
+            </Card>
+          )}
+
+          {planEmails !== undefined && (
+            <Card id="plan-emails" className={SECTION_SCROLL_MARGIN}>
+              <CardHeader>
+                <SectionTitle sectionId="plan-emails">Planning emails</SectionTitle>
+              </CardHeader>
+              <CardContent>
+                <PlanEmailsSetting initial={planEmails} action={planEmailsAction} />
               </CardContent>
             </Card>
           )}
