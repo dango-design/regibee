@@ -28,6 +28,7 @@ import {
 import { formatAmount, formatPrice } from "@shared/money";
 import { groupGiftPayback, paymentNote } from "@shared/payment-links";
 
+import { GuestAgreeToTerms } from "@/components/agree-to-terms";
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { Icon } from "@/components/icon";
 import { ItemImage } from "@/components/item-image";
@@ -645,6 +646,7 @@ function MyShare({
           {view.recipientName} won&apos;t see who chipped in or how much.
         </Text>
       )}
+      {editing ? null : <GuestAgreeToTerms by="continuing" align="left" />}
     </Card>
   );
 }

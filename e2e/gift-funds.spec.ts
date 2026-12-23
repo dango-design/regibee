@@ -42,6 +42,7 @@ test("an owner adds a gift fund, a guest contributes, and both get an email", as
   await give.getByLabel("Your Name").fill("Glinda Guest");
   await give.getByLabel("Your Email").fill(guestEmail);
   await give.getByLabel("Message (optional)").fill("For the first textbook!");
+  await expect(give.getByText("By continuing, you agree to our terms of use.")).toBeVisible();
   await give.getByRole("button", { name: "Contribute" }).click();
   // A thank-you opens. Behind it, the fund says what this guest gave, and
   // offers to give again instead of looking done.

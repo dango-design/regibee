@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { screen } from "storybook/test";
+import { expect, screen } from "storybook/test";
 import { ReserveItemDialog, type GiftActions } from "./reserve-item-dialog";
 import type { MyItemGift } from "@/lib/gifts";
 import { leadsTo } from "@/stories/flows/flow-edges";
@@ -134,6 +134,25 @@ export const AskForAddress: Story = {
     await openWith(/gift this/i)!(context);
     await context.userEvent.click(screen.getByRole("button", { name: "Ask Remi & Max for their address" }));
     await screen.findByRole("heading", { name: "Ask Remi & Max for their address" });
+  },
+};
+
+// The same with no account. The form asks the guest to agree to the terms.
+export const AskForAddressSignedOut: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: { item: soundMachine },
+  decorators: [
+    (Story) => (
+      <AccountOfferProvider returnTo="/r/remi-and-max-abc123">
+        <AddressAskProvider slug="remi-and-max" action={async () => ({ success: true })}>
+          <Story />
+        </AddressAskProvider>
+      </AccountOfferProvider>
+    ),
+  ],
+  play: async (context) => {
+    await AskForAddress.play!(context);
+    await expect(screen.getByText(/^By sending this, you agree to our/)).toBeInTheDocument();
   },
 };
 
@@ -287,6 +306,25 @@ export const AlreadyBoughtHidden: Story = {
   },
 };
 
+const signedOut: Story["decorators"] = [
+  (Story) => (
+    <AccountOfferProvider returnTo="/r/remi-and-max-abc123">
+      <Story />
+    </AccountOfferProvider>
+  ),
+];
+
+// A guest with no account. The form asks them to agree to the terms.
+export const AlreadyBoughtSignedOut: Story = {
+  args: { item: soundMachine },
+  decorators: signedOut,
+  play: async (context) => {
+    await openWith(/gift this/i)!(context);
+    await context.userEvent.click(screen.getByRole("button", { name: /i already bought this/i }));
+    await expect(screen.getByText(/^By continuing, you agree to our/)).toBeInTheDocument();
+  },
+};
+
 // The guest bought it (either beforehand or right after returning from the store).
 export const AlreadyBought: Story = {
   parameters: {
@@ -386,13 +424,7 @@ export const ConfirmHidden: Story = {
 // free account (account-prompt.tsx).
 export const ThankYouSignedOut: Story = {
   args: { item: soundMachine, gift: reserved, initialStep: "confirm" },
-  decorators: [
-    (Story) => (
-      <AccountOfferProvider returnTo="/r/remi-and-max-abc123">
-        <Story />
-      </AccountOfferProvider>
-    ),
-  ],
+  decorators: signedOut,
   // Closing the card is saved in the browser, so it starts open here.
   beforeEach: () => {
     localStorage.removeItem(ACCOUNT_PROMPT_CLOSED_KEY);

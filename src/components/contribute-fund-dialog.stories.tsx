@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { screen } from "storybook/test";
+import { expect, screen } from "storybook/test";
+import { AccountOfferProvider } from "./account-prompt";
 import { ContributeFundDialog } from "./contribute-fund-dialog";
 
 const mockAction = async () => {
@@ -52,6 +53,23 @@ export const NoGoal: Story = {
       goal_amount: null,
       current_amount: 125,
     },
+  },
+};
+
+// A guest with no account. The form asks them to agree to the terms.
+export const SignedOut: Story = {
+  args: NoGoal.args,
+  decorators: [
+    (Story) => (
+      <AccountOfferProvider returnTo="/r/remi-and-max-abc123">
+        <Story />
+      </AccountOfferProvider>
+    ),
+  ],
+  play: async (context) => {
+    await context.userEvent.click(context.canvas.getByRole("button", { name: /contribute/i }));
+    await screen.findByRole("dialog");
+    await expect(screen.getByText(/^By continuing, you agree to our/)).toBeInTheDocument();
   },
 };
 

@@ -453,6 +453,19 @@ export const ChangingAnswers: Story = {
 };
 
 /**
+ * A guest with no account changes their answers. Their host may have filled in
+ * the RSVP, so this form asks them to agree to the terms too.
+ */
+export const ChangingAnswersSignedOut: Story = {
+  args: { ...AnswersToFinish.args, signedOut: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Answer 1 question" }));
+    await expect(canvas.getByText(/^By sending this, you agree to our/)).toBeVisible();
+  },
+};
+
+/**
  * A guest on their own link can't change their name or email. "Wrong email?"
  * sends a new one for the host to approve, and the form says it's waiting.
  * "Not you?" opens the event's plain link.

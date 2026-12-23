@@ -190,6 +190,8 @@ test("a guest answers a question the host added after they RSVP'd, and changes a
   const hostEmailsBefore = (await emailsTo(host.email)).length;
   await waitForReact(page.getByRole("button", { name: "Answer 1 question" }));
   await page.getByRole("button", { name: "Answer 1 question" }).click();
+  // Ann has no account, so the form asks her to agree to the terms.
+  await expect(page.getByText("By sending this, you agree to our terms of use.")).toBeVisible();
   // Saving checks the required answer first.
   await page.getByRole("button", { name: "Save answers" }).click();
   await expect(page.getByRole("alert").filter({ hasText: 'Answer "Song request".' })).toBeVisible();

@@ -27,6 +27,7 @@ import { useGiftSight } from "@/components/gift-sight-context";
 import { useGuestPrefill } from "@/components/guest-prefill-context";
 import { giftSightText, messageSightText } from "@/lib/gift-sight";
 import { useAccountOffer } from "@/components/account-prompt";
+import { AgreeToTerms } from "@/components/agree-to-terms";
 import { LIST_OWNER } from "@/lib/registry-copy";
 
 type DialogAction = (formData: FormData) => Promise<{ error: string } | undefined>;
@@ -65,8 +66,9 @@ export function ContributeFundDialog({
   const giftSight = useGiftSight();
   // When the owner reads the message, if not with the gift.
   const messageHint = (giftSight && messageSightText(parentName, giftSight)) || undefined;
-  // Signed out: the thank-you offers a free account. Not for a secret giver,
-  // whose gift is saved without their email, so no account finds it.
+  // Signed out: the form asks the guest to agree to the terms, and the
+  // thank-you offers a free account. No offer for a secret giver, whose gift
+  // is saved without their email, so no account finds it.
   const accountOffer = useAccountOffer();
   const offerAccount = accountOffer && !prefill?.secretGiver ? accountOffer : null;
   const [giverEmail, setGiverEmail] = useState<string | null>(null);
@@ -265,7 +267,11 @@ export function ContributeFundDialog({
             />
   
             {error && <p className="text-sm text-error-primary">{error}</p>}
-  
+
+            {/* Above the buttons: on a phone they're a bar pinned to the
+                bottom, which has to come last. */}
+            {accountOffer && <AgreeToTerms by="continuing" />}
+
             <DialogFooter sticky>
               <Button
                 type="button"

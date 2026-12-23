@@ -12,20 +12,30 @@ import { SITE_URL } from "@/lib/supabase";
 /**
  * `by` is what the person does to agree: "creating an account" under sign-up's
  * form, "continuing" under Continue with Google and Apple, "commenting" under a
- * comment or a reply, and "sending this" under an RSVP or a suggestion.
+ * comment or a reply, and "sending this" under an RSVP, its answers, a
+ * suggestion or asking for an address. The gift sheets and a group gift say
+ * "continuing", since "sending this" could mean the money.
+ *
+ * It's centered. `align="left"` is for a form whose other notes start at the left.
  */
-export function AgreeToTerms({ by }: { by: "creating an account" | "continuing" | "commenting" | "sending this" }) {
+export function AgreeToTerms({
+  by,
+  align = "center",
+}: {
+  by: "creating an account" | "continuing" | "commenting" | "sending this";
+  align?: "center" | "left";
+}) {
   return (
-    <Text variant="footnote" tone="secondary" style={{ textAlign: "center" }}>
+    <Text variant="footnote" tone="secondary" style={{ textAlign: align }}>
       By {by}, you agree to our <PageLink path="/terms" label="terms of use" />. View our <PageLink path="/privacy" label="privacy policy" />.
     </Text>
   );
 }
 
 /** The same line on a guest's form. It shows only to someone signed out, and not in the demo. */
-export function GuestAgreeToTerms({ by }: { by: "commenting" | "sending this" }) {
+export function GuestAgreeToTerms({ by, align }: { by: "continuing" | "commenting" | "sending this"; align?: "center" | "left" }) {
   const { session, demo } = useSession();
-  return session || demo ? null : <AgreeToTerms by={by} />;
+  return session || demo ? null : <AgreeToTerms by={by} align={align} />;
 }
 
 function PageLink({ path, label }: { path: string; label: string }) {
