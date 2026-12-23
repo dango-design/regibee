@@ -32,6 +32,8 @@ Other people's lists, event invitations, profiles and group gifts have their own
 
 **The paths.** Android reads them from `APP_LINK_PATHS` in `app.config.ts`, so a new path needs a new Android build. iPhones read them from `public/.well-known/apple-app-site-association` on the website, so there a new path is a website change. Add it to both. `tests/app-links.test.ts` fails when they differ.
 
+**Back from a linked page.** When a link starts the app, Home is under the page it opens, and signed out it's sign-in, so back never closes the app from there. Signing in or up from the page shows it again, over Home. `anchor` in `src/app/_layout.tsx` and `src/lib/first-screen.ts` do this, and `tests/launch.test.tsx` checks it. To try it on a device, use a release build: a development build shows its own start screen first.
+
 **Android (App Links).** `intentFilters` in `app.config.ts` claim the paths on `www.regibee.com`. Android checks the claim against the website's `public/.well-known/assetlinks.json`, which names the app and the SHA-256 fingerprints of the keys it is signed with. That file also lets password managers match the app's logins to the website's. It needs two fingerprints:
 
 - The upload key EAS signs builds with. It's there already. It covers preview and development builds installed straight from EAS.
@@ -242,7 +244,7 @@ npx expo-doctor
 
 ### Tests
 
-`npm test` starts the whole app in Node, once as an iPhone and once as Android, and checks which screen it opens on: signed out, signed in, in the demo, and from each kind of guest link (`tests/launch.test.tsx`). No other check opens the app. The **App tests** check runs it on pull requests that change `mobile/`, `src/lib/` or `public/.well-known/`.
+`npm test` starts the whole app in Node, once as an iPhone and once as Android, and checks which screen it opens on: signed out, signed in, in the demo, and from each kind of guest link, and where back goes from there (`tests/launch.test.tsx`). No other check opens the app. The **App tests** check runs it on pull requests that change `mobile/`, `src/lib/` or `public/.well-known/`.
 
 - The tests use the real root layout and the real screens, through Expo Router's testing library. The stand-ins for native modules are in `tests/setup.tsx`, and each test file answers the app's requests itself, so nothing reaches Supabase or the website.
 - When you add a package with native code, the tests may fail with "Cannot find native module" or "doesn't seem to be linked". Add a stand-in for it to `tests/setup.tsx`. Many packages ship one.

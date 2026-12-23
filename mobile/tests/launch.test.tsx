@@ -7,7 +7,8 @@
 // no way to sign in. When Expo Router can't show a screen, it picks another
 // by itself, and it had picked "web". Types, lint and bundling all passed.
 
-import { fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
+import { router } from "expo-router";
+import { act, fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
 import * as Notifications from "expo-notifications";
 import Storage from "expo-sqlite/kv-store";
 import * as WebBrowser from "expo-web-browser";
@@ -15,6 +16,8 @@ import { Linking, Platform } from "react-native";
 
 import type { DashboardData } from "@shared/dashboard-page-types";
 
+import { rememberReturn } from "@/lib/account-return";
+import { signIn, signOut } from "@/lib/auth";
 import { queryClient } from "@/lib/query";
 
 const SIGN_IN = ["sign-in"];
@@ -57,33 +60,37 @@ async function answer(input: RequestInfo | URL, init?: RequestInit) {
     // Null is "not found".
     return json({ data: loader === "dashboard" ? dashboard : null });
   }
+  // Signing in with an email and password.
+  if (url.startsWith("http://supabase.test/auth/v1/token")) return json(newSession());
   // Supabase: no Google or Apple sign-in, and no rows.
   if (url.startsWith("http://supabase.test/")) return json({});
   throw new Error(`The test has no answer for ${url}`);
 }
 
+/** A session, as Supabase sends it when someone signs in. */
+function newSession() {
+  const lasts = 60 * 60 * 24;
+  return {
+    access_token: "test-token",
+    refresh_token: "test-refresh",
+    token_type: "bearer",
+    expires_in: lasts,
+    expires_at: Math.floor(Date.now() / 1000) + lasts,
+    user: {
+      id: "test-user",
+      email: "someone@example.com",
+      aud: "authenticated",
+      app_metadata: {},
+      user_metadata: {},
+      // Newer than every update in What's new, so that screen doesn't open over Home.
+      created_at: "2100-01-01T00:00:00Z",
+    },
+  };
+}
+
 /** Saves a session on the phone, as the app does after someone signs in. */
 async function saveSession() {
-  const lasts = 60 * 60 * 24;
-  await Storage.setItem(
-    "sb-supabase-auth-token",
-    JSON.stringify({
-      access_token: "test-token",
-      refresh_token: "test-refresh",
-      token_type: "bearer",
-      expires_in: lasts,
-      expires_at: Math.floor(Date.now() / 1000) + lasts,
-      user: {
-        id: "test-user",
-        email: "someone@example.com",
-        aud: "authenticated",
-        app_metadata: {},
-        user_metadata: {},
-        // Newer than every update in What's new, so that screen doesn't open over Home.
-        created_at: "2100-01-01T00:00:00Z",
-      },
-    }),
-  );
+  await Storage.setItem("sb-supabase-auth-token", JSON.stringify(newSession()));
 }
 
 /** Starts the app, from its icon or from a link. */
@@ -212,6 +219,100 @@ describe("signed out, a link opens its own page", () => {
     await openApp("/web?path=/privacy");
     expect(await screen.findByText("http://site.test/api/app/open?next=%2Fprivacy")).toBeOnTheScreen();
     expect(screen).toHaveSegments(["web"]);
+  });
+});
+
+// Tapping a link in a text message can start the app. Until December 2026 the
+// page it opened was then the only screen: no tabs, no back arrow, and
+// Android's back button closed the app.
+describe("back from a link that started the app", () => {
+  const goBack = () => act(() => router.back());
+
+  describe.each([
+    ["an invitation", "/e/some-event", ["e", "[slug]"], "invitationPage some-event"],
+    ["a list", "/r/some-list", ["r", "[slug]"], "publicList some-list"],
+    ["a website page", "/web?path=/privacy", ["web"], null],
+  ])("%s", (_name, link, segments, page) => {
+    test("signed in, goes to Home", async () => {
+      await saveSession();
+      await openApp(link);
+      if (page) await waitFor(() => expect(asked).toContain(page));
+      expect(screen).toHaveSegments(segments);
+      expect(router.canGoBack()).toBe(true);
+
+      await goBack();
+      await waitFor(() => expect(screen).toHaveSegments(HOME));
+      expect((await screen.findAllByText("Garden party")).length).toBeGreaterThan(0);
+      expect(router.canGoBack()).toBe(false);
+    });
+
+    test("signed out, goes to sign-in", async () => {
+      await openApp(link);
+      if (page) await waitFor(() => expect(asked).toContain(page));
+      expect(screen).toHaveSegments(segments);
+      expect(router.canGoBack()).toBe(true);
+
+      await goBack();
+      expect(await screen.findByRole("button", { name: "Sign in" })).toBeOnTheScreen();
+      expect(screen).toHaveSegments(SIGN_IN);
+      expect(router.canGoBack()).toBe(false);
+      // Home is only for accounts, so nothing asked for it.
+      expect(asked).not.toContain("dashboard");
+    });
+  });
+
+  /** Signs in the way the sign-in screen's button does. */
+  const signInHere = () => act(() => signIn("someone@example.com", "a-password"));
+
+  // Some buttons save the page to come back to, and some don't, such as Make a
+  // free wishlist on an invitation.
+  test.each([
+    ["/sign-in", true],
+    ["/sign-up", true],
+    ["/sign-up", false],
+  ] as const)("a guest who uses %s from the page comes back to it, with Home under it (page saved: %s)", async (screenPath, saved) => {
+    await openApp("/e/some-event");
+    await waitFor(() => expect(asked).toContain("invitationPage some-event"));
+    if (saved) rememberReturn("/e/some-event");
+    await act(() => router.push(screenPath));
+    expect(screen).toHaveSegments([screenPath.slice(1)]);
+    await signInHere();
+    await waitFor(() => expect(screen).toHaveSegments(["e", "[slug]"]));
+    // The saved page has been used, and didn't open a second time.
+    await waitFor(async () => expect(await Storage.getItem("regibee.account-return")).toBeNull());
+
+    await goBack();
+    await waitFor(() => expect(screen).toHaveSegments(HOME));
+    expect(router.canGoBack()).toBe(false);
+  });
+
+  test("signing in from sign-in itself leaves only Home", async () => {
+    await openApp();
+    await screen.findByRole("button", { name: "Sign in" });
+    await signInHere();
+    await waitFor(() => expect(screen).toHaveSegments(HOME));
+    expect(router.canGoBack()).toBe(false);
+  });
+
+  test("signing out goes to sign-in, with nothing under or over it", async () => {
+    await saveSession();
+    await openApp("/e/some-event");
+    await act(() => router.push("/account"));
+    expect(screen).toHaveSegments(["account"]);
+    await act(() => signOut());
+    await waitFor(() => expect(screen).toHaveSegments(SIGN_IN));
+    expect(router.canGoBack()).toBe(false);
+  });
+
+  test("a session that ends while a guest page shows leaves the page there, over sign-in", async () => {
+    await saveSession();
+    await openApp("/e/some-event");
+    await waitFor(() => expect(asked).toContain("invitationPage some-event"));
+    await act(() => signOut());
+    expect(screen).toHaveSegments(["e", "[slug]"]);
+    await goBack();
+    await waitFor(() => expect(screen).toHaveSegments(SIGN_IN));
+    expect(router.canGoBack()).toBe(false);
   });
 });
 
