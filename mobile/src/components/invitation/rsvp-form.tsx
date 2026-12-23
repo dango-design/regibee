@@ -40,6 +40,7 @@ import { useAccentButton } from "@/components/invitation/accent";
 import { useReplyEffect } from "@/components/invitation/motion";
 import { usePreviewPane } from "@/components/invitation/preview-pane";
 import { AccountPrompt } from "@/components/account-prompt";
+import { GuestAgreeToTerms } from "@/components/agree-to-terms";
 import { AddressFields } from "@/components/address-fields";
 import { AudienceButton } from "@/components/audience-button";
 import { HeaderMenu } from "@/components/header-menu";
@@ -1292,6 +1293,7 @@ export function RsvpForm({
           />
         </Pulse>
         {responded ? <Button title="Cancel" variant="ghost" disabled={sending} onPress={() => setEditing(false)} /> : null}
+        <GuestAgreeToTerms by="sending this" />
       </View>
     </RsvpBox>
   );

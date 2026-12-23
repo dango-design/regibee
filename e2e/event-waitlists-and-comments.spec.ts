@@ -155,6 +155,9 @@ test("guests on their own link see who's coming and post comments; the host dele
   await expect(whoIsComing.getByText("Ann +1", { exact: true })).toBeVisible();
   await expect(whoIsComing.getByText("Ann's guest")).toHaveCount(0);
   await expect(whoIsComing.getByText("Ben")).toBeVisible();
+  // Cy has no account, so both forms ask them to agree to the terms.
+  await expect(page.getByText("By sending this, you agree to our terms of use.")).toBeVisible();
+  await expect(page.getByText("By commenting, you agree to our terms of use.")).toBeVisible();
   await page.getByRole("textbox", { name: "Write a comment" }).fill("Who's bringing snacks?");
   await page.getByRole("button", { name: "Post" }).click();
   await expect(page.getByText("Who's bringing snacks?")).toBeVisible();

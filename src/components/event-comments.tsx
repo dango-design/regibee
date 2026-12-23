@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarCheck, Flag, Loader2, MessageCircle, Reply, SmilePlus, Trash2 } from "lucide-react";
+import { AgreeToTerms } from "@/components/agree-to-terms";
 import { Button } from "@/components/ui/button";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
 import { ON_HOVER } from "@/components/detail-row";
@@ -38,6 +39,8 @@ export interface EventCommentsProps {
   timeZone: string | null;
   /** Who can read the wall, said once under the heading. */
   audienceNote?: string;
+  /** The viewer has no account, so the comment and reply boxes ask them to agree to the terms. */
+  signedOut?: boolean;
   postAction?: typeof postEventComment;
   deleteAction?: typeof deleteEventComment;
   reactAction?: typeof toggleCommentReaction;
@@ -175,11 +178,13 @@ function CommentReactions({
 /** The box under a comment to reply to it. It keeps its own words, so each one starts empty. */
 function ReplyForm({
   name,
+  signedOut,
   onPost,
   onClose,
 }: {
   /** Who it answers, or "your comment". */
   name: string;
+  signedOut: boolean;
   /** Posts the reply, and hands back an error to show. */
   onPost: (body: string) => Promise<string | null>;
   onClose: () => void;
@@ -232,6 +237,7 @@ function ReplyForm({
           </span>
         </Button>
       </div>
+      {signedOut && <AgreeToTerms by="commenting" />}
     </form>
   );
 }
@@ -250,6 +256,7 @@ export function EventComments({
   wall,
   timeZone,
   audienceNote = "Only guests and hosts see these.",
+  signedOut = false,
   postAction = postEventComment,
   deleteAction = deleteEventComment,
   reactAction = toggleCommentReaction,
@@ -427,6 +434,7 @@ export function EventComments({
         {replyingTo === comment.id && (
           <ReplyForm
             name={comment.mine ? "your comment" : comment.name}
+            signedOut={signedOut}
             onPost={(text) => reply(comment, text)}
             onClose={() => setReplyingTo(null)}
           />
@@ -504,6 +512,7 @@ export function EventComments({
               </span>
             </Button>
           </div>
+          {signedOut && <AgreeToTerms by="commenting" />}
         </form>
       )}
       {error && (
