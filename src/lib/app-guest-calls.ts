@@ -19,6 +19,10 @@
 // for signed-out visitors, and that it reads nothing an account owns. Anything
 // left off still needs a signed-in account: starting a group gift does on the
 // website too ("Sign in to start a group gift."), so it isn't here.
+//
+// A guest has no account, so they never agreed to the terms of use at sign-up.
+// Before adding an action that saves something other people read, put the
+// AgreeToTerms line on its form (see "Agreeing to the terms" in CLAUDE.md).
 
 /**
  * Page loaders (src/lib/app-loaders.ts) anyone may call. The demo ones build

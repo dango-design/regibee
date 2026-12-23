@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { DollarSign, Lightbulb, Loader2 } from "lucide-react";
 import { Link01, Mail01 } from "@untitledui/icons";
+import { AgreeToTerms } from "@/components/agree-to-terms";
 import { Button } from "@/components/ui/button";
 import { Input, InputBase } from "@/components/base/input/input";
 import { InputGroup } from "@/components/base/input/input-group";
@@ -29,10 +30,12 @@ type DialogAction = (formData: FormData) => Promise<{ error: string } | undefine
  */
 interface SuggestItemDialogProps {
   registryId: string;
+  /** The guest has no account, so the form asks them to agree to the terms. */
+  signedOut?: boolean;
   action?: DialogAction;
 }
 
-export function SuggestItemDialog({ registryId, action }: SuggestItemDialogProps) {
+export function SuggestItemDialog({ registryId, signedOut = false, action }: SuggestItemDialogProps) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -187,6 +190,10 @@ export function SuggestItemDialog({ registryId, action }: SuggestItemDialogProps
               />
 
               {error && <p className="text-sm text-error-primary">{error}</p>}
+
+              {/* Above the buttons: on a phone they're a bar pinned to the
+                  bottom, which has to come last. */}
+              {signedOut && <AgreeToTerms by="sending this" />}
 
               <DialogFooter sticky>
                 <Button

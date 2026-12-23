@@ -35,6 +35,7 @@ test("a manager adds an item a guest suggested", async ({ page, browser }) => {
   await waitForReact(suggest);
   await suggest.click();
   const dialog = guest.getByRole("dialog");
+  await expect(dialog.getByText("By sending this, you agree to our terms of use.")).toBeVisible();
   await dialog.getByLabel("Item name").fill("Stacking rings");
   await dialog.getByRole("textbox", { name: "Product URL (optional)" }).fill("https://shop.example.com/rings");
   await dialog.getByLabel("Your Name").fill("Aunt Rosa");

@@ -98,7 +98,7 @@ export default async function PublicEventPage({
           guestList={page.guestList}
           comments={
             page.comments ? (
-              <EventComments slug={page.slug} token={guestToken} wall={page.comments} timeZone={page.event.time_zone} />
+              <EventComments slug={page.slug} token={guestToken} wall={page.comments} timeZone={page.event.time_zone} signedOut={!viewer} />
             ) : null
           }
           // The reply comes right after the details: a guest answers before
@@ -139,6 +139,7 @@ export default async function PublicEventPage({
                 closed={rsvp.closed === "passed" ? null : rsvp.closed}
                 rsvpBy={page.event.rsvp_by}
                 spotsLeft={rsvp.spotsLeft}
+                signedOut={!viewer}
                 offerAccount={viewer ? null : rsvpPromptContext(page.event.event_type)}
               />
               )}

@@ -44,6 +44,7 @@ import {
 import { MAX_COMMENT_LENGTH } from "@/lib/event-guest-list";
 import { cx } from "@/lib/utils/cx";
 import { AccountPrompt } from "@/components/account-prompt";
+import { AgreeToTerms } from "@/components/agree-to-terms";
 import type { AccountPromptContext } from "@/lib/account-prompt";
 import { AudienceButton } from "@/components/audience-button";
 import {
@@ -213,6 +214,8 @@ export interface RsvpFormProps {
   saveAnswersAction?: (input: RsvpAnswersInput) => Promise<{ error: string | null }>;
   /** For stories: sends a guest's new email to the host. */
   requestEmailChangeAction?: (input: EmailChangeInput) => Promise<{ error: string | null }>;
+  /** The viewer has no account, so the form asks them to agree to the terms. */
+  signedOut?: boolean;
   /**
    * The viewer is signed out: once they've answered, a card under the RSVP
    * offers a free account (src/components/account-prompt.tsx). Which wording
@@ -304,6 +307,7 @@ export function RsvpForm({
   submitAction = submitRsvp,
   saveAnswersAction = saveRsvpAnswers,
   requestEmailChangeAction,
+  signedOut = false,
   offerAccount = null,
   onDemoReply,
 }: RsvpFormProps) {
@@ -1226,6 +1230,7 @@ export function RsvpForm({
             </Button>
           )}
         </div>
+        {signedOut && <AgreeToTerms by="sending this" />}
       </form>
     </section>
   );

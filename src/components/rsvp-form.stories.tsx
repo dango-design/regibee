@@ -669,6 +669,14 @@ export const FamilyAnswered: Story = {
   },
 };
 
+/** A guest with no account, before they answer. The form asks them to agree to the terms. */
+export const SignedOut: Story = {
+  args: { signedOut: true, publicMessage: true },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/^By sending this, you agree to our/)).toBeVisible();
+  },
+};
+
 /**
  * A signed-out guest who has answered. Under their RSVP, a card offers a free
  * account, with what it gets them (account-prompt.tsx).

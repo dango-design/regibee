@@ -30,6 +30,19 @@ export const Default: Story = {
   },
 };
 
+/** A guest with no account. The form asks them to agree to the terms. */
+export const SignedOut: Story = {
+  args: {
+    registryId: "registry-1",
+    signedOut: true,
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /suggest an item/i }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByText(/^By sending this, you agree to our/)).toBeInTheDocument();
+  },
+};
+
 /**
  * The connection dropped, so the action never answered. The dialog says so,
  * keeps what the guest typed, and Suggest item works again.
