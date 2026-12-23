@@ -1253,7 +1253,7 @@ export function RsvpForm({
           the hosts alone. The choice sits on the label's row, beside the box it's about. */}
       <View style={{ gap: 6 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm, minHeight: 28 }}>
-          <FieldLabel>{canPostPublic ? "Message" : "Message to the host"}</FieldLabel>
+          <FieldLabel readWithField>{canPostPublic ? "Message" : "Message to the host"}</FieldLabel>
           {canPostPublic ? (
             <AudienceButton<RsvpMessageAudience>
               pill

@@ -76,7 +76,6 @@ export function AddressFields({
 
   const field = (part: keyof AddressParts) => ({
     label: ADDRESS_PART_LABELS[part],
-    accessibilityLabel: ADDRESS_PART_LABELS[part],
     value: parts[part],
     maxLength: ADDRESS_PART_LIMITS[part],
     ...AUTOFILL[part],

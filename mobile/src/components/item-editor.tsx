@@ -1196,6 +1196,7 @@ export function ItemEditor({
                   <Field
                     value={newCategory}
                     onChangeText={setNewCategory}
+                    accessibilityLabel="New category name"
                     placeholder="New category"
                     autoFocus
                     returnKeyType="done"
