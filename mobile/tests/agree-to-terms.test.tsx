@@ -250,7 +250,7 @@ test("a gift leaves it out for someone signed in", async () => {
   await renderRouter("./src/app", { initialUrl: "/r/mayas-list" });
   await fireEvent.press(await screen.findByRole("button", { name: "Gift this" }));
   await fireEvent.press(await screen.findByRole("button", { name: "Reserve for 24 hours" }));
-  expect(await screen.findByText("Your Name")).toBeOnTheScreen();
+  expect(await screen.findByLabelText("Your Name")).toBeOnTheScreen();
   expect(screen.queryByText(/you agree to our/)).toBeNull();
 });
 
@@ -266,7 +266,7 @@ test("changing a group gift pledge leaves it out, since they agreed when they ch
   pages = { groupGiftPage: { ...groupGift, viewer: { role: "pledger", signedIn: false, myPledge, prefill: null } } };
   await renderRouter("./src/app", { initialUrl: "/group-gift/gift-token" });
   await fireEvent.press(await screen.findByRole("button", { name: "Change amount" }));
-  expect(await screen.findByText("Your new amount")).toBeOnTheScreen();
+  expect(await screen.findByLabelText("Your new amount")).toBeOnTheScreen();
   expect(screen.queryByText(/you agree to our/)).toBeNull();
 });
 
