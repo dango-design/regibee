@@ -3,6 +3,7 @@ import { emailFilter, sameEmail } from "@/lib/email-address";
 import { getViewer } from "@/lib/viewer";
 import { loadGiftThanks } from "@/lib/gift-thanks-server";
 import { itemSharePath } from "@/lib/item-share";
+import { isRegistry } from "@/lib/occasions";
 import {
   isGiftGivenBy,
   sortGivenLists,
@@ -20,6 +21,7 @@ export type { GiftsGivenData };
 // in to while signed in.
 
 interface PurchaseRow extends GivenPurchaseRow {
+  event_guest_id: string | null;
   quantity: number;
   amount: number | string | null;
   message: string | null;
@@ -53,14 +55,35 @@ export async function loadGiftsGiven(): Promise<GiftsGivenData | null> {
   const viewer = await getViewer();
   if (!viewer) return null;
   const email = viewer.email_confirmed_at && viewer.email ? viewer.email : null;
-  if (!email) return { email: null, lists: [] };
+  const { lists } = await readGiftsGiven({ id: viewer.id, email });
+  return { email, lists };
+}
+
+/** What a page doesn't get about the gifts given, but the gift history needs. */
+export interface GiftsGiven {
+  lists: GivenList[];
+  /** By list id. */
+  owners: Map<string, { ownerId: string; isRegistry: boolean }>;
+  /** The gifts that were really given: bought, not only reserved. */
+  bought: Set<string>;
+  /** The guest a gift was given as, for one from an event's invitation, by gift id. */
+  eventGuests: Map<string, string>;
+}
+
+/**
+ * The gifts this account gave. `email` is its confirmed address, or null. For
+ * the server only: it says who owns each list.
+ */
+export async function readGiftsGiven(viewer: { id: string; email: string | null }): Promise<GiftsGiven> {
+  const { email } = viewer;
+  if (!email) return { lists: [], owners: new Map(), bought: new Set(), eventGuests: new Map() };
   const filter = emailFilter(email, "as typed");
   const now = Date.now();
 
   const [purchasesRead, organizedRead, pledgesByAccount, pledgesByEmail] = await Promise.all([
     supabaseAdmin
       .from("purchases")
-      .select("id, buyer_email, status, reserved_until, recorded_by, quantity, amount, message, created_at, registry_item_id, cash_fund_id")
+      .select("id, buyer_email, status, reserved_until, recorded_by, quantity, amount, message, created_at, registry_item_id, cash_fund_id, event_guest_id")
       .filter("buyer_email", ...filter)
       .is("recorded_by", null)
       .neq("status", "cancelled")
@@ -115,6 +138,9 @@ export async function loadGiftsGiven(): Promise<GiftsGivenData | null> {
     ((groupPurchasesRead.data ?? []) as { id: string; status: string; reserved_until: string | null }[])
       .filter((p) => p.status !== "cancelled" && !(p.status === "reserved" && p.reserved_until && Date.parse(p.reserved_until) <= now))
       .map((p) => p.id),
+  );
+  const boughtGroupPurchases = new Set(
+    ((groupPurchasesRead.data ?? []) as { id: string; status: string }[]).filter((p) => p.status === "purchased").map((p) => p.id),
   );
   const groupPurchaseSet = new Set(groupPurchaseIds);
   const ownPurchases = purchases.filter((p) => !groupPurchaseSet.has(p.id));
@@ -223,10 +249,18 @@ export async function loadGiftsGiven(): Promise<GiftsGivenData | null> {
 
   const registryIds = [...new Set(entries.map((e) => e.registryId))];
   const registriesRead = registryIds.length
-    ? await supabaseAdmin.from("registries").select("id, title, slug, is_private").in("id", registryIds)
+    ? await supabaseAdmin.from("registries").select("id, title, slug, is_private, owner_id, registry_type, event_type").in("id", registryIds)
     : { data: [], error: null };
   if (registriesRead.error) throw registriesRead.error;
-  type RegistryRow = { id: string; title: string; slug: string; is_private: boolean | null };
+  type RegistryRow = {
+    id: string;
+    title: string;
+    slug: string;
+    is_private: boolean | null;
+    owner_id: string;
+    registry_type: string | null;
+    event_type: string | null;
+  };
   const registries = new Map(((registriesRead.data ?? []) as RegistryRow[]).map((r) => [r.id, r]));
 
   const lists = new Map<string, GivenList>();
@@ -244,5 +278,15 @@ export async function loadGiftsGiven(): Promise<GiftsGivenData | null> {
     list.gifts.push(gift);
   }
 
-  return { email, lists: sortGivenLists([...lists.values()]) };
+  return {
+    lists: sortGivenLists([...lists.values()]),
+    owners: new Map(
+      [...registries.values()].map((r) => [r.id, { ownerId: r.owner_id, isRegistry: isRegistry(r.registry_type, r.event_type) }]),
+    ),
+    bought: new Set([
+      ...ownPurchases.filter((p) => p.status === "purchased").map((p) => p.id),
+      ...liveGroupGifts.filter((g) => boughtGroupPurchases.has(g.purchase_id!)).map((g) => g.id),
+    ]),
+    eventGuests: new Map(ownPurchases.flatMap((p) => (p.event_guest_id ? [[p.id, p.event_guest_id] as const] : []))),
+  };
 }

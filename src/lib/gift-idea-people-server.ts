@@ -117,6 +117,30 @@ export const savedIdeasFor = cache(async (ownerId: string): Promise<SavedIdeasFo
   }
 });
 
+/**
+ * How many ideas this account still has for the people on one page of its gift
+ * history: by the names it uses for them, or by a profile it linked. An extra,
+ * so a failed read means none.
+ */
+export async function countIdeasFor(ownerId: string, people: { names: string[]; publicIds: string[] }): Promise<number> {
+  try {
+    const [{ data, error }, { links }] = await Promise.all([
+      supabaseAdmin.from("gift_ideas").select("recipient").eq("owner_id", ownerId).is("bought_at", null),
+      loadIdeaPeople(ownerId),
+    ]);
+    if (error) throw error;
+    const keys = new Set([
+      ...people.names.map(recipientKey),
+      ...links.filter((link) => people.publicIds.includes(link.publicId)).map((link) => link.recipientKey),
+    ]);
+    keys.delete("");
+    return (data ?? []).filter((idea) => keys.has(recipientKey(idea.recipient as string))).length;
+  } catch (error) {
+    console.error("[gift-ideas] Failed to count ideas:", error);
+    return 0;
+  }
+}
+
 /** The part of a reminder a page may hold: what the owner calls them, and how many. */
 export function reminderOf(saved: SavedIdeasForPerson | undefined): SavedIdeas | null {
   return saved ? { name: saved.name, count: saved.count } : null;

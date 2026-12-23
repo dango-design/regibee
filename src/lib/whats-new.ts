@@ -58,6 +58,14 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-23",
     size: "big",
+    title: "Remember who gave what",
+    body: "Gifts, under Friends, has a page for each person or couple, with what they gave you and what you gave them. Gifts from Regibee lists are there already. Write down the rest in one line, or fill in all of Christmas at once. Only you see it.",
+    icon: "exchange",
+    app: false,
+  },
+  {
+    date: "2026-12-23",
+    size: "big",
     title: "Share out the party planning",
     body: "Give the food, the games or the setting up to someone, then send them what to do and get as a text. On Mondays before the party, hosts get an email with what's due that week.",
     icon: "event",

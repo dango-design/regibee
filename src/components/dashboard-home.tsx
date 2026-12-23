@@ -4,6 +4,7 @@ import { Link2, Plus, UserPlus, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { DashboardRegistryCard } from "@/components/dashboard-registry-card";
+import { RoundupCard } from "@/components/gift-history/roundup-card";
 import { HomeFollowRequests } from "@/components/home-follow-requests";
 import { AddressRequestRows, DetailReviewRows, FeaturedEvent, FollowingUpdates, GiftCheckInRows, HostInviteRows, ListUpdates } from "@/components/home-feed";
 import { HomeLists } from "@/components/home-lists";
@@ -46,7 +47,7 @@ export interface DashboardHomeProps
     Partial<
       Pick<
         DashboardData,
-        "rsvpRequests" | "followRequests" | "hostInvites" | "addressRequests" | "detailReviews" | "giftCheckIns" | "updates" | "followingUpdates" | "birthdays"
+        "rsvpRequests" | "followRequests" | "hostInvites" | "addressRequests" | "detailReviews" | "giftCheckIns" | "updates" | "followingUpdates" | "birthdays" | "giftRoundup"
       >
     > {
   /**
@@ -147,6 +148,7 @@ export function DashboardHome({
   updates = [],
   followingUpdates = [],
   birthdays = [],
+  giftRoundup,
   basePath = "",
   newButton = { label: "New", href: `${basePath}/dashboard/new` },
   intro,
@@ -172,6 +174,7 @@ export function DashboardHome({
     addressRequests.length > 0 ||
     detailReviews.length > 0 ||
     giftCheckIns.length > 0 ||
+    Boolean(giftRoundup) ||
     showProfilePrompt;
   // The updates can run long. Needs you and the event card can't.
   const busy = updates.length > 0 || followingUpdates.length > 0 || birthdays.length > 0;
@@ -200,6 +203,7 @@ export function DashboardHome({
           <AddressRequestRows requests={addressRequests} basePath={basePath} />
           <DetailReviewRows reviews={detailReviews} basePath={basePath} />
           <GiftCheckInRows checkIns={giftCheckIns} basePath={basePath} />
+          {giftRoundup && <RoundupCard roundup={giftRoundup} />}
           {showProfilePrompt && (
             <HomeNote
               href={`${basePath}/dashboard/account#profile-registries`}
