@@ -9,7 +9,6 @@
 import { useMemo } from "react";
 import { Share, StyleSheet, View } from "react-native";
 
-import { formatEventDate, formatEventTime, type EventDetails } from "@shared/events";
 import { daySheet, daySheetText, LIST_DOT } from "@shared/event-planning-sheet";
 import { mapTimes } from "@shared/event-planning-map";
 
@@ -20,14 +19,12 @@ import { EmptyList, FilterChip } from "./controls";
 import { VenueBoard } from "./map-board";
 import { usePlan } from "./plan-context";
 
-export function PlanDaySheet({ event }: { event: Pick<EventDetails, "title" | "event_date" | "start_time" | "end_time" | "time_zone"> }) {
+export function PlanDaySheet() {
   const theme = useTheme();
-  const { plan, update, hosts, nameOf, eventDate, endTime, eventPlace, signupRows, canEdit, go, setFilter } = usePlan();
-  // As the website's sheet says it (eventWhen in src/components/event-planning.tsx).
-  const when = event.event_date ? [formatEventDate(event.event_date), formatEventTime(event)].filter(Boolean).join(" · ") : null;
+  const { plan, update, hosts, nameOf, eventName, eventWhen, eventDate, endTime, eventPlace, signupRows, canEdit, go, setFilter } = usePlan();
   const sheet = useMemo(
-    () => daySheet({ plan, title: event.title, when, eventDate, endTime, eventPlace, signupRows, nameOf }),
-    [plan, event.title, when, eventDate, endTime, eventPlace, signupRows, nameOf],
+    () => daySheet({ plan, title: eventName, when: eventWhen, eventDate, endTime, eventPlace, signupRows, nameOf }),
+    [plan, eventName, eventWhen, eventDate, endTime, eventPlace, signupRows, nameOf],
   );
   const empty = sheet.times.length === 0 && sheet.people.length === 0 && sheet.maps.length === 0;
   const times = mapTimes(plan);

@@ -8,6 +8,8 @@ paths:
   - "src/lib/shower-plan*"
   - "src/lib/birthday-plan*"
   - "src/lib/plan-looks*"
+  - "src/lib/plan-week*"
+  - "src/lib/plan-email-server*"
   - "scripts/plan-pictures/**"
   - "public/planning/**"
   - "src/lib/demo-planning*"
@@ -16,8 +18,10 @@ paths:
   - "src/components/event-planning*"
   - "src/components/event-planning/**"
   - "supabase/migrations/*event_plan*"
+  - "supabase/migrations/*plan_helpers*"
   - "e2e/event-planning*"
   - "e2e/birthday-planning*"
+  - "e2e/plan-helpers*"
   - "mobile/src/components/event/planning/**"
 ---
 
@@ -94,6 +98,22 @@ paths:
 - A note is picked with a chip above the sheet and saved on the note (`onSheet`), off until a host turns it on. A host who can't plan prints the notes the others picked. The support team sees the sheet with Print and Copy shut off (`canShare`).
 - Printing hides the rest of the page with a `<style>` that's there only while the sheet is open (`PRINT_ONLY_THE_SHEET`). Its sizes are in `em`, and a long sheet prints in smaller type (`isFull`). A shower with 15 times, every supply handed out and every note picked fits one page, on Letter and A4. 30 times with all of that takes two.
 
+## Helpers
+
+- The Summary's "Helpers" lists everyone on the plan but the viewer, with what each has to do and get, their times on the day and the notes that are for them. It's there for any plan, not only a ready-made one. The rules and their tests are in `src/lib/event-planning-helper.ts`, which the phone app shares.
+- A host sends a helper their part as text (`helperText`): Send opens the phone's share sheet, and a computer copies it. It takes a host who can plan, since it saves when it was sent. The others can open a part and read it. A helper may have no account, so the text has no link and collects nothing. Don't add a public page for it: guests must never see the plan.
+- Never put money in it: no cost, estimate, quote or who paid. A note a host wrote stays off too, since hosts write prices there. A supply's note goes in only while it's still the ready-made plan's own words.
+- A ready-made plan says which of its notes a helper needs, such as the foods to skip, with `tell` on the note (`src/lib/ready-plan.ts`). It goes to whoever has the part `tell` names.
+- `event_plans.handed_out` keeps the date a host sent each person their part and a short mark of what it said (`handOut`, `20261223064756_plan_helpers_and_weekly_email.sql`), never the text. The row then says "Sent Mar 1", or "Changed since Mar 1" when the mark differs now. Ticking something off isn't a change. Regibee knows only that a host shared or copied it, so don't write that the helper got it.
+- "Plan it again" brings along who has each part, when they're on the new event too, and leaves `handed_out` behind: nobody has been sent the new plan.
+
+## The weekly email
+
+- On Mondays before the party, each host who can plan gets an email with everyone's open to-dos that are past due or due by Sunday, and whose each one is. A week with nothing due sends nothing. The rules and their tests are in `src/lib/plan-week.ts`, the sending is in `src/lib/plan-email-server.ts`, and the email is `planWeekHtml`. `openTodosDueBy` (`src/lib/host-todos.ts`) picks the to-dos, for this and "Needs you".
+- The daily event job sends it (`/api/cron/event-reminders`). Monday goes by the event's time zone. `event_plans.todos_emailed_for` holds the Monday it was sent for, and is set before the emails go, so two runs can't both send it. A Monday the job missed can be sent with `?plans_at=<time>` on the same address, which the tests use too.
+- Helpers and guests never get it. A hidden tab, a cancelled event, an event with no date and a suspended account send none. It has no costs in it.
+- Each account turns it off on its Account page (`profiles.plan_emails`, `setPlanEmails`), on the website and in the app.
+
 ## The ready-made plan
 
 - A baby shower's plan and a birthday's, an adult's or a kid's, come filled in: to-dos with dates, the day's schedule, a menu, supplies, activities, a theme and notes. While nothing is on the plan, the Summary shows it with every choice already made, so a host can use it as it is (`ReadyPlanSetup` in `src/components/event-planning/ready-plan.tsx`). Nothing is saved until they do. "Change the plan" on the Summary opens it again later. See "The setup screen".
@@ -121,13 +141,14 @@ paths:
 
 ## The setup screen
 
-- It goes a step at a time: the basics, what has to be there (a shower only), the look, food, gifts and games, and the day. "Use this plan" is on every step, because a host doesn't have to decide anything now. "See the whole plan" shows all of it as cards that open the same choices, and "Change the plan" starts there. The first step's welcome (`Welcome`) is short, and beside the choices on a wide window, so the first choice shows without scrolling on a laptop. Keep words few: it replaced a page with about 800 of them.
+- It goes a step at a time: the basics, what has to be there (a shower only), the look, food, gifts and games, who's helping, and the day. "Use this plan" is on every step, because a host doesn't have to decide anything now. "See the whole plan" shows all of it as cards that open the same choices, and "Change the plan" starts there. The first step's welcome (`Welcome`) is short, and beside the choices on a wide window, so the first choice shows without scrolling on a laptop. Keep words few: it replaced a page with about 800 of them.
 - What a host has picked so far is a `SetupDraft`, kept by the tab and not by the setup, so opening To-dos and coming back loses nothing. It isn't saved. "Use this plan", "Update the plan" and Cancel clear it, and so does another host saving the plan first.
 - A kind's `fields` say which step each choice is on (`step`) and how it looks (`look`), so the screen names no kind of event. The steps are in `ready-steps.tsx`, the day in `ready-day.tsx` and the shared pieces in `ready-parts.tsx`.
 - "How long" shows the times each length makes, from the event's start. When the plan's length isn't the invitation's, it says what the invitation says. It never changes the invitation.
 - The look can be any invitation picture, one set of colors, or the host's own name and colors (`src/lib/plan-looks.ts`). A kind's own themes have words written for it, and the other pictures get `SCENE_LOOKS`. A new scene needs a line there, and a test fails without one. Kids' parties can pick any of them, so no flames or small things in those words.
 - "Use it on the invitation too" is off until a host turns it on, since guests see it. It's done when they use the plan.
 - Every activity has a picture, a sentence (`about`) and three steps (`how`). The pictures are in `public/planning`, drawn by `scripts/plan-pictures/draw.mjs`. Show nothing on one that the plan itself rules out, such as popcorn at a small kid's party.
+- "Who's helping?" gives a whole part of the plan to one person: food, decorations and plates, games, or setting up (`HELPER_PARTS` in `src/lib/ready-plan.ts`). It lists only the parts this plan has (`helperParts`). The choice is saved as `helpers` in the plan's choices, and `withHelpers` puts the person on that part's to-dos, supplies, activities and times. A to-do or a supply finds its part by its key or heading (`partOfTodo`, `partOfSupply`, `partOfTime`), so give a new row one of those, or it stays with the hosts. Nobody hears about it until a host sends them their part.
 - On the day's timeline a longer part is taller, but not to scale: its height goes by the square root of its minutes (`partHeight`). Four hours is under three times as tall as 30 minutes.
 - What a host changes there is saved with the choices: the rows they untick (`off`), how long a part takes (`lengths`) and the order (`order`). `tuned` (`src/lib/ready-plan.ts`) works on the finished plan, so no kind has to know about them. Time left over always goes to talking, before the goodbyes.
 
@@ -158,12 +179,13 @@ paths:
 
 ## The phone app
 
-- The app's Planning tab is `PlanningPanel` (`mobile/src/components/event/planning/planning-panel.tsx`), with a file per part beside it. It has every part the website has: the Summary, the places and the theme, to-dos, supplies with rental quotes, activities, the schedule with its map and the day-of sheet, costs and the ready-made plan's setup. It follows the same rules: it shares `src/lib/event-planning.ts`, `event-planning-map.ts`, `event-planning-sheet.ts`, `event-plan-scene.ts`, `ready-plan.ts`, `ready-plans.ts`, `plan-looks.ts`, `plan-quick-add.ts` and `plan-icons.ts`, and saves through the same actions (`eventPlanning.saveEventPlan`, `showPlanningTab`, `putSceneOnInvitation`). `PlanProvider` (`plan-context.tsx`) saves the way the website's panel does: only what changed, a moment later. When the app does something the website does, use the shared function, not a copy.
+- The app's Planning tab is `PlanningPanel` (`mobile/src/components/event/planning/planning-panel.tsx`), with a file per part beside it. It has every part the website has: the Summary, the places and the theme, to-dos, supplies with rental quotes, activities, the schedule with its map and the day-of sheet, costs and the ready-made plan's setup. It follows the same rules: it shares `src/lib/event-planning.ts`, `event-planning-map.ts`, `event-planning-sheet.ts`, `event-plan-scene.ts`, `event-planning-helper.ts`, `ready-plan.ts`, `ready-plans.ts`, `plan-looks.ts`, `plan-quick-add.ts` and `plan-icons.ts`, and saves through the same actions (`eventPlanning.saveEventPlan`, `showPlanningTab`, `putSceneOnInvitation`). `PlanProvider` (`plan-context.tsx`) saves the way the website's panel does: only what changed, a moment later. When the app does something the website does, use the shared function, not a copy.
 - The open part isn't kept when the event's screen closes, unlike the website's `?part=`. The place, the theme, the map and the sheet go back to the part they open from with a link at the top (`OPENS_FROM`).
 - A row opens where it is, and a choice opens the app's sheet. A link to a row on another part (`LinkChip`, with `from`) opens it in the middle of the screen with a ring and a link back (`OpenRow` with `id`, through `reveal`).
 - "Put it on the invitation" saves the place through `events.updateEventSettings`, then asks whether to tell guests (`ChangeNoticeDialog`), as the event form does. It and "Use on the invitation" change the event, so a host who can only plan doesn't get them (`putPlaceOnInvitation` and `applyScene` are null, as on the website). Board pictures upload to the event's folder like an invitation's picture (`uploadEventImage` in `mobile/src/lib/photos.ts`). The app has no color picker: a theme's color comes from `THEME_COLOR_PRESETS` or is typed as a hex code.
 - Rental quotes are a card per company under Supplies, since a phone has no room for the website's table.
 - The map (`map.tsx`, drawn by `map-board.tsx`) is plain views, with no SVG, so it ships in an over-the-air update. A tap picks a thing or an area, and what to do with it is under the map. A thing or an area's name is dragged with `react-native-gesture-handler`, and the drag is one change when it's let go. An area's size changes from its corner once it's picked. Screen readers get "Move left" and the like in place of the arrow keys. The day-of sheet draws the same board.
+- The Summary has the same Helpers, and Send opens the share sheet. On an iPhone, closing the sheet without sharing doesn't count as sent. Android doesn't tell the app, so there it does.
 - The day-of sheet (`day-sheet.tsx`) shows the page with the chips that pick its notes, and goes out through the phone's share sheet as text (`daySheetText`). It can't be printed from the app.
 - The ready-made plan's setup goes a step at a time with pictures, as on the website (`ready-setup.tsx`, `ready-steps.tsx`, `ready-day.tsx`, `ready-parts.tsx`). A card on "See the whole plan" opens its step. A part of the day moves with Earlier and Later, not by dragging. The party clock on "How long" is left out, since it needs SVG.
 - The ready-made plan's card is on the app's Overview (`plan-starter.tsx`), and the "Planning tab" switch on its Settings. As on the website, a host who can plan changes the plan and opens the card (`canPlan` in `PlanProvider` and on the event screen), and the switch takes a host who can edit. Both show only when the server sends `plan`, so an older server and the app's demo have neither. App builds from before every event had the tab show it too, since they show it whenever the server sends `plan`.

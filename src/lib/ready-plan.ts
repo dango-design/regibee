@@ -13,6 +13,10 @@
 // - What the new choices don't need goes, unless someone has touched it: given
 //   it to a person, ticked it, put a cost on it or asked guests for it.
 //
+// A host can also give a whole part of the plan, such as the food, to one
+// person (`helpers`). That person is then on each of the part's rows, and is
+// one of the fields above: a row the hosts gave to someone else stays theirs.
+//
 // Only shared files here, so the browser, the server and tests can all use it.
 
 import {
@@ -24,6 +28,7 @@ import {
   type Activity,
   type EventPlan,
   type Headcount,
+  type PersonKey,
   type PlanStarterChoices,
   type ScheduleRow,
   type Supply,
@@ -45,6 +50,8 @@ export interface ReadySupply {
   estimate: number | null;
   note: string | null;
   askGuests: boolean;
+  /** Who has it, when a host gave its part to someone and no to-do covers it (withHelpers). */
+  who?: PersonKey | null;
 }
 
 export interface ReadyTodo {
@@ -56,6 +63,8 @@ export interface ReadyTodo {
   note: string | null;
   /** Keys of the supplies it covers. */
   supplies: string[];
+  /** Who does it, when a host gave its part to someone. */
+  who?: PersonKey[];
 }
 
 /** An activity on the plan. What it's made from is a ReadyActivity, one of the ideas. */
@@ -67,6 +76,8 @@ export interface ReadyActivityRow {
   minutes: number;
   /** Keys of the supplies it needs. */
   supplies: string[];
+  /** Who runs it, when a host gave the games to someone. */
+  who?: PersonKey | null;
 }
 
 export interface ReadyTime {
@@ -79,12 +90,16 @@ export interface ReadyTime {
   activities: string[];
   /** "end" for something that stays out until the party ends. */
   until: "end" | null;
+  /** Who does it, when a host gave its part to someone. An activity's own person is on the activity. */
+  who?: PersonKey | null;
 }
 
 export interface ReadyNote {
   key: string;
   title: string;
   body: string;
+  /** Whoever has this part gets it with their to-dos (src/lib/event-planning-helper.ts), in words for them when the note's own are for a host. */
+  tell?: { part: HelperPart; body?: string };
 }
 
 export interface ReadyPlan {
@@ -127,6 +142,8 @@ export interface ReadyChoices {
   lengths?: string[];
   /** Keys of the parts of the day in the host's order, when they moved one. */
   order?: string[];
+  /** Who has which part of the plan: "food:guest:<guest id>", "games:Aunt Rosa". */
+  helpers?: string[];
 }
 
 /** Which step of the setup screen a choice is on. "wants" only shows for a kind that has a choice on it. */
@@ -483,6 +500,168 @@ export function activitiesOn(plan: Pick<EventPlan, "activities">): string[] {
   return plan.activities.map((a) => ideaOf(a.key)).filter((id): id is string => id !== null);
 }
 
+// ── Who does which part ──────────────────────────────────────
+// A row is in a part by its key or, for a supply, by its heading. These work
+// on the finished plan too. What only the hosts can do, like the guest list
+// or checking guests' allergies, is in no part.
+
+export type HelperPart = "food" | "decor" | "games" | "setup";
+
+export const HELPER_PARTS: { id: HelperPart; label: string }[] = [
+  { id: "food", label: "Food" },
+  { id: "decor", label: "Decorations and plates" },
+  { id: "games", label: "Games and activities" },
+  { id: "setup", label: "Setting up" },
+];
+
+/** The longest name a part can be given to. Each entry is saved in 60 letters (starterChoices). */
+export const HELPER_NAME_LENGTH = 50;
+
+const GROUP_PARTS = new Map<string, HelperPart>([
+  [FOOD, "food"],
+  [TABLEWARE, "decor"],
+  [DECOR, "decor"],
+  [ACTIVITIES, "games"],
+  [SEATING, "setup"],
+  [DAY_BOX, "setup"],
+]);
+
+/** The place serves these, and the hosts book it. */
+const FROM_THE_PLACE = ["food.restaurant", "food.venue"];
+
+const TODO_PARTS: Record<HelperPart, string[]> = {
+  food: ["cake", "cake-pickup", "catering", "cook", "drinks", "groceries", "menu", "potluck"],
+  decor: ["decor", "dry"],
+  games: ["activities", "favors", "kids"],
+  setup: ["borrow", "box", "quiet", "rentals", "return", "setup"],
+};
+const TIME_PARTS: Record<HelperPart, string[]> = {
+  food: ["cake-pickup", "food-out", "food-pickup", "heat"],
+  decor: [],
+  games: [],
+  setup: ["cleanup", "setup"],
+};
+
+/** One order for most of the plan. It covers things from several parts, so it's split between whoever has them. */
+const SHOP = "todo.shop";
+const SHOP_LABELS: Record<HelperPart, string> = {
+  food: "Order the food",
+  decor: "Order the decorations and plates",
+  games: "Get things for the activities",
+  setup: "Pack a box for the day",
+};
+const ASK_FOR_HELP = "todo.helpers";
+const BORROW = "todo.borrow";
+
+const partIn = (parts: Record<HelperPart, string[]>, name: string): HelperPart | null => HELPER_PARTS.find(({ id }) => parts[id].includes(name))?.id ?? null;
+
+/** The part a to-do of a ready-made plan is in, or null for one that stays with the hosts. */
+export function partOfTodo(key: string): HelperPart | null {
+  if (key.startsWith("todo.activity.")) return "games";
+  if (key.startsWith(`${SHOP}.`)) return HELPER_PARTS.find(({ id }) => key === `${SHOP}.${id}`)?.id ?? null;
+  return partIn(TODO_PARTS, key.slice("todo.".length));
+}
+
+/** The part a time is in. One for an activity has none of its own: whoever runs the activity comes with it. */
+export const partOfTime = (key: string): HelperPart | null => partIn(TIME_PARTS, key.slice("time.".length));
+
+export const partOfSupply = ({ key, group }: Pick<ReadySupply, "key" | "group">): HelperPart | null => (FROM_THE_PLACE.includes(key) ? null : (GROUP_PARTS.get(group) ?? null));
+
+/** Who has each part, from the choices. */
+export function helpersOf(helpers: unknown): Map<HelperPart, PersonKey> {
+  const given = new Map<HelperPart, PersonKey>();
+  for (const entry of Array.isArray(helpers) ? helpers : []) {
+    if (typeof entry !== "string") continue;
+    const part = HELPER_PARTS.find(({ id }) => entry.startsWith(`${id}:`));
+    const who = part && entry.slice(part.id.length + 1).slice(0, HELPER_NAME_LENGTH).trim();
+    if (who) given.set(part.id, who);
+  }
+  return given;
+}
+/** The same, as it's saved. */
+export const helperEntries = (given: Map<HelperPart, PersonKey>): string[] => HELPER_PARTS.flatMap(({ id }) => (given.has(id) ? [`${id}:${given.get(id)}`] : []));
+
+/** `choices` with a part given to someone, or to nobody. */
+export function withHelper<C extends ReadyChoices>(choices: C, part: HelperPart, who: PersonKey | null): C {
+  const given = helpersOf(choices.helpers);
+  const name = (who ?? "").trim().slice(0, HELPER_NAME_LENGTH).trim();
+  if (name) given.set(part, name);
+  else given.delete(part);
+  return { ...choices, helpers: helperEntries(given) };
+}
+
+/**
+ * `plan` with each part's rows down to whoever has that part. A supply gets
+ * the person only when no to-do covers it, since whoever has the to-do gets
+ * it (suppliedBy). Once someone besides a host is helping, the to-do that
+ * says to ask for help goes.
+ */
+export function withHelpers<P extends ReadyPlan>(plan: P, helpers: string[] | undefined): P {
+  const given = helpersOf(helpers);
+  if (given.size === 0) return plan;
+  const has = (part: HelperPart | null | undefined): PersonKey | null => (part ? (given.get(part) ?? null) : null);
+  const parts = new Map(plan.supplies.map((supply) => [supply.key, partOfSupply(supply)]));
+
+  const shared = (todo: ReadyTodo): ReadyTodo[] => {
+    const inIt = HELPER_PARTS.map(({ id }) => ({ id, who: has(id), supplies: todo.supplies.filter((key) => parts.get(key) === id) })).filter((part) => part.supplies.length > 0);
+    const people = new Set(inIt.map((part) => part.who));
+    // One person has all of it, or nobody has any.
+    if (people.size === 1) return [{ ...todo, who: inIt[0].who ? [inIt[0].who] : [] }];
+    const left = todo.supplies.filter((key) => !has(parts.get(key)));
+    return [
+      ...(left.length > 0 ? [{ ...todo, supplies: left }] : []),
+      ...inIt.flatMap(({ id, who, supplies }) => (who ? [{ ...todo, key: `${SHOP}.${id}`, label: SHOP_LABELS[id], supplies, who: [who] }] : [])),
+    ];
+  };
+  let todos = plan.todos.flatMap((todo) => {
+    if (todo.key === SHOP) return shared(todo);
+    // The easy version asks a helper for the chairs. Whoever sets up gets them, as a to-do of its own.
+    const setsUp = has("setup");
+    if (todo.key === ASK_FOR_HELP && todo.supplies.length > 0 && setsUp) {
+      return [{ ...todo, supplies: [], note: null }, { ...todo, key: BORROW, label: "Borrow tables and chairs", priority: "medium" as const, note: null, who: [setsUp] }];
+    }
+    const who = has(partOfTodo(todo.key));
+    return [who ? { ...todo, who: [who] } : todo];
+  });
+
+  const activities = plan.activities.map((activity) => ({ ...activity, who: has("games") }));
+  const schedule = plan.schedule.map((row) => ({ ...row, who: has(partOfTime(row.key)) }));
+  const doing = [...todos.flatMap((todo) => todo.who ?? []), ...activities.map((a) => a.who), ...schedule.map((row) => row.who)];
+  const asked = doing.some((who) => who && !who.startsWith("host:"));
+  // It stays while the chairs are on it.
+  todos = todos.filter((todo) => todo.key !== ASK_FOR_HELP || !asked || todo.supplies.length > 0);
+
+  const covered = new Set(todos.filter((todo) => todo.daysBefore >= 0).flatMap((todo) => todo.supplies));
+  const supplies = plan.supplies.map((supply) => ({ ...supply, who: covered.has(supply.key) || supply.askGuests ? null : has(parts.get(supply.key)) }));
+  return { ...plan, supplies, todos, activities, schedule };
+}
+
+/** Whether some saved choices are for a party its guest of honor doesn't know about (hostsField). */
+export const isSurprise = (starter: PlanStarterChoices | null): boolean => starter?.planner === "surprise";
+
+/** The parts this plan has something in, with the to-dos of each. `plan` is one made with no helpers. */
+export function helperParts(plan: ReadyPlan): { id: HelperPart; label: string; todos: string[] }[] {
+  // Each part given to someone of its own, named after it.
+  const { todos, supplies, activities, schedule } = withHelpers(plan, HELPER_PARTS.map(({ id }) => `${id}:${id}`));
+  return HELPER_PARTS.flatMap(({ id, label }) => {
+    const theirs = todos.filter((todo) => todo.who?.includes(id));
+    const any = theirs.length > 0 || [...supplies, ...activities, ...schedule].some((row) => row.who === id);
+    return any ? [{ id, label, todos: theirs.map((todo) => todo.label) }] : [];
+  });
+}
+
+/** The picture for a part, from what's been picked (public/planning). Null is the look's own picture. */
+export function partPicture(kind: Pick<ReadyPlanKind, "fields" | "activitiesFor">, choices: ReadyChoices, part: HelperPart): string | null {
+  if (part === "decor") return null;
+  if (part === "games") {
+    const picked = kind.activitiesFor(choices).filter((activity) => choices.activities.includes(activity.id));
+    return (picked.find((activity) => activity.kind === "game") ?? picked[0])?.picture ?? "photos";
+  }
+  const [starts, usual] = part === "food" ? ["food-", "food-meal"] : ["place-", "place-home"];
+  const pictures = kind.fields(choices).flatMap((field) => (field.look === "pictures" ? field.options.filter((option) => option.value === field.value).map((option) => option.picture) : []));
+  return pictures.find((picture) => picture?.startsWith(starts)) ?? usual;
+}
+
 // ── What a host changed while setting it up ──────────────────
 // These work on the finished plan, so no kind of event has to know about them.
 
@@ -558,11 +737,12 @@ export function withRow<C extends ReadyChoices>(choices: C, key: string, on: boo
 }
 
 /**
- * `plan` with what the host changed on the setup screen: the rows they don't
- * want, how long each part of the day takes, and its order. Time that's left
- * over goes to talking, before the goodbyes.
+ * `plan` with what the host changed on the setup screen: who has each part,
+ * the rows they don't want, how long each part of the day takes, and its
+ * order. Time that's left over goes to talking, before the goodbyes.
  */
-export function tuned(plan: ReadyPlan & { over: number }, { off = [], lengths, order, hours }: ReadyChoices): ReadyPlan & { over: number } {
+export function tuned(made: ReadyPlan & { over: number }, { off = [], lengths, order, hours, helpers }: ReadyChoices): ReadyPlan & { over: number } {
+  const plan = withHelpers(made, helpers);
   let { schedule, over } = plan;
   const gone = new Set(off.filter((key) => key !== START && key !== END));
   const set = readLengths(lengths);
@@ -621,23 +801,25 @@ const ROW_KEY = /^[a-z]+(\.[a-z0-9-]+)+$/;
 const keysIn = (value: unknown): string[] => (Array.isArray(value) ? value.filter((key): key is string => typeof key === "string" && ROW_KEY.test(key)) : []);
 
 /** What every kind saves the same way: the host's own look, and what they changed on the plan. Anything empty is left out. */
-export function readShared(saved: PlanStarterChoices): Pick<ReadyChoices, "off" | "order" | "lengths" | "ownName" | "ownColors"> {
+export function readShared(saved: PlanStarterChoices): Pick<ReadyChoices, "off" | "order" | "lengths" | "ownName" | "ownColors" | "helpers"> {
   const off = keysIn(saved.off);
   const order = keysIn(saved.order);
   const lengths = Array.isArray(saved.lengths) ? [...readLengths(saved.lengths)].map(([key, minutes]) => `${key}:${minutes}`) : [];
   const colors = Array.isArray(saved.ownColors) ? saved.ownColors.filter((color) => /^#[0-9a-f]{6}$/i.test(color)) : [];
+  const helpers = helperEntries(helpersOf(saved.helpers));
   return {
     ...(off.length > 0 && { off }),
     ...(order.length > 0 && { order }),
     ...(lengths.length > 0 && { lengths }),
     ...(typeof saved.ownName === "string" && saved.ownName && { ownName: saved.ownName }),
     ...(colors.length > 0 && { ownColors: colors }),
+    ...(helpers.length > 0 && { helpers }),
   };
 }
 
 /** The choices as they're saved, with the kind they're for and nothing empty. */
 export function storedChoices(kind: string, choices: ReadyChoices): PlanStarterChoices {
-  const known = Object.entries(choices).filter(([name, value]) => value !== undefined && !(["off", "order", "lengths", "ownColors"].includes(name) && value.length === 0) && !(name === "ownName" && !value));
+  const known = Object.entries(choices).filter(([name, value]) => value !== undefined && !(["off", "order", "lengths", "ownColors", "helpers"].includes(name) && value.length === 0) && !(name === "ownName" && !value));
   return { kind, ...Object.fromEntries(known) };
 }
 
@@ -707,15 +889,16 @@ export function withReadyPlan(
 ): EventPlan {
   const old: ReadyPlan = before ?? { theme: { name: "", colors: [], note: "" }, groups: [], supplies: [], todos: [], activities: [], schedule: [], notes: [] };
 
-  const supplyFields = ({ key: _key, ...fields }: ReadySupply): Partial<Supply> => fields;
+  // A person a host picked by hand differs from the plan's own, so it counts as touched.
+  const supplyFields = ({ key: _key, ...fields }: ReadySupply): Partial<Supply> => ({ ...fields, who: fields.who ?? null });
   const supplies = mergeRows<Supply, ReadySupply>(plan.supplies, next.supplies, old.supplies, {
     fields: supplyFields,
     fieldsBefore: supplyFields,
-    touched: (s) => s.who !== null || s.got || s.cost !== null,
+    touched: (s) => s.got || s.cost !== null,
     // Guests see its row on the sign-up sheet, and may have taken it. The row's
     // id reaches the page a moment after the save, so don't wait for it here.
     frozen: (s) => s.askGuests,
-    make: (ready) => ({ ...newSupply(ready.group, ready.label, newId()), ...ready }),
+    make: (ready) => ({ ...newSupply(ready.group, ready.label, newId()), ...ready, who: ready.who ?? null }),
   });
 
   // A supply's id by its key, now and before. A link to one that's gone is dropped.
@@ -734,11 +917,12 @@ export function withReadyPlan(
     priority: ready.priority,
     note: ready.note,
     supplyIds: links(ready.supplies, ids),
+    who: ready.who ?? [],
   });
   const todos = mergeRows<Todo, ReadyTodo>(plan.todos.map(tidy), next.todos, old.todos, {
     fields: todoFields(idsNow),
     fieldsBefore: todoFields(idsThen),
-    touched: (t) => t.who.length > 0 || t.askGuests || t.status !== "todo",
+    touched: (t) => t.askGuests || t.status !== "todo",
     frozen: (t) => t.askGuests,
     make: (ready) => ({ ...newTodo(ready.label, newId()), ...todoFields(idsNow)(ready), key: ready.key }),
   });
@@ -748,11 +932,12 @@ export function withReadyPlan(
     about: ready.about,
     minutes: ready.minutes,
     supplyIds: links(ready.supplies, ids),
+    who: ready.who ?? null,
   });
   const activities = mergeRows<Activity, ReadyActivityRow>(plan.activities.map(tidy), next.activities, old.activities, {
     fields: activityFields(idsNow),
     fieldsBefore: activityFields(idsThen),
-    touched: (a) => a.who !== null,
+    touched: () => false,
     make: (ready) => ({ ...newActivity(ready.label, newId()), ...activityFields(idsNow)(ready), key: ready.key }),
   });
 
@@ -764,13 +949,14 @@ export function withReadyPlan(
     until: ready.until,
     supplyIds: links(ready.supplies, ids),
     activityIds: links(ready.activities, activityIds),
+    who: ready.who ?? null,
   });
   const activityStill = new Set(plan.activities.map((a) => a.id));
   const times = plan.schedule.map(tidy).map((r) => ({ ...r, activityIds: r.activityIds.filter((id) => activityStill.has(id)) }));
   const schedule = mergeRows<ScheduleRow, ReadyTime>(times, next.schedule, old.schedule, {
     fields: timeFields(idsNow, activityIdsNow),
     fieldsBefore: timeFields(idsThen, activityIdsThen),
-    touched: (r) => r.who !== null,
+    touched: () => false,
     make: (ready) => ({ ...newTime("00:00", ready.label, newId()), ...timeFields(idsNow, activityIdsNow)(ready), key: ready.key }),
   });
 
@@ -778,7 +964,7 @@ export function withReadyPlan(
     fields: ({ title, body }) => ({ title, body }),
     fieldsBefore: ({ title, body }) => ({ title, body }),
     touched: (n) => n.onSheet,
-    make: (ready) => ({ id: newId(), onSheet: false, ...ready }),
+    make: ({ key, title, body }) => ({ id: newId(), title, body, onSheet: false, key }),
   });
 
   // Headings the old plan added go once nothing is under them.

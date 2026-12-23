@@ -31,6 +31,7 @@ export default async function SupportAccountSettingsPage({ params }: { params: P
         giftProfile={data.giftProfile}
         birthdayEmails={data.birthdayEmails}
         giftEmails={data.giftEmails ?? "instant"}
+        planEmails={data.planEmails}
         shippingAddress={data.shippingAddress ?? null}
         email={data.email}
         hasPassword={data.hasPassword}

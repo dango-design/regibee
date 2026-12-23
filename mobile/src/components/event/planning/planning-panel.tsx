@@ -107,7 +107,7 @@ function Parts({ data, onOpenTab, onMove }: { data: EventPageData; onOpenTab: (t
   else if (section === "place") body = <PlanPlace />;
   else if (section === "theme") body = <PlanTheme />;
   else if (section === "map") body = <PlanMap title={event.title} />;
-  else if (section === "sheet") body = <PlanDaySheet event={event} />;
+  else if (section === "sheet") body = <PlanDaySheet />;
   else body = <PlanSummary onOpenTab={onOpenTab} place={place} />;
 
   return (

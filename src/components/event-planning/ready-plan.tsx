@@ -17,14 +17,14 @@ import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cx } from "@/lib/utils/cx";
-import { USUAL_START, formatDollars, formatPlanDate, likelyTotal, partyTimes, timingLabel } from "@/lib/event-planning";
+import { USUAL_START, formatDollars, formatPlanDate, likelyTotal, partyTimes, shortName, timingLabel } from "@/lib/event-planning";
 import { lookOf } from "@/lib/plan-looks";
-import { FOOD, dayParts, pickedWords, withRow, type ReadyChoices, type ReadyPlan } from "@/lib/ready-plan";
+import { FOOD, dayParts, helpersOf, pickedWords, withRow, type ReadyChoices, type ReadyPlan } from "@/lib/ready-plan";
 import { roughly } from "./costs";
 import { LookPicture, PlanPicture } from "./pictures";
 import { DayStrip, DayTimeline } from "./ready-day";
 import { Fold, KeepList, tileClass, useLast, type PlanLine } from "./ready-parts";
-import { BasicsStep, FoodStep, GamesStep, LookStep, WantsStep } from "./ready-steps";
+import { BasicsStep, FoodStep, GamesStep, HelpersStep, LookStep, WantsStep } from "./ready-steps";
 import { TEXT_BUTTON, usePlan, type ReadyPlanContext } from "./shared";
 import { ThemeColors } from "./theme";
 
@@ -34,13 +34,14 @@ const STEPS = [
   { id: "look", label: "The look", title: "Pick a look" },
   { id: "food", label: "Food", title: "What will you serve?" },
   { id: "gifts", label: "Gifts and games", title: "What will you do?" },
+  { id: "helpers", label: "Helpers", title: "Who's helping?" },
   { id: "day", label: "The day", title: "Here's the day" },
 ] as const;
 type StepId = (typeof STEPS)[number]["id"];
 
 /** What a card on the whole plan opens, besides a step. */
 type PanelId = Exclude<StepId, "day"> | "todos" | "supplies" | "notes";
-const PANEL_TITLES: Record<PanelId, string> = { basics: "The basics", wants: "Must-haves", look: "The look", food: "Food", gifts: "Gifts and games", todos: "To-dos", supplies: "Things to get", notes: "Good to know" };
+const PANEL_TITLES: Record<PanelId, string> = { basics: "The basics", wants: "Must-haves", look: "The look", food: "Food", gifts: "Gifts and games", helpers: "Who's helping?", todos: "To-dos", supplies: "Things to get", notes: "Good to know" };
 
 const WHEN: { label: string; from: number; to: number }[] = [
   { label: "Six weeks or more before", from: 38, to: Infinity },
@@ -65,7 +66,7 @@ export interface SetupDraft {
 }
 
 export function ReadyPlanSetup({ ready, draft, setDraft }: { ready: ReadyPlanContext; draft: SetupDraft | null; setDraft: Dispatch<SetStateAction<SetupDraft | null>> }) {
-  const { go, startTime, sceneInUse, applyScene } = usePlan();
+  const { go, startTime, sceneInUse, applyScene, label } = usePlan();
   const { kind, minutes } = ready;
   const changing = ready.choices !== null;
   // Kept by the tab, so looking at another part and coming back loses nothing.
@@ -119,6 +120,7 @@ export function ReadyPlanSetup({ ready, draft, setDraft }: { ready: ReadyPlanCon
   const props = { kind, choices, set, startTime, minutes };
   const open = useLast(panel);
   const wants = wantsLines(kind, choices);
+  const helpers = [...new Set(helpersOf(choices.helpers).values())].map((key) => shortName(key, label(key)));
   const picked = kind.activitiesFor(choices).filter((a) => choices.activities.includes(a.id));
   // A kind with nothing to ask there has no such step.
   const flow = STEPS.filter((s) => s.id !== "wants" || kind.fields(choices).some((field) => field.step === "wants"));
@@ -132,6 +134,7 @@ export function ReadyPlanSetup({ ready, draft, setDraft }: { ready: ReadyPlanCon
     look: <LookStep {...props} sceneInUse={sceneInUse} onInvite={onInvite} setOnInvite={applyScene ? setOnInvite : null} />,
     food: <FoodStep {...props} rows={supplyLines(FOOD)} onKeep={onKeep} />,
     gifts: <GamesStep {...props} />,
+    helpers: <HelpersStep {...props} />,
   };
   const panels: Record<PanelId, ReactNode> = {
     ...steps,
@@ -197,7 +200,7 @@ export function ReadyPlanSetup({ ready, draft, setDraft }: { ready: ReadyPlanCon
               aria-current={on ? "step" : undefined}
               onClick={() => openStep(s.id)}
               className={cx(
-                "flex min-h-11 cursor-pointer items-center gap-2 rounded-full text-sm font-medium whitespace-nowrap outline-focus-ring focus-visible:outline-2 max-lg:flex-1 lg:pr-3 lg:pl-1.5 lg:hover:bg-secondary",
+                "flex min-h-11 cursor-pointer items-center gap-2 rounded-full text-sm font-medium whitespace-nowrap outline-focus-ring focus-visible:outline-2 max-lg:flex-1 lg:pr-3 lg:pl-1.5 lg:hover:bg-secondary lg:max-xl:gap-1.5 lg:max-xl:pr-1.5",
                 on ? "font-semibold text-primary" : "text-tertiary",
               )}
             >
@@ -261,11 +264,14 @@ export function ReadyPlanSetup({ ready, draft, setDraft }: { ready: ReadyPlanCon
             className="lg:col-span-2"
             picture={<PlanPicture name={picked[0]?.picture ?? "photos"} />}
             label="Games and activities"
-            value={activityNames(picked.map((a) => a.name))}
+            value={picked.length > 0 ? namesOf(picked.map((a) => a.name)) : "None"}
             onClick={() => setPanel("gifts")}
           />
           <PictureCard className="lg:col-span-2" step="gifts" label="Gifts" {...{ kind, choices }} fallback="gifts-open" onClick={() => setPanel("gifts")} />
-          <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3 lg:col-span-6">{listCards}</div>
+          <div className="grid gap-4 sm:col-span-2 sm:grid-cols-2 lg:col-span-6 lg:grid-cols-4">
+            <PlanCard label="Helpers" value={helpers.length > 0 ? namesOf(helpers) : "Nobody yet"} onClick={() => setPanel("helpers")} />
+            {listCards}
+          </div>
         </div>
       ) : step === "day" ? (
         <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
@@ -339,7 +345,7 @@ export function ReadyPlanSetup({ ready, draft, setDraft }: { ready: ReadyPlanCon
 /** How many minutes the day runs, from when guests arrive. */
 const dayEnd = (plan: Pick<ReadyPlan, "schedule">) => dayParts(plan).reduce((sum, part) => sum + part.minutes, 0);
 
-const activityNames = (names: string[]) => (names.length === 0 ? "None" : names.length <= 2 ? names.join(", ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`);
+const namesOf = (names: string[]) => (names.length <= 2 ? names.join(", ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`);
 
 /** What this is, and a few pictures of what's in it, on the first step. It's short, or the first choice ends up below the window. */
 function Welcome({ title, intro, children }: { title: string; intro: string; children: ReactNode[] }) {

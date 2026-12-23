@@ -916,18 +916,20 @@ export function showerPlan(choices: ShowerChoices): ShowerPlan {
   const chosen = (options: Option<string>[], picked: Set<string>, words: string[]) => [...options.filter((o) => picked.has(o.value)).map((o) => o.label), ...words];
   const wanted = chosen(MUST_OPTIONS, must, choices.mustWords);
   const skipped = chosen(SKIP_OPTIONS, skip, choices.skipWords);
+  const foodSafety = [
+    "Skip raw-milk cheese, and soft cheese like queso fresco unless it's cooked. Skip cold cuts, refrigerated smoked fish, raw fish, raw sprouts and store-made deli salads.",
+    "Fine: hard cheese, cream cheese, and mozzarella or feta made with pasteurized milk. So are salads you make yourself.",
+    "Put food away after 2 hours, or 1 hour when it's hotter than 90°F.",
+    "From the CDC and the FDA.",
+  ].join("\n");
   const notes: ReadyNote[] = [
     ...(wanted.length > 0 ? [{ key: "note.must", title: "What has to be there", body: wanted.join("\n") }] : []),
     ...(skipped.length > 0 ? [{ key: "note.skip", title: "What to skip", body: skipped.join("\n") }] : []),
     {
       key: "note.food-safety",
       title: "Food to skip in pregnancy",
-      body: [
-        "Skip raw-milk cheese, and soft cheese like queso fresco unless it's cooked. Skip cold cuts, refrigerated smoked fish, raw fish, raw sprouts and store-made deli salads.",
-        "Fine: hard cheese, cream cheese, and mozzarella or feta made with pasteurized milk. So are salads you make yourself.",
-        "Put food away after 2 hours, or 1 hour when it's hotter than 90°F.",
-        `From the CDC and the FDA. ${planner === "parents" ? "Ask your doctor about anything else." : "Ask the guest of honor what else they skip."}`,
-      ].join("\n"),
+      body: `${foodSafety} ${planner === "parents" ? "Ask your doctor about anything else." : "Ask the guest of honor what else they skip."}`,
+      tell: { part: "food", body: foodSafety },
     },
     {
       key: "note.honor",
