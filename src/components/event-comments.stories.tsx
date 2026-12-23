@@ -82,6 +82,16 @@ type Story = StoryObj<typeof EventComments>;
  */
 export const WithReactions: Story = {};
 
+/** A guest with no account. The comment box and the reply box ask them to agree to the terms. */
+export const SignedOut: Story = {
+  args: { signedOut: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Reply to Aunt Linda" }));
+    await expect(canvas.getAllByText(/^By commenting, you agree to our/)).toHaveLength(2);
+  },
+};
+
 /**
  * A comment with a blocked word isn't posted, and the box says which word
  * (see "Filtering" in .claude/rules/reports.md).

@@ -254,7 +254,7 @@ export default async function PublicRegistryPage({
                     : undefined
                 }
                 suggestButton={
-                  <SuggestItemDialog registryId={registry.id} />
+                  <SuggestItemDialog registryId={registry.id} signedOut={!page.signedIn} />
                 }
                 // A private list's link opens only for its managers, so its
                 // items get no links to send anyone (src/lib/item-share.ts).

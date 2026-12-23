@@ -61,7 +61,9 @@ paths:
 
 - Making an account means agreeing to the terms of use, and the page says so. Google Play asks for this in an app where people post things. The line is `AgreeToTerms`, one for the website (`src/components/agree-to-terms.tsx`) and one for the app (`mobile/src/components/agree-to-terms.tsx`), with the same words.
 - It goes right under each button that can make an account: "Create account" on sign-up, and Continue with Google and Apple on both pages (inside `SocialSignIn`, so it shows only when one is turned on). With those on, sign-up shows it twice. The one under the form is off the bottom of a phone's screen, so someone who taps Continue with Google wouldn't see it.
-- Nothing records that someone agreed. A new way to make an account needs the line too.
+- A signed-out guest never makes an account, so some forms where they write something other people read have the line too: the comment and reply boxes and the RSVP form on an invitation, and "Suggest an item" on a list. It shows only to someone signed out, since an account has agreed already. On the website the page passes `signedOut`. In the app, `GuestAgreeToTerms` checks the session, and leaves the line out of the demo. The gift dialogs, group gifts and asking for an address don't have it yet (#882).
+- Google Play's policy says people must accept the terms before they post, and not how to ask. So a line by the button is enough, with no checkbox. Checked in December 2026.
+- Nothing records that someone agreed. A new way to make an account, or a new form where a guest writes something other people read, needs the line too.
 
 ## Matching people by email
 

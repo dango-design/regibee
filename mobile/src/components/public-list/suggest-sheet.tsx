@@ -12,6 +12,7 @@ import { View } from "react-native";
 import type { PublicListPrefill } from "@shared/public-list-page-types";
 import { toWebUrl } from "@shared/web-url";
 
+import { GuestAgreeToTerms } from "@/components/agree-to-terms";
 import { Button, Field, haptic, IconButton, Text } from "@/components/ui";
 import { useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
@@ -152,6 +153,7 @@ export function SuggestSheet({
       />
       <ErrorLine error={error} />
       <Button title="Suggest item" loading={suggest.isPending} onPress={submit} />
+      <GuestAgreeToTerms by="sending this" />
       <Button title="Cancel" variant="ghost" size="medium" disabled={suggest.isPending} onPress={onClose} />
     </SheetFrame>
   );

@@ -46,6 +46,12 @@ jest.mock("react-native-webview", () => {
   return { WebView: ({ source }: { source: { uri: string } }) => <Text>{source.uri}</Text> };
 });
 
+// The colors of Android's own menus, which jest-expo's stand-in leaves out. A
+// header's "…" menu reads them as it's drawn.
+Object.assign((globalThis as unknown as { expo: { modules: { ExpoUI: object } } }).expo.modules.ExpoUI, {
+  getMaterialColors: () => ({}),
+});
+
 // The phone's date picker, which the event form uses. No test opens it.
 jest.mock("@react-native-community/datetimepicker", () => ({ __esModule: true, default: () => null }));
 

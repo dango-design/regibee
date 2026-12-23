@@ -29,6 +29,7 @@ import {
   type InvitationComments,
 } from "@shared/event-guest-list";
 
+import { GuestAgreeToTerms } from "@/components/agree-to-terms";
 import { HeaderMenu } from "@/components/header-menu";
 import { ReportSheet } from "@/components/report-sheet";
 import { Icon } from "@/components/icon";
@@ -327,6 +328,7 @@ export function CommentWall({
             placeholder="Can't wait! Anyone want to carpool?"
           />
           <Button title="Post" size="small" loading={posting} onPress={post} style={{ alignSelf: "flex-end" }} />
+          <GuestAgreeToTerms by="commenting" />
         </View>
       ) : null}
       {error ? (
@@ -532,6 +534,7 @@ function ReplyForm({
         <Button title="Cancel" size="small" variant="ghost" disabled={posting} onPress={onClose} />
         <Button title="Post reply" size="small" loading={posting} onPress={post} />
       </View>
+      <GuestAgreeToTerms by="commenting" />
     </View>
   );
 }
