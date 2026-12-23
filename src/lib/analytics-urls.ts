@@ -134,7 +134,8 @@ export function scrubHeatmapData(data: Record<string, unknown>): Record<string, 
 
 /**
  * Pages that send nothing at all. Gift ideas must stay secret, even that
- * someone keeps them, and the support pages show other people's accounts.
+ * someone keeps them. A gift history is private and names people who aren't
+ * told about it. The support pages show other people's accounts.
  * The phone app's gift idea screen is "/idea".
  */
 export function isUntrackedPath(path: string): boolean {
@@ -144,6 +145,8 @@ export function isUntrackedPath(path: string): boolean {
     bare.startsWith("/support/") ||
     bare === "/dashboard/saved/ideas" ||
     bare.startsWith("/dashboard/saved/ideas/") ||
+    bare === "/dashboard/following/gifts" ||
+    bare.startsWith("/dashboard/following/gifts/") ||
     bare === "/idea"
   );
 }

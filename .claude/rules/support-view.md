@@ -55,7 +55,7 @@ paths:
 - A dialog or panel that opens on these pages draws outside them, so give it `ph-no-capture` (see "Analytics" in [analytics.md](analytics.md)).
 - A list's page leaves out the parts that ask the browser extension to read store pages (filling in details and price checks), since they'd run with the support account's extension. It shows when the list last synced with Elfster, but never starts a sync. A new part of either page that does something on its own when the page opens, with no click, needs the same.
 - Every account, list or event the team opens is recorded in `support_views`, and so is showing the gifts an owner hid from themselves. If the row can't be saved, the page fails instead of showing the data. Only people with access to the Supabase project can read it, in the SQL Editor; the migration has a sample query. Owners don't see it.
-- The support pages show gift ideas, account levels and every pledge on a group gift. The rest of the site shows a gift idea only to its owner, each pledge's amount and email only to the group gift's organizer, and account levels to nobody.
+- The support pages show gift ideas, account levels and every pledge on a group gift. The rest of the site shows a gift idea only to its owner, each pledge's amount and email only to the group gift's organizer, and account levels to nobody. The support pages don't show an account's gift history (see [gift-history.md](gift-history.md)).
 - The privacy policy's security section says the support team can access the information in an account. Describe the team by its role ("our support team"), not by how many people are on it.
 
 ## Support actions

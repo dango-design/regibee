@@ -6,6 +6,8 @@ import { ProfileHeaderPicker } from "@/components/profile-header-picker";
 import { FriendsInCommon } from "@/components/friends-in-common";
 import { ProfileListCard } from "@/components/profile-list-card";
 import { PandaMark } from "@/components/panda-mark";
+import { GiftsBetweenSection } from "@/components/gift-history/gifts-between";
+import type { GiftsBetween } from "@/lib/gift-history";
 import { GiftProfileCard } from "@/components/gift-profile-card";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { SavedIdeasLink } from "@/components/saved-ideas-link";
@@ -133,6 +135,7 @@ export function PublicProfile({
   publicNote = null,
   giftProfile = {},
   savedIdeas,
+  giftsBetween,
   showBirthday = false,
   header = listHeader(),
   saveHeaderAction,
@@ -180,6 +183,8 @@ export function PublicProfile({
   giftProfile?: GiftProfile;
   /** The viewer's own gift ideas for this person. Only the viewer sees the line. */
   savedIdeas?: SavedIdeas;
+  /** The viewer's gifts with this person. Only the viewer sees them. */
+  giftsBetween?: GiftsBetween;
   /** Shows the birthday too, when the viewer may see it. */
   showBirthday?: boolean;
   /** The band's color and pattern: profileHeader (src/lib/list-headers.ts). */
@@ -290,6 +295,7 @@ export function PublicProfile({
           )}
 
           <div className="flex min-w-0 flex-col gap-10">
+            {giftsBetween && giftsBetween.count > 0 && <GiftsBetweenSection between={giftsBetween} />}
             {registries.length === 0 ? (
               <div className="flex flex-col items-center rounded-2xl border border-secondary px-4 py-12 text-center">
                 <PandaMark className="h-16 w-auto" />
@@ -324,6 +330,8 @@ export function PublicProfile({
             {sharedEvents.length > 0 && (
               <EventsTogether events={sharedEvents} today={today} basePath={basePath} />
             )}
+            {/* With nothing to show yet, it's only a place to start. */}
+            {giftsBetween && giftsBetween.count === 0 && <GiftsBetweenSection between={giftsBetween} />}
           </div>
         </div>
       </div>

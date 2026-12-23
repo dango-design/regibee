@@ -3,6 +3,7 @@
 // Only types, and only relative imports, so the app can share it through its
 // @shared/* path.
 
+import type { GiftsBetween } from "./gift-history";
 import type { GiftProfile } from "./gift-profile";
 import type { SavedIdeas } from "./gift-ideas";
 import type { HeaderChoice } from "./list-headers";
@@ -42,6 +43,13 @@ export interface ProfilePageData {
    * see it. Missing from older servers, and when there are none.
    */
   savedIdeas?: SavedIdeas;
+  /**
+   * The gifts between the signed-in viewer and this person, from the viewer's
+   * own gift history (src/lib/gift-history.ts). Only the viewer may see it.
+   * Missing from older servers, and for someone they don't follow and have no
+   * gifts with.
+   */
+  giftsBetween?: GiftsBetween;
   isOwnProfile: boolean;
   /** How the viewer follows this person, for the Follow button. */
   relation: {

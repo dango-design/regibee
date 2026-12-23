@@ -284,6 +284,75 @@ export function GiftIdeasSkeleton() {
   );
 }
 
+/** Matches GiftsPage in src/components/gift-history/gifts-page.tsx. */
+export function GiftHistorySkeleton() {
+  return (
+    <div className="container mx-auto px-4 pt-6 pb-8" aria-busy="true">
+      <LoadingMessage>Loading gifts</LoadingMessage>
+      <h1 className="sr-only">Gifts</h1>
+      <div className="max-w-3xl">
+        <div className="flex items-center gap-2">
+          <Skeleton className="h-10 flex-1 rounded-lg" />
+          <Skeleton className="h-10 w-28 rounded-full" />
+        </div>
+        <div className="mt-4 divide-y divide-secondary rounded-2xl border border-secondary">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="flex items-center gap-4 px-4 py-3.5">
+              <span className="flex w-17 shrink-0 justify-center">
+                <Skeleton className="size-10 rounded-full" />
+              </span>
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-5 w-32" />
+                <Skeleton className="h-4 w-3/5" />
+                <Skeleton className="h-4 w-1/2" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Matches EntryPage in src/components/gift-history/entry-page.tsx. */
+export function GiftHistoryEntrySkeleton() {
+  return (
+    <div className="container mx-auto max-w-3xl px-4 pt-4 pb-8" aria-busy="true">
+      <LoadingMessage>Loading gifts</LoadingMessage>
+      <Skeleton className="h-10 w-20 rounded-lg" />
+      <div className="flex flex-col items-center gap-2">
+        <Skeleton className="size-20 rounded-full" />
+        <Skeleton className="h-9 w-48" />
+        <Skeleton className="h-5 w-32" />
+        <Skeleton className="mt-2 h-10 w-32 rounded-full" />
+      </div>
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4">
+        <Skeleton className="h-6 w-28" />
+        <Skeleton className="h-6 w-28" />
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-20 rounded-xl" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Matches RoundupPage in src/components/gift-history/roundup-page.tsx. */
+export function GiftRoundupSkeleton() {
+  return (
+    <div className="container mx-auto max-w-2xl px-4 pt-4 pb-8" aria-busy="true">
+      <LoadingMessage>Loading gifts</LoadingMessage>
+      <Skeleton className="mx-auto h-9 w-48" />
+      <Skeleton className="mt-4 h-10 w-full rounded-lg" />
+      <div className="mt-4 space-y-3">
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} className="h-28 rounded-2xl" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Matches GiftsGiven in src/components/gifts-given.tsx. */
 export function GiftsGivenSkeleton() {
   return (

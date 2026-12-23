@@ -70,6 +70,7 @@ export default async function ProfilePage({
           publicNote={page.publicNote}
           giftProfile={page.giftProfile}
           savedIdeas={page.savedIdeas}
+          giftsBetween={page.giftsBetween}
           showBirthday={Boolean(page.giftProfile.birthday)}
           moreAction={
             <ProfileActionsMenu

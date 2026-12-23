@@ -114,7 +114,7 @@ test("linking a name to a profile reminds only the owner, wherever her occasions
 
   // Pages other people open too say that only the viewer sees it.
   await page.goto(pages[2]);
-  await expect(page.getByText("Only you see this")).toBeVisible();
+  await expect(page.getByText("· Only you see this")).toBeVisible();
 
   // Linda sees no sign of it on the same pages, and neither does a visitor.
   const lindaContext = await browser.newContext();

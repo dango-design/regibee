@@ -11,6 +11,8 @@
 import { isSuspended } from "@/lib/suspensions-server";
 import { cache } from "react";
 import { loadFriendsInCommon } from "@/lib/friends-in-common-server";
+import { giftsBetween, type GiftsBetween } from "@/lib/gift-history";
+import { historyViewer, loadGiftHistory } from "@/lib/gift-history-server";
 import { reminderOf, savedIdeasFor } from "@/lib/gift-idea-people-server";
 import { cleanPublicNote, parseGiftProfile, visibleGiftProfile } from "@/lib/gift-profile";
 import { sharedRegistrySlugsFrom } from "@/lib/groups-server";
@@ -107,7 +109,7 @@ export async function loadProfilePage(segment: string): Promise<ProfilePageData 
   // with this person. Neither is for the owner or for someone who blocked them.
   const viewer = isOwnProfile || followState === "blocked" ? null : await getViewer();
   const today = new Date().toISOString().slice(0, 10);
-  const [{ data: listed }, sharedSlugs, giftRow, noteRow, sharedEvents, orderRow, savedHeader, friendsInCommon, saved] = await Promise.all([
+  const [{ data: listed }, sharedSlugs, giftRow, noteRow, sharedEvents, orderRow, savedHeader, friendsInCommon, saved, between] = await Promise.all([
     supabaseAdmin
       .from("registries")
       .select(`id, ${LISTED_REGISTRY_COLUMNS}, ${PROFILE_AUDIENCE_COLUMNS}`)
@@ -137,6 +139,8 @@ export async function loadProfilePage(segment: string): Promise<ProfilePageData 
     viewer && viewerKind === "friend" ? loadFriendsInCommon(viewer.id, profile.id) : Promise.resolve([]),
     // The viewer's own, never the person's. `viewer` is null on your own profile.
     viewer ? savedIdeasFor(viewer.id) : Promise.resolve([]),
+    // Also the viewer's own. An extra, so the profile still opens without it.
+    viewer ? readGiftsBetween(historyViewer(viewer), profile.public_id) : Promise.resolve(null),
   ]);
   const savedIdeas = reminderOf(saved.find((person) => person.personId === profile.id));
   // The person chooses who sees their birthday, their sizes, and their likes
@@ -175,8 +179,18 @@ export async function loadProfilePage(segment: string): Promise<ProfilePageData 
     friendsInCommon,
     giftProfile,
     ...(savedIdeas ? { savedIdeas } : {}),
+    ...(between ? { giftsBetween: between } : {}),
     isOwnProfile,
     relation: { state: followState, followsYou: relation.followsYou },
     today,
   };
+}
+
+async function readGiftsBetween(viewer: ReturnType<typeof historyViewer>, publicId: string): Promise<GiftsBetween | null> {
+  try {
+    return giftsBetween(await loadGiftHistory(viewer.id, viewer.email), publicId);
+  } catch (error) {
+    console.error("[profile] Failed to read the gift history:", error);
+    return null;
+  }
 }
