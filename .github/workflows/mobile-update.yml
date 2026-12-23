@@ -52,6 +52,7 @@ on:
       - src/lib/event-planning.ts
       - src/lib/event-plan-scene.ts
       - src/lib/event-planning-map.ts
+      - src/lib/event-planning-helper.ts
       - src/lib/event-planning-sheet.ts
       - src/lib/ready-plan.ts
       - src/lib/ready-plans.ts
@@ -60,6 +61,7 @@ on:
       - src/lib/plan-icons.ts
       - src/lib/plan-looks.ts
       - src/lib/plan-quick-add.ts
+      - src/lib/plan-week.ts
       - src/lib/event-rsvp-rules.ts
       - src/lib/event-sends.ts
       - src/lib/event-steps.ts

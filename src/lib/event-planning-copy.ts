@@ -8,6 +8,7 @@
 // src/lib/event-planning-server.ts).
 
 import { planRows, withPlace, type EventPlan, type PersonKey } from "./event-planning.ts";
+import { helperEntries, helpersOf } from "./ready-plan.ts";
 
 export interface PlanCopying {
   /** A new row's id. */
@@ -44,6 +45,8 @@ export function copyPlan(old: EventPlan, { newId, move, today, person, signupIte
   };
 
   const splitBetween = plan.splitBetween && people(plan.splitBetween);
+  // Who has each part of the ready-made plan, by their key on the new event.
+  const helpers = helperEntries(new Map([...helpersOf(plan.starter?.helpers)].flatMap(([part, key]) => (person(key) ? [[part, person(key)!]] : []))));
   return {
     ...plan,
     theme: {
@@ -104,5 +107,8 @@ export function copyPlan(old: EventPlan, { newId, move, today, person, signupIte
     notes: plan.notes.map((n) => ({ ...n, id: idOf(n.id) })),
     // Null is every host.
     splitBetween: splitBetween?.length ? splitBetween : null,
+    starter: plan.starter?.helpers ? { ...plan.starter, helpers } : plan.starter,
+    // Nobody has been sent the new event's plan.
+    handedOut: {},
   };
 }

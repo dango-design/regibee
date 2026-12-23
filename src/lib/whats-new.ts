@@ -56,6 +56,13 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-23",
+    size: "big",
+    title: "Share out the party planning",
+    body: "Give the food, the games or the setting up to someone, then send them what to do and get as a text. On Mondays before the party, hosts get an email with what's due that week.",
+    icon: "event",
+  },
+  {
     date: "2026-12-22",
     size: "small",
     title: '"Plan it again" can bring the Planning tab along, with its to-dos moved to the new date',

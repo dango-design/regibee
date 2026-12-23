@@ -121,6 +121,8 @@ export interface AccountPageData {
   birthdayEmails: boolean;
   /** How they hear about gifts on lists they manage. Missing from older servers. */
   giftEmails?: GiftEmails;
+  /** Whether the weekly planning email is on. Missing from older servers, and when it can't be read. */
+  planEmails?: boolean;
   /** The account's saved address, or null. Only its owner sees it. Missing from older servers. */
   shippingAddress?: string | null;
   /** Whether the account has a password (src/lib/account-password.ts). Missing from older servers, and when it can't be read. */

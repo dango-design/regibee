@@ -2,10 +2,11 @@
 
 // The first thing on the Planning tab: the theme's picture with the countdown,
 // the place, the guests, the theme and the costs, then what to do next, the
-// day, and what's left to get, ready to tick, date and hand out right here.
+// day, what's left to get, ready to tick, date and hand out right here, and
+// who's helping, to send each person their part.
 // The hosts' notes are folded away until someone opens one.
 
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EventTabLink } from "@/components/event-tabs";
@@ -18,14 +19,17 @@ import {
   daysBetween,
   formatClock,
   formatDollars,
+  formatPlanDate,
   likelyTotal,
   runsTime,
+  shortName,
   sortByDue,
   splitCosts,
   untilLabel,
   venueFit,
   type PlanNote,
 } from "@/lib/event-planning";
+import { handOut, helperLine, helperText, planHelpers, type Helper } from "@/lib/event-planning-helper";
 import { sceneForTheme } from "@/lib/event-plan-scene";
 import { eventScene, scenePicture } from "@/lib/event-scenes";
 import { iconFor, type PlanIcon } from "@/lib/plan-icons";
@@ -33,7 +37,8 @@ import { LineField, NoteField, QuickAdd } from "./controls";
 import { roughly } from "./costs";
 import { IconTile, timeIcon } from "./icons";
 import { EmptyList } from "./rows";
-import { Card, HeadcountNotice, TEXT_BUTTON, WhoseFilter, newId, shownBy, useEmptyText, usePlan, type PlanSection } from "./shared";
+import { ShareText } from "./share-text";
+import { Card, Face, HeadcountNotice, TEXT_BUTTON, WhoseFilter, filterPerson, newId, shownBy, useEmptyText, usePlan, type PlanSection } from "./shared";
 import { SUPPLY_GRID, SupplyTile, useShownSupplies, useSupplies } from "./supplies";
 import { ThemeColors } from "./theme";
 import { TodoList, TodoSuggestions, useAddTodo, useShownTodos, useTodos } from "./todos";
@@ -60,6 +65,7 @@ export function PlanSummary() {
         </div>
         <div className="flex min-w-0 flex-col gap-8">
           <StillToGet />
+          <Helpers />
           <ReadOnly on={!canEdit}>
             <Notes />
           </ReadOnly>
@@ -139,7 +145,23 @@ function Hero() {
 }
 
 /** A heading with a link to the whole list. The link stays live for a host who can't edit. */
-function Block({ title, all, to, aside, children }: { title: string; all?: string; to: PlanSection; /** Another link beside "See all". */ aside?: ReactNode; children: ReactNode }) {
+function Block({
+  title,
+  all,
+  to,
+  aside,
+  readable = false,
+  children,
+}: {
+  title: string;
+  all?: string;
+  to?: PlanSection;
+  /** Another link beside "See all". */
+  aside?: ReactNode;
+  /** Its rows open for a host who can't plan too, so it leaves out what changes the plan itself. */
+  readable?: boolean;
+  children: ReactNode;
+}) {
   const { go, canEdit } = usePlan();
   return (
     <section aria-label={title} className="flex flex-col gap-2">
@@ -147,14 +169,14 @@ function Block({ title, all, to, aside, children }: { title: string; all?: strin
         <h2 className="text-lg font-semibold text-primary">{title}</h2>
         <span className="flex items-center gap-4">
           {aside}
-          {all && (
+          {all && to && (
             <button type="button" onClick={() => go(to)} className={TEXT_BUTTON}>
               {all}
             </button>
           )}
         </span>
       </div>
-      <ReadOnly on={!canEdit}>{children}</ReadOnly>
+      <ReadOnly on={!canEdit && !readable}>{children}</ReadOnly>
     </section>
   );
 }
@@ -203,6 +225,72 @@ function StillToGet() {
         ))}
       </ul>
     </Block>
+  );
+}
+
+/** Everyone else who has something on the plan, and a button to send each of them their part (src/lib/event-planning-helper.ts). */
+function Helpers() {
+  const { plan, me, hosts, filter, eventDate, startTime, endTime, eventPlace } = usePlan();
+  const input = useMemo(() => ({ plan, eventDate, startTime, endTime, eventPlace }), [plan, eventDate, startTime, endTime, eventPlace]);
+  const person = filterPerson(filter);
+  const helpers = useMemo(() => planHelpers(input, { me, hosts }), [input, me, hosts]).filter((helper) => person === null || helper.key === person);
+  if (helpers.length === 0) return null;
+  return (
+    <Block title="Helpers" readable>
+      <ul aria-label="Helpers" className="divide-y divide-secondary rounded-2xl border border-secondary bg-primary">
+        {helpers.map((helper) => (
+          <HelperRow key={helper.key} helper={helper} input={input} />
+        ))}
+      </ul>
+    </Block>
+  );
+}
+
+function HelperRow({ helper, input }: { helper: Helper; input: Parameters<typeof helperText>[1] }) {
+  const { update, nameOf, today, eventName, eventWhen, canEdit } = usePlan();
+  const [open, setOpen] = useState(false);
+  const { key, sent } = helper;
+  const name = nameOf(key);
+  const text = helperText(helper, input, { title: eventName, when: eventWhen });
+  // Once it's sent there's nothing to do until it changes.
+  const waiting = !sent || sent.changed;
+  const again = sent ? " again" : "";
+  // The date stays on one line where the words wrap.
+  const on = sent && formatPlanDate(sent.on).replace(" ", "\u00a0");
+  return (
+    <li className="flex flex-col">
+      <div className="flex items-center gap-2 py-2 pr-3 pl-1.5">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl px-1.5 py-1 text-left outline-focus-ring transition-colors hover:bg-primary_hover focus-visible:outline-2 focus-visible:-outline-offset-2"
+        >
+          <Face who={key} />
+          <span className="min-w-0">
+            <span className="block truncate font-medium text-primary">{name}</span>
+            <span className="block text-sm text-tertiary">{helperLine(helper)}</span>
+            {sent && <span className={cx("block text-sm", sent.changed ? "font-medium text-warning-primary" : "text-tertiary")}>{sent.changed ? `Changed since ${on}` : `Sent ${on}`}</span>}
+          </span>
+        </button>
+        {canEdit && (
+          <ShareText
+            title={eventName}
+            text={() => text}
+            copyLabel={`Copy${again}`}
+            shareLabel={`Send${again}`}
+            whose={`${shortName(key, name)}'s part`}
+            failed="Couldn't copy it."
+            variant={waiting ? "outline" : "ghost"}
+            onSent={() => {
+              const part = handOut(input, key, today);
+              update((p) => ({ ...p, handedOut: { ...p.handedOut, [key]: part } }));
+            }}
+          />
+        )}
+      </div>
+      {open && <p className="mx-3 mb-3 rounded-xl bg-secondary px-3 py-2.5 text-sm whitespace-pre-line text-secondary">{text}</p>}
+    </li>
   );
 }
 

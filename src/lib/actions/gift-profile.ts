@@ -58,6 +58,24 @@ export async function setBirthdayEmails(on: boolean) {
   return { success: true };
 }
 
+/** The Account page switch for the Monday email about a plan's to-dos (src/lib/plan-email-server.ts). */
+export async function setPlanEmails(on: boolean) {
+  const { user, error: authError } = await requireAccount();
+  if (!user) return { error: authError };
+
+  const { error } = await supabaseAdmin
+    .from("profiles")
+    .update({ plan_emails: on === true })
+    .eq("id", user.id);
+  if (error) {
+    console.error("[gift profile] Failed to save planning emails:", error);
+    return { error: SAVE_FAILED };
+  }
+
+  revalidatePath("/dashboard/account");
+  return { success: true };
+}
+
 /** The Account page choice for gift emails: each gift, once a day, or off. */
 export async function setGiftEmails(choice: string) {
   const { user, error: authError } = await requireAccount();

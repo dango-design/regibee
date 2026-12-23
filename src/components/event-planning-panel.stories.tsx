@@ -1,7 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { userEvent, within } from "storybook/test";
 import { EventPlanningPanel } from "./event-planning-panel";
-import { emptyPlan } from "@/lib/event-planning";
+import { emptyPlan, planOnDay, type EventPlan } from "@/lib/event-planning";
+import { handOut } from "@/lib/event-planning-helper";
+import { withHelper, withReadyPlan } from "@/lib/ready-plan";
+import { readyPlanFor } from "@/lib/ready-plans";
 
 // The ready-made plans, filled in and waiting to be used: a birthday's first
 // step, and a baby shower's other ones. A shower's first step is the story
@@ -86,3 +89,41 @@ export const ShowerKeptEasy: Story = {
 };
 // Everything at once, as cards that open their choices.
 export const ShowerWholePlan: Story = { args: shower, play: opens("See the whole plan") };
+
+const helping = {
+  ...shower,
+  people: { "host:remi": "Remi", "host:ana": "Ana Flores", "guest:maria": "Maria Lopez" },
+  hosts: ["host:remi", "host:ana"],
+  guests: [{ key: "guest:maria", name: "Maria Lopez" }],
+};
+// A card for each part of the plan, to give to someone. One has a person.
+export const ShowerHelpers: Story = {
+  args: helping,
+  play: async (context) => {
+    await opens("Helpers")!(context);
+    await userEvent.click(await within(context.canvasElement).findByRole("button", { name: /^Food: choose someone/ }));
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Ana Flores" }));
+  },
+};
+
+/** A shower's plan with three helpers: one was sent their part, one has something new since, and one wasn't sent it. */
+function planWithHelpers(): EventPlan {
+  const kind = readyPlanFor("baby_shower")!;
+  let choices = kind.start({ expected: 20, minutes: 180, scene: null, title: "Baby Shower for Remi", hosting: null });
+  choices = withHelper(withHelper(withHelper(choices, "food", "guest:maria"), "decor", "host:ana"), "games", "Aunt Rosa");
+  let row = 0;
+  const plan = withReadyPlan(emptyPlan(), kind.plan(choices), null, { newId: () => `row-${++row}`, today: "2026-11-02", starter: kind.store(choices) });
+  const input = { plan: planOnDay(plan, "2027-01-09", "14:00"), eventDate: "2027-01-09", startTime: "14:00", endTime: null, eventPlace: { name: "Remi & Max's house", address: null } };
+  return {
+    ...plan,
+    todos: [...plan.todos, { ...plan.todos[0], id: "row-new", key: null, label: "Pick up the balloons", who: ["host:ana"], supplyIds: [], timing: null, due: "2027-01-08" }],
+    handedOut: { "guest:maria": handOut(input, "guest:maria", "2026-10-30"), "host:ana": handOut(input, "host:ana", "2026-10-30") },
+  };
+}
+// Under what's left to get: everyone with a part, and a button to send it. One is open, to show what's sent.
+export const HelpersOnTheSummary: Story = {
+  args: { ...helping, plan: planWithHelpers() },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: /^Aunt Rosa/, expanded: false }));
+  },
+};

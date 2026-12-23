@@ -82,21 +82,29 @@ export function hostPlanning(data: {
 export const DUE_SOON_DAYS = 3;
 
 /**
+ * Everyone's open to-dos due by a date, past due ones included, the earliest
+ * first. One the event has already done, such as sending the invitations,
+ * isn't open. The weekly email uses it too (src/lib/plan-week.ts).
+ */
+export function openTodosDueBy({ plan, facts }: Pick<HostPlanning, "plan" | "facts">, eventDate: string | null, by: string): (Todo & { due: string })[] {
+  return sortByDue(
+    planOnDay(plan, eventDate, null).todos.filter(
+      (todo): todo is Todo & { due: string } =>
+        todo.status !== "done" && todo.due !== null && todo.due <= by && !(facts && isDoneAlready(todo.key, facts)),
+    ),
+  );
+}
+
+/**
  * The viewer's own open to-dos that are past due or due soon, the earliest
  * first. Once the party is over, only the ones for after it are left to do.
  */
 export function planTodosDue({ plan, me, onlyHost, facts }: HostPlanning, eventDate: string | null, today: string): (Todo & { due: string })[] {
   const over = eventDate !== null && eventDate < today;
-  const due = planOnDay(plan, eventDate, null).todos.filter(
-    (todo): todo is Todo & { due: string } =>
-      todo.status !== "done" &&
-      !(facts && isDoneAlready(todo.key, facts)) &&
-      (todo.who.includes(me) || (onlyHost && todo.who.length === 0 && !todo.askGuests)) &&
-      todo.due !== null &&
-      todo.due <= daysAfter(today, DUE_SOON_DAYS) &&
-      !(over && todo.due <= eventDate),
+  return openTodosDueBy({ plan, facts }, eventDate, daysAfter(today, DUE_SOON_DAYS)).filter(
+    (todo) =>
+      (todo.who.includes(me) || (onlyHost && todo.who.length === 0 && !todo.askGuests)) && !(over && todo.due <= eventDate),
   );
-  return sortByDue(due);
 }
 
 /** One line for all of them, or null for none. */
