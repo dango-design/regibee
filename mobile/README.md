@@ -253,6 +253,7 @@ npx expo-doctor
 - `tests/planning-switch.test.tsx` checks what the "Planning tab" switch says when the tab is hidden, with a plan and without one.
 - `tests/agree-to-terms.test.tsx` checks where the app asks people to agree to the terms of use, when they make an account and on the forms signed-out guests post with, and that its links open them.
 - `tests/field-names.test.tsx` checks that text fields have a name for screen readers. `Field` takes it from `label`; a field without one needs an `accessibilityLabel`. A box that isn't a `Field` uses `TextInput` from `src/components/ui.tsx`, not React Native's, or Android's TalkBack doesn't say the name.
+- `tests/choice-sheet.test.tsx` checks that a sheet such as Category stays open while someone types a new choice in it, and closes once it's made.
 - `tests/dialogs.test.tsx` checks that screen readers can reach everything in the dialogs that ask first, and that a tap outside one closes it. Put a dialog's backdrop beside its card, never around it: VoiceOver can't reach anything inside a `Pressable`.
 - `tests/planning-scroll.test.tsx` checks that using a ready-made plan goes to the top of the Planning tab, and that saving it leaves the page where it is.
 - `tests/app-links.test.ts` checks that iPhones and Android open the same website links in the app, and that the app has a page for each (see "How links open the app").
