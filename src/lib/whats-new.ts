@@ -61,7 +61,6 @@ export const UPDATES: Update[] = [
     title: "Remember who gave what",
     body: "Gifts, under Friends, has a page for each person or couple, with what they gave you and what you gave them. Gifts from Regibee lists are there already. Write down the rest in one line, or fill in all of Christmas at once. Only you see it.",
     icon: "exchange",
-    app: false,
   },
   {
     date: "2026-12-23",

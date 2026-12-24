@@ -20,8 +20,8 @@ import {
   asPicked,
   byOccasion,
   entryPath,
-  giftPeopleLine,
-  oursLabel,
+  giftCardLines,
+  removeEntryText,
   shortName,
   wayLabels,
   type GiftHistory,
@@ -30,7 +30,6 @@ import {
   type HistoryGift,
   type OccasionGroup,
 } from "@/lib/gift-history";
-import { namesList } from "@/lib/households";
 
 export interface EntryActions extends GiftActions {
   savePeople: typeof saveHistoryPeople;
@@ -86,8 +85,6 @@ export function EntryPage({
   const stored = entry.people.flatMap((person) => person.id ?? []);
   const people = entry.people.map(asPicked);
   const them = entry.people.length === 1 ? shortName(entry.people[0].name) : "them";
-  const written = entry.gifts.filter((gift) => gift.source === "noted" && gift.people.every((key) => entry.people.some((person) => person.key === key)));
-  const fromLists = entry.gifts.some((gift) => gift.source === "regibee");
 
   const show = (next: { start?: GiftStart; gift?: HistoryGift }) => {
     setLast(next);
@@ -205,12 +202,7 @@ export function EntryPage({
                     <GiftCard
                       key={gift.id}
                       gift={gift}
-                      line={[
-                        gift.note,
-                        giftPeopleLine(gift, entry, history.people),
-                        partner && !isPartner && gift.source === "noted" && gift.ours !== "both" ? oursLabel(gift.ours, partner.name) : null,
-                        gift.list?.title,
-                      ].filter((part): part is string => Boolean(part))}
+                      line={giftCardLines(gift, entry, history.people)}
                       onEdit={() => show({ gift })}
                     />
                   ))
@@ -259,12 +251,7 @@ export function EntryPage({
         }}
         title={`Remove ${entry.name}?`}
         description={
-          <span className="ph-no-capture">
-            {written.length > 0
-              ? `This deletes ${written.length === 1 ? "the gift" : `the ${written.length} gifts`} you wrote down for ${namesList(entry.people.map((person) => shortName(person.name)))}. You can't undo this.`
-              : "You haven't written down any gifts for them."}
-            {fromLists && " Gifts from Regibee lists stay."}
-          </span>
+          <span className="ph-no-capture">{removeEntryText(entry)}</span>
         }
         phrase={null}
         confirmLabel="Remove"

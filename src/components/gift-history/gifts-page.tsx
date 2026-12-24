@@ -15,35 +15,13 @@ import {
   historyEntries,
   occasionLine,
   roundupPath,
-  searchEntries,
-  type GiftHistory,
-  type GiftWhen,
+  shownEntries,
   type HistoryEntry,
   type HistoryGift,
 } from "@/lib/gift-history";
-import type { OpenRoundup } from "@/lib/gift-roundup-server";
+import type { GiftsPageData } from "@/lib/gift-history-page-types";
 
-/** The next birthday, with what the viewer gave last time. */
-export interface BirthdayLine {
-  name: string;
-  /** "In 9 days" */
-  when: string;
-  /** "Last year's gift: puzzle", or null when there was none. */
-  lastGift: string | null;
-  photoUrl: string | null;
-  href: string;
-}
-
-export interface GiftsPageProps {
-  history: GiftHistory;
-  /** YYYY-MM-DD. */
-  today: string;
-  birthday: BirthdayLine | null;
-  roundups: OpenRoundup[];
-  /** What a new gift is for, until its line says something else. */
-  startWhen?: GiftWhen;
-  actions?: GiftActions;
-}
+export type GiftsPageProps = GiftsPageData & { actions?: GiftActions };
 
 /** Shown before the search has something to do. */
 const SEARCH_FROM = 6;
@@ -55,8 +33,7 @@ export function GiftsPage({ history, today, birthday, roundups, startWhen, actio
   const [adding, setAdding] = useState(false);
   const [partnerOpen, setPartnerOpen] = useState(false);
   const partner = history.people.find((person) => person.isPartner);
-  // A partner with no gift yet has nothing to show.
-  const shown = searchEntries(entries, query).filter((entry) => entry.gifts.length > 0 || !entry.people.some((person) => person.isPartner));
+  const shown = shownEntries(entries, query);
   const empty = history.gifts.length === 0 && shown.length === 0 && !query;
   const aside = birthday || roundups.length > 0;
 

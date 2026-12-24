@@ -5,6 +5,7 @@
 
 import { loadDashboard } from "@/lib/dashboard-page";
 import { demoEventPage, demoEventsTab, demoFollowingTab, demoGiftsGiven, demoHome } from "@/lib/demo-app-loaders";
+import { loadEntryPage, loadGiftsPage, loadRoundupPage } from "@/lib/gift-history-page";
 import { loadIdeaPeople } from "@/lib/gift-idea-people-server";
 import { loadGiftsGiven } from "@/lib/gifts-given-server";
 import { loadEventForm, loadEventPage, loadEventsTab, loadGroupPage, loadPlanPicker } from "@/lib/events-page";
@@ -32,6 +33,12 @@ export const APP_LOADERS = {
   giftIdeaPeople: () => forViewer(loadIdeaPeople),
   // Saved → Given: the gifts the account has given, matched by its confirmed email.
   giftsGiven: () => loadGiftsGiven(),
+  // The gift history (.claude/rules/gift-history.md): the Friends tab's Gifts
+  // view, one person's or couple's page by its key, and a round-up by its key.
+  // Only the account's own, so none of these is a guest loader.
+  giftsPage: () => loadGiftsPage(),
+  giftEntry: (key: unknown) => (typeof key === "string" ? loadEntryPage(key) : null),
+  giftRoundup: (key: unknown) => (typeof key === "string" ? loadRoundupPage(key) : null),
   eventsTab: () => loadEventsTab(),
   eventPage: (eventId: unknown) => (typeof eventId === "string" ? loadEventPage(eventId) : null),
   eventForm: (eventId: unknown) => loadEventForm(typeof eventId === "string" ? eventId : null),

@@ -12,6 +12,7 @@ import * as events from "@/lib/actions/events";
 import * as followInvites from "@/lib/actions/follow-invites";
 import * as follows from "@/lib/actions/follows";
 import * as giftCheckIn from "@/lib/actions/gift-check-in";
+import * as giftHistory from "@/lib/actions/gift-history";
 import * as giftIdeas from "@/lib/actions/gift-ideas";
 import * as giftThanks from "@/lib/actions/gift-thanks";
 import * as giftVisibility from "@/lib/actions/gift-visibility";
@@ -66,6 +67,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   followInvites,
   follows,
   giftCheckIn,
+  giftHistory,
   giftIdeas,
   giftThanks,
   giftVisibility,

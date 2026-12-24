@@ -21,17 +21,20 @@ import {
   OCCASION_MAX,
   asPicked,
   entryName,
+  giftYears,
   hasOwnMonth,
-  historyEntries,
   knownPeople,
   matchName,
   occasionLine,
   oursLabel,
   readGiftSentence,
+  recentPeople,
+  samePeople,
   samePick,
   startingDate,
   wayLabels,
   whenRead,
+  withOccasion,
   type GiftHistory,
   type GiftOurs,
   type GiftWay,
@@ -137,9 +140,6 @@ const OTHER = "other";
 function WhenFields({ value, onChange, today }: { value: GiftWhen; onChange: (when: GiftWhen) => void; today: string }) {
   const known = value.occasion === null || GIFT_OCCASIONS.some((option) => option.label === value.occasion);
   const [other, setOther] = useState(!known);
-  const thisYear = Number(today.slice(0, 4));
-  const years = Array.from({ length: 60 }, (_, i) => thisYear - i);
-  if (!years.includes(value.year)) years.push(value.year);
   return (
     <>
       <SelectField
@@ -148,14 +148,7 @@ function WhenFields({ value, onChange, today }: { value: GiftWhen; onChange: (wh
         onChange={(next) => {
           setOther(next === OTHER);
           if (next === OTHER) return onChange({ ...value, occasion: null });
-          const occasion = next || null;
-          // Another occasion is closest at another time. A year they picked for a birthday isn't touched.
-          const start = startingDate(occasion, today);
-          onChange({
-            occasion,
-            year: hasOwnMonth(occasion) && value.year === thisYear ? start.year : value.year,
-            month: hasOwnMonth(occasion) ? null : value.month,
-          });
+          onChange(withOccasion(value, next || null, today));
         }}
         options={[
           { value: "", label: "No occasion" },
@@ -178,7 +171,7 @@ function WhenFields({ value, onChange, today }: { value: GiftWhen; onChange: (wh
           label="Year"
           value={String(value.year)}
           onChange={(year) => onChange({ ...value, year: Number(year) || value.year })}
-          options={years.map((year) => ({ value: String(year), label: String(year) }))}
+          options={giftYears(today, value.year).map((year) => ({ value: String(year), label: String(year) }))}
         />
         {!hasOwnMonth(value.occasion) && (
           <SelectField
@@ -283,21 +276,7 @@ function GiftForm({ history, today, gift, start = {}, single = false, onSaved, o
   const lineRef = useRef<HTMLInputElement>(null);
 
   const toggle = (row: Exclude<OpenRow, null>) => setOpenRow((current) => (current === row ? null : row));
-  const chips = useMemo(
-    () => [
-      ...historyEntries(history)
-        .filter((entry) => entry.gifts.length > 0 && !entry.people.some((person) => person.isPartner && entry.people.length === 1))
-        .map((entry) => ({ key: entry.key, name: entry.name, people: entry.people.map(asPicked) as PickedPerson[] })),
-      ...known
-        .filter((person) => !person.id)
-        .map(({ alsoNames: _alsoNames, ...person }) => ({ key: `f-${person.publicId ?? person.name}`, name: person.name, people: [person] })),
-    ]
-      .filter((chip, i, all) => all.findIndex((other) => other.people.some((a) => chip.people.some((b) => samePick(a, b)))) === i)
-      .slice(0, CHIPS),
-    [history, known],
-  );
-  const isChosen = (chip: { people: PickedPerson[] }) =>
-    chip.people.length === thePeople.length && chip.people.every((person) => thePeople.some((picked) => samePick(picked, person)));
+  const chips = useMemo(() => recentPeople(history, CHIPS), [history]);
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -404,7 +383,7 @@ function GiftForm({ history, today, gift, start = {}, single = false, onSaved, o
             {chips.length > 0 && (
               <ul aria-label={way === "in" ? "Who it's from" : "Who it's for"} className="flex flex-wrap gap-1.5">
                 {chips.map((chip) => {
-                  const chosen = isChosen(chip);
+                  const chosen = samePeople(chip.people, thePeople);
                   return (
                     <li key={chip.key}>
                       <button
@@ -610,7 +589,7 @@ export function PartnerFields({
         </p>
       )}
       <Button type="button" size="sm" loading={saving} disabled={picked.length === 0} onClick={save}>
-        Save
+        Add partner
       </Button>
     </div>
   );

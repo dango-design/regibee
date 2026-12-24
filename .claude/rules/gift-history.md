@@ -10,6 +10,10 @@ paths:
   - "src/stories/sample-gift-history.ts"
   - "supabase/migrations/*gift_history*"
   - "e2e/gift-history*"
+  - "mobile/src/app/gifts/**"
+  - "mobile/src/app/*/following/**"
+  - "mobile/src/components/gift-history/**"
+  - "mobile/src/lib/gift-history-data.ts"
 ---
 
 # Gift history
@@ -18,7 +22,7 @@ paths:
 
 - Gift history is what people gave the viewer and what the viewer gave them, kept over the years. It's the Gifts view of the Friends tab (`/dashboard/following/gifts`), with a page for each person or couple under it. A friend's profile has "Gifts between you", which links to that page.
 - A gift is one of two kinds. The viewer wrote it down (`noted`, in `gift_history_gifts`), or it was bought through a Regibee list (`regibee`). The second kind is never copied to the tables: `loadGiftHistory` (`src/lib/gift-history-server.ts`) works it out from `purchases` on each load, so a gift that's cancelled or hidden later goes from the history too.
-- The rules and the words are in `src/lib/gift-history.ts` and `src/lib/gift-roundup.ts`, with their tests. They import only shared files, so the phone app can use them. The app has no screens for it yet.
+- The rules and the words are in `src/lib/gift-history.ts` and `src/lib/gift-roundup.ts`, with their tests. They import only shared files, and the phone app uses them too (see "The phone app" below).
 - Show no totals, prices or counts of who gave more. It's for remembering and saying thanks, not for keeping score.
 
 ## Who sees it
@@ -30,7 +34,7 @@ paths:
 - A partner's lists count as the viewer's only when the viewer helps manage them. A list the viewer helps manage for anyone else doesn't.
 - A person's profile link and photo show only when the viewer follows them, with the follow approved. Their account id never goes to the browser: the page gets `publicId`.
 - The support pages don't show it. Their copy of someone's Home has no round-up card, since `loadDashboard` works one out only on the person's own visit.
-- Nothing about it goes to PostHog but one event with no properties, `gift_written_down`. The pages are in `isUntrackedPath`, so they aren't recorded or counted. Their content, their dialogs, "Gifts between you" and the Home card carry `ph-no-capture`. A new place that shows any of it needs that too.
+- Nothing about it goes to PostHog but one event with no properties, `gift_written_down`. The pages are in `isUntrackedPath`, so they aren't recorded or counted. Their content, their dialogs, "Gifts between you" and the Home card carry `ph-no-capture`. A new place that shows any of it needs that too. The phone app isn't recorded, and `isUntrackedPath` covers its screens, which are all under `/gifts`.
 
 ## People and couples
 
@@ -56,3 +60,13 @@ paths:
 - The answers with no gift ("Nothing"), who's been thanked, and whether it's done are in `gift_history_roundups`.
 - A row keeps its place while it's being filled in, though its key changes with the first gift (`placeRows`).
 - Done goes on to the thanks. A gift from a list, whose giver left an email, gets "Email thanks", which is the same thank-you as on the list (see "Saying thanks" in [gifts.md](gifts.md)). For anyone else, a phone offers "Text", which opens a message to send from the phone. Regibee sends nothing for those.
+
+## The phone app
+
+- The app does what the website does, with the same loaders, actions and words. The Friends tab switches between What's new and Gifts (`mobile/src/app/(tabs)/following/index.tsx`). The other screens are in `mobile/src/app/gifts`, and their parts in `mobile/src/components/gift-history`.
+- The loaders are `giftsPage`, `giftEntry` and `giftRoundup` in `src/lib/app-loaders.ts`. Their types are in `src/lib/gift-history-page-types.ts`, which both share. Neither they nor the `giftHistory` actions are guest calls. Never add one to `src/lib/app-guest-calls.ts`.
+- Reads and changes are in `mobile/src/lib/gift-history-data.ts`. A form that opens over another screen uses the history that screen loaded (`useGiftHistory`), so it opens at once.
+- A link to a gift history page opens the app's screen when it's tapped inside the app (`openSite` in `mobile/src/lib/web.ts`, with `readGiftsPath`). Its pages aren't in the app links, so a link from outside opens the website.
+- A button in a header or a footer doesn't take the focus from a text field on a phone. So a form asks the people field for a name that's still in it (`finish` on `PeoplePicker`), and Done on the round-up saves every row first. Leaving the round-up saves a half-typed gift too.
+- "Text" on the thanks opens Messages with the words filled in. The website shows it only on a phone or tablet.
+- The demo has no gift history, so its Friends tab shows only What's new.

@@ -21,7 +21,7 @@ paths:
 
 ## Mobile app
 
-- The iPhone and Android app lives in `mobile/`. It's an Expo (React Native) app that does what an account can do on the website: lists, Saved, Events, Following and account settings. So do most pages for guests and followers. The few left show inside it as website pages. [mobile/README.md](../../mobile/README.md) covers what it does, running it and what's left before the app stores.
+- The iPhone and Android app lives in `mobile/`. It's an Expo (React Native) app that does what an account can do on the website: lists, Saved, Events, Friends with the gift history, and account settings. So do most pages for guests and followers. The few left show inside it as website pages. [mobile/README.md](../../mobile/README.md) covers what it does, running it and what's left before the app stores.
 - It signs in to the same Supabase project with the anon key, and most screens run the website's own code on the website's server, as the signed-in user:
   - `POST /api/app/data` runs a page loader from `src/lib/app-loaders.ts`, such as `loadListPage` (`src/lib/list-page.ts`). The website's page calls the same loader, so both show the same thing. When you change what a page loads, change its loader, not the page.
   - `POST /api/app/action` runs an exported server action from `src/lib/actions/*` by name (`registry.updateRegistry`). Server actions are already public endpoints that check who's asking, so this lets nobody do more than the website does. An argument written `{ "$form": {...} }` arrives as FormData.

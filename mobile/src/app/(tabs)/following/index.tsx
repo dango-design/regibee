@@ -1,12 +1,16 @@
-// The Friends tab (route "following"): the people you follow in a row at the
-// top, then what's new with them, as on the website
-// (src/components/following-feed.tsx), from the same loader
+// The Friends tab (route "following"), in the website's two views
+// (src/components/gift-history/friends-views.tsx). Gifts is the gift history
+// (src/components/gift-history/gifts-view.tsx). The demo has no gift history,
+// so it shows only the first view.
+//
+// What's new has the people you follow in a row at the top, then what's new
+// with them (src/components/following-feed.tsx on the website), from the same loader
 // (src/lib/people-page.ts). The feed's rules are in src/lib/friends-feed.ts.
 // With nothing new, everyone's lists show straight away in place of the feed.
 // Other people's lists and profiles open as guests see them.
 
-import { Stack } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { Stack, useLocalSearchParams } from "expo-router";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Platform, RefreshControl, ScrollView, Share, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { looksLikeEmail } from "@shared/email-address";
@@ -30,15 +34,18 @@ import { PreviewEmailToggle } from "@/components/event/email-preview";
 import { FriendFaces } from "@/components/friends/faces";
 import { BirthdayPost, FriendsPostCard } from "@/components/friends/posts";
 import { ComingUpTogether } from "@/components/friends/together";
+import { GiftsView } from "@/components/gift-history/gifts-view";
 import { HomeSection } from "@/components/home/home-section";
 import { FollowRequestCard } from "@/components/home/needs-you";
 import { KeyboardScrollView } from "@/components/keyboard";
 import { ListSwatch } from "@/components/list-swatch";
 import { NavRow } from "@/components/nav-row";
 import { ProfileAvatar } from "@/components/profile-avatar";
+import { SegmentedControl, type SegmentOption } from "@/components/segmented-control";
 import { Button, Card, Chip, CHIP_ROW, Divider, EmptyState, ErrorState, Field, haptic, LoadingState, Pill, Section, Text } from "@/components/ui";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
 import { Icon } from "@/components/icon";
+import { useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
 import { searchPeople, useFollowingTab, useRunPeopleAction, type SearchResult } from "@/lib/people-data";
 import { usePullToRefresh } from "@/lib/pull-to-refresh";
@@ -53,7 +60,30 @@ const MIN_NAME_LENGTH = 3;
 
 const open = (path: string) => openSite(path);
 
+type FriendsView = "new" | "gifts";
+
+const VIEWS: SegmentOption<FriendsView>[] = [
+  { value: "new", label: "What's new" },
+  { value: "gifts", label: "Gifts" },
+];
+
 export default function FollowingScreen() {
+  const { demo } = useSession();
+  // A link to the gift history opens Gifts ("/following?view=gifts"), with the
+  // time of the tap in `at`, so it opens again after someone switched views.
+  const { view: asked, at } = useLocalSearchParams<{ view?: string; at?: string }>();
+  const [view, setView] = useState<FriendsView>(asked === "gifts" ? "gifts" : "new");
+  const visit = `${asked ?? ""}:${at ?? ""}`;
+  const [openedVisit, setOpenedVisit] = useState(visit);
+  if (visit !== openedVisit) {
+    setOpenedVisit(visit);
+    if (asked === "gifts") setView("gifts");
+  }
+  const views = demo ? null : <SegmentedControl role="tab" accessibilityLabel="Friends" options={VIEWS} value={view} onChange={setView} />;
+  return view === "gifts" && !demo ? <GiftsView header={views} /> : <NewsView header={views} />;
+}
+
+function NewsView({ header }: { header: ReactNode }) {
   const theme = useTheme();
   const tab = useFollowingTab();
   const pull = usePullToRefresh(tab.refetch);
@@ -82,7 +112,9 @@ export default function FollowingScreen() {
         />
       }
     >
-      <Stack.Screen options={updatingHeader(update, theme.textSecondary, { largeTitle: true })} />
+      {/* Gifts puts buttons in the header. Options are merged, so this takes them out again. */}
+      <Stack.Screen options={{ ...updatingHeader(update, theme.textSecondary, { largeTitle: true }), headerRight: undefined }} />
+      {header}
       {!data ? (
         tab.isError ? (
           <ErrorState message={errorMessage(tab.error)} onRetry={() => tab.refetch()} />

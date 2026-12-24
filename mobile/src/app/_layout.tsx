@@ -162,6 +162,14 @@ function RootNavigator({ ready }: { ready: boolean }) {
           <Stack.Screen name="new-registry" options={{ presentation: "modal", title: "New registry" }} />
           <Stack.Screen name="fund" options={{ presentation: "modal", title: "Gift fund" }} />
           <Stack.Screen name="idea" options={{ presentation: "modal", title: "Gift idea" }} />
+          {/* The gift history: the Friends tab's Gifts view opens these. */}
+          <Stack.Screen name="gifts/[entry]" options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="gifts/round-up/[key]/index" options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="gifts/round-up/[key]/thanks" options={{ title: "Say thanks", headerBackButtonDisplayMode: "minimal" }} />
+          <Stack.Screen name="gifts/gift" options={{ presentation: "modal", title: "Add a gift" }} />
+          <Stack.Screen name="gifts/people" options={{ presentation: "modal", title: "Edit people" }} />
+          <Stack.Screen name="gifts/same-person" options={{ presentation: "modal", title: "Same person" }} />
+          <Stack.Screen name="gifts/partner" options={{ presentation: "modal", title: "Your partner" }} />
           <Stack.Screen name="new" options={{ presentation: "modal", title: "Start something new" }} />
           {/* "Edit design" opens the invitation designer here, which fills the screen and has its own header. */}
           <Stack.Screen

@@ -4,7 +4,7 @@
 // so does Gift activity.
 
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Platform, View } from "react-native";
 
 import { canThankGift, MAX_THANKS_LENGTH } from "@shared/gift-thanks";
@@ -23,6 +23,18 @@ export default function SayThanksScreen() {
   const { id, giftId } = useLocalSearchParams<{ id: string; giftId: string }>();
   const registry = useRegistry(id);
   const gift = registry.data?.gifts.find((g) => g.id === giftId);
+  // The list loads again before a send is done, with this thank-you in it. The
+  // form stays until then, or nothing would be left to close the screen.
+  const [sending, setSending] = useState<Gift | null>(null);
+  // The round-up can know a gift that isn't in the phone's copy of the list
+  // yet. So the list loads again before this says the gift is gone.
+  const missing = Boolean(registry.data) && !gift;
+  const [looked, setLooked] = useState(false);
+  const { refetch } = registry;
+  useEffect(() => {
+    if (missing && !looked) void refetch().finally(() => setLooked(true));
+  }, [missing, looked, refetch]);
+  const toThank = sending ?? (gift && canThankGift(gift) && !gift.thanks ? gift : null);
 
   return (
     <>
@@ -35,10 +47,10 @@ export default function SayThanksScreen() {
               : undefined,
         }}
       />
-      {!registry.data ? (
+      {!registry.data || (missing && !looked && !sending) ? (
         <LoadingState />
-      ) : gift && canThankGift(gift) && !gift.thanks ? (
-        <ThanksForm registryId={id} gift={gift} />
+      ) : toThank ? (
+        <ThanksForm registryId={id} gift={toThank} onSending={setSending} />
       ) : (
         <EmptyState icon="gift" title={gift?.thanks ? "Someone already said thanks" : "This gift is gone"} />
       )}
@@ -46,7 +58,16 @@ export default function SayThanksScreen() {
   );
 }
 
-function ThanksForm({ registryId, gift }: { registryId: string; gift: Gift }) {
+function ThanksForm({
+  registryId,
+  gift,
+  onSending,
+}: {
+  registryId: string;
+  gift: Gift;
+  /** The gift while its thank-you is on its way, and null again if that failed. */
+  onSending: (gift: Gift | null) => void;
+}) {
   const theme = useTheme();
   const say = useSayThanks(registryId);
   const [body, setBody] = useState("");
@@ -55,6 +76,7 @@ function ThanksForm({ registryId, gift }: { registryId: string; gift: Gift }) {
 
   function send() {
     setError(null);
+    onSending(gift);
     say.mutate(
       { gift, body },
       {
@@ -64,7 +86,10 @@ function ThanksForm({ registryId, gift }: { registryId: string; gift: Gift }) {
           leave();
           router.back();
         },
-        onError: (e) => setError(errorMessage(e)),
+        onError: (e) => {
+          onSending(null);
+          setError(errorMessage(e));
+        },
       }
     );
   }

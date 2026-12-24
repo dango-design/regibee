@@ -49,6 +49,7 @@ import { FriendsInCommon } from "@/components/profile/friends-in-common";
 import { ProfileHeaderSheet } from "@/components/profile/profile-header-sheet";
 import { HeaderMenu } from "@/components/header-menu";
 import { ReportSheet } from "@/components/report-sheet";
+import { GiftsBetweenSection } from "@/components/gift-history/gifts-between";
 import { GiftProfileDetails, hasGiftProfileDetails } from "@/components/public-list/hero";
 import { Button, Card, EmptyState, haptic, IconButton, LoadingState, Pill, Text } from "@/components/ui";
 import { UpdateFailedNotice, updatingHeader, useUpdateStatus } from "@/components/update-status";
@@ -209,6 +210,9 @@ function Profile({ data, page }: { data: ProfilePageData; page: ReturnType<typeo
       </View>
     ) : null;
 
+  // From the viewer's own gift history. Only they see it.
+  const between = data.giftsBetween ? <GiftsBetweenSection between={data.giftsBetween} /> : null;
+
   return (
     <>
       <Stack.Screen
@@ -317,6 +321,7 @@ function Profile({ data, page }: { data: ProfilePageData; page: ReturnType<typeo
               <View style={{ flex: 1, minWidth: 0, gap: spacing.xxl }}>
                 {lists}
                 {events}
+                {between}
               </View>
               <View style={{ width: 320 }}>{about}</View>
             </View>
@@ -325,6 +330,7 @@ function Profile({ data, page }: { data: ProfilePageData; page: ReturnType<typeo
               {about}
               {lists}
               {events}
+              {between}
             </View>
           )}
         </View>

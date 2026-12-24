@@ -102,6 +102,7 @@ export default function HomeScreen() {
     (data.addressRequests?.length ?? 0) > 0 ||
     (data.detailReviews?.length ?? 0) > 0 ||
     (data.giftCheckIns?.length ?? 0) > 0 ||
+    Boolean(data.giftRoundup) ||
     data.showProfilePrompt ||
     (data.updates?.length ?? 0) > 0 ||
     (data.followingUpdates?.length ?? 0) > 0 ||

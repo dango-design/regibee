@@ -26,6 +26,22 @@ export function roundupPath(key: string): string {
   return `${GIFTS_PATH}/round-up/${key}`;
 }
 
+/** The page a link opens, read back from its path. The phone app shows these pages on its own screens. */
+export type GiftsLink = { page: "gifts" } | { page: "entry" | "roundup"; key: string };
+
+/** What a path from the three above opens, or null for any other path. */
+export function readGiftsPath(path: string): GiftsLink | null {
+  const [pathname] = path.split(/[?#]/);
+  if (pathname === GIFTS_PATH) return { page: "gifts" };
+  const match = pathname.match(new RegExp(`^${GIFTS_PATH}/(round-up/)?([^/]+)$`));
+  if (!match) return null;
+  try {
+    return { page: match[1] ? "roundup" : "entry", key: decodeURIComponent(match[2]) };
+  } catch {
+    return null;
+  }
+}
+
 export const GIFT_TITLE_MAX = 200;
 export const GIFT_NOTE_MAX = 500;
 export const OCCASION_MAX = 60;
@@ -429,6 +445,11 @@ export function searchEntries(entries: HistoryEntry[], query: string): HistoryEn
   });
 }
 
+/** The entries the Gifts view lists. A partner with no gift yet has nothing to show. */
+export function shownEntries(entries: HistoryEntry[], query: string): HistoryEntry[] {
+  return searchEntries(entries, query).filter((entry) => entry.gifts.length > 0 || !entry.people.some((person) => person.isPartner));
+}
+
 // ── Words ────────────────────────────────────────────────────
 
 /** The two ways, as the viewer says them. With a partner it's "us", as they give and get together. */
@@ -440,6 +461,35 @@ export function wayLabels(withPartner: boolean): Record<GiftWay, string> {
 export function oursLabel(ours: GiftOurs, partnerName: string): string {
   if (ours === "both") return `You & ${shortName(partnerName)}`;
   return ours === "me" ? "Just you" : `Just ${shortName(partnerName)}`;
+}
+
+/**
+ * What a gift's card says under its name, on one entry's page: the note, who it
+ * was with, whose it was when it wasn't from or for both, and its list.
+ */
+export function giftCardLines(gift: HistoryGift, entry: Pick<HistoryEntry, "people">, everyone: HistoryPerson[]): string[] {
+  const partner = everyone.find((person) => person.isPartner);
+  const isPartner = entry.people.some((person) => person.isPartner);
+  return [
+    gift.note,
+    giftPeopleLine(gift, entry, everyone),
+    partner && !isPartner && gift.source === "noted" && gift.ours !== "both" ? oursLabel(gift.ours, partner.name) : null,
+    gift.list?.title,
+  ].filter((line): line is string => Boolean(line));
+}
+
+/** What removing an entry from the history does, for the question before it. */
+export function removeEntryText(entry: HistoryEntry): string {
+  // A gift someone else was in on stays, for them.
+  const written = entry.gifts.filter(
+    (gift) => gift.source === "noted" && gift.people.every((key) => entry.people.some((person) => person.key === key)),
+  ).length;
+  const names = namesList(entry.people.map((person) => shortName(person.name)));
+  const deletes =
+    written > 0
+      ? `This deletes ${written === 1 ? "the gift" : `the ${written} gifts`} you wrote down for ${names}. You can't undo this.`
+      : "You haven't written down any gifts for them.";
+  return entry.gifts.some((gift) => gift.source === "regibee") ? `${deletes} Gifts from Regibee lists stay.` : deletes;
 }
 
 /** "a cast iron skillet", "slippers": a gift's name inside a sentence. */
@@ -636,6 +686,116 @@ export function samePick(a: PickedPerson, b: PickedPerson): boolean {
   if (a.id && b.id) return a.id === b.id;
   if (a.publicId && b.publicId) return a.publicId === b.publicId;
   return nameKey(a.name) === nameKey(b.name);
+}
+
+/** The picked people with more added, each once, up to `max`. */
+export function addPeople(picked: PickedPerson[], more: PickedPerson[], max: number = MAX_GIFT_PEOPLE): PickedPerson[] {
+  const next = [...picked];
+  for (const person of more) if (!next.some((other) => samePick(other, person))) next.push(person);
+  return next.slice(0, max);
+}
+
+/** Who "Mom & Dad", typed in the people field, means. */
+export function typedPeople(text: string, known: (PickedPerson & { alsoNames: string[] })[]): PickedPerson[] {
+  return whoNames(text).map((name) => matchName(name, known));
+}
+
+/**
+ * What the people field offers for what's typed so far: up to `max` people who
+ * aren't picked yet, and the name to add when it's nobody's.
+ */
+export function suggestPeople(
+  text: string,
+  picked: PickedPerson[],
+  known: (PickedPerson & { alsoNames: string[] })[],
+  max: number,
+): { people: PickedPerson[]; add: string | null } {
+  const key = nameKey(text);
+  const people = known
+    .filter((person) => !picked.some((other) => samePick(other, person)))
+    .filter((person) => !key || nameKey(person.name).includes(key) || person.alsoNames.some((name) => name.includes(key)))
+    .slice(0, max)
+    .map(({ alsoNames: _alsoNames, ...person }) => person);
+  const isKnown = known.some((person) => nameKey(person.name) === key);
+  return { people, add: key && !isKnown ? whoNames(text).join(" & ") || text.trim() : null };
+}
+
+/** Everyone "Same person as…" can put someone together with. */
+export function otherPeople(history: Pick<GiftHistory, "people" | "followed">, person: PickedPerson): (PickedPerson & { alsoNames: string[] })[] {
+  return knownPeople(history).filter((other) => (person.id ? other.id !== person.id : nameKey(other.name) !== nameKey(person.name)));
+}
+
+/** Whether both hold the same people, in any order. */
+export function samePeople(a: PickedPerson[], b: PickedPerson[]): boolean {
+  return a.length === b.length && a.every((person) => b.some((other) => samePick(person, other)));
+}
+
+/** People the form offers in one tap: a couple counts as one. */
+export interface PeopleChoice {
+  key: string;
+  name: string;
+  people: PickedPerson[];
+}
+
+/** Who a new gift is likely from or for: the entries with the newest gifts, then others the viewer follows. */
+export function recentPeople(history: Pick<GiftHistory, "people" | "gifts" | "followed">, max: number): PeopleChoice[] {
+  const choices: PeopleChoice[] = [
+    ...historyEntries(history)
+      // The partner alone is rarely who a gift is from. They can still be typed.
+      .filter((entry) => entry.gifts.length > 0 && !(entry.people.length === 1 && entry.people[0].isPartner))
+      .map((entry) => ({ key: entry.key, name: entry.name, people: entry.people.map(asPicked) })),
+    ...knownPeople(history)
+      .filter((person) => !person.id)
+      .map(({ alsoNames: _alsoNames, ...person }) => ({ key: `f-${person.publicId ?? person.name}`, name: person.name, people: [person] })),
+  ];
+  return choices
+    .filter((choice, i) => choices.findIndex((other) => other.people.some((a) => choice.people.some((b) => samePick(a, b)))) === i)
+    .slice(0, max);
+}
+
+/** The date after picking another occasion on the form. A year they picked themselves stays. */
+export function withOccasion(when: GiftWhen, occasion: string | null, today: string): GiftWhen {
+  const own = hasOwnMonth(occasion);
+  return {
+    occasion,
+    // Another occasion is closest at another time.
+    year: own && when.year === Number(today.slice(0, 4)) ? startingDate(occasion, today).year : when.year,
+    month: own ? null : when.month,
+  };
+}
+
+/** The years to pick from, newest first, with the gift's own when it's older. */
+export function giftYears(today: string, year: number): number[] {
+  const thisYear = Number(today.slice(0, 4));
+  const years = Array.from({ length: 60 }, (_, i) => thisYear - i);
+  return years.includes(year) ? years : [...years, year].sort((a, b) => b - a);
+}
+
+/** One person on the "Edit people" form. */
+export interface PersonFields {
+  /** Their row, when they have one. */
+  id?: string;
+  /** The name they had, for someone known only from a gift on Regibee. */
+  was?: string;
+  name: string;
+  /** The profile picked for them, or "" for none. */
+  publicId: string;
+}
+
+/** What "Edit people" sends. A name added there can be someone who already has a page. */
+export function peopleEdits(rows: PersonFields[], known: PickedPerson[]) {
+  return rows
+    .filter((row) => row.name.trim())
+    .map((row) => {
+      const isNew = !row.id && row.was === undefined;
+      const same = isNew ? known.find((person) => nameKey(person.name) === nameKey(row.name)) : undefined;
+      return {
+        id: row.id ?? same?.id,
+        ...(row.was ? { was: row.was } : {}),
+        name: row.name,
+        publicId: row.publicId || same?.publicId || null,
+      };
+    });
 }
 
 // ── Saving ───────────────────────────────────────────────────

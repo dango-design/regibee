@@ -4,6 +4,7 @@
 
 import type { DashboardGiftRoundup } from "@/lib/dashboard-page-types";
 import type { GiftHistory } from "@/lib/gift-history";
+import type { OpenRoundup, RoundupPageData } from "@/lib/gift-history-page-types";
 import { eventOccasion, loadGiftHistory, type HistoryViewer } from "@/lib/gift-history-server";
 import {
   answeredRows,
@@ -131,15 +132,6 @@ async function guestsWhoCame(eventId: string, viewerId: string, history: GiftHis
   });
 }
 
-/** Everything a round-up's page shows. */
-export interface RoundupPageData {
-  roundup: Roundup;
-  history: GiftHistory;
-  guests: RoundupGuest[];
-  nothing: string[];
-  thanked: string[];
-}
-
 function addDays(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
@@ -165,16 +157,7 @@ export async function loadRoundup(viewer: HistoryViewer, key: string, today: str
   const [history, answers] = await Promise.all([loadGiftHistory(viewer.id, viewer.email), readAnswers(viewer.id)]);
   const guests = roundup.eventId ? await guestsWhoCame(roundup.eventId, viewer.id, history) : [];
   const { nothing, thanked } = answers.get(roundup.key) ?? NO_ANSWERS;
-  return { roundup, history, guests, nothing, thanked };
-}
-
-/** A round-up the Gifts view offers. */
-export interface OpenRoundup {
-  key: string;
-  question: string;
-  line: string;
-  /** It's filled in, and some gifts have no thanks yet. It opens on those. */
-  thanks: boolean;
+  return { roundup, history, guests, nothing, thanked, today };
 }
 
 /**

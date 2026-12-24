@@ -19,25 +19,25 @@ import {
   asPicked,
   entryName,
   knownPeople,
-  nameKey,
-  samePick,
   type GiftWay,
   type HistoryGift,
   type PickedPerson,
 } from "@/lib/gift-history";
+import type { RoundupPageData } from "@/lib/gift-history-page-types";
 import {
+  addedRow,
   answeredRows,
   giftsToThank,
   isInRoundup,
   placeRows,
+  roundupGift,
   roundupRows,
   roundupWayLabels,
   rowQuestion,
-  rowTokens,
   thanksText,
+  withAddedRows,
   type RoundupRow,
 } from "@/lib/gift-roundup";
-import type { RoundupPageData } from "@/lib/gift-roundup-server";
 
 export interface RoundupActions extends GiftActions {
   nothing: typeof setRoundupNothing;
@@ -54,11 +54,7 @@ const ROUNDUP_ACTIONS: RoundupActions = {
   thanked: setGiftThanked,
 };
 
-type Props = RoundupPageData & {
-  /** YYYY-MM-DD. */
-  today: string;
-  actions?: RoundupActions;
-};
+type Props = RoundupPageData & { actions?: RoundupActions };
 
 /**
  * "Who gave you what this Christmas?": everyone who likely gave the viewer
@@ -170,12 +166,9 @@ function Side({
   partner: PickedPerson | null;
   actions: RoundupActions;
 }) {
-  // People added here with "Someone else". Once they have a gift, the server's row for them takes over.
+  // People added here with "Someone else".
   const [added, setAdded] = useState<RoundupRow[]>([]);
-  const all = useMemo(() => {
-    const have = new Set(rows.flatMap((row) => rowTokens(row).filter((token) => !token.startsWith("k:"))));
-    return [...rows, ...added.filter((row) => !rowTokens(row).some((token) => have.has(token)))];
-  }, [rows, added]);
+  const all = useMemo(() => withAddedRows(rows, added), [rows, added]);
 
   // Saving a gift can give someone their own row, with a new key and another
   // place in the list. Here each row stays where it was when the page opened.
@@ -191,10 +184,7 @@ function Side({
   const addPeople = (people: PickedPerson[]) => {
     if (people.length === 0) return;
     setPicking(false);
-    setAdded((before) => [
-      ...before,
-      { key: `n-${nameKey(people.map((person) => person.name).join(" & "))}`.slice(0, 120), name: entryName(people), people, gifts: [], lastTime: null, nothing: false },
-    ]);
+    setAdded((before) => [...before, addedRow(people)]);
   };
 
   /** Enter in one field goes to the next empty one. */
@@ -305,19 +295,7 @@ function Row({
     saving.current = true;
     setBusy("gift");
     setError("");
-    const result = await answerFrom(
-      actions.save({
-        way,
-        title,
-        note: "",
-        occasion: roundup.occasion,
-        year: roundup.year,
-        month: roundup.month,
-        ours: partner && !row.people.some((person) => samePick(person, partner)) ? "both" : "me",
-        people: row.people.map(({ id, publicId, name }) => ({ id, publicId, name })),
-      }),
-      MAY_HAVE_SAVED,
-    );
+    const result = await answerFrom(actions.save(roundupGift({ title, way, row, roundup, partner })), MAY_HAVE_SAVED);
     saving.current = false;
     setBusy(null);
     if (!("success" in result)) return setError(result.error);

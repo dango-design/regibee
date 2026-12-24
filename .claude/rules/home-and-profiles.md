@@ -87,7 +87,7 @@ paths:
 
 ## The Friends tab
 
-- On the website the tab has two views, What's new and Gifts, in the row under the tabs (`FriendsViews`). Gifts is the person's private gift history (see [gift-history.md](gift-history.md)). The rest of this section is about What's new.
+- The tab has two views, What's new and Gifts. On the website they're in the row under the tabs (`FriendsViews`), and in the app they're a switch at the top of the tab. Gifts is the person's private gift history (see [gift-history.md](gift-history.md)). The rest of this section is about What's new.
 - The tab is a What's new feed: a row of faces, filters (Everything, New items, Birthdays, Lists), then posts. The website's is `FollowingFeed` (`src/components/following-feed.tsx`, with its parts in `friends-feed.tsx`), and the app's is `mobile/src/app/(tabs)/following/index.tsx` with `mobile/src/components/friends`. The words and rules, with their tests, are in `src/lib/friends-feed.ts`, which the app shares.
 - A post is one of three things from the last 30 days: items someone added to a list, a list they started, or someone following the person back. Items added less than a day apart share a post, and a new list's first day of items goes in the post about the list. Birthdays in the next two weeks go above the posts.
 - Nothing in the feed is stored. `loadFollowingTab` works the posts out from `registries`, `registry_items` and `follows` each time. It uses only the lists `listFollowingFeed` (`src/lib/follows.ts`) found the person may see on their owners' profiles, so a new kind of post about a list must start from those too. Never add anything about gifts given or reserved, gift ideas or the gift history.
