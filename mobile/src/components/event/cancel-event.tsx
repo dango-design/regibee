@@ -82,14 +82,15 @@ export function CancelEventDialog({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
       <KeyboardAvoidingView behavior="padding" style={styles.fill}>
-        <Pressable
-          accessibilityLabel="Keep it"
-          onPress={close}
+        {/* Beside the card, not around it: VoiceOver can't reach anything inside a Pressable. */}
+        <Pressable accessibilityLabel="Keep it" onPress={close} style={[StyleSheet.absoluteFill, styles.backdrop]} />
+        <View
+          accessibilityViewIsModal
+          pointerEvents="box-none"
           // Clear of the status bar, when the email preview makes it as tall as the screen.
-          style={[styles.fill, styles.backdrop, { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom + spacing.lg }]}
+          style={[styles.fill, styles.center, { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom + spacing.lg }]}
         >
-          {/* Taps on the card must not close the dialog. */}
-          <Pressable accessible={false} onPress={() => {}} style={[styles.card, { backgroundColor: theme.surface }]}>
+          <View style={[styles.card, { backgroundColor: theme.surface }]}>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: spacing.md }}>
               <Text variant="headline" accessibilityRole="header">
                 Cancel this event?
@@ -119,8 +120,8 @@ export function CancelEventDialog({
                 <Button title="Cancel event" variant="danger" size="medium" loading={working} onPress={cancel} style={{ flex: 1 }} />
               </View>
             </ScrollView>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -174,7 +175,8 @@ export function CancelledBanner({ eventId, note, isOwner }: { eventId: string; n
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  backdrop: { backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center", padding: spacing.lg },
+  backdrop: { backgroundColor: "rgba(0,0,0,0.5)" },
+  center: { alignItems: "center", justifyContent: "center", padding: spacing.lg },
   card: { width: "100%", maxWidth: 420, maxHeight: "100%", borderRadius: radius.lg, padding: spacing.lg },
   buttons: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.xs },
   banner: { gap: spacing.md, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: spacing.lg },
