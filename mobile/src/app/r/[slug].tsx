@@ -204,6 +204,7 @@ export default function PublicListScreen() {
       reservedQty={data.reservedCounts[item.id] ?? 0}
       coveredQty={data.coverCounts[item.id] ?? 0}
       claimedBy={data.fellowGuests?.claims[item.id]}
+      claimedByReserved={data.fellowGuests?.reservedClaims[item.id]}
       groupGift={data.groupGifts?.mine[item.id]}
       selfPurchasedLabel={data.selfPurchasedLabel}
       shop={shopFor(item, data)}

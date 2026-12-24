@@ -18,7 +18,7 @@ import {
 import { ReservationBanner, type ReservationBannerEntry } from "@/components/reservation-banner";
 import { AccountPrompt, useAccountOffer } from "@/components/account-prompt";
 import { useGuestPrefill } from "@/components/guest-prefill-context";
-import { guestItemStatus, takenByOthers, takenLast, type FundsPosition, type GiftHold, type MyItemGift } from "@/lib/gifts";
+import { fellowGuestLabels, guestItemStatus, takenByOthers, takenLast, type FundsPosition, type GiftHold, type MyItemGift } from "@/lib/gifts";
 import { CoverItemDialog, type CoverActions } from "@/components/cover-item-dialog";
 import { ContributeFundDialog } from "@/components/contribute-fund-dialog";
 import { StartGroupGiftDialog, type StartGroupGiftDialogProps } from "@/components/start-group-gift-dialog";
@@ -92,6 +92,8 @@ interface Props {
    * viewer's own list.
    */
   claims?: Record<string, string[]>;
+  /** The names in `claims` that haven't said they bought it yet. */
+  reservedClaims?: Record<string, string[]>;
   /** Opens one item's gift dialog on load, from a link in a guest's email. */
   openGift?: OpenGift;
   coverCounts: Record<string, number>;
@@ -162,6 +164,7 @@ export function PublicRegistryGrid({
   myItemGifts = {},
   reservedCounts = {},
   claims,
+  reservedClaims,
   openGift,
   coverCounts,
   suggestButton,
@@ -392,6 +395,7 @@ export function PublicRegistryGrid({
                 myItemGift={myItemGifts[shared.id]}
                 reservedQty={reservedCounts[shared.id] || 0}
                 claimedBy={claims?.[shared.id]}
+                claimedByReserved={reservedClaims?.[shared.id]}
                 paymentMethods={paymentMethods}
                 parentName={parentName}
                 shippingAddress={shippingAddress}
@@ -500,6 +504,7 @@ export function PublicRegistryGrid({
                     myItemGift={myItemGifts[item.id]}
                     reservedQty={reservedCounts[item.id] || 0}
                     claimedBy={claims?.[item.id]}
+                    claimedByReserved={reservedClaims?.[item.id]}
                     openStep={openGift?.itemId === item.id ? openGift.step : undefined}
                     paymentMethods={paymentMethods}
                     parentName={parentName}
@@ -537,6 +542,7 @@ export function PublicRegistryGrid({
                   myItemGift={myItemGifts[item.id]}
                   reservedQty={reservedCounts[item.id] || 0}
                   claimedBy={claims?.[item.id]}
+                  claimedByReserved={reservedClaims?.[item.id]}
                   openStep={openGift?.itemId === item.id ? openGift.step : undefined}
                   paymentMethods={paymentMethods}
                   parentName={parentName}
@@ -564,12 +570,6 @@ export function PublicRegistryGrid({
   );
 }
 
-/** "Ann", "Ann and Bo", "Ann, Bo and Cy". */
-function joinNames(names: string[]): string {
-  if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
-
 function PublicItemCard({
   item,
   categoryName,
@@ -578,6 +578,7 @@ function PublicItemCard({
   myItemGift,
   reservedQty,
   claimedBy,
+  claimedByReserved,
   openStep,
   paymentMethods,
   parentName,
@@ -601,6 +602,7 @@ function PublicItemCard({
   myItemGift?: MyItemGift;
   reservedQty: number;
   claimedBy?: string[];
+  claimedByReserved?: string[];
   openStep?: OpenGift["step"];
   paymentMethods?: PaymentMethods;
   parentName: string;
@@ -636,6 +638,11 @@ function PublicItemCard({
     endedLinkOpen: openStep === "ended",
   });
   const { availableToGift, itemPurchased, myGroupGift, looksDone, canStartGroupGift } = status;
+  const { tagLabel, line: guestsLine } = fellowGuestLabels(item, status, {
+    names: claimedBy,
+    reserved: claimedByReserved,
+    own: Boolean(myItemGift),
+  });
   // A click anywhere on the card does what its main button does.
   const opensGift =
     status.showsActions &&
@@ -726,21 +733,22 @@ function PublicItemCard({
                 {item.notes}
               </p>
             )}
-            {claimedBy && claimedBy.length > 0 && (
+            {guestsLine && (
               <p className="flex items-start gap-1.5 text-xs font-medium text-brand-secondary">
                 <Users className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                {`${myItemGift ? "Also reserved" : "Reserved"} by ${joinNames(claimedBy)}`}
+                {guestsLine}
               </p>
             )}
           </div>
           <div className="flex w-full min-w-0 flex-wrap gap-2.5 empty:hidden">
-            {status.tag && (
-              <Tag variant={status.tag.kind}>
+            {status.tag && tagLabel && (
+              // With names in it, the tag can be wider than the card.
+              <Tag variant={status.tag.kind} className="max-w-full rounded-2xl whitespace-normal">
                 {status.myReservation && !myGroupGift ? (
                   // The date depends on the viewer's time zone, so it can differ from the server's.
-                  <span suppressHydrationWarning>{status.tag.label}</span>
+                  <span suppressHydrationWarning>{tagLabel}</span>
                 ) : (
-                  status.tag.label
+                  tagLabel
                 )}
               </Tag>
             )}

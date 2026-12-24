@@ -278,7 +278,7 @@ async function withAccountPrefill(
 
 /**
  * Who's getting what, for a guest of an everyone-gives-everyone event: the
- * names of the event's guests who reserved each item here, so nobody doubles
+ * names of the event's guests who reserved or gave each item here, so nobody doubles
  * up. Only guests of the same event see them, and only names of guests of
  * that event: a gift is matched to a guest when they reserved it from their
  * invitation, or gave the email on the guest list (purchases.event_guest_id). Never on the guest's own list, and
@@ -291,6 +291,8 @@ async function loadFellowGuestClaims(
   itemIds: string[]
 ): Promise<{
   claims: Record<string, string[]>;
+  /** The names in `claims` that haven't said they bought it yet. */
+  reservedClaims: Record<string, string[]>;
   eventTitle: string;
   eventSlug: string;
   /** The guest whose wishlist this is, when it's a guest's. */
@@ -333,8 +335,10 @@ async function loadFellowGuestClaims(
     }
 
     const claims: Record<string, string[]> = {};
+    const reservedClaims: Record<string, string[]> = {};
     const result = {
       claims,
+      reservedClaims,
       eventTitle: event.title as string,
       eventSlug: event.slug as string,
       listOwner: (listOwners?.[0]?.name as string | undefined) ?? null,
@@ -358,6 +362,8 @@ async function loadFellowGuestClaims(
       .eq("event_id", guest.eventId)
       .in("id", guestIds);
     const names = new Map((givers || []).map((g) => [g.id as string, g.name as string]));
+    const reserved: Record<string, Set<string>> = {};
+    const given: Record<string, Set<string>> = {};
     for (const p of live) {
       // The guest's own gifts already say "Reserved for you".
       if (p.event_guest_id === me.id) continue;
@@ -365,6 +371,12 @@ async function loadFellowGuestClaims(
       if (!name || !p.registry_item_id) continue;
       const list = (claims[p.registry_item_id] ??= []);
       if (!list.includes(name)) list.push(name);
+      if (isOpenReservation(p as { status: string; reserved_until: string | null })) (reserved[p.registry_item_id] ??= new Set()).add(name);
+      else (given[p.registry_item_id] ??= new Set()).add(name);
+    }
+    // Someone who bought one and holds another counts as having given it.
+    for (const [itemId, holders] of Object.entries(reserved)) {
+      reservedClaims[itemId] = [...holders].filter((name) => !given[itemId]?.has(name));
     }
     return result;
   } catch (err) {
@@ -779,6 +791,7 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
     fellowGuests: fellowGuests
       ? {
           claims: fellowGuests.claims,
+          reservedClaims: fellowGuests.reservedClaims,
           eventTitle: fellowGuests.eventTitle,
           eventSlug: fellowGuests.eventSlug,
           ownerName:

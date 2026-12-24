@@ -7,7 +7,7 @@ import * as WebBrowser from "expo-web-browser";
 import { memo } from "react";
 import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 
-import { guestItemStatus, type GuestItemTagKind, type MyItemGift } from "@shared/gifts";
+import { fellowGuestLabels, guestItemStatus, type GuestItemTagKind, type MyItemGift } from "@shared/gifts";
 import type { PublicListItem } from "@shared/public-list-page-types";
 
 import { Icon } from "@/components/icon";
@@ -26,12 +26,6 @@ const TAG_TONE: Record<GuestItemTagKind, "neutral" | "tint" | "accent" | "succes
   gifted: "success",
   "most-wanted": "accent",
 };
-
-/** "Ann", "Ann and Bo", "Ann, Bo and Cy". */
-function joinNames(names: string[]): string {
-  if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
 
 export interface GuestItemActions {
   /** Opens the gift sheet at a step. */
@@ -53,6 +47,7 @@ export const GuestItemCard = memo(function GuestItemCard({
   reservedQty,
   coveredQty,
   claimedBy,
+  claimedByReserved,
   groupGift,
   selfPurchasedLabel,
   shop,
@@ -68,6 +63,8 @@ export const GuestItemCard = memo(function GuestItemCard({
   reservedQty: number;
   coveredQty: number;
   claimedBy?: string[];
+  /** The names in claimedBy that haven't said they bought it yet. */
+  claimedByReserved?: string[];
   groupGift?: { token: string; organizer: boolean };
   selfPurchasedLabel: string;
   shop: ItemShop;
@@ -77,6 +74,7 @@ export const GuestItemCard = memo(function GuestItemCard({
 }) {
   const theme = useTheme();
   const s = guestItemStatus(item, { gift, cookieValue, reservedQty, coveredQty, groupGift, selfPurchasedLabel });
+  const { tagLabel, line: guestsLine } = fellowGuestLabels(item, s, { names: claimedBy, reserved: claimedByReserved, own: Boolean(gift) });
 
   let buttons: React.ReactNode = null;
   // What a tap anywhere on the card does: the same as its main button.
@@ -164,9 +162,9 @@ export const GuestItemCard = memo(function GuestItemCard({
               </Text>
             </View>
           ) : null}
-          {s.tag || item.is_open_to_used ? (
+          {tagLabel || item.is_open_to_used ? (
             <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap", marginTop: 2 }}>
-              {s.tag ? <Pill label={s.tag.label} tone={TAG_TONE[s.tag.kind]} icon={s.tag.kind === "most-wanted" ? "star" : undefined} /> : null}
+              {s.tag && tagLabel ? <Pill label={tagLabel} tone={TAG_TONE[s.tag.kind]} icon={s.tag.kind === "most-wanted" ? "star" : undefined} /> : null}
               {item.is_open_to_used ? <Pill label={usedLabel(item)} /> : null}
             </View>
           ) : null}
@@ -177,11 +175,11 @@ export const GuestItemCard = memo(function GuestItemCard({
           {item.notes}
         </Text>
       ) : null}
-      {claimedBy && claimedBy.length > 0 ? (
+      {guestsLine ? (
         <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
           <Icon name="people" size={13} color={theme.tint} />
           <Text variant="footnote" tone="tint" style={{ flex: 1, fontWeight: "500" }}>
-            {`${gift ? "Also reserved" : "Reserved"} by ${joinNames(claimedBy)}`}
+            {guestsLine}
           </Text>
         </View>
       ) : null}
