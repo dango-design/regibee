@@ -151,6 +151,12 @@ test("guests see each other's lists and who reserved what, and the owner sees it
     .click();
   await cleoPage.waitForURL(`**/r/${mayaList.slug}`);
   await expect(cleoPage.getByText("Reserved by Ben")).toBeVisible();
+
+  // Once Ben has bought it, the card says so, and no longer "Reserved".
+  await db.from("purchases").update({ status: "purchased" }).eq("registry_item_id", scarf.id).throwOnError();
+  await cleoPage.reload();
+  await expect(cleoPage.getByText("Gifted by Ben")).toBeVisible();
+  await expect(cleoPage.getByText("Reserved by")).toHaveCount(0);
   await cleoContext.close();
 
   // Someone with the plain list link sees it's taken, but not by whom.
@@ -158,7 +164,7 @@ test("guests see each other's lists and who reserved what, and the owner sees it
   const strangerPage = await strangerContext.newPage();
   await strangerPage.goto(`/r/${mayaList.slug}`);
   await expect(strangerPage.getByText(scarf.title)).toBeVisible();
-  await expect(strangerPage.getByText("Reserved by Ben")).toHaveCount(0);
+  await expect(strangerPage.getByText("by Ben")).toHaveCount(0);
   await strangerContext.close();
 
   // Maya can't read the reservation at all, not even with the anon key.

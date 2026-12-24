@@ -650,6 +650,8 @@ export interface GuestItemStatus {
   canStartGroupGift: boolean;
   /** The tag under the item's title. Null when there's nothing to say. */
   tag: { kind: GuestItemTagKind; label: string } | null;
+  /** Other guests have every one, so the tag is about them ("Gifted"). fellowGuestLabels can put their names in it. */
+  takenByGuests: boolean;
   /** The card shows its gift buttons. */
   showsActions: boolean;
 }
@@ -701,6 +703,7 @@ export function guestItemStatus(
   const canStartGroupGift = Boolean(opts.groupGiftsOn) && !item.is_parent_purchased && remaining > 0 && !gift && !myGroupGift;
 
   let tag: GuestItemStatus["tag"] = null;
+  let takenByGuests = false;
   if (item.is_parent_purchased && item.marked_gifted) tag = { kind: "gifted", label: "Gifted" };
   else if (item.is_parent_purchased) tag = { kind: "parent-purchased", label: opts.selfPurchasedLabel ?? "Already bought" };
   else if (myGroupGift) tag = { kind: "reserved", label: myGroupGift.organizer ? "Your group gift" : "You're chipping in" };
@@ -712,8 +715,10 @@ export function guestItemStatus(
         : "Reserved for you",
     };
   } else if (itemPurchased) tag = { kind: "purchased-by-you", label: "You gifted this" };
-  else if (isFulfilled) tag = (opts.reservedQty ?? 0) > 0 ? { kind: "reserved", label: "Reserved by a guest" } : { kind: "gifted", label: "Gifted" };
-  else if (item.is_essential) tag = { kind: "most-wanted", label: "Most wanted" };
+  else if (isFulfilled) {
+    takenByGuests = true;
+    tag = (opts.reservedQty ?? 0) > 0 ? { kind: "reserved", label: "Reserved by a guest" } : { kind: "gifted", label: "Gifted" };
+  } else if (item.is_essential) tag = { kind: "most-wanted", label: "Most wanted" };
 
   const showsActions = item.is_parent_purchased
     ? availableToGift > 0 || !!gift || !!opts.endedLinkOpen
@@ -734,8 +739,48 @@ export function guestItemStatus(
     looksDone,
     canStartGroupGift,
     tag,
+    takenByGuests,
     showsActions,
   };
+}
+
+/** "Ann", "Ann and Bo", "Ann, Bo and Cy". */
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/**
+ * How a card names the event guests who have an item, on a list where guests
+ * may see that (an everyone-gives-everyone event). `names` is everyone who
+ * reserved or gave it, and `reserved` the ones who haven't said they bought it.
+ *
+ * Once every one is taken, the tag says who ("Gifted by Ann") and there's no
+ * line, so a card never says "Reserved by Ann" beside "Gifted". When some are
+ * bought and some only reserved, the line says both and there's no tag.
+ * Otherwise the tag stays as it is and the line says who has the ones taken.
+ */
+export function fellowGuestLabels(
+  item: { is_parent_purchased: boolean },
+  status: Pick<GuestItemStatus, "tag" | "takenByGuests">,
+  /** `own` is true when the guest reading has a gift on it too. */
+  guests: { names?: string[]; reserved?: string[]; own?: boolean },
+): { tagLabel: string | null; line: string | null } {
+  const tagLabel = status.tag?.label ?? null;
+  const names = guests.names ?? [];
+  if (names.length === 0) return { tagLabel, line: null };
+  const reserved = names.filter((name) => guests.reserved?.includes(name));
+  const given = names.filter((name) => !reserved.includes(name));
+  const parts: string[] = [];
+  if (given.length > 0) parts.push(`${item.is_parent_purchased ? "Covered" : "Gifted"} by ${joinNames(given)}`);
+  if (reserved.length > 0) parts.push(`Reserved by ${joinNames(reserved)}`);
+  if (status.takenByGuests) {
+    // Someone who isn't on the event's guest list holds the rest.
+    if (status.tag?.kind === "reserved" && reserved.length === 0) parts.push(status.tag.label);
+    return parts.length === 1 ? { tagLabel: parts[0], line: null } : { tagLabel: null, line: parts.join(" · ") };
+  }
+  const line = parts.join(" · ");
+  return { tagLabel, line: guests.own ? `Also ${line[0].toLowerCase()}${line.slice(1)}` : line };
 }
 
 /**

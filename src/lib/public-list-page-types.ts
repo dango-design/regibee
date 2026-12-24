@@ -175,10 +175,12 @@ export interface PublicListPageData {
   coverCounts: Record<string, number>;
   /**
    * For a guest of an everyone-gives-everyone event: who else from the event
-   * reserved each item, so nobody doubles up.
+   * reserved or gave each item, so nobody doubles up.
    */
   fellowGuests: {
     claims: Record<string, string[]>;
+    /** The names in `claims` that haven't said they bought it yet. */
+    reservedClaims: Record<string, string[]>;
     eventTitle: string;
     eventSlug: string;
     /** Whose list it is, to name in the notice. */

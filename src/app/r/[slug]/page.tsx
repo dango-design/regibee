@@ -235,6 +235,7 @@ export default async function PublicRegistryPage({
                 myItemGifts={page.myItemGifts}
                 reservedCounts={page.reservedCounts}
                 claims={fellowGuests?.claims}
+                reservedClaims={fellowGuests?.reservedClaims}
                 openGift={openGift}
                 coverCounts={page.coverCounts}
                 selfPurchasedLabel={page.selfPurchasedLabel}

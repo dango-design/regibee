@@ -21,6 +21,7 @@ import {
   removeGiftText,
   fundAsUnpledged,
   giftActivityTag,
+  fellowGuestLabels,
   leftToMarkGifted,
   fundsPosition,
   guestItemStatus,
@@ -336,6 +337,29 @@ test("a taken item reads as reserved while another guest only holds it", () => {
   const s = guestItemStatus(taken);
   assert.equal(s.showsActions, false);
   assert.equal(s.looksDone, true);
+});
+
+test("a card names the event's guests who have an item, without calling a gift reserved", () => {
+  const one = { ...open, quantity_needed: 1, quantity_fulfilled: 1 };
+  const label = (item: typeof open, opts: Parameters<typeof guestItemStatus>[1], guests: Parameters<typeof fellowGuestLabels>[2]) =>
+    fellowGuestLabels(item, guestItemStatus(item, opts), guests);
+
+  // Every one is taken: the tag says who, and nothing else does.
+  assert.deepEqual(label(one, {}, { names: ["Ann"], reserved: [] }), { tagLabel: "Gifted by Ann", line: null });
+  assert.deepEqual(label(one, { reservedQty: 1 }, { names: ["Ann"], reserved: ["Ann"] }), { tagLabel: "Reserved by Ann", line: null });
+  // One bought and one held: a line says both.
+  const two = { ...open, quantity_needed: 2, quantity_fulfilled: 2 };
+  assert.deepEqual(label(two, { reservedQty: 1 }, { names: ["Ann", "Bo"], reserved: ["Bo"] }), { tagLabel: null, line: "Gifted by Ann · Reserved by Bo" });
+  assert.deepEqual(label(two, { reservedQty: 1 }, { names: ["Ann"], reserved: [] }), { tagLabel: null, line: "Gifted by Ann · Reserved by a guest" });
+  // Some are left, or the guest has one too: the tag stays about the item or them.
+  const some = { ...open, quantity_needed: 3, quantity_fulfilled: 1, is_essential: true };
+  assert.deepEqual(label(some, {}, { names: ["Ann"], reserved: [] }), { tagLabel: "Most wanted", line: "Gifted by Ann" });
+  const gift = { purchaseId: "p", status: "reserved" as const, reservedUntil: null, quantity: 1 };
+  assert.deepEqual(label(some, { gift }, { names: ["Ann"], reserved: ["Ann"], own: true }), { tagLabel: "Reserved for you", line: "Also reserved by Ann" });
+  // Guests cover an item the owners bought.
+  assert.deepEqual(label({ ...one, is_parent_purchased: true }, { coveredQty: 1 }, { names: ["Ann"], reserved: [] }), { tagLabel: "Already bought", line: "Covered by Ann" });
+  // Nobody to name.
+  assert.deepEqual(label(one, {}, {}), { tagLabel: "Gifted", line: null });
 });
 
 test("the guest's own reservation and gift", () => {
