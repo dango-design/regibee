@@ -12,13 +12,19 @@
 // The backdrop fades in while the sheet slides up. A tap on the backdrop, a
 // swipe down on the sheet, Cancel or Android's back button closes it, and
 // calls `onCancel` once it has slid away.
+//
+// With `add`, a last row makes a choice that isn't listed yet, such as a new
+// category. It turns into a field in place and the sheet stays open, so
+// people can see what they're adding to.
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon } from "@/components/icon";
-import { Divider, haptic, Text } from "@/components/ui";
+import { Button, Divider, Field, FieldLabel, haptic, Text } from "@/components/ui";
+import { errorMessage } from "@/lib/data";
 import { radius, spacing, useTheme } from "@/lib/theme";
 
 export interface SheetChoice {
@@ -41,6 +47,15 @@ export interface SheetChoice {
   onPress: () => void;
 }
 
+export interface SheetAdd {
+  /** The row's words, such as "New category…". */
+  label: string;
+  /** The field's name, such as "New category". */
+  fieldLabel: string;
+  /** Makes the choice and chooses it. The sheet then closes, or shows the error if this throws. */
+  onAdd: (text: string) => Promise<void>;
+}
+
 const OPEN_MS = 250;
 const CLOSE_MS = 200;
 
@@ -58,6 +73,7 @@ export function ChoiceSheet({
   title,
   message,
   choices,
+  add,
   cancelLabel = "Cancel",
   onCancel,
 }: {
@@ -67,6 +83,8 @@ export function ChoiceSheet({
   /** A few lines under the title. */
   message?: string;
   choices: SheetChoice[];
+  /** A row under the choices to type one that isn't there yet. */
+  add?: SheetAdd;
   /** The bottom row's words, such as "Don't send". */
   cancelLabel?: string;
   /** Runs when the sheet closes without a choice, after onClose. */
@@ -84,7 +102,26 @@ export function ChoiceSheet({
   const [height, setHeight] = useState(400);
   if (visible && !mounted) setMounted(true);
 
+  // What's typed in the `add` field, or null while it's still a row.
+  const [typed, setTyped] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
+  // Each opening starts with the row.
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) {
+      setTyped(null);
+      setWorking(false);
+      setAddError(null);
+    }
+  }
+  // Goes up each time the sheet opens or closes, so an add that finishes after
+  // someone closed the sheet doesn't close it again.
+  const opening = useRef(0);
+
   useEffect(() => {
+    opening.current += 1;
     if (visible) {
       drag.setValue(0);
       Animated.timing(progress, { toValue: 1, duration: OPEN_MS, useNativeDriver: true }).start();
@@ -103,6 +140,30 @@ export function ChoiceSheet({
     },
     [onClose, onCancel],
   );
+
+  const stopAdding = () => {
+    setTyped(null);
+    setAddError(null);
+  };
+
+  const submitAdd = async () => {
+    const text = typed?.trim();
+    if (!add || !text || working) return;
+    const mine = opening.current;
+    setWorking(true);
+    setAddError(null);
+    try {
+      await add.onAdd(text);
+      if (opening.current === mine) onClose();
+    } catch (e) {
+      if (opening.current !== mine) return;
+      setAddError(errorMessage(e));
+      setWorking(false);
+    }
+  };
+
+  // Cancel and Android's back button go back to the choices first.
+  const back = typed !== null && !working ? stopAdding : dismiss;
 
   const pan = useMemo(() => {
     const springBack = () => Animated.spring(drag, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
@@ -124,8 +185,9 @@ export function ChoiceSheet({
   const translateY = Animated.add(progress.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }), drag);
 
   return (
-    <Modal visible={mounted} transparent animationType="none" onRequestClose={dismiss} statusBarTranslucent>
-      <View style={styles.fill}>
+    <Modal visible={mounted} transparent animationType="none" onRequestClose={back} statusBarTranslucent>
+      {/* react-native-keyboard-controller's, which works on Android too. */}
+      <KeyboardAvoidingView behavior="padding" enabled={Boolean(add)} style={styles.fill}>
         <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: progress }]}>
           <Pressable accessibilityLabel={cancelLabel} onPress={dismiss} style={styles.fill} />
         </Animated.View>
@@ -188,12 +250,58 @@ export function ChoiceSheet({
               </View>
             ))}
           </ScrollView>
+          {/* Under the part that scrolls, so a long list never hides it. */}
+          {add ? <Divider /> : null}
+          {add && typed === null ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={add.label}
+              onPress={() => {
+                haptic();
+                setTyped("");
+              }}
+              style={({ pressed }) => [
+                styles.row,
+                styles.rowWithCheck,
+                { backgroundColor: pressed ? theme.surfaceAlt : "transparent" },
+              ]}
+            >
+              <Icon name="add" size={18} color={theme.tint} weight="semibold" />
+              <Text variant="callout" style={{ flex: 1 }}>
+                {add.label}
+              </Text>
+            </Pressable>
+          ) : null}
+          {add && typed !== null ? (
+            <View style={styles.adding}>
+              <FieldLabel readWithField>{add.fieldLabel}</FieldLabel>
+              <View style={styles.addingRow}>
+                <View style={{ flex: 1 }}>
+                  <Field
+                    value={typed}
+                    onChangeText={setTyped}
+                    accessibilityLabel={add.fieldLabel}
+                    autoFocus
+                    editable={!working}
+                    returnKeyType="done"
+                    onSubmitEditing={() => void submitAdd()}
+                  />
+                </View>
+                <Button title="Add" size="medium" onPress={() => void submitAdd()} loading={working} disabled={!typed.trim()} />
+              </View>
+              {addError ? (
+                <Text variant="footnote" tone="danger" accessibilityRole="alert">
+                  {addError}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
           <Divider />
           <Pressable
             accessibilityRole="button"
             onPress={() => {
               haptic();
-              dismiss();
+              back();
             }}
             style={({ pressed }) => [styles.row, { alignItems: "center", backgroundColor: pressed ? theme.surfaceAlt : "transparent" }]}
           >
@@ -202,7 +310,7 @@ export function ChoiceSheet({
             </Text>
           </Pressable>
         </Animated.View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -223,6 +331,8 @@ const styles = StyleSheet.create({
   grabber: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, marginBottom: spacing.sm },
   top: { gap: spacing.xs, paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
   groupGap: { height: spacing.sm },
+  adding: { gap: 6, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  addingRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   rowWithCheck: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   row: { minHeight: 52, justifyContent: "center", gap: 2, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
 });

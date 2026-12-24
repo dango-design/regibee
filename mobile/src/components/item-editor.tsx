@@ -206,7 +206,6 @@ export function ItemEditor({
   const [openToUsed, setOpenToUsed] = useState(item?.is_open_to_used ?? false);
   const [condition, setCondition] = useState<UsedCondition>(item?.minimum_condition ?? "like-new");
   const [notes, setNotes] = useState(item?.notes ?? fromChecklist?.notes ?? "");
-  const [newCategory, setNewCategory] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmedDuplicate, setConfirmedDuplicate] = useState(false);
   const [categoryTouched, setCategoryTouched] = useState(mode === "edit" || Boolean(fromChecklist?.categoryId));
@@ -688,25 +687,16 @@ export function ItemEditor({
     setSuggestedCategory(guess.id ? null : guess.name);
   }
 
-  function addCategory() {
-    const name = newCategory?.trim();
-    if (!name || !registryId) return;
-    createCategory.mutate(
-      { registryId, name },
-      {
-        onSuccess: (category) => {
-          setCategoryId(category.id);
-          setSuggestedCategory(null);
-          setCategoryTouched(true);
-          setNewCategory(null);
-        },
-        onError: (e) => setError(errorMessage(e)),
-      }
-    );
+  /** From the Category sheet, which stays open until this is done. */
+  async function addCategory(name: string) {
+    if (!registryId) return;
+    const category = await createCategory.mutateAsync({ registryId, name });
+    pickCategory(category.id);
   }
 
-  // Saving can first make a guessed category (addNew).
-  const saving = addItem.isPending || (createCategory.isPending && newCategory === null);
+  // Saving can first make a guessed category (addNew). It also waits for one
+  // still being made when the Category sheet was closed.
+  const saving = addItem.isPending || (createCategory.isPending && picker !== "category");
   const store = storeLabel(link);
   const openUrl = normalizeLink(link);
   const saveTitle =
@@ -728,7 +718,6 @@ export function ItemEditor({
     ...(suggestedCategory !== null
       ? [{ key: "suggested", label: `${suggestedCategory} (new)`, selected: categoryId === null, onPress: () => setCategoryId(null) }]
       : []),
-    { key: "new", label: "New category…", onPress: () => setNewCategory("") },
   ];
   const photoChoices: SheetChoice[] = [
     { key: "upload", label: "Upload a photo", onPress: () => void choosePhoto() },
@@ -801,6 +790,7 @@ export function ItemEditor({
         onClose={() => setPicker(null)}
         title="Category"
         choices={categoryChoices}
+        add={{ label: "New category…", fieldLabel: "New category", onAdd: addCategory }}
       />
       <ChoiceSheet
         visible={picker === "add" || picker === "move"}
@@ -1171,43 +1161,24 @@ export function ItemEditor({
 
         {/* Where it goes on the list: its category, and on a baby list, its checklist entry */}
         {registryId ? (
-          <View style={{ gap: spacing.sm }}>
-            <Section>
-              <NavRow icon="folder" label="Category" detail={categoryLabel} onPress={() => setPicker("category")} />
-              {/* Which baby checklist entry it counts for, as in the website's edit
-                  dialog. Choosing saves at once, apart from the form. */}
-              {mode === "edit" && item && checklistShown ? (
-                <>
-                  <Divider inset={52} />
-                  <NavRow
-                    icon="checklist"
-                    label="Checklist"
-                    detail={checklistEntry(countedEntry(checklistItem).key)?.entry.name ?? "Not counted"}
-                    onPress={() =>
-                      router.push({ pathname: "/registry/[id]/checklist-entry", params: { id: registryId, thing: item.id, kind: "item" } })
-                    }
-                  />
-                </>
-              ) : null}
-            </Section>
-            {newCategory !== null ? (
-              <View style={{ flexDirection: "row", gap: spacing.sm, alignItems: "center" }}>
-                <View style={{ flex: 1 }}>
-                  <Field
-                    value={newCategory}
-                    onChangeText={setNewCategory}
-                    accessibilityLabel="New category name"
-                    placeholder="New category"
-                    autoFocus
-                    returnKeyType="done"
-                    onSubmitEditing={addCategory}
-                  />
-                </View>
-                <Button title="Add" size="medium" onPress={addCategory} loading={createCategory.isPending} disabled={!newCategory.trim()} />
-                <Button title="Cancel" variant="secondary" size="medium" onPress={() => setNewCategory(null)} />
-              </View>
+          <Section>
+            <NavRow icon="folder" label="Category" detail={categoryLabel} onPress={() => setPicker("category")} />
+            {/* Which baby checklist entry it counts for, as in the website's edit
+                dialog. Choosing saves at once, apart from the form. */}
+            {mode === "edit" && item && checklistShown ? (
+              <>
+                <Divider inset={52} />
+                <NavRow
+                  icon="checklist"
+                  label="Checklist"
+                  detail={checklistEntry(countedEntry(checklistItem).key)?.entry.name ?? "Not counted"}
+                  onPress={() =>
+                    router.push({ pathname: "/registry/[id]/checklist-entry", params: { id: registryId, thing: item.id, kind: "item" } })
+                  }
+                />
+              </>
             ) : null}
-          </View>
+          </Section>
         ) : null}
 
         <Section>
