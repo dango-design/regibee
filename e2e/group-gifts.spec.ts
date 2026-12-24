@@ -45,6 +45,7 @@ async function chipInAsGuest(browser: Browser, shareUrl: string, opts: { name: s
   await name.fill(opts.name);
   await page.getByLabel("Your email").fill(opts.email);
   await page.getByLabel("Your share").fill(opts.amount);
+  await expect(page.getByText("By continuing, you agree to our terms of use.")).toBeVisible();
   await page.getByRole("button", { name: "Chip in" }).click();
   await expect(page.getByText(/You're in for \$/)).toBeVisible();
   return { context, page };
@@ -96,6 +97,8 @@ test("a friend starts a group gift, a guest chips in, and the owner only sees an
   await waitForReact(changeAmount);
   await changeAmount.click();
   await glindaPage.getByLabel("Your new amount").fill("30");
+  // She agreed to the terms when she chipped in.
+  await expect(glindaPage.getByText(/you agree to our terms/)).toHaveCount(0);
   await glindaPage.getByRole("button", { name: "Save" }).click();
   await expect(glindaPage.getByText("Changed to $30.")).toBeVisible();
   await glindaPage.reload();

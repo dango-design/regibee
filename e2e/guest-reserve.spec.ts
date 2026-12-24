@@ -122,6 +122,8 @@ test("a guest on one of an item's lists gets that list's address, name and links
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(item.title).first()).toBeVisible();
   await dialog.getByRole("button", { name: /^Reserve for/ }).click();
+  // They have no account, so the form asks them to agree to the terms.
+  await expect(dialog.getByText("By continuing, you agree to our terms of use.")).toBeVisible();
   await dialog.getByLabel("Your Name").fill("Glinda Guest");
   await dialog.getByLabel("Your Email").fill(guestEmail);
   await dialog.getByRole("button", { name: /^Reserve for/ }).click();
@@ -227,6 +229,7 @@ test("covering an item the owners bought names the list the guest was on", async
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Your Name").fill("Glinda Guest");
   await dialog.getByLabel("Your Email").fill(guestEmail);
+  await expect(dialog.getByText("By continuing, you agree to our terms of use.")).toBeVisible();
   await dialog.getByRole("button", { name: /^I sent/ }).click();
   await expect(dialog.getByRole("heading", { name: "Thank you!" })).toBeVisible();
 

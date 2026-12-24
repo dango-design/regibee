@@ -37,6 +37,7 @@ import { useGiftSight } from "@/components/gift-sight-context";
 import { useGuestPrefill } from "@/components/guest-prefill-context";
 import { hostName, storeLinkRow } from "@/components/see-at-store-link";
 import { AccountPrompt, useAccountOffer } from "@/components/account-prompt";
+import { AgreeToTerms } from "@/components/agree-to-terms";
 import { useAddressAsk } from "@/components/address-ask";
 import { ItemPhotoPanel } from "@/components/item-image";
 import { ReservedUntil } from "@/components/reserved-until";
@@ -258,8 +259,9 @@ export function ReserveItemDialog({
   // Whether the owner hears about it now, and when they read the message.
   const notice = giftSight && giftNoticeText(parentName, giftSight);
   const messageHint = (giftSight && messageSightText(parentName, giftSight)) || undefined;
-  // Signed out: the thank-you step offers a free account. Not for a secret
-  // giver, whose gift is saved without their email, so no account finds it.
+  // Signed out: the forms ask the guest to agree to the terms, and the
+  // thank-you step offers a free account. No offer for a secret giver, whose
+  // gift is saved without their email, so no account finds it.
   const accountOffer = useAccountOffer();
   const offerAccount = accountOffer && !prefill?.secretGiver ? accountOffer : null;
   // Null when guests can't ask for the address. A Secret Santa can't: the
@@ -753,6 +755,7 @@ export function ReserveItemDialog({
               ? "Reserving..."
               : `Reserve for ${holdTime}`}
         </Button>
+        {accountOffer && <AgreeToTerms by="continuing" />}
         <div className="flex justify-center">
           <button type="button" className={textButton} onClick={() => setStep(formBackTo)}>
             Back
@@ -978,6 +981,7 @@ export function ReserveItemDialog({
         <Button type="submit" className="w-full" disabled={loading}>
           {loading ? "Asking..." : ADDRESS_REQUEST_WORDS.submit}
         </Button>
+        {accountOffer && <AgreeToTerms by="sending this" />}
         <div className="flex justify-center">
           <button
             type="button"

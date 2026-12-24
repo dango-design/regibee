@@ -15,6 +15,7 @@ import { fundPayAmount, paymentNote } from "@shared/payment-links";
 import type { PublicListFund, PublicListPageData } from "@shared/public-list-page-types";
 
 import { AccountPrompt } from "@/components/account-prompt";
+import { GuestAgreeToTerms } from "@/components/agree-to-terms";
 import { Button, Field, haptic, ProgressBar, Text } from "@/components/ui";
 import { useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
@@ -189,6 +190,7 @@ export function FundSheet({
       <Field label="Message (optional)" value={message} onChangeText={setMessage} placeholder="Congratulations!" multiline hint={messageHint} />
       <ErrorLine error={error} />
       <Button title="Contribute" loading={contribute.isPending} onPress={submit} />
+      <GuestAgreeToTerms by="continuing" />
       <Button title="Cancel" variant="ghost" size="medium" disabled={contribute.isPending} onPress={onClose} />
     </SheetFrame>
   );

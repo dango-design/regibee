@@ -16,6 +16,7 @@ import { paymentNote } from "@shared/payment-links";
 import type { PublicListItem, PublicListPageData } from "@shared/public-list-page-types";
 
 import { AccountPrompt } from "@/components/account-prompt";
+import { GuestAgreeToTerms } from "@/components/agree-to-terms";
 import { ItemImage } from "@/components/item-image";
 import { Button, Field, haptic, Stepper, Text } from "@/components/ui";
 import { useSession } from "@/lib/auth";
@@ -197,6 +198,7 @@ export function CoverSheet({
           <Field label="Message (optional)" value={message} onChangeText={setMessage} placeholder="Congratulations!" multiline hint={messageHint} />
           <ErrorLine error={error} />
           <Button title={`I sent ${sentLabel(amount)}`} loading={cover.isPending} onPress={submit} />
+          <GuestAgreeToTerms by="continuing" />
         </View>
       </>
     );

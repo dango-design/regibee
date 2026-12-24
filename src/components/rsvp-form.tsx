@@ -552,6 +552,7 @@ export function RsvpForm({
               questions={questions}
               people={answerPeople}
               token={answersToken}
+              signedOut={signedOut}
               slug={slug}
               saveAction={saveAnswersAction}
               editing={editingAnswers}
@@ -1275,6 +1276,7 @@ function YourAnswers({
   questions,
   people,
   token,
+  signedOut,
   slug,
   saveAction,
   editing,
@@ -1286,6 +1288,8 @@ function YourAnswers({
   people: AnswerPerson[];
   /** The guest's token, or null when they can't change their answers. */
   token: string | null;
+  /** Asks them to agree to the terms: a host may have filled in their RSVP, so they never sent the form. */
+  signedOut: boolean;
   slug: string;
   saveAction: (input: RsvpAnswersInput) => Promise<{ error: string | null }>;
   /** The card's edit control opens the form, so the card holds whether it's open. */
@@ -1374,6 +1378,7 @@ function YourAnswers({
             Cancel
           </Button>
         </div>
+        {signedOut && <AgreeToTerms by="sending this" align="start" />}
       </form>
     );
   }

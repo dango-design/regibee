@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { fireEvent, screen } from "storybook/test";
+import { expect, fireEvent, screen } from "storybook/test";
 import { CoverItemDialog, type CoverActions } from "./cover-item-dialog";
 import type { MyItemGift } from "@/lib/gifts";
 import { copyFor } from "@/lib/registry-copy";
+import { AccountOfferProvider } from "./account-prompt";
 import { GiftSightProvider } from "./gift-sight-context";
 
 const mockActions: CoverActions = {
@@ -92,6 +93,25 @@ export const PayHidden: Story = {
     // The message field is below the payment cards. Scroll the dialog so the
     // picture shows the hint.
     hint.scrollIntoView({ block: "center" });
+  },
+};
+
+// A guest with no account. The form asks them to agree to the terms.
+export const PaySignedOut: Story = {
+  args: { item: stroller },
+  decorators: [
+    (Story) => (
+      <AccountOfferProvider returnTo="/r/remi-and-max-abc123">
+        <Story />
+      </AccountOfferProvider>
+    ),
+  ],
+  play: async (context) => {
+    await openWith(/gift this/i)!(context);
+    const terms = screen.getByText(/^By continuing, you agree to our/);
+    await expect(terms).toBeInTheDocument();
+    // It's the last line of a long form. Scroll the dialog so the picture shows it.
+    terms.scrollIntoView({ block: "end" });
   },
 };
 

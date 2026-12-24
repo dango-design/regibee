@@ -61,7 +61,13 @@ paths:
 
 - Making an account means agreeing to the terms of use, and the page says so. Google Play asks for this in an app where people post things. The line is `AgreeToTerms`, one for the website (`src/components/agree-to-terms.tsx`) and one for the app (`mobile/src/components/agree-to-terms.tsx`), with the same words.
 - It goes right under each button that can make an account: "Create account" on sign-up, and Continue with Google and Apple on both pages (inside `SocialSignIn`, so it shows only when one is turned on). With those on, sign-up shows it twice. The one under the form is off the bottom of a phone's screen, so someone who taps Continue with Google wouldn't see it.
-- A signed-out guest never makes an account, so some forms where they write something other people read have the line too: the comment and reply boxes and the RSVP form on an invitation, and "Suggest an item" on a list. It shows only to someone signed out, since an account has agreed already. On the website the page passes `signedOut`. In the app, `GuestAgreeToTerms` checks the session, and leaves the line out of the demo. The gift dialogs, group gifts and asking for an address don't have it yet (#882).
+- A signed-out guest never makes an account, so the forms where they write something other people read have the line too:
+  - on an invitation, the comment and reply boxes, the RSVP form, and "Save answers", since a host may have filled in the RSVP for them;
+  - on a list, "Suggest an item", asking for an address, and reserving, buying or covering an item or giving to a gift fund;
+  - on a group gift, chipping in.
+- It shows only to someone signed out, since an account has agreed already, and not in the demo, which saves nothing. On the website the page passes `signedOut`, the gift dialogs go by `useAccountOffer`, and a group gift by its viewer. In the app, `GuestAgreeToTerms` checks the session and the demo.
+- The gift forms and chipping in say "By continuing". "By sending this" next to "I sent $45" could mean the money.
+- These have no line: changing or taking back a pledge, since they agreed when they chipped in; the wishlist step of an RSVP, since a wishlist takes an account and sign-up asks; a new email address for the hosts to approve; and a report, which only the support team reads.
 - Google Play's policy says people must accept the terms before they post, and not how to ask. So a line by the button is enough, with no checkbox. Checked in December 2026.
 - Nothing records that someone agreed. A new way to make an account, or a new form where a guest writes something other people read, needs the line too.
 

@@ -26,6 +26,7 @@ import { ADDRESS_REQUEST_WORDS } from "@shared/address-requests";
 import type { PublicListItem, PublicListPageData } from "@shared/public-list-page-types";
 
 import { AccountPrompt } from "@/components/account-prompt";
+import { GuestAgreeToTerms } from "@/components/agree-to-terms";
 import { Icon } from "@/components/icon";
 import { ItemImage } from "@/components/item-image";
 import { KeyboardScrollView } from "@/components/keyboard";
@@ -524,6 +525,7 @@ export function GiftSheet({
           loading={reserve.isPending}
           onPress={submit}
         />
+        <GuestAgreeToTerms by="continuing" />
         <Button title="Back" variant="ghost" size="medium" onPress={() => go(formBackTo)} />
       </>
     );
@@ -688,6 +690,7 @@ export function GiftSheet({
         </Text>
         {errorLine}
         <Button title={ADDRESS_REQUEST_WORDS.submit} loading={ask.isPending} onPress={askForAddress} />
+        <GuestAgreeToTerms by="sending this" />
         <Button title="Back" variant="ghost" size="medium" onPress={() => go(askFrom)} />
       </>
     );

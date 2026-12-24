@@ -175,7 +175,9 @@ export function AccountPrompt({ context, giftCount, returnTo, email, name, varia
 /**
  * Turns the account card on for a list's gift dialogs, which sit at many
  * depths of the list's page. Null (the default) leaves it off: for someone
- * signed in, a list's managers and the demo.
+ * signed in, a list's managers and the demo. The gift dialogs also show the
+ * terms of use (AgreeToTerms) while it's on, since it's on for every
+ * signed-out guest.
  */
 const AccountOfferContext = createContext<{ returnTo: string } | null>(null);
 

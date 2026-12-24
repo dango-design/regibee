@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Copy, DollarSign, ExternalLink, Gift, Users } from "lucide-react";
 import { Mail01 } from "@untitledui/icons";
+import { AgreeToTerms } from "@/components/agree-to-terms";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
 import { Input } from "@/components/base/input/input";
 import { ItemImage } from "@/components/item-image";
@@ -532,6 +533,8 @@ export function GroupGiftPage({
                   {view.recipientName} won&apos;t see who chipped in or how much.
                 </p>
               )}
+              {/* Their name shows to everyone with the link. The demo saves nothing. */}
+              {!editing && !viewer.signedIn && basePath !== "/demo" && <AgreeToTerms by="continuing" align="start" />}
             </form>
           )}
           {errorAt("chip")}

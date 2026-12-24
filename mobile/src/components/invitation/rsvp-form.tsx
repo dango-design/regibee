@@ -1422,6 +1422,7 @@ function YourAnswers({
         ) : null}
         <View style={{ gap: spacing.sm }}>
           <Button title="Save answers" loading={sending} onPress={save} colors={accentButton} />
+          <GuestAgreeToTerms by="sending this" />
           <Button
             title="Cancel"
             variant="ghost"

@@ -17,6 +17,7 @@ async function ask(page: Page, opts: { slug: string; name: string; email: string
   await dialog.getByRole("button", { name: "Ask Maya for their address" }).click();
   await dialog.getByLabel("Your Name").fill(opts.name);
   await dialog.getByLabel("Your Email").fill(opts.email);
+  await expect(dialog.getByText("By sending this, you agree to our terms of use.")).toBeVisible();
   await dialog.getByRole("button", { name: "Ask for address" }).click();
   await expect(dialog.getByRole("heading", { name: "We asked Maya" })).toBeVisible();
   return dialog;

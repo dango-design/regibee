@@ -31,6 +31,7 @@ import type { MyItemGift } from "@/lib/gifts";
 import { useGiftSight } from "@/components/gift-sight-context";
 import { useGuestPrefill } from "@/components/guest-prefill-context";
 import { AccountPrompt, useAccountOffer } from "@/components/account-prompt";
+import { AgreeToTerms } from "@/components/agree-to-terms";
 import { ItemPhotoPanel } from "@/components/item-image";
 import { storeLinkRow } from "@/components/see-at-store-link";
 import type { PaymentMethods } from "@/lib/types";
@@ -107,8 +108,9 @@ export function CoverItemDialog({
   const act: CoverActions = { ...SERVER_ACTIONS, ...actions };
   // A guest from an event invitation: their name and email start filled in.
   const prefill = useGuestPrefill();
-  // Signed out: the thank-you step offers a free account. Not for a secret
-  // giver, whose gift is saved without their email, so no account finds it.
+  // Signed out: the form asks the guest to agree to the terms, and the
+  // thank-you step offers a free account. No offer for a secret giver, whose
+  // gift is saved without their email, so no account finds it.
   const accountOffer = useAccountOffer();
   const offerAccount = accountOffer && !prefill?.secretGiver ? accountOffer : null;
   const [giverEmail, setGiverEmail] = useState<string | null>(null);
@@ -345,6 +347,7 @@ export function CoverItemDialog({
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? "Saving..." : `I sent ${sentLabel(amount)}`}
           </Button>
+          {accountOffer && <AgreeToTerms by="continuing" />}
         </section>
       </form>
     );
