@@ -78,14 +78,15 @@ export function ConfirmDelete({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
       {/* react-native-keyboard-controller's, which works on Android too. */}
       <KeyboardAvoidingView behavior="padding" style={styles.fill}>
-        <Pressable
-          accessibilityLabel={cancelLabel}
-          onPress={close}
+        {/* Beside the card, not around it: VoiceOver can't reach anything inside a Pressable. */}
+        <Pressable accessibilityLabel={cancelLabel} onPress={close} style={[StyleSheet.absoluteFill, styles.backdrop]} />
+        <View
+          accessibilityViewIsModal
+          pointerEvents="box-none"
           // Clear of the status bar, when an email preview makes it as tall as the screen.
-          style={[styles.fill, styles.backdrop, { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom + spacing.lg }]}
+          style={[styles.fill, styles.center, { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom + spacing.lg }]}
         >
-          {/* Taps on the card must not close the dialog. */}
-          <Pressable accessible={false} onPress={() => {}} style={[styles.card, { backgroundColor: theme.surface }]}>
+          <View style={[styles.card, { backgroundColor: theme.surface }]}>
             <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={{ gap: spacing.md }}>
               <Text variant="headline" accessibilityRole="header">
                 {title}
@@ -142,8 +143,8 @@ export function ConfirmDelete({
                 style={{ flex: 1 }}
               />
             </View>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -151,7 +152,8 @@ export function ConfirmDelete({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  backdrop: { backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center", padding: spacing.lg },
+  backdrop: { backgroundColor: "rgba(0,0,0,0.5)" },
+  center: { alignItems: "center", justifyContent: "center", padding: spacing.lg },
   card: { width: "100%", maxWidth: 420, maxHeight: "100%", borderRadius: radius.lg, padding: spacing.lg },
   scroll: { flexGrow: 0, flexShrink: 1 },
   line: { flexDirection: "row", gap: spacing.sm },
