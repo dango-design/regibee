@@ -82,9 +82,10 @@ export function ChangeNoticeDialog({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
-      <Pressable accessibilityLabel="Don't send" onPress={close} style={[styles.fill, styles.backdrop]}>
-        {/* Taps on the card must not close the dialog. */}
-        <Pressable accessible={false} onPress={() => {}} style={[styles.card, { backgroundColor: theme.surface }]}>
+      {/* Beside the card, not around it: VoiceOver can't reach anything inside a Pressable. */}
+      <Pressable accessibilityLabel="Don't send" onPress={close} style={[StyleSheet.absoluteFill, styles.backdrop]} />
+      <View accessibilityViewIsModal pointerEvents="box-none" style={[styles.fill, styles.center]}>
+        <View style={[styles.card, { backgroundColor: theme.surface }]}>
           <ScrollView contentContainerStyle={{ gap: spacing.md }}>
             <Text variant="headline" accessibilityRole="header">
               {changePromptTitle(change.parts)}
@@ -139,15 +140,16 @@ export function ChangeNoticeDialog({
               <Button title={changeSendLabel(count)} size="medium" loading={sending} onPress={send} style={{ flexGrow: 1 }} />
             </View>
           </ScrollView>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  backdrop: { backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center", padding: spacing.lg },
+  backdrop: { backgroundColor: "rgba(0,0,0,0.5)" },
+  center: { alignItems: "center", justifyContent: "center", padding: spacing.lg },
   card: { width: "100%", maxWidth: 420, maxHeight: "90%", borderRadius: radius.lg, padding: spacing.lg },
   choice: {
     minHeight: 48,
