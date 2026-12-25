@@ -33,4 +33,5 @@ When running outside Claude Code (for example in Antigravity or Codex):
   the turn with the review page link, a concise summary of the verdict/checks,
   and a direct confirmation question asking whether to run any pending
   pre-merge migration, accept changes, and merge. Never run migrations, accept
-  baselines/Chromatic tests, or merge without explicit user confirmation.
+  baselines/Chromatic tests, or merge without explicit user confirmation, except
+  where "Merging without asking" in `CLAUDE.md` allows it.

@@ -11,6 +11,9 @@ verdict, the evidence for it, and pictures of every snapshot the PR changed.
 wording style and CSS; copy its `<style>` block as is. Leave out its "Sample
 review" line, which was only true for that already-merged PR.
 
+A pull request that "Merging without asking" in CLAUDE.md covers needs no page,
+unless the user asks for one.
+
 The page is advice. Accept Chromatic changes and merge only when the user clicks
 the Accept and merge button, or asks for it in words (step 8). Never deny changes
 or comment on the PR from this skill.
