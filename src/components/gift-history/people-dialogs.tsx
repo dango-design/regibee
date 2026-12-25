@@ -12,22 +12,25 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { answerFrom } from "@/lib/action-answer";
 import { mergeHistoryPeople, saveHistoryPeople, setGiftPartner } from "@/lib/actions/gift-history";
-import { knownPeople, matchName, nameKey, type GiftHistory, type HistoryEntry, type PickedPerson } from "@/lib/gift-history";
+import {
+  MAX_GIFT_PEOPLE,
+  knownPeople,
+  matchName,
+  otherPeople,
+  peopleEdits,
+  type GiftHistory,
+  type HistoryEntry,
+  type PersonFields,
+  type PickedPerson,
+} from "@/lib/gift-history";
 import { MAX_PERSON_NAME_LENGTH } from "@/lib/households";
 
 // The dialogs behind the "…" menus: who's on a page and which profile each
 // one is, one person known by two names, and the viewer's partner.
 // ph-no-capture keeps them out of PostHog's session recordings.
 
-/** The most people on one page. */
-const MAX_PEOPLE = 10;
-
-interface PersonRow {
+interface PersonRow extends PersonFields {
   rowKey: string;
-  id?: string;
-  was?: string;
-  name: string;
-  publicId: string;
 }
 
 let nextRow = 0;
@@ -88,20 +91,7 @@ function EditPeopleForm({
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     if (saving) return;
-    const known = knownPeople(history);
-    const edits = rows
-      .filter((row) => row.name.trim())
-      .map((row) => {
-        // A name typed here can be someone who already has a page.
-        const isNew = !row.id && row.was === undefined;
-        const same = isNew ? known.find((person) => nameKey(person.name) === nameKey(row.name)) : undefined;
-        return {
-          id: row.id ?? same?.id,
-          ...(row.was ? { was: row.was } : {}),
-          name: row.name,
-          publicId: row.publicId || same?.publicId || null,
-        };
-      });
+    const edits = peopleEdits(rows, knownPeople(history));
     if (edits.length === 0) return setError("Add a name.");
     setSaving(true);
     const result = await answerFrom(saveAction(edits, entry.people.flatMap((person) => person.id ?? [])));
@@ -162,7 +152,7 @@ function EditPeopleForm({
             </li>
           ))}
         </ul>
-        {rows.length < MAX_PEOPLE && (
+        {rows.length < MAX_GIFT_PEOPLE && (
           <Button type="button" variant="outline" size="sm" onClick={() => setRows((current) => [...current, newRow()])}>
             <span className="inline-flex items-center gap-1.5">
               <Plus aria-hidden="true" className="size-4" />
@@ -207,9 +197,7 @@ export function SamePersonDialog({
   const [picked, setPicked] = useState<PickedPerson[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const others = knownPeople(history).filter(
-    (other) => (person.id ? other.id !== person.id : nameKey(other.name) !== nameKey(person.name)),
-  );
+  const others = otherPeople(history, person);
   const change = (next: boolean) => {
     setPicked([]);
     setError("");

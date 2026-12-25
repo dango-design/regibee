@@ -310,6 +310,8 @@ function useRefresh() {
       queryClient.invalidateQueries({ queryKey: ["saved"] }),
       // The list as guests see it, which may be open under this screen ("Edit list").
       queryClient.invalidateQueries({ queryKey: ["public-list"] }),
+      // Gifts from lists are in the gift history, with their thanks.
+      queryClient.invalidateQueries({ queryKey: ["gift-history"] }),
     ]);
 }
 

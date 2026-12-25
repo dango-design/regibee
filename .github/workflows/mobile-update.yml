@@ -76,6 +76,8 @@ on:
       - src/lib/gift-checkin.ts
       - src/lib/gift-emails.ts
       - src/lib/gift-history.ts
+      - src/lib/gift-history-page-types.ts
+      - src/lib/gift-roundup.ts
       - src/lib/gift-ideas.ts
       - src/lib/gifts-given.ts
       - src/lib/gift-thanks.ts

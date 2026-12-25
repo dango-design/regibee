@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Plus, X } from "lucide-react";
 import { Input } from "@/components/base/input/input";
 import { GiftFaces, faceOf } from "@/components/gift-history/gift-faces";
-import { MAX_GIFT_PEOPLE, matchName, nameKey, samePick, whoNames, type PickedPerson } from "@/lib/gift-history";
+import { MAX_GIFT_PEOPLE, addPeople, samePick, suggestPeople, typedPeople, type PickedPerson } from "@/lib/gift-history";
 import { MAX_PERSON_NAME_LENGTH } from "@/lib/households";
 
 /** How many people it suggests at once. */
@@ -32,19 +32,14 @@ export function PeoplePicker({
   autoFocus?: boolean;
 }) {
   const [text, setText] = useState("");
-  const key = nameKey(text);
-  const left = known.filter((person) => !value.some((picked) => samePick(picked, person)));
-  const matches = left.filter((person) => !key || nameKey(person.name).includes(key) || person.alsoNames.some((name) => name.includes(key)));
-  const isKnown = known.some((person) => nameKey(person.name) === key);
+  const suggested = suggestPeople(text, value, known, SUGGESTIONS);
   const full = value.length >= max;
 
   const add = (people: PickedPerson[]) => {
-    const next = [...value];
-    for (const person of people) if (!next.some((picked) => samePick(picked, person))) next.push(person);
-    onChange(next.slice(0, max));
+    onChange(addPeople(value, people, max));
     setText("");
   };
-  const addTyped = () => add(whoNames(text).map((name) => matchName(name, known)));
+  const addTyped = () => add(typedPeople(text, known));
 
   return (
     <div className="space-y-3">
@@ -93,24 +88,21 @@ export function PeoplePicker({
               if (text.trim() && !to?.closest("[data-people-suggestions]")) addTyped();
             }}
           />
-          {(matches.length > 0 || (key && !isKnown)) && (
+          {(suggested.people.length > 0 || suggested.add) && (
             <ul data-people-suggestions="" aria-label="People to pick" className="flex flex-wrap gap-1.5">
-              {matches.slice(0, SUGGESTIONS).map((person) => {
-                const { alsoNames: _alsoNames, ...picked } = person;
-                return (
-                  <li key={`${person.id ?? ""}${person.publicId ?? ""}${person.name}`}>
-                    <button
-                      type="button"
-                      onClick={() => add([picked])}
-                      className="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full bg-primary pr-3 pl-1.5 text-sm font-medium text-secondary outline-focus-ring ring-1 ring-primary ring-inset hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2"
-                    >
-                      <GiftFaces people={[faceOf(person)]} size="sm" className="-my-px" />
-                      {person.name}
-                    </button>
-                  </li>
-                );
-              })}
-              {key && !isKnown && (
+              {suggested.people.map((person) => (
+                <li key={`${person.id ?? ""}${person.publicId ?? ""}${person.name}`}>
+                  <button
+                    type="button"
+                    onClick={() => add([person])}
+                    className="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full bg-primary pr-3 pl-1.5 text-sm font-medium text-secondary outline-focus-ring ring-1 ring-primary ring-inset hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2"
+                  >
+                    <GiftFaces people={[faceOf(person)]} size="sm" className="-my-px" />
+                    {person.name}
+                  </button>
+                </li>
+              ))}
+              {suggested.add && (
                 <li>
                   <button
                     type="button"
@@ -118,7 +110,7 @@ export function PeoplePicker({
                     className="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full bg-primary px-3 text-sm font-medium text-brand-tertiary outline-focus-ring ring-1 ring-primary ring-inset hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2"
                   >
                     <Plus aria-hidden="true" className="size-4" />
-                    Add {whoNames(text).join(" & ") || text.trim()}
+                    Add {suggested.add}
                   </button>
                 </li>
               )}

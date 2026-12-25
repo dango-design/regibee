@@ -85,6 +85,9 @@ test("never tracks gift ideas or support pages", () => {
   assert.equal(isUntrackedPath("/support"), true);
   assert.equal(isUntrackedPath(`/support/users/${ID}`), true);
   assert.equal(isUntrackedPath("/idea"), true);
+  assert.equal(isUntrackedPath("/gifts/gift"), true);
+  assert.equal(isUntrackedPath("/gifts/round-up/christmas-2026"), true);
+  assert.equal(isUntrackedPath("/gifts-given"), false);
   assert.equal(isUntrackedPath("/dashboard/saved"), false);
   assert.equal(isUntrackedPath("/supporters"), false);
 });

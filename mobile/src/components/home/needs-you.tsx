@@ -1,7 +1,7 @@
 // "Needs you" on Home: invitations to answer, follow requests, co-host
 // invitations, guests asking for the person's address, lists with new prices
-// or details to review, lists whose gift check-in is due, and the prompt to
-// put a list on the profile. Shows nothing when none of them has anything.
+// or details to review, lists whose gift check-in is due, the gift round-up
+// after Christmas or a party, and the prompt to put a list on the profile. Shows nothing when none of them has anything.
 
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
@@ -13,6 +13,7 @@ import { addressRequestPath } from "@shared/address-requests";
 import { checkInHomeText } from "@shared/gift-checkin";
 import { offerPhotoAsk } from "@shared/photo-ask";
 
+import { RoundupCard } from "@/components/gift-history/roundup-card";
 import { HomeNote } from "@/components/home/home-note";
 import { HomeSection } from "@/components/home/home-section";
 import { RsvpRequests } from "@/components/home/rsvp-requests";
@@ -69,6 +70,7 @@ export function NeedsYou({ data }: { data: DashboardData }) {
     addressRequests.length > 0 ||
     reviews.length > 0 ||
     checkIns.length > 0 ||
+    Boolean(data.giftRoundup) ||
     data.showProfilePrompt;
   if (!hasAny) return null;
 
@@ -157,6 +159,7 @@ export function NeedsYou({ data }: { data: DashboardData }) {
             onPress={() => router.push({ pathname: "/registry/[id]", params: { id: checkIn.listId } })}
           />
         ))}
+        {data.giftRoundup ? <RoundupCard roundup={data.giftRoundup} /> : null}
         {data.showProfilePrompt ? (
           <HomeNote
             icon="link"

@@ -3,26 +3,43 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  GIFTS_PATH,
+  addPeople,
+  asPicked,
   byOccasion,
   entryFor,
   entryName,
   entryOfProfile,
+  entryPath,
   findEntry,
+  giftCardLines,
   giftInSentence,
   giftPeopleLine,
+  giftYears,
   giftsBetween,
   historyEntries,
   knownPeople,
   lastBirthdayGift,
   matchName,
   occasionLine,
+  otherPeople,
   parseGift,
   parsePeople,
+  peopleEdits,
   readGiftSentence,
+  readGiftsPath,
+  recentPeople,
+  removeEntryText,
+  roundupPath,
+  samePeople,
   searchEntries,
+  shownEntries,
   startingDate,
+  suggestPeople,
+  typedPeople,
   whenRead,
   whoNames,
+  withOccasion,
   type HistoryGift,
   type HistoryPerson,
 } from "./gift-history.ts";
@@ -332,4 +349,106 @@ test("the gifts between the viewer and a friend, for the friend's profile", () =
     between?.latest.map((group) => [group.title, group.in?.more ?? null, group.out?.title ?? null]),
     [["Christmas 2025", 1, null], ["Christmas 2024", null, "Coffee set"]],
   );
+});
+
+// One of each: a couple, a partner, someone with no gift yet, and someone followed.
+const household = {
+  people: [
+    person("m", "Max", { isPartner: true }),
+    person("g", "Glinda Upland", { household: "h", position: 0 }),
+    person("f", "Fiyero Tigelaar", { household: "h", position: 1 }),
+    person("r", "Aunt Rose", { alsoNames: ["rose chen"] }),
+  ],
+  gifts: [
+    gift("1", "Dutch oven", ["g", "f"], { ours: "both" }),
+    gift("2", "Scarf", ["g"], { note: "The green one", year: 2025 }),
+    gift("3", "Record player", ["m"], { way: "out", year: 2024 }),
+  ],
+  followed: [{ publicId: "ozozozozoz", name: "Oz Diggs", path: "/u/ozozozozoz", photoUrl: null }],
+};
+
+test("the Gifts view leaves out a partner with no gift", () => {
+  const names = (gifts: HistoryGift[], query = "") =>
+    shownEntries(historyEntries({ people: household.people, gifts }), query).map((entry) => entry.name);
+  assert.ok(names(household.gifts).includes("Max"));
+  assert.ok(!names([]).includes("Max"));
+  assert.ok(names([]).includes("Aunt Rose"));
+  assert.deepEqual(names(household.gifts, "dutch"), ["Glinda & Fiyero"]);
+});
+
+test("the form offers the latest people first, a couple as one, and no partner", () => {
+  const names = (max: number) => recentPeople(household, max).map((choice) => choice.name);
+  // Aunt Rose has no gift, so she isn't likely to be next.
+  assert.deepEqual(names(6), ["Glinda & Fiyero", "Oz Diggs"]);
+  assert.deepEqual(names(1), ["Glinda & Fiyero"]);
+  const [couple] = recentPeople(household, 1);
+  assert.equal(couple.people.length, 2);
+  assert.ok(samePeople(couple.people, [...couple.people].reverse()));
+  assert.ok(!samePeople(couple.people, couple.people.slice(0, 1)));
+});
+
+test("the people field suggests, adds and matches names", () => {
+  const known = knownPeople(household);
+  const glinda = asPicked(household.people[1]);
+  assert.deepEqual(suggestPeople("", [], known, 2).people.map((p) => p.name), ["Max", "Glinda Upland"]);
+  assert.deepEqual(suggestPeople("rose", [], known, 6), { people: [{ id: "r", name: "Aunt Rose", photoUrl: null }], add: "Rose" });
+  assert.deepEqual(suggestPeople("glinda", [glinda], known, 6).people, []);
+  assert.equal(suggestPeople("aunt rose", [], known, 6).add, null);
+  assert.equal(suggestPeople("mom & dad", [], known, 6).add, "Mom & Dad");
+  assert.deepEqual(typedPeople("mom & rose", known).map((p) => [p.id, p.name]), [[undefined, "Mom"], ["r", "Aunt Rose"]]);
+  assert.equal(addPeople([glinda], [glinda, { name: "Mom" }]).length, 2);
+  // A partner is only one person.
+  assert.deepEqual(addPeople([], [{ name: "Mom" }, { name: "Dad" }], 1), [{ name: "Mom" }]);
+  assert.ok(!otherPeople(household, glinda).some((p) => p.id === "g"));
+  assert.ok(!otherPeople(household, { name: "oz diggs" }).some((p) => p.name === "Oz Diggs"));
+});
+
+test("another occasion takes its own date, and leaves a year someone picked", () => {
+  assert.deepEqual(withOccasion({ occasion: null, year: 2026, month: 12 }, "Christmas", TODAY), { occasion: "Christmas", year: 2026, month: null });
+  assert.deepEqual(withOccasion({ occasion: "Christmas", year: 2024, month: null }, "Birthday", TODAY), { occasion: "Birthday", year: 2024, month: null });
+  assert.deepEqual(withOccasion({ occasion: "Birthday", year: 2026, month: 5 }, null, TODAY), { occasion: null, year: 2026, month: 5 });
+  assert.equal(giftYears(TODAY, 2026)[0], 2026);
+  assert.equal(giftYears(TODAY, 1950).at(-1), 1950);
+});
+
+test("what a gift's card says under its name", () => {
+  const [couple] = historyEntries(household);
+  const lines = (g: HistoryGift) => giftCardLines(g, couple, household.people);
+  assert.deepEqual(lines(household.gifts[0]), []);
+  assert.deepEqual(lines(household.gifts[1]), ["The green one", "From Glinda", "Just you"]);
+});
+
+test("removing someone says what goes, and leaves gifts someone else was in on", () => {
+  const [couple] = historyEntries(household);
+  assert.equal(removeEntryText(couple), "This deletes the 2 gifts you wrote down for Glinda & Fiyero. You can't undo this.");
+  const shared = { ...couple, gifts: [gift("4", "Tent", ["g", "f", "r"]), gift("5", "Mug", ["g"], { source: "regibee" })] };
+  assert.equal(removeEntryText(shared), "You haven't written down any gifts for them. Gifts from Regibee lists stay.");
+});
+
+test("a name added to a page can be someone who's already there", () => {
+  const edits = peopleEdits(
+    [
+      { id: "g", name: "Glinda", publicId: "" },
+      { was: "Boq", name: "Boq W", publicId: "" },
+      { name: "aunt rose", publicId: "" },
+      { name: "Oz Diggs", publicId: "" },
+      { name: "  ", publicId: "" },
+    ],
+    knownPeople(household),
+  );
+  assert.deepEqual(edits, [
+    { id: "g", name: "Glinda", publicId: null },
+    { id: undefined, was: "Boq", name: "Boq W", publicId: null },
+    { id: "r", name: "aunt rose", publicId: null },
+    { id: undefined, name: "Oz Diggs", publicId: "ozozozozoz" },
+  ]);
+});
+
+test("the app can tell which page a gift history link opens", () => {
+  assert.deepEqual(readGiftsPath(GIFTS_PATH), { page: "gifts" });
+  assert.deepEqual(readGiftsPath(`${entryPath("n-aunt rose")}?add=1`), { page: "entry", key: "n-aunt rose" });
+  assert.deepEqual(readGiftsPath(`${roundupPath("christmas-2026")}?step=thanks`), { page: "roundup", key: "christmas-2026" });
+  assert.equal(readGiftsPath("/dashboard/following"), null);
+  assert.equal(readGiftsPath(`${GIFTS_PATH}/%E0%A4%A`), null);
+  assert.equal(readGiftsPath(`${GIFTS_PATH}/a/b`), null);
 });

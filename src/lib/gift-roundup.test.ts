@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { GiftHistory, HistoryGift, HistoryPerson } from "./gift-history.ts";
 import {
+  addedRow,
   answeredRows,
   christmasRoundup,
   eventRoundup,
@@ -15,11 +16,13 @@ import {
   openChristmas,
   placeRows,
   readRoundupKey,
+  roundupGift,
   roundupLine,
   roundupQuestion,
   roundupRows,
   rowQuestion,
   thanksText,
+  withAddedRows,
 } from "./gift-roundup.ts";
 
 const EVENT_ID = "11111111-1111-4111-8111-111111111111";
@@ -187,4 +190,32 @@ test("what an empty row asks", () => {
   assert.equal(rowQuestion("out", one), "What did you give Oz?");
   assert.equal(rowQuestion("in", two), "What did they give you?");
   assert.equal(rowQuestion("out", two), "What did you give them?");
+});
+
+test("someone added by hand gives way to their own row", () => {
+  const roundup = christmasRoundup(2026);
+  const mom = addedRow([{ name: "Mom" }]);
+  assert.equal(mom.name, "Mom");
+  const before = roundupRows({ history, roundup, way: "in", guests: [], nothing: [] });
+  assert.deepEqual(withAddedRows(before, [mom]).slice(-1), [mom]);
+  // The gift gave her a row.
+  const after = roundupRows({
+    history: { ...history, people: [...history.people, person("m", "Mom")], gifts: [...history.gifts, gift("9", "Jam", ["m"])] },
+    roundup,
+    way: "in",
+    guests: [],
+    nothing: [],
+  });
+  assert.equal(withAddedRows(after, [mom]).filter((row) => row.name === "Mom").length, 1);
+});
+
+test("a row's gift is for the round-up's occasion, and from both with a partner", () => {
+  const roundup = christmasRoundup(2026);
+  const max = { id: "m", name: "Max" };
+  const save = (people: { id?: string; name: string }[], partner: { id: string; name: string } | null) =>
+    roundupGift({ title: "Jam", way: "in", row: { people }, roundup, partner });
+  const saved = save([{ id: "r", name: "Aunt Rose" }], max);
+  assert.deepEqual([saved.occasion, saved.year, saved.month, saved.ours], ["Christmas", 2026, null, "both"]);
+  assert.equal(save([{ id: "r", name: "Aunt Rose" }], null).ours, "me");
+  assert.equal(save([max], max).ours, "me");
 });

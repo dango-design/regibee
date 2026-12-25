@@ -13,6 +13,7 @@
 import {
   asPicked,
   byNewestGift,
+  entryName,
   followedKey,
   giftInSentence,
   historyEntries,
@@ -21,7 +22,9 @@ import {
   matchName,
   nameKey,
   shortName,
+  samePick,
   type GiftHistory,
+  type GiftInput,
   type GiftWay,
   type HistoryEntry,
   type HistoryGift,
@@ -352,6 +355,25 @@ export function placeRows(rows: RoundupRow[], places: string[][]): { places: str
   return { places: next, rows: placed.sort((a, b) => a.place - b.place) };
 }
 
+/** A row for people added with "Someone else". Once they have a gift, the server's row for them takes over. */
+export function addedRow(people: PickedPerson[]): RoundupRow {
+  return {
+    key: `n-${nameKey(people.map((person) => person.name).join(" & "))}`.slice(0, 120),
+    name: entryName(people),
+    people,
+    gifts: [],
+    lastTime: null,
+    nothing: false,
+  };
+}
+
+/** The round-up's rows, then the added ones that aren't among them yet. */
+export function withAddedRows(rows: RoundupRow[], added: RoundupRow[]): RoundupRow[] {
+  const people = (row: RoundupRow) => rowTokens(row).filter((token) => !token.startsWith("k:"));
+  const have = new Set(rows.flatMap(people));
+  return [...rows, ...added.filter((row) => !rowTokens(row).some((token) => have.has(token)))];
+}
+
 /** "We got", or "I got" for someone with no partner. */
 export function roundupWayLabels(withPartner: boolean): Record<GiftWay, string> {
   return withPartner ? { in: "We got", out: "We gave" } : { in: "I got", out: "I gave" };
@@ -361,6 +383,32 @@ export function roundupWayLabels(withPartner: boolean): Record<GiftWay, string> 
 export function rowQuestion(way: GiftWay, row: Pick<RoundupRow, "name" | "people">): string {
   const who = row.people.length === 1 ? shortName(row.people[0].name) : null;
   return way === "in" ? `What did ${who ?? "they"} give you?` : `What did you give ${who ?? "them"}?`;
+}
+
+/** The gift a row's field saves, for the round-up's occasion. With a partner it's from or for both. */
+export function roundupGift({
+  title,
+  way,
+  row,
+  roundup,
+  partner,
+}: {
+  title: string;
+  way: GiftWay;
+  row: Pick<RoundupRow, "people">;
+  roundup: Pick<Roundup, "occasion" | "year" | "month">;
+  partner: PickedPerson | null;
+}): GiftInput {
+  return {
+    way,
+    title,
+    note: "",
+    occasion: roundup.occasion,
+    year: roundup.year,
+    month: roundup.month,
+    ours: partner && !row.people.some((person) => samePick(person, partner)) ? "both" : "me",
+    people: row.people.map(({ id, publicId, name }) => ({ id, publicId, name })),
+  };
 }
 
 /** The question on Home and at the top of the round-up. */

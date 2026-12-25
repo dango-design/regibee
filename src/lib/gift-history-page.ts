@@ -1,8 +1,9 @@
-// What the pages of the gift history show: the Gifts view of the Friends tab
-// and one person's or couple's page. Each reads only the signed-in account's
-// own history, and answers null for a guest or someone signed out.
+// What the pages of the gift history show: the Gifts view of the Friends tab,
+// one person's or couple's page, and a round-up. The website's pages and the
+// phone app (src/lib/app-loaders.ts) both load them here. Each reads only the
+// signed-in account's own history, and answers null for a guest or someone
+// signed out.
 
-import type { BirthdayLine } from "@/components/gift-history/gifts-page";
 import { listUpcomingBirthdays } from "@/lib/birthdays-server";
 import {
   entryFor,
@@ -10,25 +11,14 @@ import {
   entryPath,
   historyEntries,
   lastBirthdayGift,
-  type GiftHistory,
-  type GiftWhen,
-  type HistoryEntry,
 } from "@/lib/gift-history";
+import type { EntryPageData, GiftsPageData, RoundupPageData } from "@/lib/gift-history-page-types";
 import { historyViewer, loadGiftHistory } from "@/lib/gift-history-server";
 import { countIdeasFor } from "@/lib/gift-idea-people-server";
 import { keepsChristmas, openChristmas } from "@/lib/gift-roundup";
-import { openRoundups, type OpenRoundup } from "@/lib/gift-roundup-server";
+import { loadRoundup, openRoundups } from "@/lib/gift-roundup-server";
 import { daysUntil } from "@/lib/home-feed";
 import { getViewer } from "@/lib/viewer";
-
-export interface GiftsPageData {
-  history: GiftHistory;
-  birthday: BirthdayLine | null;
-  roundups: OpenRoundup[];
-  /** What a new gift is for until its line says something else: Christmas, around Christmas. */
-  startWhen?: GiftWhen;
-  today: string;
-}
 
 export async function loadGiftsPage(): Promise<GiftsPageData | null> {
   const user = await getViewer();
@@ -67,13 +57,6 @@ export async function loadGiftsPage(): Promise<GiftsPageData | null> {
   };
 }
 
-export interface EntryPageData {
-  history: GiftHistory;
-  entry: HistoryEntry;
-  ideas: number;
-  today: string;
-}
-
 /** One entry's page, by its key or an older one. Null for a guest, and when there's no such person. */
 export async function loadEntryPage(key: string): Promise<EntryPageData | null> {
   const user = await getViewer();
@@ -87,4 +70,11 @@ export async function loadEntryPage(key: string): Promise<EntryPageData | null> 
     publicIds: entry.people.flatMap((person) => person.publicId ?? []),
   });
   return { history, entry, ideas, today: new Date().toISOString().slice(0, 10) };
+}
+
+/** One round-up's page. Null for a guest, and for a round-up this account can't have. */
+export async function loadRoundupPage(key: string): Promise<RoundupPageData | null> {
+  const user = await getViewer();
+  if (!user) return null;
+  return loadRoundup(historyViewer(user), key, new Date().toISOString().slice(0, 10));
 }

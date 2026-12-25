@@ -18,7 +18,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 23, 2026",
+  effectiveDate: "December 24, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -549,7 +549,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           </li>
           <li>
             <strong className="font-semibold text-primary">Kept on your phone.</strong> Your sign-in session, a
-            copy of what you last saw, such as your registries and events, so the app opens quickly, the
+            copy of what you last saw, such as your registries, events and gift history, so the app opens quickly, the
             registry you last added to, and the gifts you gave on other people&apos;s lists, so the app knows
             they&apos;re yours. It also keeps, for each account, the date of the newest update you closed What&apos;s
             new on, so it shows only once. It keeps which invitations were opened on the phone, so each one&apos;s opening
@@ -597,7 +597,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             language and the app&apos;s version, whether you saw, tapped or closed the offer of an account while signed out,
             which kind of page led you to sign up,
             and, once you sign in, your account&apos;s ID. Screen names
-            never say which registry, item or event, and the gift idea screen isn&apos;t counted. The app keeps a
+            never say which registry, item or event, and the gift idea and gift history screens aren&apos;t counted. The app keeps a
             random ID for your phone and any counts it hasn&apos;t sent yet. Signing out starts a new ID.
           </li>
           <li>The app doesn&apos;t ask for your location or microphone.</li>

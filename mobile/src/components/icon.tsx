@@ -85,6 +85,8 @@ const ICONS = {
   personCheck: { ios: "person.crop.circle.badge.checkmark", android: "how_to_reg" },
   arrowUp: { ios: "arrow.up", android: "arrow_upward" },
   arrowDown: { ios: "arrow.down", android: "arrow_downward" },
+  giftIn: { ios: "arrow.down.left", android: "south_west" },
+  giftOut: { ios: "arrow.up.right", android: "north_east" },
   baby: { ios: "stroller", android: "child_friendly" },
   tree: { ios: "tree", android: "park" },
   graduation: { ios: "graduationcap", android: "school" },

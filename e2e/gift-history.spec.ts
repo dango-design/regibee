@@ -85,7 +85,7 @@ test("one line writes down a gift from a couple, and their page and profile show
   await dialog.getByRole("button", { name: /^To/ }).click();
   await dialog.getByRole("textbox", { name: "Your partner" }).fill("Max");
   await dialog.getByRole("button", { name: "Add Max" }).click();
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await dialog.getByRole("button", { name: "Add partner" }).click();
   await expect(dialog.getByRole("button", { name: "They gave us" })).toBeVisible();
   await expect(dialog.getByRole("button", { name: /^To/ })).toContainText("You & Max");
 

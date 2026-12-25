@@ -8,6 +8,7 @@ import { router, type Href } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { Alert, Linking, Platform } from "react-native";
 
+import { readGiftsPath } from "@shared/gift-history";
 import { isWebViewPath, safeAppPath } from "@shared/in-app";
 import { ITEM_SHARE_PARAM, sharedItemParam } from "@shared/item-share";
 
@@ -159,9 +160,25 @@ export function openSite(path: string) {
   if (pathname === "/dashboard/new") {
     return router.push({ pathname: "/new", params: queryValue(query, "first") === "events" ? { first: "events" } : {} });
   }
+  const gifts = giftHistoryRoute(sitePath(path));
+  if (gifts) return router.navigate(gifts);
   const native = nativeRoute(sitePath(path));
   if (native) router.push(native);
   else openWebView(path);
+}
+
+/**
+ * The app's screen for a page of the website's gift history, or null for any
+ * other page. Only for links inside the app, since it needs an account.
+ */
+function giftHistoryRoute(path: string): Href | null {
+  const link = readGiftsPath(path);
+  if (!link) return null;
+  // `at` opens the view again after someone switched to the tab's other one.
+  if (link.page === "gifts") return { pathname: "/following", params: { view: "gifts", at: String(Date.now()) } };
+  if (link.page === "entry") return { pathname: "/gifts/[entry]", params: { entry: link.key } };
+  const thanks = queryValue(path.split("?")[1] ?? "", "step") === "thanks";
+  return { pathname: thanks ? "/gifts/round-up/[key]/thanks" : "/gifts/round-up/[key]", params: { key: link.key } };
 }
 
 /**
