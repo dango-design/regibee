@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import type { Inspiration } from "@/lib/inspiration";
+import { PHONE_MODES } from "@/stories/viewports";
 import { InspirationView } from "./inspiration";
 
 // Server actions can't run in Storybook, so these pretend to work.
@@ -43,11 +44,15 @@ export const Default: Story = {};
 export const Empty: Story = { args: { saves: [] } };
 
 /** On a phone. */
-export const Phone: Story = { globals: { viewport: { value: "mobile1" } } };
+export const Phone: Story = {
+  parameters: { chromatic: { modes: PHONE_MODES } },
+  globals: { viewport: { value: "mobile1" } },
+};
 
 /** Opened by sharing a video to the website installed on an Android phone. */
 export const SharedFromAPhone: Story = {
   name: "Shared from a phone",
+  parameters: { chromatic: { modes: PHONE_MODES } },
   globals: { viewport: { value: "mobile1" } },
   args: { openWithLink: { url: "https://www.instagram.com/reel/example/" } },
 };
