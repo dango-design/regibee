@@ -27,7 +27,7 @@ import { useWhatsNew } from "@/lib/whats-new";
 // (src/lib/dashboard-page.ts), as sections in order of urgency, each only
 // when it has something:
 //
-// 1. An event today or tomorrow, in a large card.
+// 1. An event on now, today or tomorrow, in a large card.
 // 2. Needs you: invitations to answer, follow requests, co-host invitations, details to review, the
 //    profile prompt.
 // 3. Coming up: the next events.

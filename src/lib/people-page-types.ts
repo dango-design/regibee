@@ -72,7 +72,7 @@ export interface FollowingTabData {
   followRequestCount?: number;
   /** The user's own profile, such as /u/jane-doe-k7m2p9qx4t, for sharing it. Missing from older servers. */
   profilePath?: string;
-  /** YYYY-MM-DD in UTC. */
+  /** YYYY-MM-DD where the viewer is (src/lib/viewer-today.ts). */
   today: string;
 }
 

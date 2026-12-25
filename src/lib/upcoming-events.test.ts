@@ -180,3 +180,29 @@ test("waitingForReply drops a reply-by date that's past", () => {
   assert.equal(past.replyBy, null);
   assert.equal(next.replyBy, "2026-11-20");
 });
+
+test("an event goes by whether it's over when the loader says, not by its day", () => {
+  const picked = pickUpcomingEvents(
+    [
+      event("ended-at-lunch", TODAY, { over: true }),
+      event("past-midnight", "2026-11-19", { over: false, onNow: true }),
+      event("tonight", TODAY, { over: false }),
+    ],
+    TODAY,
+  );
+  assert.deepEqual(
+    picked.map((e) => e.id),
+    ["past-midnight", "tonight"],
+  );
+  assert.equal("over" in picked[0], false);
+
+  const waiting = waitingForReply(
+    [invitation("ended-at-lunch", TODAY, { over: true }), invitation("past-midnight", "2026-11-19", { over: false, onNow: true })],
+    TODAY,
+  );
+  assert.deepEqual(
+    waiting.map((e) => e.id),
+    ["past-midnight"],
+  );
+  assert.equal("over" in waiting[0], false);
+});
