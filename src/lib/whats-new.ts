@@ -56,6 +56,16 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-25",
+    size: "big",
+    title: "Save reels and TikToks for later",
+    body: "Inspiration, on the Saved tab, keeps links and notes to come back to, even when it's a look and not a product. Found the lamp? Add it to a wishlist from there. Only you see what you save.",
+    icon: "idea",
+    app: {
+      body: "Share a video to Regibee and it's saved to Inspiration, on the Saved tab, with a note if you like. Found the lamp? Add it to a wishlist from there. Only you see what you save.",
+    },
+  },
+  {
     date: "2026-12-23",
     size: "big",
     title: "Remember who gave what",

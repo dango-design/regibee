@@ -6,6 +6,7 @@ import { ItemEditor } from "@/components/item-editor";
 import { Button, EmptyState, IconButton, LoadingState } from "@/components/ui";
 import { useRegistries } from "@/lib/data";
 import { rememberRegistry, useDefaultRegistry } from "@/lib/last-registry";
+import { setSavedNotice } from "@/lib/saved-data";
 import { spacing, useTheme } from "@/lib/theme";
 
 /**
@@ -22,6 +23,8 @@ export default function AddScreen() {
     categoryId?: string;
     quantity?: string;
     notes?: string;
+    // "inspiration" when opened by its "Add to a wishlist", which then says what was added.
+    from?: string;
   }>();
   const theme = useTheme();
   const registries = useRegistries();
@@ -32,6 +35,11 @@ export default function AddScreen() {
   /** Opens the gift idea form (src/app/idea.tsx) with the link. */
   function saveAsGiftIdea() {
     router.replace({ pathname: "/idea", params: { url: params.url, title: params.title } });
+  }
+
+  /** Opens the inspiration form (src/app/inspiration.tsx) with the link. */
+  function saveToInspiration() {
+    router.replace({ pathname: "/inspiration", params: { url: params.url, title: params.title } });
   }
 
   return (
@@ -67,6 +75,7 @@ export default function AddScreen() {
           onRegistryChange={setChosen}
           // Only offered when the owner picks the list.
           onChooseGiftIdea={params.registryId ? undefined : saveAsGiftIdea}
+          onChooseInspiration={params.registryId || params.from === "inspiration" ? undefined : saveToInspiration}
           initialLink={params.url ?? null}
           initialTitle={params.title ?? null}
           fromChecklist={
@@ -80,7 +89,13 @@ export default function AddScreen() {
               : null
           }
           onDone={(result) => {
-            if (result.type === "added") rememberRegistry(result.registryId);
+            if (result.type === "added") {
+              rememberRegistry(result.registryId);
+              if (params.from === "inspiration") {
+                const list = registries.data?.find((r) => r.id === result.registryId);
+                setSavedNotice("inspiration", `Added “${result.title}” to ${list?.title ?? "your list"}.`);
+              }
+            }
             router.back();
           }}
         />

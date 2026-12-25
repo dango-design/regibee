@@ -41,6 +41,7 @@ import {
 import { detailChanges, isMissingDetails, shownSide, type DetailChange, type DetailField, type ShownSide } from "@shared/item-details";
 import { visibilityColumns, type ListVisibility } from "@shared/list-access";
 import type { GiftIdea } from "@shared/gift-ideas";
+import type { Inspiration } from "@shared/inspiration";
 import { listKindLabel } from "@shared/occasions";
 import { copyForRegistry } from "@shared/registry-copy";
 import type { SavedItem, SavedItemsData, SavedList } from "@shared/saved-items-types";
@@ -247,6 +248,12 @@ let demoListOrder: string[] = [];
 let nextId = 1;
 const newId = (prefix: string) => `${prefix}-new-${nextId++}`;
 
+/** Saved → Inspiration. No links: a sample one would open nothing. Days ago, newest first. */
+const DEMO_INSPIRATIONS: (Omit<Inspiration, "createdAt"> & { daysAgo: number })[] = [
+  { id: "inspiration-1", url: null, title: "Reading corner under the stairs", note: "The lamp and the round rug.", daysAgo: 1 },
+  { id: "inspiration-2", url: null, title: "Emerald green nursery", note: "Paint only the bottom half of the wall.", daysAgo: 6 },
+];
+
 /** A few gift ideas for other people, as Saved → Gift ideas shows them. Days ago, newest first. */
 const DEMO_GIFT_IDEAS: (Omit<GiftIdea, "createdAt" | "boughtAt"> & { daysAgo: number; boughtDaysAgo?: number })[] = [
   {
@@ -398,6 +405,10 @@ export const demo = {
       createdAt: isoDaysAgo(daysAgo),
       boughtAt: boughtDaysAgo === undefined ? null : isoDaysAgo(boughtDaysAgo),
     }));
+  },
+  /** Saved → Inspiration. */
+  inspirations(): Inspiration[] {
+    return DEMO_INSPIRATIONS.map(({ daysAgo, ...save }) => ({ ...save, createdAt: isoDaysAgo(daysAgo) }));
   },
   setListOrder(ids: string[]) {
     demoListOrder = [...ids];

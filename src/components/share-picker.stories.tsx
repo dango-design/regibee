@@ -55,3 +55,10 @@ export const NoRegistries: Story = {
     registries: [],
   },
 };
+
+/** A reel, which most often goes to Inspiration, so that comes first. */
+export const Reel: Story = {
+  parameters: { chromatic: { modes: PHONE_MODES } },
+  globals: { viewport: { value: "mobile1" } },
+  args: { ...Phone.args, shared: { url: "https://www.instagram.com/reel/example/" } },
+};

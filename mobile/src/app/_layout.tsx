@@ -200,6 +200,7 @@ function RootNavigator({ ready }: { ready: boolean }) {
           <Stack.Screen name="event-email" options={{ presentation: "modal", title: "The email" }} />
           <Stack.Screen name="saved-item" options={{ presentation: "formSheet", title: "Lists", sheetAllowedDetents: [0.6, 1], sheetGrabberVisible: true }} />
           <Stack.Screen name="place-items" options={{ presentation: "modal", title: "Add to list" }} />
+          <Stack.Screen name="inspiration" options={{ presentation: "modal", title: "Inspiration" }} />
           <Stack.Screen name="share" options={{ presentation: "modal", title: "Add to Regibee", gestureEnabled: false }} />
           {/* Home opens it once when there are updates the account hasn't seen. */}
           <Stack.Screen name="whats-new" options={{ presentation: "modal", title: "What's new" }} />

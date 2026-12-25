@@ -20,8 +20,8 @@ function first(value: string | string[] | undefined): string | undefined {
 // Regibee (the manifest's share_target, src/app/manifest.ts). It finds the
 // product link in what was shared and asks where it goes: on one of their
 // registries, which opens that registry's add item dialog, or a gift idea for
-// someone else, which opens the Saved tab's Gift ideas view. Either way the
-// link is filled in.
+// someone else, which opens the Saved tab's Gift ideas view, or Inspiration, to
+// come back to. The link is filled in each time.
 export default async function SharePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
   const sharedFields = { title: first(params.title), text: first(params.text), url: first(params.url) };

@@ -60,6 +60,8 @@ export type AnalyticsEvents = {
   gift_thanked: { with_words: boolean };
   /** Never add a property: a gift idea and what's in it must stay secret. */
   gift_idea_saved: NoProperties;
+  /** Never add a property: what someone saves to Inspiration is private to them. */
+  inspiration_saved: NoProperties;
   /** A gift from outside Regibee went into someone's gift history. Never add a property: it's private to them. */
   gift_written_down: NoProperties;
   follow_requested: NoProperties;

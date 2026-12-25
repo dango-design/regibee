@@ -111,6 +111,7 @@ on:
       - src/lib/in-app.ts
       - src/lib/initials.ts
       - src/lib/invitation-page-types.ts
+      - src/lib/inspiration.ts
       - src/lib/item-categories.ts
       - src/lib/item-match.ts
       - src/lib/item-details.ts
