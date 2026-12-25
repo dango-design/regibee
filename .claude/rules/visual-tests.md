@@ -69,7 +69,7 @@ From Chromatic's billing docs (checked 2026-12-06):
 
 ### Reviewing and accepting
 
-- Accept a PR's changes on its branch build before merging. Accepting records that someone reviewed them, and turns the PR's "UI Tests" check green. The Accept and merge button that follows the review page does both steps.
+- Accept a PR's changes on its branch build before merging. Accepting records that someone reviewed them, and turns the PR's "UI Tests" check green. The Accept and merge button that follows the review page does both steps. A pull request merged without asking (see "Merging without asking" in CLAUDE.md) skips this: `main`'s daily build accepts its changes.
 - On a branch build, accept only the changes that branch made. The Story screenshots check lists exactly what the branch changed; a Chromatic change it doesn't list was already waiting on `main`.
 - Merging before the branch's build finishes is fine. Development speed matters more.
 - The free plan includes 5,000 snapshots a month. When they run out, Chromatic pauses testing and review until the billing month resets. The Billing page in Chromatic shows the date.

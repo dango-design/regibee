@@ -184,4 +184,28 @@ Keep text on screens short. People learn the app by using it, not by reading it.
 - A workflow with a required check must start on every pull request, so give it no `paths` under `pull_request`. Otherwise a pull request it skips can never merge. Chromatic's checks can't be required, since they don't run on every commit. Don't require `Vercel` either: pull requests don't deploy, so it never reports on them (see "Previews").
 - Merge pull requests with squash (`gh pr merge <n> --squash`), so each one lands on `main` as a single commit named after it. Branches here are small, and most of their extra commits are accepted screenshots and merges of `main`. PRs merged before 2026-12-11 used merge commits. When a branch does need updating, merge `main` into it, never rebase: that needs a force-push.
 - Turn on GitHub's auto-merge (`gh pr merge <n> --squash --auto`) only when the user asked to merge that pull request, and never on one that adds a migration: it could go live before anyone runs the migration. Auto-merge waits only for the required checks, so make sure the others, such as `Website build` and `Unit tests`, have passed before you turn it on. It works only while **Allow auto-merge** is on in the repository's settings.
-- When the PR's `chromatic`, `Website build`, `Story screenshots` and `End-to-end tests` checks finish (the last three report on every pull request, and pass in seconds when it changes nothing they test), publish a review page. There's no `Vercel` check to wait for, since pull requests don't deploy (see "Previews"). While Chromatic is paused, don't wait for `chromatic`; the page uses the Story screenshots pictures instead. Publish it with the `pr-review-page` skill (`.claude/skills/pr-review-page`) and give the user the link. End that turn with an Accept and merge button. The skill says how to set it up and what to do when the user clicks it.
+- When the PR's `chromatic`, `Website build`, `Story screenshots` and `End-to-end tests` checks finish (the last three report on every pull request, and pass in seconds when it changes nothing they test), merge it yourself if "Merging without asking" below allows it. Otherwise publish a review page. There's no `Vercel` check to wait for, since pull requests don't deploy (see "Previews"). While Chromatic is paused, don't wait for `chromatic`; the page uses the Story screenshots pictures instead. Publish it with the `pr-review-page` skill (`.claude/skills/pr-review-page`) and give the user the link. End that turn with an Accept and merge button. The skill says how to set it up and what to do when the user clicks it.
+
+### Merging without asking
+
+Merge a pull request without asking, and skip its review page, when all of these are true:
+
+- Your session opened it, for work the user asked for, and they haven't asked to see it before it merges.
+- Every check on its latest commit passed, not only the required ones. Ignore `UI Tests` and `UI Review`, which wait for a person. The one exception is **Story screenshots**, which fails until its new pictures are accepted.
+- If **Story screenshots** found changes, you looked at every changed picture, and each one shows only what the work was meant to change. Then accept them with `npm run screenshots:accept` and wait for the check to pass. Leave Chromatic alone: `main`'s daily build accepts its own changes.
+- Every review comment on it, including Copilot's, is fixed or answered.
+- It changes nothing in the list below.
+
+Ask first, with the review page, when it changes any of these:
+
+- `supabase/`, or anything else about the database
+- signing in, or who can see or do something, including gifts hidden from a list's owner
+- what gets sent to people, to whom or when: emails, pushes and texts
+- the privacy policy, the terms or analytics
+- payments, or what a delete removes
+- `extension/`, or native code in the phone app, since a merge sends those to Google or to testers
+- how the repo runs: `.github/`, `vercel.json`, packages, `CLAUDE.md`, `AGENTS.md`, or a skill
+
+If you aren't sure, ask. A merge goes live on regibee.com within minutes, and there's no staging site.
+
+Merge with `gh pr merge <n> --squash --match-head-commit <full sha>`, so it stops if someone pushed since you checked. Once it's live, open the page you changed if it's public. Then tell the user in two or three lines what merged and anything they should look at. If the page is broken, say so right away and offer to revert the pull request.
