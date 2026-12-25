@@ -602,7 +602,7 @@ function InspirationCard({ save }: { save: Inspiration }) {
           title="Add to a wishlist"
           size="small"
           variant="secondary"
-          accessibilityLabel={`Add to a wishlist: a product from ${name}`}
+          accessibilityLabel={`Add to a wishlist from ${name}`}
           onPress={() => {
             setSavedNotice("inspiration", "");
             router.push({ pathname: "/add", params: { from: "inspiration" } });

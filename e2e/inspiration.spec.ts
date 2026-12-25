@@ -56,7 +56,7 @@ test("an owner saves inspiration, and nobody else can see it", async ({ page }) 
   await expect(page.getByText("The lamp at the end")).toBeVisible();
 
   // ── Add a product from it: the form is empty, and only the product is saved ──
-  await page.getByRole("button", { name: /Add to a wishlist: a product from Reading corner/ }).click();
+  await page.getByRole("button", { name: "Add to a wishlist from Reading corner" }).click();
   const add = page.getByRole("dialog");
   await expect(add).toBeVisible();
   for (const field of await add.getByRole("textbox").all()) {

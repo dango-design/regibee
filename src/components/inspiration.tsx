@@ -98,7 +98,7 @@ export function InspirationView({ saves, lists, openWithLink, saveAction, update
   const addButton = (save: Inspiration) => {
     const label = (
       <>
-        Add to a wishlist<span className="sr-only">: a product from {inspirationName(save)}</span>
+        Add to a wishlist<span className="sr-only"> from {inspirationName(save)}</span>
       </>
     );
     const first = lists[0];

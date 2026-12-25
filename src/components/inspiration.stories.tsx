@@ -28,7 +28,19 @@ const meta: Meta<typeof InspirationView> = {
   },
   args: {
     saves,
-    lists: [],
+    lists: [
+      {
+        id: "wishlist",
+        title: "Remi's wishlist",
+        registryType: "personal",
+        eventType: null,
+        kindLabel: "Wishlist",
+        forChild: null,
+        isOwnWishlist: true,
+        hidesReservations: false,
+        categories: [],
+      },
+    ],
     saveAction: async () => ({ success: true as const, save: saves[0], already: false }),
     updateAction: mockUpdate,
     deleteAction: mockUpdate,

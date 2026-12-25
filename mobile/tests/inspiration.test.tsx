@@ -153,6 +153,6 @@ test("Saved shows what was kept, with its note", async () => {
   await openApp("/saved?tab=inspiration");
   expect(await screen.findByText("Instagram post")).toBeOnTheScreen();
   expect(screen.getByText("Cozy corner")).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "Add to a wishlist: a product from Instagram post" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Add to a wishlist from Instagram post" })).toBeOnTheScreen();
   await act(async () => {});
 });
