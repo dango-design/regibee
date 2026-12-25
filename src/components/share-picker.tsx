@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { ChevronRight, Gift01, Lightbulb02, Link01 } from "@untitledui/icons";
+import { Bookmark, ChevronRight, Gift01, Lightbulb02, Link01 } from "@untitledui/icons";
 import { Button } from "@/components/ui/button";
 import { RegistryAvatar, monogramFor } from "@/components/registry-avatar";
+import { isSocialPost } from "@/lib/inspiration";
 import { listKindLabel } from "@/lib/occasions";
 import type { SharedLink } from "@/lib/shared-link";
 import type { PersonalEventType, RegistryType } from "@/lib/types";
@@ -32,6 +33,11 @@ export function saveGiftIdeaHref(shared: SharedLink): string {
   return `/dashboard/saved/ideas?${shareParams(shared)}`;
 }
 
+/** The Inspiration view with the save dialog open on the shared link. */
+export function saveInspirationHref(shared: SharedLink): string {
+  return `/dashboard/saved/inspiration?${shareParams(shared)}`;
+}
+
 const choiceClass =
   "flex min-h-16 items-center gap-3 rounded-2xl border border-secondary bg-primary p-3 transition hover:bg-primary_hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
@@ -47,8 +53,24 @@ function linkHost(url: string): string {
  * What /share shows: where a product shared from a phone goes. It goes on one
  * of the owner's registries, or it's a gift idea for someone else, which only
  * the owner can see. Someone with no registry can still save a gift idea.
+ *
+ * Anything can also go to Inspiration, to come back to. For a reel or a
+ * TikTok that's the likely choice, so it comes first.
  */
 export function SharePicker({ shared, registries }: { shared: SharedLink | null; registries: ShareRegistry[] }) {
+  const video = Boolean(shared && isSocialPost(shared.url));
+  const inspiration = shared && (
+    <Link href={saveInspirationHref(shared)} className={`mt-2 ${choiceClass}`}>
+      <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-brand-primary">
+        <Bookmark aria-hidden="true" className="size-5 text-brand-secondary" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold text-primary">Save to Inspiration</span>
+        <span className="block text-sm text-tertiary">Only you can see it.</span>
+      </span>
+      <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-fg-quaternary" />
+    </Link>
+  );
   return (
     <div className="container mx-auto max-w-lg px-4 pt-6 pb-10">
       {!shared ? (
@@ -72,6 +94,13 @@ export function SharePicker({ shared, registries }: { shared: SharedLink | null;
               <p className="truncate text-sm text-tertiary">{linkHost(shared.url)}</p>
             </div>
           </div>
+
+          {video && (
+            <>
+              <h2 className="mt-6 text-sm font-semibold text-secondary">To come back to</h2>
+              {inspiration}
+            </>
+          )}
 
           <h2 className="mt-6 text-sm font-semibold text-secondary">For you</h2>
           {registries.length === 0 ? (
@@ -124,6 +153,13 @@ export function SharePicker({ shared, registries }: { shared: SharedLink | null;
             </span>
             <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-fg-quaternary" />
           </Link>
+
+          {!video && (
+            <>
+              <h2 className="mt-6 text-sm font-semibold text-secondary">To come back to</h2>
+              {inspiration}
+            </>
+          )}
         </>
       )}
     </div>

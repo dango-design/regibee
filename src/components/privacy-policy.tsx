@@ -18,7 +18,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 24, 2026",
+  effectiveDate: "December 25, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -93,9 +93,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           </li>
           <li>
             There are no ads and no tracking cookies. With PostHog, we count things like how many lists are made
-            and which pages are opened, without your name, your email or anything about your gift ideas. We also
+            and which pages are opened, without your name, your email or anything about your gift ideas or your inspiration. We also
             record some visits to the website to see how people use its pages. A recording shows what was on the
-            page and where you clicked, but never what you type into a field, your gift ideas, your gift history or
+            page and where you clicked, but never what you type into a field, your gift ideas, your inspiration, your gift history or
             the private part of a link. Our emails record whether they&apos;re opened and clicked. We don&apos;t sell your information or
             share it for advertising.
           </li>
@@ -370,6 +370,14 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           out from Regibee.
         </P>
 
+        <H3>Your inspiration</H3>
+        <P>
+          When you save something to Inspiration, such as a reel or a TikTok, we keep its link, the name and note
+          you give it, and when you saved it. We don&apos;t open the link or copy the video, its pictures or who
+          posted it. No one else using Regibee can see what you save there. When you add a product to a wishlist
+          from it, only the product goes on the list, not the link or your note.
+        </P>
+
         <H3>Your gift history</H3>
         <P>
           You can write down gifts you got and gave, in Gifts under Friends. We keep what you write: each gift and
@@ -516,7 +524,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
       <Section id="app">
         <P>
           The app signs in to the same account and does what your account can do on the website, under the
-          same rules: your registries, saved items and gift ideas, events, following and settings. For most
+          same rules: your registries, saved items, gift ideas and inspiration, events, following and settings. For most
           screens it asks regibee.com for what to show, and sends your changes there, with your sign-in.
         </P>
         <List>
@@ -597,7 +605,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             language and the app&apos;s version, whether you saw, tapped or closed the offer of an account while signed out,
             which kind of page led you to sign up,
             and, once you sign in, your account&apos;s ID. Screen names
-            never say which registry, item or event, and the gift idea and gift history screens aren&apos;t counted. The app keeps a
+            never say which registry, item or event, and the gift idea, inspiration and gift history screens aren&apos;t counted. The app keeps a
             random ID for your phone and any counts it hasn&apos;t sent yet. Signing out starts a new ID.
           </li>
           <li>The app doesn&apos;t ask for your location or microphone.</li>
@@ -872,14 +880,14 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             gets what kind of page or email led you to sign up, such as an invitation or a registry, but not which one.
             Apart from the checklist entry, these counts never include your name, your email, messages, what a registry
             holds, the words of a comment, the private part of a registry&apos;s or invitation&apos;s link, or anything
-            about your gift ideas. For a gift you write down, they never say what it was, who it was from or for, or
+            about your gift ideas. For something you save to Inspiration, they say only that you saved something. For a gift you write down, they never say what it was, who it was from or for, or
             when. Guests&apos; gifts and RSVPs are counted
             without any ID that ties them to each other or to a person. On the website, PostHog also gets where
             people click and scroll on each page and whether the offer of an account was seen, tapped or closed, and
             records some visits: the page as it looked, how it changed,
             and where the mouse moved and clicked. A recording shows the words and pictures on the page, so it
             can show the names of registries, items and people, and messages and comments that were on the
-            screen. It never shows what you type into a field, your gift ideas, your gift history or the support team&apos;s pages,
+            screen. It never shows what you type into a field, your gift ideas, your inspiration, your gift history or the support team&apos;s pages,
             and the private part of every registry&apos;s and invitation&apos;s link is hidden. Recordings
             aren&apos;t tied to your account. The app isn&apos;t recorded. PostHog works out the rough location
             from your IP address when an event arrives, then throws the address away without keeping it.
@@ -912,7 +920,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
         <List>
           <li>
             <strong className="font-semibold text-primary">See and change.</strong> Edit your registries, items,
-            funds, events, gift ideas and gift history wherever you see them on your dashboard. Change your name and how people can find
+            funds, events, gift ideas, inspiration and gift history wherever you see them on your dashboard. Change your name and how people can find
             you on your{" "}
             <Link href="/dashboard/account" className={linkClass}>
               Account page
@@ -921,12 +929,12 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           </li>
           <li>
             <strong className="font-semibold text-primary">Delete.</strong> Delete items, registries, events,
-            gift ideas and gifts you wrote down whenever you like. Delete your whole account on your{" "}
+            gift ideas, inspiration and gifts you wrote down whenever you like. Delete your whole account on your{" "}
             <Link href="/dashboard/account" className={linkClass}>
               Account page
             </Link>
             , or on the Account tab in the app. That deletes your sign-in and profile, your follows, follow
-            requests and blocks, your groups, your gift ideas, your gift history, your phones&apos; notification tokens and the records of notifications sent to them, the events you made with their guest lists and RSVPs, and what PostHog counted under your account&apos;s ID. It signs you out of
+            requests and blocks, your groups, your gift ideas, your inspiration, your gift history, your phones&apos; notification tokens and the records of notifications sent to them, the events you made with their guest lists and RSVPs, and what PostHog counted under your account&apos;s ID. It signs you out of
             the website, the app and the extension.
           </li>
           <li>
@@ -978,7 +986,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           Every connection to Regibee is encrypted. Access rules in the database let each person reach only what
           they&apos;re allowed to. Guest lists, gift exchanges, groups, group gifts, gift histories, follows, blocks, the
           notes of birthday emails sent, the records of notifications and reply emails sent, reports and suspensions can be read only by our server. Our support team can access the
-          information in your account, including private registries and gift ideas, when they need to help with
+          information in your account, including private registries, gift ideas and inspiration, when they need to help with
           a problem. No system
           is perfectly secure, so if you find a problem, please email us at <ContactEmail />.
         </P>

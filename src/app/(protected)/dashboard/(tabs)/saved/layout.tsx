@@ -1,7 +1,7 @@
 import { SavedViews } from "@/components/saved-views";
 
-// The Saved tab has two views, For me and Gift ideas. The switch between them
-// stays on screen while either one loads.
+// The switch between the Saved tab's views (SavedViews) stays on screen while
+// one of them loads.
 export default function SavedLayout({ children }: { children: React.ReactNode }) {
   return (
     <>

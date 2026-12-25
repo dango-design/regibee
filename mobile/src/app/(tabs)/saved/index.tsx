@@ -1,18 +1,20 @@
-// The Saved tab, in the website's three views (src/components/saved-views.tsx):
+// The Saved tab, in the website's four views (src/components/saved-views.tsx):
 // "For me", every item on every list you own, once each, with the lists it's
-// on (src/components/saved-items.tsx); "Gift ideas", gifts you might give
-// other people, which only you can see (src/components/gift-ideas.tsx); and
+// on (src/components/saved-items.tsx); "Inspiration", things to come
+// back to, such as a reel (src/components/inspiration.tsx), and "Gift ideas",
+// gifts you might give other people, which only you can see (src/components/gift-ideas.tsx); and
 // "Given", the gifts you've given on other people's lists
 // (src/components/gifts-given.tsx).
 
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useMemo, useState } from "react";
-import { FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { FlatList, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 
 import { groupByRecipient, groupHeading, groupName, ideaCount, type GiftIdea } from "@shared/gift-ideas";
 import { formatReservedUntil } from "@shared/gifts";
 import { GIFTS_GIVEN_INTRO, givenEmptyMessage, givenGiftLine, type GivenGift, type GivenList } from "@shared/gifts-given";
+import { INSPIRATION_INTRO, inspirationName, inspirationSite, isSocialPost, type Inspiration } from "@shared/inspiration";
 import type { SavedItem, SavedList } from "@shared/saved-items-types";
 
 import { ChoiceSheet } from "@/components/choice-sheet";
@@ -32,6 +34,7 @@ import {
   useGiftIdeas,
   useGiftsGiven,
   useIdeaPeople,
+  useInspirations,
   useLinkIdeaPerson,
   useSavedItems,
   useSavedNotice,
@@ -42,16 +45,16 @@ import { radius, spacing, useTheme } from "@/lib/theme";
 import { pageContent } from "@/lib/layout";
 import { openSite } from "@/lib/web";
 
-type View_ = "items" | "ideas" | "given";
+type View_ = "items" | "inspiration" | "ideas" | "given";
 
-const VIEW_LABELS: Record<View_, string> = { items: "For me", ideas: "Gift ideas", given: "Given" };
+const VIEW_LABELS: Record<View_, string> = { items: "For me", inspiration: "Inspiration", ideas: "Gift ideas", given: "Given" };
 
 export default function SavedScreen() {
   // A tapped notification about a thank-you opens Given ("/saved?tab=given"),
   // and a gift idea reminder opens Gift ideas, with the time of the tap in
   // `at` (src/components/saved-ideas-link.tsx).
   const { tab, at } = useLocalSearchParams<{ tab?: string; at?: string }>();
-  const asked = tab === "given" || tab === "ideas" ? tab : null;
+  const asked = tab === "given" || tab === "ideas" || tab === "inspiration" ? tab : null;
   const [view, setView] = useState<View_>(asked ?? "items");
   const visit = `${tab ?? ""}:${at ?? ""}`;
   const [openedVisit, setOpenedVisit] = useState(visit);
@@ -73,10 +76,12 @@ export default function SavedScreen() {
           headerRight: view === "given" ? () => null : () => (
             <IconButton
               icon="add"
-              accessibilityLabel={view === "items" ? "Save an item" : "Save a gift idea"}
+              accessibilityLabel={view === "items" ? "Save an item" : view === "inspiration" ? "Save inspiration" : "Save a gift idea"}
               onPress={() =>
                 view === "items"
                   ? router.push("/add")
+                  : view === "inspiration"
+                  ? openInspiration()
                   : router.push(personName ? { pathname: "/idea", params: { recipient: personName } } : "/idea")
               }
             />
@@ -85,6 +90,8 @@ export default function SavedScreen() {
       />
       {view === "items" ? (
         <SavedItems view={view} onView={setView} />
+      ) : view === "inspiration" ? (
+        <InspirationSaves view={view} onView={setView} />
       ) : view === "given" ? (
         <GiftsGiven view={view} onView={setView} />
       ) : (
@@ -106,7 +113,7 @@ function ViewSwitch({ view, onView }: { view: View_; onView: (view: View_) => vo
   const theme = useTheme();
   return (
     <View style={[styles.segments, { backgroundColor: theme.surfaceAlt }]}>
-      {(["items", "ideas", "given"] as const).map((v) => {
+      {(["items", "inspiration", "ideas", "given"] as const).map((v) => {
         const selected = view === v;
         return (
           <Pressable
@@ -119,7 +126,13 @@ function ViewSwitch({ view, onView }: { view: View_; onView: (view: View_) => vo
             }}
             style={[styles.segment, selected && { backgroundColor: theme.surface }]}
           >
-            <Text variant="subhead" style={{ fontWeight: selected ? "600" : "500", color: selected ? theme.text : theme.textSecondary }}>
+            <Text
+              variant="subhead"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
+              style={{ fontWeight: selected ? "600" : "500", color: selected ? theme.text : theme.textSecondary }}
+            >
               {VIEW_LABELS[v]}
             </Text>
           </Pressable>
@@ -490,6 +503,118 @@ function SavedItemRow({
 }
 
 // ---------------------------------------------------------------------------
+// Inspiration
+// ---------------------------------------------------------------------------
+
+/** The form for a new save, or for changing the one with this id. */
+function openInspiration(id?: string) {
+  setSavedNotice("inspiration", "");
+  router.push(id ? { pathname: "/inspiration", params: { id } } : "/inspiration");
+}
+
+function InspirationSaves({ view, onView }: { view: View_; onView: (view: View_) => void }) {
+  const theme = useTheme();
+  const saves = useInspirations();
+  const pull = usePullToRefresh(saves.refetch);
+  const update = useUpdateStatus(saves, pull.refreshing);
+  const notice = useSavedNotice("inspiration");
+
+  return (
+    <FlatList
+      data={saves.data ?? []}
+      keyExtractor={(save) => save.id}
+      contentInsetAdjustmentBehavior="automatic"
+      style={{ backgroundColor: theme.background }}
+      contentContainerStyle={pageContent({ padding: spacing.lg, gap: spacing.sm, paddingBottom: 120, flexGrow: 1 })}
+      refreshControl={<RefreshControl {...pull} tintColor={theme.tint} />}
+      ListHeaderComponent={
+        <View style={{ gap: spacing.md, marginBottom: spacing.sm }}>
+          <Stack.Screen options={updatingHeader(update, theme.textSecondary, { largeTitle: true })} />
+          <ViewSwitch view={view} onView={onView} />
+          {update === "failed" ? <UpdateFailedNotice onRetry={() => saves.refetch()} /> : null}
+          <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
+            <Icon name="lock" size={15} color={theme.textSecondary} />
+            <Text variant="subhead" tone="secondary" style={{ flex: 1 }}>
+              {INSPIRATION_INTRO}
+            </Text>
+          </View>
+          <NoticeLine text={notice} />
+        </View>
+      }
+      renderItem={({ item }) => <InspirationCard save={item} />}
+      ListEmptyComponent={
+        saves.isPending ? (
+          <LoadingState />
+        ) : saves.isError ? (
+          <ErrorState message={errorMessage(saves.error)} onRetry={() => saves.refetch()} />
+        ) : (
+          <EmptyState
+            icon="bookmark"
+            title="Nothing saved yet"
+            message="In Instagram or TikTok, tap Share and pick Regibee."
+            action={<Button title="Save inspiration" icon="add" onPress={() => openInspiration()} />}
+          />
+        )
+      }
+    />
+  );
+}
+
+/** A tap opens the video or page, in its own app when the phone has it. A save with no link opens to edit. */
+function InspirationCard({ save }: { save: Inspiration }) {
+  const theme = useTheme();
+  const name = inspirationName(save);
+  const site = inspirationSite(save.url);
+  return (
+    <View style={[styles.saveCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+      <Pressable
+        accessibilityRole={save.url ? "link" : "button"}
+        accessibilityHint={save.url ? `Opens it on ${site}` : "Opens it to edit"}
+        onPress={() => {
+          haptic();
+          if (!save.url) return openInspiration(save.id);
+          Linking.openURL(save.url).catch(() => setSavedNotice("inspiration", "That link didn't open."));
+        }}
+        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: spacing.md, opacity: pressed ? 0.6 : 1 })}
+      >
+        <View style={[styles.fundTile, { backgroundColor: theme.tintSoft }]}>
+          <Icon name={isSocialPost(save.url) ? "video" : save.url ? "link" : "document"} size={24} color={theme.tint} />
+        </View>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text variant="subhead" numberOfLines={2} style={{ fontWeight: "500" }}>
+            {name}
+          </Text>
+          {site && site !== name ? (
+            <Text variant="footnote" tone="tertiary" numberOfLines={1}>
+              {site}
+            </Text>
+          ) : null}
+          {save.note ? (
+            <Text variant="footnote" tone="secondary" numberOfLines={4}>
+              {save.note}
+            </Text>
+          ) : null}
+        </View>
+      </Pressable>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", gap: spacing.sm }}>
+        {/* Only the product goes on the list, so the form opens empty. */}
+        <Button
+          title="Add to a wishlist"
+          size="small"
+          variant="secondary"
+          accessibilityLabel={`Add to a wishlist: a product from ${name}`}
+          onPress={() => {
+            setSavedNotice("inspiration", "");
+            router.push({ pathname: "/add", params: { from: "inspiration" } });
+          }}
+        />
+        <Button title="Edit" size="small" variant="ghost" accessibilityLabel={`Edit ${name}`} onPress={() => openInspiration(save.id)} />
+      </View>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Gift ideas
 // ---------------------------------------------------------------------------
 
@@ -850,7 +975,7 @@ function GivenGiftRow({ gift }: { gift: GivenGift }) {
 
 const styles = StyleSheet.create({
   segments: { flexDirection: "row", borderRadius: radius.md, padding: 3 },
-  segment: { flex: 1, height: 36, borderRadius: radius.sm + 1, alignItems: "center", justifyContent: "center" },
+  segment: { flex: 1, height: 36, paddingHorizontal: 4, borderRadius: radius.sm + 1, alignItems: "center", justifyContent: "center" },
   callout: { borderRadius: radius.lg, padding: spacing.lg, gap: spacing.sm },
   row: {
     flexDirection: "row",
@@ -860,6 +985,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
   },
+  saveCard: { gap: spacing.md, padding: spacing.md, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
   fundTile: { width: 56, height: 56, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   listChip: { maxWidth: 160, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
   toolbar: {

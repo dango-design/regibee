@@ -24,7 +24,7 @@ export function ViewSwitch({ label, views }: { label: string; views: { href: str
                   href={view.href}
                   aria-current={current ? "page" : undefined}
                   className={cx(
-                    "flex min-h-9 items-center justify-center rounded-md px-3 text-sm font-semibold whitespace-nowrap outline-focus-ring transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2",
+                    "flex min-h-9 items-center justify-center rounded-md px-3 max-sm:px-1.5 text-sm font-semibold whitespace-nowrap outline-focus-ring transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2",
                     current
                       ? "bg-primary_alt text-secondary shadow-xs ring-1 ring-primary ring-inset"
                       : "text-tertiary hover:text-secondary",

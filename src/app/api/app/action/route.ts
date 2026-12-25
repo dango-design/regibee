@@ -20,6 +20,7 @@ import * as giftProfile from "@/lib/actions/gift-profile";
 import * as groupGifts from "@/lib/actions/group-gifts";
 import * as groups from "@/lib/actions/groups";
 import * as guestTags from "@/lib/actions/guest-tags";
+import * as inspirations from "@/lib/actions/inspirations";
 import * as itemDetails from "@/lib/actions/item-details";
 import * as itemOrder from "@/lib/actions/item-order";
 import * as listOrder from "@/lib/actions/list-order";
@@ -75,6 +76,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   groupGifts,
   groups,
   guestTags,
+  inspirations,
   itemDetails,
   itemOrder,
   listOrder,
