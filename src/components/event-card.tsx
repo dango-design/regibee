@@ -49,6 +49,8 @@ export interface InvitedEventCardProps extends EventCardBase {
   rsvp: RsvpStatus;
   /** The invitation, on the viewer's own guest link so it opens with their RSVP. */
   href: string;
+  /** It's under "Past events", which an event joins as soon as it ends. */
+  past?: boolean;
 }
 
 /** The card's picture, edge to edge, with the days left (or the date, once it's past). */
@@ -165,11 +167,11 @@ const REPLY_COLORS: Record<RsvpStatus, string> = {
  * on the card opens the invitation on the viewer's guest link, where they can
  * RSVP or change their reply.
  */
-export function InvitedEventCard({ hostedBy, rsvp, href, ...base }: InvitedEventCardProps) {
+export function InvitedEventCard({ hostedBy, rsvp, href, past = false, ...base }: InvitedEventCardProps) {
   const ReplyIcon = REPLY_ICONS[rsvp];
   // Asking for a reply makes sense only before the event.
   const needsReply =
-    rsvp === "pending" && !base.cancelled && (base.eventDate === null || base.eventDate >= base.today);
+    rsvp === "pending" && !past && !base.cancelled && (base.eventDate === null || base.eventDate >= base.today);
 
   return (
     <Card className="group/card clickable-card gap-0 overflow-hidden py-0">

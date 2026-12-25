@@ -57,6 +57,6 @@ export interface ProfilePageData {
     /** This person follows the viewer, with the viewer's approval. */
     followsYou: boolean;
   };
-  /** Today, YYYY-MM-DD, for the countdowns. */
+  /** Today where the viewer is (src/lib/viewer-today.ts), YYYY-MM-DD, for the countdowns. */
   today: string;
 }

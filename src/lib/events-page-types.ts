@@ -69,11 +69,11 @@ export interface EventsTabHostInvite {
 }
 
 export interface EventsTabData {
-  /** Events the viewer hosts or co-hosts, today and later. Soonest first, with no-date events last. */
+  /** Events the viewer hosts or co-hosts, that aren't over. Soonest first, with no-date events last. */
   upcoming: EventsTabCard[];
   /** Events the viewer hosted or co-hosted. Most recent first. */
   past: EventsTabCard[];
-  /** Other people's events the viewer is a guest at, today and later. Soonest first, with no-date events last. */
+  /** Other people's events the viewer is a guest at, that aren't over. Soonest first, with no-date events last. */
   invited: EventsTabInvite[];
   /** Other people's past events the viewer was a guest at. Most recent first. */
   invitedPast: EventsTabInvite[];
@@ -82,7 +82,7 @@ export interface EventsTabData {
   /** Co-host invitations waiting for the viewer's answer. Missing from older servers. */
   hostInvites?: EventsTabHostInvite[];
   groups: GroupSummary[];
-  /** YYYY-MM-DD in UTC. */
+  /** YYYY-MM-DD where the viewer is (src/lib/viewer-today.ts). */
   today: string;
 }
 

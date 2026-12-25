@@ -125,7 +125,7 @@ export function FeaturedEvent({
   className,
 }: {
   event: DashboardEvent;
-  when: "Today" | "Tomorrow";
+  when: "Now" | "Today" | "Tomorrow";
   basePath?: string;
   /** The support team's copy of Home: opens the event's support page. */
   support?: boolean;

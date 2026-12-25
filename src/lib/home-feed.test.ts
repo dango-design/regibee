@@ -115,6 +115,17 @@ test("featuredEvent picks an event today or tomorrow the user hosts or is going 
   assert.equal(featuredEvent([event({ role: "celebrating", summary: null })], TODAY), null);
 });
 
+test("featuredEvent puts an event that's on now first, even one from yesterday", () => {
+  const later = event({ id: "later", eventDate: TODAY });
+  const on = event({ id: "on", eventDate: TODAY, onNow: true });
+  assert.deepEqual(featuredEvent([later, on], TODAY), { event: on, when: "Now" });
+  // Past midnight.
+  const late = event({ id: "late", eventDate: "2026-11-19", onNow: true });
+  assert.deepEqual(featuredEvent([late, later], TODAY), { event: late, when: "Now" });
+  // On now, but the user only said maybe.
+  assert.equal(featuredEvent([{ ...on, role: "guest", summary: null, rsvp: "maybe" }, later], TODAY)?.event.id, "later");
+});
+
 test("birthdays within two weeks", () => {
   assert.equal(birthdayIsSoon("2026-11-20", TODAY), true);
   assert.equal(birthdayIsSoon("2026-12-04", TODAY), true);

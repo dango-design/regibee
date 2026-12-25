@@ -71,8 +71,10 @@ export interface DashboardEvent extends EventCardLook {
   slug: string;
   title: string;
   eventType: EventType;
-  /** YYYY-MM-DD, today or later. */
+  /** YYYY-MM-DD, today or later, or yesterday for one that runs past midnight and is still on. */
   eventDate: string;
+  /** It has started and hasn't ended (eventProgress in src/lib/event-times.ts). Missing from older servers. */
+  onNow?: boolean;
   /** "2 – 5 PM PDT", or null without a time. */
   time: string | null;
   /** The invitation's uploaded picture. */
@@ -105,6 +107,8 @@ export interface DashboardRsvpRequest extends EventCardLook {
   eventType: EventType;
   /** YYYY-MM-DD, today or later, or null when the event has no date yet. */
   eventDate: string | null;
+  /** As on DashboardEvent. */
+  onNow?: boolean;
   /** "2 – 5 PM PDT", or null without a time. */
   time: string | null;
   imageUrl: string | null;
@@ -258,7 +262,7 @@ export interface DashboardData {
    * the rest with comingUpEvents (src/lib/home-feed.ts).
    */
   upcomingEvents: DashboardEvent[];
-  /** YYYY-MM-DD in UTC, for the cards' countdowns. */
+  /** YYYY-MM-DD where the user is (src/lib/viewer-today.ts), for the cards' countdowns. */
   today: string;
 
   // Home's sections. Each is missing from older servers' answers, and empty

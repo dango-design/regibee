@@ -51,7 +51,9 @@ export function RsvpRequests({
             </div>
             <div className="min-w-0 flex-1 sm:py-4">
               {request.eventDate && (
-                <p className="text-xs font-semibold text-brand-tertiary">{countdownLabel(request.eventDate, today, "personal")}</p>
+                <p className="text-xs font-semibold text-brand-tertiary">
+                  {request.onNow ? "Now" : countdownLabel(request.eventDate, today, "personal")}
+                </p>
               )}
               <h3 className="mt-0.5 line-clamp-2 text-lg leading-snug font-semibold break-words text-primary">
                 <Link href={href} className="card-link">
