@@ -480,9 +480,9 @@ export function storesWithRegistryLinks(urls: (string | null | undefined)[]): St
 }
 
 /**
- * Items with a plain product link at a store where the owner has a registry,
- * by store. Gifts bought through those links won't count toward the store
- * registry. The owner "has a registry" at a store when they linked it in
+ * Items with a plain product link, or a short link such as a.co, at a store
+ * where the owner has a registry, by store. Gifts bought through those links
+ * won't count toward the store registry (see registryStoreFor). The owner "has a registry" at a store when they linked it in
  * settings, or when another item already has a registry link from it.
  * In the same order as STORES.
  */
@@ -497,7 +497,8 @@ export function plainLinksByStore<T extends { external_url: string | null }>(
   const byStore = new Map<StoreId, T[]>();
   for (const item of items) {
     const result = classifyStoreLink(item.external_url);
-    if (result?.kind !== "plain" || !known.has(result.store.id)) continue;
+    if (!result || !known.has(result.store.id)) continue;
+    if (result.kind !== "plain" && !isShortStoreLink(item.external_url)) continue;
     byStore.set(result.store.id, [...(byStore.get(result.store.id) ?? []), item]);
   }
   return new Map(STORES.filter((s) => byStore.has(s.id)).map((s) => [s.id, byStore.get(s.id)!]));

@@ -192,6 +192,16 @@ test("a read of the item's old link doesn't count as a check", () => {
   assert.equal(priceCheckDue({ ...complete, created_at: daysAgo(1) }, oldLink, now), false);
 });
 
+test("a short link's first read doesn't wait a week", () => {
+  const short = { ...complete, external_url: "https://a.co/d/EXAMPLE", created_at: daysAgo(1) };
+  assert.equal(priceCheckDue(short, undefined, now, { shortLink: true }), true);
+  assert.equal(priceCheckDue(short, undefined, now), false);
+  // A read that couldn't get the full link waits a week like any other.
+  const tried = readOf({ read_url: short.external_url, read_at: daysAgo(1) });
+  assert.equal(priceCheckDue(short, tried, now, { shortLink: true }), false);
+  assert.equal(priceCheckDue({ ...short, is_parent_purchased: true }, undefined, now, { shortLink: true }), false);
+});
+
 test("bought and fully given items aren't checked", () => {
   assert.equal(priceCheckDue({ ...complete, is_parent_purchased: true }, undefined, now), false);
   assert.equal(priceCheckDue({ ...complete, quantity_fulfilled: 1 }, undefined, now), false);

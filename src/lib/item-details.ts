@@ -157,8 +157,16 @@ export function lastPriceCheck(item: Pick<PriceCheckItem, "external_url" | "crea
  * Whether a list's page should check this item's price now. Call it only for
  * items the extension can read and that aren't missing details: the
  * MissingDetailsNotice handles those.
+ *
+ * `shortLink` is true for a link such as a.co, which hides the product. Its
+ * first read doesn't wait a week, since the read also saves the full link.
  */
-export function priceCheckDue(item: PriceCheckItem, read: LastRead | undefined, now: Date): boolean {
+export function priceCheckDue(
+  item: PriceCheckItem,
+  read: LastRead | undefined,
+  now: Date,
+  { shortLink = false }: { shortLink?: boolean } = {},
+): boolean {
   // Its price is what the owner paid.
   if (item.is_parent_purchased) return false;
   // Every one wanted has been given, so guests aren't looking at its price.
@@ -168,6 +176,7 @@ export function priceCheckDue(item: PriceCheckItem, read: LastRead | undefined, 
   if (read && read.read_url === item.external_url && !read.reviewed_at && parseDetailChanges(read.changes).length > 0) {
     return false;
   }
+  if (shortLink && read?.read_url !== item.external_url) return true;
   const checked = Date.parse(lastPriceCheck(item, read));
   if (Number.isNaN(checked)) return true;
   return now.getTime() - checked >= PRICE_CHECK_DAYS * DAY_MS;

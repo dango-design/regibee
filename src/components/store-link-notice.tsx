@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import {
   classifyStoreLink,
   copyLinkSteps,
+  isShortStoreLink,
   storeListPageFor,
   type RetailerRegistry,
   type StoreId,
@@ -130,7 +131,8 @@ export function StoreLinkNotice({
     );
   }
 
-  if (kind === "plain") {
+  // A short link, such as a.co, never counts toward a registry (registryStoreFor).
+  if (kind === "plain" || isShortStoreLink(url)) {
     return (
       <div className={cn("space-y-2.5 rounded-lg border border-warning-200 dark:border-warning-800 bg-warning-primary p-3", className)}>
         <div className="flex items-start gap-2.5">

@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { extensionCanReadLink } from "@/lib/extension";
+import { isShortStoreLink } from "@/lib/retailers";
 import {
   isMissingDetails,
   lastPriceCheck,
@@ -103,7 +104,7 @@ export async function loadItemDetailsState(
       }
     } else if (readable) {
       const checkItem = { ...item, external_url: readable };
-      if (priceCheckDue(checkItem, read, now)) {
+      if (priceCheckDue(checkItem, read, now, { shortLink: isShortStoreLink(readable) })) {
         dueChecks.push({
           item: { id: item.id, title: item.title, external_url: readable },
           checked: lastPriceCheck(checkItem, read),

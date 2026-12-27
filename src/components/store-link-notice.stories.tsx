@@ -68,7 +68,7 @@ export const AllStates: Story = {
         />
       </section>
       <section className="space-y-2">
-        <h3 className="text-xs font-semibold text-tertiary">Can&apos;t tell from the link (a short link)</h3>
+        <h3 className="text-xs font-semibold text-tertiary">Short link, which hides the product</h3>
         <StoreLinkNotice
           url="https://a.co/d/EXAMPLE"
           registryId="demo"
