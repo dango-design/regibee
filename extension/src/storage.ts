@@ -28,6 +28,11 @@ export interface Stored {
    * opened again and again doesn't open Elfster each time.
    */
   elfsterTries?: Record<string, number>;
+  /**
+   * When the extension may next read what's been bought from each Amazon
+   * registry, by "<list id>:<Amazon's registry id>".
+   */
+  storeReadAfter?: Record<string, number>;
 }
 
 const MAX_SEEN_PER_REGISTRY = 3000;
@@ -51,6 +56,7 @@ export async function clearAccount(): Promise<void> {
     "ideaRecipients",
     "seen",
     "elfsterTries",
+    "storeReadAfter",
   ]);
 }
 

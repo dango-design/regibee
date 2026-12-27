@@ -43,7 +43,9 @@ import {
   itemsHiddenOnCard,
   reservationsHiddenFrom,
   type CardReveals,
+  type StoreBought,
 } from "@/lib/gifts";
+import { loadStoreCounts } from "@/lib/store-purchases-server";
 import { itemsHiddenFromOwner, loadPlacements, type Placement } from "@/lib/list-items";
 import { orderLists } from "@/lib/list-order";
 import { revealedThroughForItem } from "@/lib/reveal";
@@ -75,6 +77,7 @@ type CardItem = {
   is_parent_purchased: boolean;
   guests_can_cover?: boolean;
   marked_gifted?: boolean;
+  store_bought?: StoreBought | null;
   price: number | null;
   purchases: CardPurchase[] | null;
 };
@@ -186,6 +189,13 @@ async function withPlacedItems(
     registry.registry_items = [...(registry.registry_items ?? []), item];
   }
   return { hiddenItems: { hidden, statusHidden: statusHidden ?? hidden }, placements };
+}
+
+/** Adds what the store says was bought to each list's items. */
+async function addStoreBought(registries: any[]): Promise<void> {
+  const items = registries.flatMap((registry) => (registry.registry_items as CardItem[] | null) ?? []);
+  const { bought } = await loadStoreCounts(items.map((item) => item.id));
+  for (const item of items) item.store_bought = bought.get(item.id) ?? null;
 }
 
 /**
@@ -585,6 +595,10 @@ async function buildDashboard(
       user.id,
     ),
   ]);
+
+  // What was bought from each owner's Amazon registry. cardGiftCounts leaves
+  // it out where the gifts are hidden.
+  await addStoreBought([...owned, ...sharedRegistries]);
 
   const hiddenItemIds = hiddenOnLists.hidden;
   const weekAgo = now.getTime() - 7 * 24 * 60 * 60 * 1000;

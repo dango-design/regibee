@@ -34,6 +34,15 @@ import {
   isElfsterUrl,
   MAX_SYNC_ITEMS,
 } from "@/lib/wishlist-import";
+import {
+  AMAZON_READ_PAGE,
+  isAmazonRegistryId,
+  MAX_STORE_PURCHASES,
+  STORE_PURCHASES_EVERY_MS,
+  type StorePurchase,
+  type StorePurchasesResponse,
+} from "@/lib/store-purchases";
+import { readAmazonPurchases } from "./amazon-purchases-reader";
 import { api, NotConnectedError } from "./api";
 import { REGIBEE_URL } from "./config";
 import { readElfsterWishlist, type WishlistPage } from "./elfster-reader";
@@ -515,6 +524,94 @@ async function syncElfsterInBackground(registryId: string, wishlistId: string, f
   }
 }
 
+// ── What's been bought from an Amazon registry ──────────────────────────
+// Someone who buys straight from the owner's Amazon registry doesn't tell
+// Regibee. Amazon shows guests how many of each item have been bought, so the
+// extension reads those counts and sends them to the server, which shows them
+// to the list's guests. It reads them when the owner opens the registry on
+// Amazon, and when they open the list on Regibee (src/components/store-purchase-sync.tsx),
+// at most once an hour. The answers here say only whether it worked, never
+// what was bought: the list may hide that from its owner.
+
+// After Amazon's page couldn't be read, such as a registry only its owner can see.
+const STORE_READ_RETRY_MS = 24 * 60 * 60 * 1000;
+
+function storeReadKey(registryId: string, storeRegistryId: string): string {
+  return `${registryId}:${storeRegistryId}`;
+}
+
+/** Whether to read the registry now. */
+async function storeReadReady(registryId: string, storeRegistryId: string): Promise<boolean> {
+  if (!isUuid(registryId) || !isAmazonRegistryId(storeRegistryId)) return false;
+  const { session, storeReadAfter = {} } = await load("session", "storeReadAfter");
+  return Boolean(session) && Date.now() >= (storeReadAfter[storeReadKey(registryId, storeRegistryId)] ?? 0);
+}
+
+async function waitToReadStore(registryId: string, storeRegistryId: string, ms: number): Promise<void> {
+  const { storeReadAfter = {} } = await load("storeReadAfter");
+  const now = Date.now();
+  const waiting = Object.fromEntries(Object.entries(storeReadAfter).filter(([, after]) => after > now));
+  await save({ storeReadAfter: { ...waiting, [storeReadKey(registryId, storeRegistryId)]: now + ms } });
+}
+
+/** Sends what was read to Regibee. True when it was saved. */
+async function saveStorePurchases(registryId: string, storeRegistryId: string, items: StorePurchase[] | null): Promise<boolean> {
+  if (!items || items.length === 0) {
+    await waitToReadStore(registryId, storeRegistryId, STORE_READ_RETRY_MS);
+    return false;
+  }
+  try {
+    await api<StorePurchasesResponse>("/api/extension/purchases", {
+      method: "POST",
+      body: { registryId, storeRegistryId, items: items.slice(0, MAX_STORE_PURCHASES) },
+    });
+    return true;
+  } catch (error) {
+    console.warn("Regibee: couldn't save what's been bought on Amazon.", error);
+    return false;
+  }
+}
+
+/** Opens a small page on Amazon in a background tab and reads the registry from there. */
+async function readAmazonTab(storeRegistryId: string, from: chrome.tabs.Tab | undefined): Promise<StorePurchase[] | null> {
+  let tabId: number | undefined;
+  try {
+    const tab = await chrome.tabs.create({
+      url: AMAZON_READ_PAGE,
+      active: false,
+      ...(from?.id !== undefined ? { windowId: from.windowId, index: from.index + 1 } : {}),
+    });
+    tabId = tab.id;
+    if (tabId === undefined) return null;
+    readingTabs.add(tabId);
+    const loaded = await waitForLoad(tabId, READ_LOAD_TIMEOUT_MS);
+    if (!loaded.url || new URL(loaded.url).origin !== new URL(AMAZON_READ_PAGE).origin) return null;
+    const [injection] = await chrome.scripting.executeScript({ target: { tabId }, func: readAmazonPurchases, args: [storeRegistryId] });
+    return (injection?.result as StorePurchase[] | null | undefined) ?? null;
+  } finally {
+    if (tabId !== undefined) {
+      readingTabs.delete(tabId);
+      await chrome.tabs.remove(tabId).catch(() => {});
+    }
+  }
+}
+
+/** Reads the registry for a list's page. True when the counts were saved. */
+async function readStoreInBackground(registryId: string, storeRegistryId: string, from: chrome.tabs.Tab | undefined): Promise<boolean> {
+  if (!(await storeReadReady(registryId, storeRegistryId))) return false;
+  await waitToReadStore(registryId, storeRegistryId, STORE_PURCHASES_EVERY_MS);
+  // Takes its turn with the other reads, so only one tab opens at a time.
+  const read = lastRead.then(() => readAmazonTab(storeRegistryId, from));
+  lastRead = read.catch(() => {});
+  return saveStorePurchases(registryId, storeRegistryId, await read.catch(() => null));
+}
+
+/** True for a content script on the owner's Amazon registry, in a tab they opened. */
+function isAmazonRegistryVisit(sender: chrome.runtime.MessageSender): boolean {
+  if (sender.tab?.id === undefined || readingTabs.has(sender.tab.id)) return false;
+  return extensionStoreForPage(sender.url)?.id === "amazon";
+}
+
 async function handle(request: BackgroundRequest, sender: chrome.runtime.MessageSender): Promise<unknown> {
   // Only this extension's own pages and content scripts can message it, but
   // check the content-script messages came from the pages they belong to.
@@ -653,6 +750,24 @@ async function handle(request: BackgroundRequest, sender: chrome.runtime.Message
     case "sync-elfster":
       if (!isRegibeeSite(sender)) throw new Error("Not the Regibee site");
       return syncElfsterInBackground(request.registryId, request.wishlistId, sender.tab);
+    case "can-read-store-purchases":
+      if (!isRegibeeSite(sender)) throw new Error("Not the Regibee site");
+      return storeReadReady(request.registryId, request.storeRegistryId);
+    case "read-store-purchases":
+      if (!isRegibeeSite(sender)) throw new Error("Not the Regibee site");
+      return readStoreInBackground(request.registryId, request.storeRegistryId, sender.tab);
+    case "page-purchases-due": {
+      if (!isAmazonRegistryVisit(sender)) return false;
+      const registry = await currentRegistry();
+      if (!registry || !(await storeReadReady(registry.id, request.storeRegistryId))) return false;
+      await waitToReadStore(registry.id, request.storeRegistryId, STORE_PURCHASES_EVERY_MS);
+      return true;
+    }
+    case "page-purchases": {
+      if (!isAmazonRegistryVisit(sender) || !isAmazonRegistryId(request.storeRegistryId)) return false;
+      const registry = await currentRegistry();
+      return registry ? saveStorePurchases(registry.id, request.storeRegistryId, request.items) : false;
+    }
   }
 }
 

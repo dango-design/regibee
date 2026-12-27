@@ -7,7 +7,7 @@ import type { EventBandLook } from "./event-design";
 import type { EventType } from "./events";
 import type { GiftProfile } from "./gift-profile";
 import type { GiftThanks } from "./gift-thanks";
-import type { GiftVisibility } from "./gifts";
+import type { GiftVisibility, StoreBought } from "./gifts";
 import type { DetailField, ShownSide } from "./item-details";
 import type { LinkSide } from "./link-swaps";
 import type { PickableList } from "./list-look";
@@ -78,6 +78,12 @@ export interface ListPageItem {
    * checklist_entries migration runs.
    */
   checklist_entry?: string | null;
+  /**
+   * How many the owner's store registry says were bought (src/lib/store-purchases.ts).
+   * Missing when none were, when the item's gifts are hidden from the viewer,
+   * and from older servers' answers.
+   */
+  store_bought?: StoreBought | null;
   /** The picture picked for it when it has no photo (src/lib/gift-art.ts). Missing before the item_gift_art migration runs. */
   gift_art?: string | null;
   /** The list it was first saved to. */
@@ -265,6 +271,12 @@ export interface ListPageData {
    * answers.
    */
   elfsterSync?: { wishlists: number; syncedAt: string } | null;
+  /**
+   * The owner's Amazon registries the browser extension should read on this
+   * visit, for what's been bought there (storeReadsDue in
+   * src/lib/store-purchases.ts). Only ids. Missing from older servers' answers.
+   */
+  storeReads?: string[];
   perkRows: StorePerksRow[];
   perkEmails: boolean;
   readyPerkCount: number;

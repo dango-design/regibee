@@ -12,7 +12,7 @@ import type {
   ListPageSuggestion,
 } from "@shared/list-page-types";
 import type { GiftProfile } from "@shared/gift-profile";
-import type { GiftVisibility } from "@shared/gifts";
+import type { GiftVisibility, StoreBought } from "@shared/gifts";
 import type { PickableList } from "@shared/list-look";
 import type { SetupStep } from "@shared/list-setup";
 import type { ListOccasion } from "@shared/occasions";
@@ -80,6 +80,8 @@ export interface Item {
   guests_can_cover?: boolean;
   /** For an item the owner bought: the owner counts it as gifted. Missing from older servers' answers. */
   marked_gifted?: boolean;
+  /** How many the owner's store registry says were bought (@shared/gifts). Missing when none were, and from older servers' answers. */
+  store_bought?: StoreBought | null;
   is_open_to_used: boolean;
   minimum_condition: UsedCondition | null;
   notes: string | null;

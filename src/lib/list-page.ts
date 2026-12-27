@@ -53,6 +53,8 @@ import { getSessionUser } from "@/lib/viewer";
 import { itemsHiddenFromOwner, listsForItems, loadListItems, type ListItem } from "@/lib/list-items";
 import { loadItemDetailsState } from "@/lib/item-details-server";
 import { loadLinkReview } from "@/lib/link-swaps-server";
+import { loadStoreCounts } from "@/lib/store-purchases-server";
+import { amazonRegistryIds, storeReadsDue } from "@/lib/store-purchases";
 import { elfsterSyncsDue, elfsterSyncStatus } from "@/lib/elfster-sync-server";
 import type {
   ListPageCategory,
@@ -332,13 +334,15 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
   const ownerName = ownerProfile && registry.listed_on_profile ? displayName(ownerProfile as { full_name: string | null }) : null;
 
   const listItems = items || [];
-  const [{ purchases: placedPurchases, otherListsByItem, otherListIdsByItem, hiddenItemIds, eventsByItem, statusHiddenElsewhere }, { missingDetails, priceChecks, detailReview, priceCheckSettings }, { linkReview, linkPutBack }] =
+  const [{ purchases: placedPurchases, otherListsByItem, otherListIdsByItem, hiddenItemIds, eventsByItem, statusHiddenElsewhere }, { missingDetails, priceChecks, detailReview, priceCheckSettings }, { linkReview, linkPutBack }, storeCounts] =
     await Promise.all([
       loadPlacementDetails(listItems, registryId, viewer.hiddenItemsFor, hideReservations ? viewer.userId : null),
       // Items the extension can fill in or check the price of, and what it changed (src/lib/item-details.ts).
       loadItemDetailsState(listItems, { canEditPlaced: viewer.isOwner }),
       // Links the extension swapped for registry links (src/lib/link-swaps.ts).
       loadLinkReview(listItems),
+      // What was bought straight from the owner's Amazon registry.
+      loadStoreCounts(listItems.map((item) => item.id)),
     ]);
   // A gift belongs to the item. If another list it's on hides what's been
   // reserved from the owner, this page hides that item's gifts too, until
@@ -413,6 +417,8 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
     // how many are left. The item card doesn't offer "Mark as gifted" then,
     // and an edit to a gift can't change how many or the day.
     ...(hidesItem(item.id) ? { giftsHidden: true } : {}),
+    // Hidden with the item's gifts: it gives as much away.
+    ...(!hidesItem(item.id) && storeCounts.bought.has(item.id) ? { store_bought: storeCounts.bought.get(item.id) } : {}),
   }));
   const dismissedChecklistItems = (registry.settings as Record<string, unknown> | null)?.checklist_dismissed as string[] | undefined;
   // A checklist entry such as Diaper Fund counts when the list has a fund by that name.
@@ -547,6 +553,11 @@ async function buildListPage(registry: ListPageData["registry"], viewer: ListPag
     detailReview,
     linkReview,
     elfsterSync,
+    storeReads: storeReadsDue(
+      amazonRegistryIds(listItems.map((item) => item.external_url)),
+      storeCounts.readAt,
+      registry.registry_type === "baby",
+    ),
     perkRows,
     perkEmails: parseStorePerksState(settings).emails,
     readyPerkCount: readyPerkCount(perkRows),

@@ -31,6 +31,7 @@ on:
       - src/lib/item-match.ts
       - src/lib/retailers.ts
       - src/lib/store-item-name.ts
+      - src/lib/store-purchases.ts
       - src/lib/wishlist-import.ts
       - src/app/icon.svg
       - .github/workflows/extension-publish.yml

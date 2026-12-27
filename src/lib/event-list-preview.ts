@@ -4,7 +4,7 @@
 //
 // This file only imports files with no imports, so the unit tests can run it.
 
-import { itemAsRevealed } from "./gifts.ts";
+import { itemAsRevealed, withStoreBought, type StoreBought } from "./gifts.ts";
 import { withElfsterGifts } from "./wishlist-import.ts";
 
 export interface PreviewItem {
@@ -30,6 +30,9 @@ export interface PreviewItem {
  * already revealed to the owner (revealedGiftsOnItems in
  * src/lib/events-server.ts), as on the list's own page, so the preview doesn't
  * give the surprise away.
+ *
+ * `storeBought` is what was bought from the owner's store registry. It counts
+ * for everyone but an owner whose gifts are hidden.
  */
 export function listPreview(
   items: PreviewItem[],
@@ -37,9 +40,14 @@ export function listPreview(
   elfsterGiven: Map<string, number> = new Map(),
   hiddenIds: Set<string> = new Set(),
   revealed: Map<string, { status: string; quantity?: number | null }[]> = new Map(),
+  storeBought: Map<string, StoreBought> = new Map(),
 ): { itemsLeft: number; items: { id: string; title: string; image_url: string | null; price: number | null }[] } {
   const open = items
-    .map((item) => (hiddenIds.has(item.id) ? itemAsRevealed(item, revealed.get(item.id) ?? []) : withElfsterGifts(item, elfsterGiven)))
+    .map((item) =>
+      hiddenIds.has(item.id)
+        ? itemAsRevealed(item, revealed.get(item.id) ?? [])
+        : withStoreBought(withElfsterGifts(item, elfsterGiven), storeBought.get(item.id)),
+    )
     .filter((item) => item.quantity_fulfilled < item.quantity_needed)
     // Most wanted first, then in list order.
     .sort((a, b) => Number(b.is_essential) - Number(a.is_essential));

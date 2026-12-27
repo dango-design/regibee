@@ -11,6 +11,8 @@ paths:
   - "src/lib/public-list-page*"
   - "src/components/extension-connect*"
   - "src/components/elfster-sync*"
+  - "src/lib/store-purchase*"
+  - "src/components/store-purchase-sync*"
   - ".github/workflows/extension-publish.yml"
 ---
 
@@ -28,6 +30,7 @@ paths:
 - The list's manage page shows its managers when the list last synced (`elfsterSyncStatus`), with a Stop syncing button that asks first. The phone app's list screen shows the same line and button (`ElfsterSyncRow`, `mobile/src/components/elfster-sync-row.tsx`), with the words from `src/lib/elfster-sync-words.ts`, but never syncs: that needs the extension. Stopping stops every Elfster wishlist the list is synced with. Opening that dialog holds off the page's own background sync.
 - A stop wins over a sync that's already running, in another tab or for another manager (`syncWishlist` and `stopWishlistSync` in `src/lib/elfster-sync-server.ts`). Only a sync someone asked for, with the popup's "Keep in sync", may make the `elfster_wishlists` row. Every other sync sends `background: true`, gets a 409 once the row is gone, and takes back what it saved in `elfster_wishes`, since a count left there would keep the item taken for guests with nothing to clear it. `e2e/elfster-sync.spec.ts` covers the overlaps.
 - If the owner also allows the extension to read Elfster (an optional permission, asked from the popup), the list's manage page has it sync in the background, at most once an hour (`ElfsterSync`, `src/components/elfster-sync.tsx`). The extension opens a page on Elfster in a background tab, reads the wishlist and sends it with `background: true`. The page only learns whether it synced. See "Syncing in the background" in [extension/README.md](../../extension/README.md).
+- It reads how many of each item have been bought from the owner's Amazon baby registry, when they open it on Amazon or open the list on Regibee, at most once an hour. `/api/extension/purchases` saves the counts in `store_bought_counts`, which only `src/lib/store-purchases-server.ts` reads. See "Bought at a store" in [gifts.md](gifts.md) for who sees them. The popup, the list's page and the API's answers say only whether it worked, never what was bought. See "What's been bought on Amazon" in [extension/README.md](../../extension/README.md).
 - The extension only works against a site that has its API routes deployed.
 - People install it from the Chrome Web Store, which updates it for them. When a merge to main changes the extension, `.github/workflows/extension-publish.yml` sends a new version for review. It reaches people days after the website changes, and some keep an older version longer. So `/api/extension/*` and the Connect page must keep working with the version already out: add fields instead of renaming or removing them. See "Publishing" in [extension/README.md](../../extension/README.md).
 - `npm run test:extension` runs the built extension in Playwright's Chromium on saved copies of real store pages, with Regibee's API stubbed. The pages hold the owner's real registries, so they stay outside the repo, in `~/.regibee/extension-test-pages`. Never commit them. GitHub Actions doesn't run these tests, since it has no pages.
