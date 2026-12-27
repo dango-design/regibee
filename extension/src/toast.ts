@@ -1,6 +1,6 @@
 // The notice shown over a store's registry page after the extension adds
 // items (automatic mode) or swaps in registry links for items already on
-// Regibee (either mode).
+// Regibee (either mode), or when it's signed out of Regibee.
 // It lives in a shadow root, so the store's styles can't change it.
 
 const LOGO_URL = () => chrome.runtime.getURL("logo.svg");
@@ -54,8 +54,14 @@ export interface ImportToastOptions {
 
 let current: HTMLElement | null = null;
 
-export function showImportToast(options: ImportToastOptions) {
+/** Takes down the notice, if one is up. */
+export function hideNotice() {
   current?.remove();
+  current = null;
+}
+
+/** An empty notice with the logo, a title, a line under it and a close button. Not on the page yet. */
+function buildNotice() {
   const host = document.createElement("regibee-notice");
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
@@ -77,6 +83,61 @@ export function showImportToast(options: ImportToastOptions) {
   title.className = "title";
   const body = document.createElement("span");
   body.className = "body";
+  text.append(title, body);
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "close";
+  close.setAttribute("aria-label", "Close");
+  close.innerHTML =
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+  row.append(logo, text, close);
+
+  const actions = document.createElement("div");
+  actions.className = "actions";
+  toast.append(row, actions);
+  shadow.append(style, toast);
+  close.addEventListener("click", () => host.remove());
+  return { host, toast, title, body, close, actions };
+}
+
+/** Puts a notice on the page, in place of the one before it. */
+function show(host: HTMLElement) {
+  current?.remove();
+  document.documentElement.append(host);
+  current = host;
+}
+
+export interface ConnectNoticeOptions {
+  storeName: string;
+  onConnect: () => void;
+  /** The owner closed it without connecting. */
+  onClose: () => void;
+}
+
+/**
+ * Says the extension is signed out of Regibee, over the owner's store
+ * registry. It stays until they answer: hiding it would leave them thinking
+ * their items and registry links were saved.
+ */
+export function showConnectNotice(options: ConnectNoticeOptions) {
+  const { host, title, body, close, actions } = buildNotice();
+  title.textContent = "Regibee isn't connected";
+  body.textContent = `Connect it to bring in your ${options.storeName} items and registry links.`;
+  const connect = document.createElement("button");
+  connect.type = "button";
+  connect.className = "primary";
+  connect.textContent = "Connect";
+  connect.addEventListener("click", () => {
+    host.remove();
+    options.onConnect();
+  });
+  close.addEventListener("click", options.onClose);
+  actions.append(connect);
+  show(host);
+}
+
+export function showImportToast(options: ImportToastOptions) {
+  const { host, toast, title, body, actions } = buildNotice();
   const linkedText =
     options.linkedCount === 1
       ? `1 item already in ${options.registryTitle} now has its ${options.storeName} registry link.`
@@ -93,17 +154,7 @@ export function showImportToast(options: ImportToastOptions) {
     title.textContent = options.linkedCount === 1 ? "Registry link saved" : "Registry links saved";
     body.textContent = linkedText;
   }
-  text.append(title, body);
-  const close = document.createElement("button");
-  close.type = "button";
-  close.className = "close";
-  close.setAttribute("aria-label", "Close");
-  close.innerHTML =
-    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
-  row.append(logo, text, close);
 
-  const actions = document.createElement("div");
-  actions.className = "actions";
   const review = document.createElement("a");
   review.className = "primary";
   review.href = options.reviewUrl;
@@ -118,10 +169,7 @@ export function showImportToast(options: ImportToastOptions) {
   actions.append(review);
   if (options.count > 0) actions.append(undo);
 
-  toast.append(row, actions);
-  shadow.append(style, toast);
-  document.documentElement.append(host);
-  current = host;
+  show(host);
 
   let timer = setTimeout(() => host.remove(), AUTO_HIDE_MS);
   // Don't hide it while someone is using it.
@@ -132,7 +180,6 @@ export function showImportToast(options: ImportToastOptions) {
     timer = setTimeout(() => host.remove(), AUTO_HIDE_MS);
   });
 
-  close.addEventListener("click", () => host.remove());
   undo.addEventListener("click", async () => {
     undo.disabled = true;
     undo.textContent = "Undoing…";

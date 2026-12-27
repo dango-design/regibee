@@ -46,6 +46,8 @@ export interface AutoImportResult {
   added: AddResponse["added"];
   linked: LinkResponse["linked"];
   registry: { id: string; title: string } | null;
+  /** True when the extension isn't signed in to Regibee and the page should offer to connect it. */
+  offerConnect?: boolean;
 }
 
 /** The right-click menu item the owner just used, for the popup it opened. */
@@ -87,6 +89,8 @@ export type BackgroundRequest =
   | { type: "link"; registryId: string; items: StoreItem[] }
   // From the store content script, once a registry page has loaded.
   | { type: "page-items"; store: StoreId; items: StoreItem[] }
+  // From the store content script, when the owner closes the notice that offers to connect.
+  | { type: "connect-notice-closed" }
   // From the connect content script on regibee.com.
   | { type: "connect-session"; session: ExtensionSession }
   | { type: "connect-cancel" }
