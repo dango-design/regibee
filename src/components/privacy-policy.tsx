@@ -18,7 +18,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 24, 2026",
+  effectiveDate: "December 27, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -657,7 +657,8 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             read the product, and close the tab. If the link is a short one, such as a.co, Regibee saves the full
             address it opens instead. When you open one of your lists, it also checks the prices of a
             few items whose price hasn&apos;t been checked for a week, the same way. The list shows when it&apos;s
-            checking, and you can stop it.
+            checking, and you can stop it. Your browser remembers for a week which items it couldn&apos;t read, so
+            it can try the others first. That stays in your browser and isn&apos;t sent to us.
           </li>
         </List>
         <P>
