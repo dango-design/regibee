@@ -14,8 +14,10 @@ import { isAuthSessionMissingError } from "@supabase/supabase-js";
 
 import { isGuestAction, isGuestLoader } from "@shared/app-guest-calls";
 import { SIGNUP_SOURCE_HEADER } from "@shared/signup-source";
+import { TIME_ZONE_HEADER } from "@shared/time-zones";
 
 import { signOut } from "@/lib/auth";
+import { deviceTimeZone } from "@/lib/format";
 import { currentSignupSource } from "@/lib/signup-source";
 import { guestSupabase, sessionCheckClient, SITE_URL, supabase } from "@/lib/supabase";
 
@@ -97,6 +99,8 @@ async function post(path: string, body: unknown, { token, account }: { token: st
         // The website counts a new account on its first request. One made with
         // Google or Apple can't carry where it came from any other way.
         [SIGNUP_SOURCE_HEADER]: currentSignupSource(),
+        // So "today" is the day it is here, not the server's (src/lib/viewer-today.ts).
+        [TIME_ZONE_HEADER]: deviceTimeZone(),
       },
       body: JSON.stringify(body),
     });

@@ -28,3 +28,26 @@ export function timeZoneOptions(current: string): { value: string; label: string
   if (!current || COMMON_TIME_ZONES.some((z) => z.value === current)) return COMMON_TIME_ZONES;
   return [{ value: current, label: timeZoneLabel(current) }, ...COMMON_TIME_ZONES];
 }
+
+export function isTimeZone(value: string): boolean {
+  if (!value || value.length > 64) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The phone app sends its phone's time zone in this header with every request (mobile/src/lib/api.ts). */
+export const TIME_ZONE_HEADER = "X-Time-Zone";
+
+/**
+ * The time zone of whoever sent a request, or null when nothing says. The
+ * phone app names its own. For a browser, and an app build that doesn't,
+ * Vercel works it out from the IP address. Local servers have neither.
+ */
+export function visitorTimeZone(headers: Pick<Headers, "get">): string | null {
+  const zones = [headers.get(TIME_ZONE_HEADER), headers.get("x-vercel-ip-timezone")];
+  return zones.find((zone) => zone && isTimeZone(zone)) ?? null;
+}

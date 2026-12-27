@@ -117,8 +117,19 @@ export function priceChanges(item: ItemDetails, read: ReadDetails): DetailChange
 /** How many days an item's price counts as checked. */
 export const PRICE_CHECK_DAYS = 7;
 
-/** How many prices one visit to a list's page checks. Each opens a store page for a few seconds. */
-export const PRICE_CHECKS_PER_VISIT = 5;
+/**
+ * How many prices one visit to a list's page checks. Each opens a store page
+ * for a few seconds, and too many at once could make the store ask the owner
+ * to prove they aren't a robot.
+ */
+export const PRICE_CHECKS_PER_VISIT = 9;
+
+/**
+ * How many reads in a row can fail before a visit's price checks stop. A
+ * store that shows a robot check fails every read, and more of them would
+ * only make it warier.
+ */
+export const PRICE_CHECK_FAILURES_IN_A_ROW = 3;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -157,8 +168,16 @@ export function lastPriceCheck(item: Pick<PriceCheckItem, "external_url" | "crea
  * Whether a list's page should check this item's price now. Call it only for
  * items the extension can read and that aren't missing details: the
  * MissingDetailsNotice handles those.
+ *
+ * `shortLink` is true for a link such as a.co, which hides the product. Its
+ * first read doesn't wait a week, since the read also saves the full link.
  */
-export function priceCheckDue(item: PriceCheckItem, read: LastRead | undefined, now: Date): boolean {
+export function priceCheckDue(
+  item: PriceCheckItem,
+  read: LastRead | undefined,
+  now: Date,
+  { shortLink = false }: { shortLink?: boolean } = {},
+): boolean {
   // Its price is what the owner paid.
   if (item.is_parent_purchased) return false;
   // Every one wanted has been given, so guests aren't looking at its price.
@@ -168,9 +187,69 @@ export function priceCheckDue(item: PriceCheckItem, read: LastRead | undefined, 
   if (read && read.read_url === item.external_url && !read.reviewed_at && parseDetailChanges(read.changes).length > 0) {
     return false;
   }
+  if (shortLink && read?.read_url !== item.external_url) return true;
   const checked = Date.parse(lastPriceCheck(item, read));
   if (Number.isNaN(checked)) return true;
   return now.getTime() - checked >= PRICE_CHECK_DAYS * DAY_MS;
+}
+
+/** What a due check's place in line depends on. */
+export interface DueCheck {
+  /** When its price was last checked (lastPriceCheck). */
+  checked: string;
+  price: number | null;
+  /** True when the last check of this link found a new price. */
+  priceMoved: boolean;
+  shortLink: boolean;
+}
+
+/** From this price up, an item counts as expensive as any other. */
+const TOP_PRICE = 200;
+
+/**
+ * How much a day without a check counts for an item: 1 for a cheap one, up to
+ * 3 for one at TOP_PRICE or more, since an old price is off by more there, and
+ * 1 more when its price moved last time, since it may again.
+ */
+function checkWeight({ price, priceMoved }: DueCheck): number {
+  return 1 + (2 * Math.min(Math.max(price ?? 0, 0), TOP_PRICE)) / TOP_PRICE + (priceMoved ? 1 : 0);
+}
+
+/**
+ * The due checks, most important first. Short links lead, since a gift bought
+ * through one can't count toward the owner's store registry until the read
+ * saves the full link. The rest go by days since their last check times
+ * checkWeight. The weight stops at 4, so a cheap item that has waited 4 times
+ * as long goes before any other, and none waits forever.
+ */
+export function checkOrder<T extends DueCheck>(due: T[], now: Date): T[] {
+  const score = (check: T) => {
+    const checked = Date.parse(check.checked);
+    return Number.isNaN(checked) ? Infinity : (now.getTime() - checked) * checkWeight(check);
+  };
+  return due
+    .map((check) => ({ check, score: score(check) }))
+    .sort((a, b) => Number(b.check.shortLink) - Number(a.check.shortLink) || (a.score === b.score ? 0 : b.score - a.score))
+    .map(({ check }) => check);
+}
+
+/** Whether the item's last read, of the link it has now, found a new price. */
+export function priceMovedLastTime(item: Pick<PriceCheckItem, "external_url">, read: LastRead | undefined): boolean {
+  if (!read || read.read_url !== item.external_url) return false;
+  return parseDetailChanges(read.changes).some((change) => change.field === "price" && change.before !== null);
+}
+
+/** When this browser last failed to read each item's link, by item id. */
+export type FailedChecks = Record<string, number>;
+
+/**
+ * The checks to make on this visit, from every due one in checkOrder's order.
+ * Ones this browser failed to read lately go last, the longest ago first. A
+ * failed read isn't saved, so its item stays due, and a few links that never
+ * work would otherwise use up every visit.
+ */
+export function checksForVisit<T extends { id: string }>(due: T[], failed: FailedChecks): T[] {
+  return [...due].sort((a, b) => (failed[a.id] ?? 0) - (failed[b.id] ?? 0)).slice(0, PRICE_CHECKS_PER_VISIT);
 }
 
 /**

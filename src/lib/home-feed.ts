@@ -124,21 +124,22 @@ function addDays(date: string, days: number): string {
 }
 
 /**
- * The event Home puts first, in a large card: one today or tomorrow that the
- * user hosts, or is going to. Null when there's none. `today` is YYYY-MM-DD.
+ * The event Home puts first, in a large card: one that's on now, or else one
+ * today or tomorrow, that the user hosts or is going to. Null when there's
+ * none. The loader leaves out events that are over, so a date before `today`
+ * is one still on past midnight. `today` is YYYY-MM-DD.
  */
 export function featuredEvent(
   events: DashboardEvent[],
   today: string,
-): { event: DashboardEvent; when: "Today" | "Tomorrow" } | null {
+): { event: DashboardEvent; when: "Now" | "Today" | "Tomorrow" } | null {
   const tomorrow = addDays(today, 1);
-  for (const event of events) {
-    if (event.eventDate !== today && event.eventDate !== tomorrow) continue;
-    const going = event.role === "host" || (event.role === "guest" && event.rsvp === "yes");
-    if (!going) continue;
-    return { event, when: event.eventDate === today ? "Today" : "Tomorrow" };
-  }
-  return null;
+  const going = events.filter(
+    (event) => event.eventDate <= tomorrow && (event.role === "host" || (event.role === "guest" && event.rsvp === "yes")),
+  );
+  const event = going.find((e) => e.onNow) ?? going[0];
+  if (!event) return null;
+  return { event, when: event.onNow ? "Now" : event.eventDate === tomorrow ? "Tomorrow" : "Today" };
 }
 
 /**

@@ -12,6 +12,7 @@ import { eventEmailDetails, eventForGuest } from "@/lib/email";
 import { emailStopped, withStopped } from "@/lib/email-bounces";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getViewer } from "@/lib/viewer";
+import { viewerTimeZone } from "@/lib/viewer-today";
 import { getSupportViewer } from "@/lib/support";
 import type { EventDetails } from "@/lib/events";
 import { loadGuestComments, loadInvitationComments } from "@/lib/event-comments-server";
@@ -55,9 +56,10 @@ import { guestFollowsFor } from "@/lib/guest-follows";
 import { accountsToCheck, guestHistories } from "@/lib/guest-history";
 import { otherHostedGuests } from "@/lib/guest-history-server";
 import { loadGuestGifts } from "@/lib/guest-gifts-server";
-import { audienceCounts as countAudiences, autoReminderDate, MESSAGE_AUDIENCES, messageRecipients, type MessageAudience } from "@/lib/event-updates";
+import { audienceCounts as countAudiences, autoReminderDate, dateIn, MESSAGE_AUDIENCES, messageRecipients, type MessageAudience } from "@/lib/event-updates";
 import { answerCounts, storedQuestions } from "@/lib/rsvp-questions";
 import { eventCardLook } from "@/lib/event-design";
+import { eventProgress } from "@/lib/event-times";
 import { countsByTag } from "@/lib/guest-tags";
 import { getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { getRsvpChanges } from "@/lib/rsvp-changes-server";
@@ -92,8 +94,10 @@ export async function loadEventsTab(): Promise<EventsTabData | null> {
   const viewer = await getViewer();
   if (!viewer) return null;
 
-  // YYYY-MM-DD in UTC, like the other dashboard tabs.
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const zone = await viewerTimeZone();
+  const today = dateIn(zone, now);
+  const isOver = (event: Parameters<typeof eventProgress>[0]) => eventProgress(event, now, zone) === "over";
   // Invitations to the account's email count only once it's confirmed.
   const account = { id: viewer.id, email: viewer.email_confirmed_at ? (viewer.email ?? null) : null };
   const [events, invitedEvents, linkedEvents, groups, pendingHostInvites] = await Promise.all([
@@ -127,7 +131,7 @@ export async function loadEventsTab(): Promise<EventsTabData | null> {
       coHost: event.owner_id !== viewer.id,
       cancelled: Boolean(event.cancelled_at),
     };
-    if (event.event_date && event.event_date < today) past.push(card);
+    if (isOver(event)) past.push(card);
     else upcoming.push(card);
   }
   const invited: EventsTabInvite[] = [];
@@ -147,7 +151,7 @@ export async function loadEventsTab(): Promise<EventsTabData | null> {
       guestToken: event.guest_token,
       cancelled: Boolean(event.cancelled_at),
     };
-    if (event.event_date && event.event_date < today) invitedPast.push(invite);
+    if (isOver(event)) invitedPast.push(invite);
     else invited.push(invite);
   }
 
@@ -160,7 +164,7 @@ export async function loadEventsTab(): Promise<EventsTabData | null> {
   // when it also links your list.
   const invitedIds = new Set(invitedEvents.map((event) => event.id));
   const linked = linkedEvents
-    .filter((event) => !event.event_date || event.event_date >= today)
+    .filter((event) => !isOver(event))
     .filter((event) => !invitedIds.has(event.id))
     .map((event) => ({
       id: event.id,

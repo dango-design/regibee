@@ -29,9 +29,11 @@ import { homeRoundup } from "@/lib/gift-roundup-server";
 import { UPDATE_DAYS } from "@/lib/home-feed";
 import { eventCardLook } from "@/lib/event-design";
 import { rsvpClosedReason } from "@/lib/event-rsvp-rules";
+import { eventProgress } from "@/lib/event-times";
 import { dateIn } from "@/lib/event-updates";
 import { pickUpcomingEvents, waitingForReply, type UpcomingEventCandidate } from "@/lib/upcoming-events";
 import { getSessionUser } from "@/lib/viewer";
+import { viewerTimeZone } from "@/lib/viewer-today";
 import { getSupportViewer } from "@/lib/support";
 import {
   cardGiftCounts,
@@ -345,7 +347,7 @@ async function loadListOrder(supabase: ServerClient, userId: string): Promise<st
  */
 async function loadUpcomingEvents(
   user: User,
-  today: string,
+  { now, zone }: { now: Date; zone: string | null },
   hosted: EventListEntry[],
 ): Promise<Pick<DashboardData, "upcomingEvents" | "rsvpRequests">> {
   const [allInvited, linked] = await Promise.all([
@@ -354,6 +356,12 @@ async function loadUpcomingEvents(
     listLinkedEventsForUser(user.id),
   ]);
   const invited = allInvited.filter((event) => !event.cancelled_at);
+  const today = dateIn(zone, now);
+  // An event stays until it ends, not until its day does.
+  const progress = (event: Parameters<typeof eventProgress>[0]) => {
+    const is = eventProgress(event, now, zone);
+    return { over: is === "over", ...(is === "on" ? { onNow: true } : {}) };
+  };
 
   const rsvpRequests = waitingForReply(
     invited.map((event) => ({
@@ -365,6 +373,7 @@ async function loadUpcomingEvents(
       time: formatEventTime(event),
       imageUrl: event.image_url,
       ...eventCardLook(event),
+      ...progress(event),
       hostedBy: event.hosted_by,
       replyBy: event.rsvp_by,
       guestToken: event.guest_token,
@@ -388,6 +397,7 @@ async function loadUpcomingEvents(
           time: formatEventTime(event),
           imageUrl: event.image_url,
           ...eventCardLook(event),
+          ...progress(event),
           role: "host" as const,
           summary: { guests, attending, maybe, pending },
         };
@@ -401,6 +411,7 @@ async function loadUpcomingEvents(
       time: formatEventTime(event),
       imageUrl: event.image_url,
       ...eventCardLook(event),
+      ...progress(event),
       role: "guest" as const,
       summary: null,
       rsvp: event.rsvp_status,
@@ -418,6 +429,7 @@ async function loadUpcomingEvents(
         time: null,
         imageUrl: event.image_url,
         ...eventCardLook(event),
+        ...progress(event),
         role: "celebrating" as const,
         summary: null,
       })),
@@ -432,7 +444,11 @@ async function loadUpcomingEvents(
     today,
   );
   return {
-    upcomingEvents: pickUpcomingEvents([...answered, ...unanswered], today, answered.length + unanswered.length),
+    upcomingEvents: pickUpcomingEvents(
+      [...answered, ...unanswered].map((event) => ({ ...event, over: false })),
+      today,
+      answered.length + unanswered.length,
+    ),
     rsvpRequests,
   };
 }
@@ -499,9 +515,9 @@ async function buildDashboard(
   user: User,
   { feed, ownVisit }: { feed: boolean; ownVisit: boolean },
 ): Promise<DashboardData> {
-  // Dates are YYYY-MM-DD in UTC, like the Following tab's (following/page.tsx).
   const now = new Date();
-  const today = now.toISOString().slice(0, 10);
+  const zone = await viewerTimeZone();
+  const today = dateIn(zone, now);
 
   // None of these needs another's result, so they run at the same time.
   // The page waits for the slowest one, not for all of them in a row.
@@ -540,7 +556,7 @@ async function buildDashboard(
     // "Coming up" and the invitations out rather than the whole tab.
     account
       ? hosted
-          .then((events) => loadUpcomingEvents(user, today, events))
+          .then((events) => loadUpcomingEvents(user, { now, zone }, events))
           .catch((error) => {
             console.error("[dashboard] Failed to load upcoming events:", error);
             return { upcomingEvents: [], rsvpRequests: [] };
@@ -553,7 +569,8 @@ async function buildDashboard(
     withFeed ? loadHostInvites(user, today) : [],
     withFeed ? loadOpenAddressRequests(user.id) : [],
     withFeed && ownVisit
-      ? homeRoundup(historyViewer(user), today).catch((error) => {
+      ? // By the server's day in UTC, as the Gifts pages go (homeAsksAboutChristmas).
+        homeRoundup(historyViewer(user), now.toISOString().slice(0, 10)).catch((error) => {
           console.error("[dashboard] Failed to load the gift round-up:", error);
           return null;
         })

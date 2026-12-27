@@ -66,6 +66,7 @@ on:
       - src/lib/event-sends.ts
       - src/lib/event-steps.ts
       - src/lib/event-tabs.ts
+      - src/lib/event-times.ts
       - src/lib/event-updates.ts
       - src/lib/events-page-types.ts
       - src/lib/events.ts

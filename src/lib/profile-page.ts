@@ -32,6 +32,7 @@ import {
 import { listSharedEvents } from "@/lib/shared-events-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getViewer, getViewerRelation, giftProfileViewer } from "@/lib/viewer";
+import { viewerToday } from "@/lib/viewer-today";
 
 type Profile = { id: string; public_id: string; full_name: string | null; avatar_url: string | null };
 /** The profile, and its account's email once confirmed. The email is for matching guest rows and stays on the server. */
@@ -108,7 +109,7 @@ export async function loadProfilePage(segment: string): Promise<ProfilePageData 
   // The signed-in viewer, for the group's lists and the events they share
   // with this person. Neither is for the owner or for someone who blocked them.
   const viewer = isOwnProfile || followState === "blocked" ? null : await getViewer();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = await viewerToday();
   const [{ data: listed }, sharedSlugs, giftRow, noteRow, sharedEvents, orderRow, savedHeader, friendsInCommon, saved, between] = await Promise.all([
     supabaseAdmin
       .from("registries")

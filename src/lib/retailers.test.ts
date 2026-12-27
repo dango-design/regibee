@@ -9,6 +9,7 @@ import {
   fullLinkForShortLink,
   getStore,
   isShortStoreLink,
+  plainLinksByStore,
   planRegistryPageSwaps,
   registryStoreFor,
   sameItemName,
@@ -164,4 +165,14 @@ test("no swap when the name fits two items, two list items fit one, or the produ
   assert.deepEqual(planRegistryPageSwaps([walmart], [sheet]), []);
   // No names, as older extension versions send.
   assert.deepEqual(planRegistryPageSwaps([row], [{ url: sheet.url }]), []);
+});
+
+test("short links count as plain links, only at a store where the owner has a registry", () => {
+  const short = { external_url: "https://a.co/d/EXAMPLE" };
+  const plain = { external_url: "https://www.amazon.com/dp/B0EXAMPLE1" };
+  const registry = { external_url: "https://www.amazon.com/dp/B0EXAMPLE2?colid=ABC&coliid=DEF" };
+  const listPage = { external_url: "https://www.amazon.com/baby-reg/your-registry" };
+  assert.deepEqual(plainLinksByStore([short, plain, registry, listPage], []).get("amazon"), [short, plain]);
+  assert.deepEqual(plainLinksByStore([short], ["amazon"]).get("amazon"), [short]);
+  assert.equal(plainLinksByStore([short, plain], ["target"]).size, 0);
 });

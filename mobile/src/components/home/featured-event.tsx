@@ -1,4 +1,4 @@
-// The large card at the top of Home for an event today or tomorrow that the
+// The large card at the top of Home for an event on now, today or tomorrow that the
 // person hosts or is going to (featuredEvent in src/lib/home-feed.ts). Under
 // its invitation's picture, it shows when it is, the title, and for a host how the RSVPs stand. The whole
 // card opens the event, the same way its row in Coming up does.
@@ -29,7 +29,7 @@ function statusText(event: DashboardEvent): string {
     .join(" · ");
 }
 
-export function FeaturedEvent({ event, when }: { event: DashboardEvent; when: "Today" | "Tomorrow" }) {
+export function FeaturedEvent({ event, when }: { event: DashboardEvent; when: "Now" | "Today" | "Tomorrow" }) {
   const theme = useTheme();
   const colors = useTintColors(occasionFor(event.eventType).tint);
   const eyebrow = [when, event.time].filter(Boolean).join(" · ");

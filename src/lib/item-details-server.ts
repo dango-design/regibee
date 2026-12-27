@@ -1,13 +1,16 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { extensionCanReadLink } from "@/lib/extension";
+import { isShortStoreLink } from "@/lib/retailers";
 import {
+  checkOrder,
+  type DueCheck,
   isMissingDetails,
   lastPriceCheck,
   parseDetailChanges,
-  PRICE_CHECKS_PER_VISIT,
   priceCheckDue,
   priceChecksOff,
   priceCheckSetting,
+  priceMovedLastTime,
   shownSide,
 } from "@/lib/item-details";
 import type { ListPageDetailReview, ListPageItem, ListPageMissingDetails } from "@/lib/list-page-types";
@@ -48,8 +51,8 @@ async function loadDetailReads(itemIds: string[]): Promise<Map<string, DetailRea
 }
 
 /**
- * Which items on a list the extension can fill in, which prices it should
- * check on this visit, the filled-in details nobody has reviewed yet, and each
+ * Which items on a list the extension can fill in, which prices are
+ * due for a check, the filled-in details nobody has reviewed yet, and each
  * item's price check setting for its edit dialog. All empty before the
  * migration runs.
  *
@@ -83,7 +86,7 @@ export async function loadItemDetailsState(
   if (!reads) return { missingDetails: [], priceChecks: [], detailReview: [], priceCheckSettings };
 
   const missingDetails: ListPageMissingDetails[] = [];
-  const dueChecks: { item: ListPageMissingDetails; checked: string }[] = [];
+  const dueChecks: (DueCheck & { item: ListPageMissingDetails })[] = [];
   const detailReview: ListPageDetailReview[] = [];
   const now = new Date();
   for (const item of items) {
@@ -103,10 +106,14 @@ export async function loadItemDetailsState(
       }
     } else if (readable) {
       const checkItem = { ...item, external_url: readable };
-      if (priceCheckDue(checkItem, read, now)) {
+      const shortLink = isShortStoreLink(readable);
+      if (priceCheckDue(checkItem, read, now, { shortLink })) {
         dueChecks.push({
           item: { id: item.id, title: item.title, external_url: readable },
           checked: lastPriceCheck(checkItem, read),
+          price: item.price,
+          priceMoved: priceMovedLastTime(checkItem, read),
+          shortLink,
         });
       }
     }
@@ -128,10 +135,6 @@ export async function loadItemDetailsState(
       }
     }
   }
-  // The longest unchecked first, a few per visit.
-  const priceChecks = dueChecks
-    .sort((a, b) => Date.parse(a.checked) - Date.parse(b.checked))
-    .slice(0, PRICE_CHECKS_PER_VISIT)
-    .map((check) => check.item);
+  const priceChecks = checkOrder(dueChecks, now).map((check) => check.item);
   return { missingDetails, priceChecks, detailReview, priceCheckSettings };
 }

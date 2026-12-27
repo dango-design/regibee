@@ -41,14 +41,15 @@ export function ComingUp({ events, today }: { events: DashboardEvent[]; today: s
         {events.map((event, index) => {
           const details = [event.time, comingUpStatus(event)].filter(Boolean).join(" · ");
           const date = formatShortEventDate(event.eventDate);
-          const days = daysLeftText(daysUntil(event.eventDate, today));
+          const days = event.onNow ? "Now" : daysLeftText(daysUntil(event.eventDate, today));
+          const countdown = event.onNow ? "Now" : countdownLabel(event.eventDate, today, "personal");
           // The next event stands out.
           const next = index === 0;
           return (
             <Pressable
               key={event.id}
               accessibilityRole="button"
-              accessibilityLabel={`${event.title}. ${countdownLabel(event.eventDate, today, "personal")}. ${date}. ${details}`}
+              accessibilityLabel={`${event.title}. ${countdown}. ${date}. ${details}`}
               onPress={() => openEvent(event)}
               style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
             >

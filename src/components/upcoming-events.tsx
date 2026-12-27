@@ -82,12 +82,12 @@ export function UpcomingEvents({
                         next ? "rounded-full bg-brand-primary px-2 py-0.5 text-brand-secondary" : "text-tertiary",
                       )}
                     >
-                      {daysLeftText(daysUntil(event.eventDate, today))}
+                      {event.onNow ? "Now" : daysLeftText(daysUntil(event.eventDate, today))}
                     </span>
                   </span>
                   <span className="mt-0.5 line-clamp-2 font-semibold break-words text-primary">{event.title}</span>
                   <span className="sr-only">
-                    . {countdownLabel(event.eventDate, today, "personal")}. {date}.{" "}
+                    . {event.onNow ? "Now" : countdownLabel(event.eventDate, today, "personal")}. {date}.{" "}
                   </span>
                   <span className="mt-0.5 block text-sm text-tertiary">{details}</span>
                 </span>

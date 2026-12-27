@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
   classifyStoreLink,
+  isShortStoreLink,
   storeListPageFor,
   copyLinkSteps,
   storesWithRegistryLinks,
@@ -1429,8 +1430,9 @@ function StoreLinkStatus({
       </View>
     );
   }
-  // We can't tell from the link alone, such as a short link, so explain rather than warn.
-  if (!listPage && kind !== "plain") {
+  // We can't tell from the link alone, so explain rather than warn. A short
+  // link, such as a.co, never counts toward a registry, so it gets the warning.
+  if (!listPage && kind !== "plain" && !isShortStoreLink(link)) {
     return (
       <View style={[styles.notice, { backgroundColor: theme.tintSoft }]} accessibilityLiveRegion="polite">
         <Icon name="store" size={16} color={theme.tint} />

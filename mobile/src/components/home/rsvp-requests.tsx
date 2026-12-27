@@ -45,7 +45,7 @@ export function RsvpRequests({
               <View style={styles.body}>
                 {request.eventDate ? (
                   <Text variant="caption" style={{ color: theme.tint, fontWeight: "600" }}>
-                    {countdownLabel(request.eventDate, today, "personal")}
+                    {request.onNow ? "Now" : countdownLabel(request.eventDate, today, "personal")}
                   </Text>
                 ) : null}
                 <Text variant="headline" numberOfLines={2}>

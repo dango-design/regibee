@@ -161,6 +161,7 @@ import { useSession } from "@/lib/auth";
 import { errorMessage } from "@/lib/data";
 import { EVENT_FORM_PARTS, opensDesigner, readEventFormPart, type EventFormPart } from "@/lib/event-form-parts";
 import { useEventForm, useRunEventAction } from "@/lib/events-data";
+import { deviceTimeZone } from "@/lib/format";
 import { pickPhoto, uploadEventImage } from "@/lib/photos";
 import { radius, spacing, useTheme } from "@/lib/theme";
 import { pageContent } from "@/lib/layout";
@@ -310,15 +311,6 @@ function ToggleRow({
 function partyLimitLabel(limit: number): string {
   if (limit === 1) return "1 (just the guest)";
   return limit >= MAX_PARTY_SIZE_LIMIT ? "No limit" : String(limit);
-}
-
-/** The time zone this phone is in, like America/Los_Angeles. Empty if the phone doesn't say. */
-function deviceTimeZone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
-  } catch {
-    return "";
-  }
 }
 
 /** Creates or edits an event. A new event's picture uploads once the event is saved. */

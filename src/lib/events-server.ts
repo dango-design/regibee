@@ -431,7 +431,7 @@ async function managedRegistryIds(userId: string): Promise<string[]> {
 
 type LinkedEventColumns = Pick<
   EventDetails,
-  "id" | "slug" | "title" | "event_date" | "event_type" | "image_url" | "theme_color" | "header_pattern" | "title_font" | "design" | "cancelled_at"
+  "id" | "slug" | "title" | "event_date" | "start_time" | "end_time" | "time_zone" | "event_type" | "image_url" | "theme_color" | "header_pattern" | "title_font" | "design" | "cancelled_at"
 >;
 
 export type LinkedEventEntry = LinkedEventColumns & {
@@ -450,7 +450,7 @@ export async function listLinkedEventsForUser(userId: string): Promise<LinkedEve
 
   const { data: links } = await supabaseAdmin
     .from("event_registries")
-    .select("event_id, registries(title), events(id, slug, title, event_date, event_type, image_url, theme_color, header_pattern, title_font, design, cancelled_at, owner_id)")
+    .select("event_id, registries(title), events(id, slug, title, event_date, start_time, end_time, time_zone, event_type, image_url, theme_color, header_pattern, title_font, design, cancelled_at, owner_id)")
     .in("registry_id", registryIds);
   if (!links || links.length === 0) return [];
 
@@ -470,6 +470,9 @@ export async function listLinkedEventsForUser(userId: string): Promise<LinkedEve
       slug: event.slug,
       title: event.title,
       event_date: event.event_date,
+      start_time: event.start_time,
+      end_time: event.end_time,
+      time_zone: event.time_zone,
       event_type: event.event_type,
       image_url: event.image_url,
       theme_color: event.theme_color,

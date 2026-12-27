@@ -41,6 +41,7 @@ import { listIcon } from "@/lib/list-look";
 import { listKindLabel } from "@/lib/occasions";
 import { displayName, profilePath } from "@/lib/profile-link";
 import { getViewer, getViewerRelation } from "@/lib/viewer";
+import { viewerToday } from "@/lib/viewer-today";
 import { visibleListGiftProfile } from "@/lib/list-gift-profile-server";
 import { parseRetailerRegistries, type StoreId } from "@/lib/retailers";
 import {
@@ -152,7 +153,7 @@ async function loadListEvents(
   try {
     const owner = await accountForEvents(registry.owner_id);
     if (!owner) return [];
-    const today = new Date().toISOString().slice(0, 10);
+    const today = await viewerToday();
     return await listEventsOnListForViewer(
       registry.id,
       { id: viewer.id, email: viewer.email_confirmed_at ? (viewer.email ?? null) : null },

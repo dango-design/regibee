@@ -12,6 +12,7 @@ import type { GuestGift } from "./guest-gifts";
 import type { AddressAudience } from "./exchange-addresses";
 import type { GuestMessage } from "./guest-messages";
 import type { RsvpChange } from "./rsvp-changes";
+import { calendarTimes, parseTime, zonedTimeToUtc } from "./event-times";
 
 /** Every event type: the occasions in src/lib/occasions.ts, in order. */
 export const EVENT_TYPES = OCCASION_IDS;
@@ -648,15 +649,10 @@ export function comingUpStatus(event: {
 
 /** "Today", "Tomorrow" or "12 days". */
 export function daysLeftText(days: number): string {
-  if (days === 0) return "Today";
+  // Still coming where it is, though the viewer's day is a day ahead of it.
+  if (days <= 0) return "Today";
   if (days === 1) return "Tomorrow";
   return `${days} days`;
-}
-
-function parseTime(time: string): { hours: number; minutes: number } | null {
-  const match = time.match(/^(\d{1,2}):(\d{2})/);
-  if (!match) return null;
-  return { hours: Number(match[1]), minutes: Number(match[2]) };
 }
 
 /** "2:00 PM", or "2 PM" on the hour. */
@@ -668,16 +664,6 @@ function formatClock(time: string): string {
   return parsed.minutes === 0
     ? `${hours} ${suffix}`
     : `${hours}:${String(parsed.minutes).padStart(2, "0")} ${suffix}`;
-}
-
-export function isTimeZone(value: string): boolean {
-  if (!value || value.length > 64) return false;
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: value });
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /** The zone's short name on that day, like "PDT", or null if Intl has none. */
@@ -716,71 +702,6 @@ export function formatEventTime(
     if (zone) text = `${text} ${zone}`;
   }
   return text;
-}
-
-// The offset of a time zone from UTC at one instant, in milliseconds.
-function zoneOffsetMs(instantMs: number, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).formatToParts(new Date(instantMs));
-  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
-  const asUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second"));
-  return asUtc - instantMs;
-}
-
-/** The instant a wall-clock date and time happen in a time zone. */
-export function zonedTimeToUtc(date: string, time: string, timeZone: string): Date {
-  const [year, month, day] = date.split("-").map(Number);
-  const parsed = parseTime(time) ?? { hours: 0, minutes: 0 };
-  const guess = Date.UTC(year, month - 1, day, parsed.hours, parsed.minutes);
-  const offset = zoneOffsetMs(guess, timeZone);
-  let result = guess - offset;
-  // Near a daylight saving change the offset at the answer can differ from
-  // the offset at the guess. Correct once with the answer's own offset.
-  const check = zoneOffsetMs(result, timeZone);
-  if (check !== offset) result = guess - check;
-  return new Date(result);
-}
-
-const DEFAULT_LENGTH_MS = 2 * 60 * 60 * 1000;
-
-export type CalendarTimes =
-  | { allDay: true; start: string; end: string }
-  | { allDay: false; start: Date; end: Date };
-
-/**
- * When the event starts and ends, for calendar apps. Null when it has no
- * date. With no start time it's an all-day event. With no end time, it
- * lasts two hours. With no time zone, UTC.
- */
-export function calendarTimes(
-  event: Pick<EventDetails, "event_date" | "start_time" | "end_time" | "time_zone">,
-): CalendarTimes | null {
-  if (!event.event_date) return null;
-  if (!event.start_time) {
-    const next = new Date(`${event.event_date}T00:00:00Z`);
-    next.setUTCDate(next.getUTCDate() + 1);
-    return {
-      allDay: true,
-      start: event.event_date.replaceAll("-", ""),
-      end: next.toISOString().slice(0, 10).replaceAll("-", ""),
-    };
-  }
-  const zone = event.time_zone && isTimeZone(event.time_zone) ? event.time_zone : "UTC";
-  const start = zonedTimeToUtc(event.event_date, event.start_time, zone);
-  let end = event.end_time
-    ? zonedTimeToUtc(event.event_date, event.end_time, zone)
-    : new Date(start.getTime() + DEFAULT_LENGTH_MS);
-  // An end time earlier than the start runs past midnight.
-  if (end <= start) end = new Date(end.getTime() + 24 * 60 * 60 * 1000);
-  return { allDay: false, start, end };
 }
 
 /** 20260314T210000Z */
@@ -851,7 +772,8 @@ export function invitationReplyCta(rsvp: {
   return rsvp.mealTrain ? "Sign up to help" : "RSVP";
 }
 
-export { COMMON_TIME_ZONES, timeZoneLabel, timeZoneOptions } from "./time-zones";
+export { COMMON_TIME_ZONES, isTimeZone, timeZoneLabel, timeZoneOptions } from "./time-zones";
+export { calendarTimes, zonedTimeToUtc } from "./event-times";
 
 // ── What hosts see ───────────────────────────────────────────
 

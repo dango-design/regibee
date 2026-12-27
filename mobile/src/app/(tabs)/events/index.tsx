@@ -151,7 +151,7 @@ export default function EventsScreen() {
                     entry.kind === "host" ? (
                       <EventCard key={entry.event.id} event={entry.event} today={data.today} />
                     ) : (
-                      <InviteCard key={entry.event.id} event={entry.event} today={data.today} showInvited />
+                      <InviteCard key={entry.event.id} event={entry.event} today={data.today} past />
                     ),
                   )}
                 </Grid>
@@ -245,18 +245,19 @@ const REPLY_PILLS: Record<RsvpStatus, { tone: "neutral" | "tint" | "success" | "
 function InviteCard({
   event,
   today,
-  showInvited = false,
+  past = false,
   style,
 }: {
   event: EventsTabInvite;
   today: string;
-  showInvited?: boolean;
+  /** It's under "Past events", which an event joins as soon as it ends. */
+  past?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const theme = useTheme();
   const reply = REPLY_PILLS[event.rsvp];
   // Asking for a reply makes sense only before the event, and not once it's cancelled.
-  const needsReply = event.rsvp === "pending" && !event.cancelled && (!event.eventDate || event.eventDate >= today);
+  const needsReply = event.rsvp === "pending" && !past && !event.cancelled && (!event.eventDate || event.eventDate >= today);
   const open = () => openSite(`/e/${event.slug}?g=${encodeURIComponent(event.guestToken)}`);
   return (
     <Card onPress={open} accessibilityRole="link" style={style}>
@@ -271,7 +272,7 @@ function InviteCard({
               <Pill label={countdownLabel(event.eventDate, today, "personal")} tone="tint" icon="calendar" />
             ) : null}
             {event.cancelled ? <Pill label="Cancelled" tone="danger" icon="block" /> : null}
-            {showInvited ? <Pill label="Invited" icon="mail" /> : null}
+            {past ? <Pill label="Invited" icon="mail" /> : null}
           </View>
         </View>
         <Icon name="external" size={14} color={theme.textTertiary} />

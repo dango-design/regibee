@@ -19,6 +19,7 @@ import { listLook } from "@/lib/list-look";
 import { listNextEventsTogether } from "@/lib/shared-events-server";
 import { orderProfileLists } from "@/lib/list-order";
 import { getViewer } from "@/lib/viewer";
+import { viewerToday } from "@/lib/viewer-today";
 import { getSupportViewer } from "@/lib/support";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { createClient } from "@/utils/supabase/server";
@@ -32,7 +33,7 @@ export async function loadFollowingTab(): Promise<FollowingTabData | null> {
   const user = await getViewer();
   if (!user) return null;
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = await viewerToday();
   // An email counts for group membership and invitations only once it's confirmed.
   const account = { id: user.id, email: user.email_confirmed_at ? (user.email ?? null) : null };
   const [feed, shared, birthdays, followRequests, followRequestCount, { data: profile }] = await Promise.all([
@@ -136,7 +137,7 @@ async function buildAccountPage(
   const profileOrder = orderRow.error ? null : ((orderRow.data?.profile_list_order as string[] | null) ?? null);
 
   // In the order their profile shows them (src/lib/list-order.ts).
-  const today = new Date().toISOString().slice(0, 10);
+  const today = await viewerToday();
   const accountRegistries: AccountRegistry[] = orderProfileLists(registries || [], profileOrder, today).map(
     ({ settings, photo_url, slug: _slug, event_date: _date, ...registry }) => ({
       ...registry,

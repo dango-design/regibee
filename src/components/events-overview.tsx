@@ -200,7 +200,7 @@ export function EventsOverview({
                 }
                 // Among the ones you hosted, say which you were invited to.
                 const { id, ...card } = entry.card;
-                return <InvitedEventCard key={id} {...card} badge="Invited" headingLevel={3} />;
+                return <InvitedEventCard key={id} {...card} past badge="Invited" headingLevel={3} />;
               })}
             </EventsSection>
           )}
