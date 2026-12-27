@@ -1,13 +1,14 @@
 // Runs on the stores' sites. On a registry page it reads the items once the
 // page has settled, tells the background worker, and answers the popup. The
 // worker adds new items (automatic mode) and swaps in registry links for
-// items already on Regibee, and this shows a notice when it did either.
+// items already on Regibee, and this shows a notice when it did either. When
+// the extension is signed out, the notice offers to connect it instead.
 
 import { extensionStoreForPage, getStore, storeItemKey } from "@/lib/retailers";
 import { REGIBEE_URL } from "../config";
 import { ask, type AutoImportResult, type ContentRequest, type ReadResult } from "../messages";
 import { readRegistryItems } from "../reader";
-import { showImportToast } from "../toast";
+import { hideNotice, showConnectNotice, showImportToast } from "../toast";
 
 // Registry pages fill in their items after they open. Wait for the page to
 // stop changing for a moment, but not forever.
@@ -54,7 +55,16 @@ async function report() {
   lastReportAt = Date.now();
 
   const response = await ask<AutoImportResult>({ type: "page-items", store: result.store, items: result.items });
-  if (!response.ok || !response.data.registry) return;
+  if (!response.ok) return;
+  if (response.data.offerConnect) {
+    showConnectNotice({
+      storeName: getStore(result.store).name,
+      onConnect: () => void ask({ type: "open-connect" }),
+      onClose: () => void ask({ type: "connect-notice-closed" }),
+    });
+    return;
+  }
+  if (!response.data.registry) return;
   const { added, linked, registry } = response.data;
   if (added.length === 0 && linked.length === 0) return;
   showImportToast({
@@ -109,6 +119,14 @@ chrome.runtime.onMessage.addListener((request: ContentRequest, _sender, sendResp
   // Give a page that's still loading a few seconds to finish first.
   void Promise.race([settled, new Promise((r) => setTimeout(r, 3000))]).then(() => sendResponse(read()));
   return true;
+});
+
+// Connected in another tab: read this page again, so the owner needn't reload it.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || changes.session?.oldValue || !changes.session?.newValue) return;
+  hideNotice();
+  lastReported = "";
+  if (extensionStoreForPage(location.href)) void settled.then(report);
 });
 
 onPage();

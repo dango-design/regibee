@@ -238,8 +238,9 @@ function setBadge(tabId: number | undefined, count: number) {
 async function onPageItems(store: StoreId, items: StoreItem[], tabId?: number): Promise<AutoImportResult> {
   const none: AutoImportResult = { added: [], linked: [], registry: null };
   await recordChecked(store, items.length);
+  if (items.length === 0) return none;
   const { session, mode = "ask" } = await load("session", "mode");
-  if (!session || items.length === 0) return none;
+  if (!session) throw new NotConnectedError();
 
   const registry = await currentRegistry();
   if (!registry) return none;
@@ -263,6 +264,16 @@ async function onPageItems(store: StoreId, items: StoreItem[], tabId?: number): 
   if (unseen.length === 0) return result;
   const { added } = await add(registry.id, unseen, []);
   return { ...result, added };
+}
+
+// Set once the owner closes the notice that offers to connect, so it doesn't
+// come back on every visit. Kept in memory only, until Chrome closes.
+const NOTICE_CLOSED = "connectNoticeClosed";
+
+/** The answer to a store registry page while the extension is signed out. */
+async function signedOutOnPage(): Promise<AutoImportResult> {
+  const stored = await chrome.storage.session.get(NOTICE_CLOSED);
+  return { added: [], linked: [], registry: null, offerConnect: !stored[NOTICE_CLOSED] };
 }
 
 async function onConnectSession(session: ExtensionSession) {
@@ -612,8 +623,18 @@ async function handle(request: BackgroundRequest, sender: chrome.runtime.Message
       }
       const store = extensionStoreForPage(sender.url);
       if (!store || store.id !== request.store) throw new Error("Not a store registry page");
-      return onPageItems(store.id, request.items, sender.tab?.id);
+      try {
+        return await onPageItems(store.id, request.items, sender.tab?.id);
+      } catch (error) {
+        // Never connected, or signed out since. Nothing on the store's page
+        // would say why no items or registry links reach Regibee.
+        if (error instanceof NotConnectedError) return signedOutOnPage();
+        throw error;
+      }
     }
+    case "connect-notice-closed":
+      await chrome.storage.session.set({ [NOTICE_CLOSED]: true });
+      return null;
     case "connect-session":
       if (!isRegibeeSite(sender)) throw new Error("Not the Regibee site");
       await onConnectSession(request.session);
