@@ -4,6 +4,7 @@
 // checked that the person manages the list.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { linkToSave } from "@/lib/clean-link";
 import { categoriesForNewItems, removeUnusedCategories } from "@/lib/new-item-categories-server";
 import type { ImportItem } from "@/lib/wishlist-import";
 
@@ -32,7 +33,7 @@ export async function insertImportItems(
       items.map((item, index) => ({
         registry_id: registryId,
         title: item.title,
-        external_url: item.url,
+        external_url: linkToSave(item.url),
         image_url: item.imageUrl,
         price: item.price,
         quantity_needed: item.quantity,

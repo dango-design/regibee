@@ -43,6 +43,7 @@ import { ItemPhotoPanel } from "@/components/item-image";
 import { ReservedUntil } from "@/components/reserved-until";
 import { ADDRESS_REQUEST_WORDS } from "@/lib/address-requests";
 import { LIST_OWNER, midSentence } from "@/lib/registry-copy";
+import { storeToReopen } from "@/lib/retailers";
 
 // Giving an item (shop-first flow):
 // 1. Clicking "Gift this" opens a lightweight overview of the item and its
@@ -285,6 +286,8 @@ export function ReserveItemDialog({
   // Where asking for the address goes back to.
   const [askFrom, setAskFrom] = useState<Step>("shop");
   const leftForStore = useRef(false);
+  // Whether "Did you buy it?" is showing because they came back from the store.
+  const [backFromStore, setBackFromStore] = useState(false);
 
   const remaining = item.quantity_needed - item.quantity_fulfilled;
   const shopName = item.external_url
@@ -308,6 +311,7 @@ export function ReserveItemDialog({
     setReleaseFrom(null);
     setFormBackTo("shop");
     leftForStore.current = false;
+    setBackFromStore(false);
     setStep(next);
     setOpen(true);
   };
@@ -346,6 +350,7 @@ export function ReserveItemDialog({
     const onVisible = () => {
       if (document.visibilityState === "visible" && leftForStore.current) {
         leftForStore.current = false;
+        setBackFromStore(true);
         setStep(step === "shop" ? "returned" : "confirm");
       }
     };
@@ -476,6 +481,21 @@ export function ReserveItemDialog({
   const close = () => setOpen(false);
   const errorLine = error ? <p className="text-sm text-error-primary">{error}</p> : null;
   const until = gift?.reservedUntil ? <ReservedUntil iso={gift.reservedUntil} /> : null;
+  const reopenStore = backFromStore ? storeToReopen(item.external_url) : null;
+  const reopenLine = reopenStore && item.external_url && (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-secondary pt-3 text-sm text-tertiary">
+      <span>Didn&apos;t see the item on {reopenStore.name}?</span>
+      <a
+        href={item.external_url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center font-medium text-brand-tertiary underline-offset-2 hover:underline max-sm:min-h-11"
+      >
+        Open it again
+      </a>
+    </div>
+  );
+
   const newTabNote = shopName ? (
     <p className={noteText}>Opens in a new tab. Come back here after checkout.</p>
   ) : null;
@@ -690,6 +710,7 @@ export function ReserveItemDialog({
             </button>
           </div>
         </div>
+        {reopenLine}
       </div>
     );
   } else if (step === "reserve" || step === "already") {
@@ -841,6 +862,7 @@ export function ReserveItemDialog({
             </button>
           </div>
         </div>
+        {reopenLine}
       </div>
     );
   } else if (step === "notyet") {

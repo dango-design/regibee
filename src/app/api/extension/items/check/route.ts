@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { authenticateExtension, isRegistryManager, jsonError, readJson } from "@/lib/extension-server";
-import { isUuid, itemMatchKey, MAX_ITEMS_PER_REQUEST, type CheckResponse } from "@/lib/extension";
+import { isUuid, itemMatchKey, MAX_ITEMS_PER_REQUEST, withExactKeys, type CheckResponse } from "@/lib/extension";
 import { classifyStoreLink, planRegistryPageSwaps } from "@/lib/retailers";
 import { findSameItem, type MatchableItem } from "@/lib/item-match";
 import { LINK_COLUMNS, loadListItems, type LinkRow } from "@/lib/list-items";
@@ -77,9 +77,10 @@ export async function POST(request: Request) {
       ? findSameItem(items, { url: typeof urls[0] === "string" ? urls[0] : null, gtin: body.gtin })
       : null;
 
+  const sentUrls = urls.filter((url): url is string => typeof url === "string");
   const response: CheckResponse = {
-    existing: [...existing],
-    plain: [...plain],
+    existing: withExactKeys(existing, sentUrls),
+    plain: withExactKeys(plain, sentUrls),
     sameBarcode: same?.by === "barcode" ? { title: same.title, store: same.store } : null,
   };
   return NextResponse.json(response);

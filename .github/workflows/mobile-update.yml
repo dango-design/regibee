@@ -33,6 +33,7 @@ on:
       - src/lib/checklist-data.ts
       - src/lib/checklist-matching.ts
       - src/lib/checklist-picks.ts
+      - src/lib/clean-link.ts
       - src/lib/dashboard-page-types.ts
       - src/lib/demo-data.ts
       - src/lib/event-setting-fields.ts
