@@ -6,11 +6,13 @@ import { savePriceCheck } from "@/lib/actions/item-details";
 import { extensionReadsProducts, readProductWithExtension } from "@/lib/fetch-product";
 import type { ReadProduct } from "@/lib/extension";
 import type { ListPageMissingDetails } from "@/lib/list-page-types";
+import { checksForVisit, PRICE_CHECK_FAILURES_IN_A_ROW } from "@/lib/item-details";
+import { forgetFailedCheck, loadFailedChecks, rememberFailedCheck } from "@/lib/failed-price-checks";
 import { cn } from "@/lib/utils";
 
 interface PriceCheckProps {
   registryId: string;
-  /** Items whose price is due for a check on this visit (priceCheckDue in src/lib/item-details.ts). */
+  /** Every item whose price is due for a check, most important first (checkOrder in src/lib/item-details.ts). */
   items: ListPageMissingDetails[];
   /** How long to wait after the page opens before the first read. */
   startAfterMs?: number;
@@ -34,7 +36,9 @@ const START_AFTER_MS = 3000;
  *
  * It shows a line while it reads, because the store tabs open and close next
  * to the owner's, with a button to stop. It shows nothing otherwise. It runs
- * once each time the page opens: the server picks a few items each visit.
+ * once each time the page opens, and what it doesn't get to waits for the next
+ * visit. It gives up after a few failed reads in a row, since the store is
+ * probably blocking them.
  */
 export function PriceCheck({
   registryId,
@@ -59,13 +63,22 @@ export function PriceCheck({
       if (stopped.current || started.current) return;
       started.current = true;
       if (!(await detectExtension())) return;
-      const list = queue.current;
+      const list = checksForVisit(queue.current, loadFailedChecks());
+      let failedInARow = 0;
       for (const [index, item] of list.entries()) {
         if (stopped.current) break;
         setProgress({ done: index, total: list.length });
         const product = await readProduct(item.external_url).catch(() => null);
         if (stopped.current) break;
-        if (product) await saveAction(registryId, item.id, item.external_url, product).catch(() => null);
+        if (!product) {
+          rememberFailedCheck(item.id);
+          failedInARow++;
+          if (failedInARow >= PRICE_CHECK_FAILURES_IN_A_ROW) break;
+          continue;
+        }
+        failedInARow = 0;
+        forgetFailedCheck(item.id);
+        await saveAction(registryId, item.id, item.external_url, product).catch(() => null);
       }
       setProgress(null);
     }, startAfterMs);

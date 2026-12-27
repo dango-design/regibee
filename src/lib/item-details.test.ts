@@ -3,17 +3,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  checkOrder,
   checksForVisit,
   detailChanges,
   detailReviewHeading,
   isMissingDetails,
   parseDetailChanges,
   PRICE_CHECK_DAYS,
-  PRICE_CHECKS_PER_VISIT,
   priceChanges,
   priceCheckDue,
   priceChecksOff,
   priceCheckSetting,
+  priceMovedLastTime,
+  PRICE_CHECKS_PER_VISIT,
   shownSide,
   turnedDownBefore,
   type DetailChange,
@@ -204,10 +206,44 @@ test("a short link's first read doesn't wait a week", () => {
   assert.equal(priceCheckDue({ ...short, is_parent_purchased: true }, undefined, now, { shortLink: true }), false);
 });
 
-test("a visit reads short links first, then the longest unchecked", () => {
-  const due = Array.from({ length: PRICE_CHECKS_PER_VISIT + 1 }, (_, i) => ({ id: `full ${i}`, checked: daysAgo(30 - i), shortLink: false }));
-  const visit = checksForVisit([...due, { id: "short", checked: daysAgo(8), shortLink: true }]);
-  assert.deepEqual(visit.map((check) => check.id), ["short", ...due.slice(0, PRICE_CHECKS_PER_VISIT - 1).map((check) => check.id)]);
+const dueCheck = (id: string, days: number, rest: { price?: number; priceMoved?: boolean; shortLink?: boolean } = {}) => ({
+  id,
+  checked: daysAgo(days),
+  price: 20,
+  priceMoved: false,
+  shortLink: false,
+  ...rest,
+});
+const orderOf = (...due: ReturnType<typeof dueCheck>[]) => checkOrder(due, now).map((check) => check.id);
+
+test("short links are checked first, whatever they cost", () => {
+  assert.deepEqual(orderOf(dueCheck("crib", 30, { price: 400 }), dueCheck("short", 1, { price: 5, shortLink: true })), ["short", "crib"]);
+});
+
+test("expensive items, and ones whose price moved, are checked before others that waited as long", () => {
+  assert.deepEqual(
+    orderOf(dueCheck("bib", 8, { price: 8 }), dueCheck("moved", 8, { price: 8, priceMoved: true }), dueCheck("crib", 8, { price: 400 })),
+    ["crib", "moved", "bib"],
+  );
+});
+
+test("a cheap item that waited long enough goes before any other", () => {
+  assert.deepEqual(orderOf(dueCheck("crib", 7, { price: 400, priceMoved: true }), dueCheck("bib", 29, { price: 1 })), ["bib", "crib"]);
+});
+
+test("a price moved when the last read of this link replaced one", () => {
+  const moved: DetailChange[] = [{ field: "price", before: 79.99, after: 69.99 }];
+  assert.equal(priceMovedLastTime(complete, readOf({ changes: moved })), true);
+  assert.equal(priceMovedLastTime(complete, readOf({ changes: [{ field: "price", before: null, after: 69.99 }] })), false);
+  assert.equal(priceMovedLastTime(complete, readOf({ changes: moved, read_url: "https://www.amazon.com/dp/B0OLDLINK" })), false);
+  assert.equal(priceMovedLastTime(complete, undefined), false);
+});
+
+test("a visit makes the first few checks, with ones that failed lately after the rest", () => {
+  const due = Array.from({ length: PRICE_CHECKS_PER_VISIT + 2 }, (_, i) => ({ id: String(i) }));
+  assert.deepEqual(checksForVisit(due, {}), due.slice(0, PRICE_CHECKS_PER_VISIT));
+  assert.deepEqual(checksForVisit(due, { "0": 200, "1": 100 }), due.slice(2));
+  assert.deepEqual(checksForVisit(due.slice(0, 3), { "0": 200, "1": 100 }).map((check) => check.id), ["2", "1", "0"]);
 });
 
 test("bought and fully given items aren't checked", () => {
