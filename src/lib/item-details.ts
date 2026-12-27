@@ -183,6 +183,17 @@ export function priceCheckDue(
 }
 
 /**
+ * The due checks to make on this visit: short links first, since a gift bought
+ * through one can't count toward the owner's store registry until the read
+ * saves the full link, then the longest unchecked.
+ */
+export function checksForVisit<T extends { checked: string; shortLink: boolean }>(due: T[]): T[] {
+  return [...due]
+    .sort((a, b) => Number(b.shortLink) - Number(a.shortLink) || Date.parse(a.checked) - Date.parse(b.checked))
+    .slice(0, PRICE_CHECKS_PER_VISIT);
+}
+
+/**
  * The price check setting the item's edit dialog shows, or null to leave it
  * out. It shows once the extension has read the item's link, which says the
  * owner uses the extension, and while checks are off, so they can be turned
