@@ -3,6 +3,7 @@ import { ArrowLeft, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { INSPIRATION_INTRO } from "@/lib/inspiration";
 
 // Placeholders shown while a page's data loads (each route's loading.tsx).
 // Each one copies the real page's heading and spacing, so nothing jumps when
@@ -229,6 +230,27 @@ export function SavedSkeleton() {
           ))}
         </div>
       </section>
+    </div>
+  );
+}
+
+/** Matches InspirationView in src/components/inspiration.tsx. */
+export function InspirationSkeleton() {
+  return (
+    <div className="container mx-auto px-4 pt-6 pb-8" aria-busy="true">
+      <LoadingMessage>Loading your inspiration</LoadingMessage>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="sr-only">Inspiration</h1>
+          <p className="text-tertiary">{INSPIRATION_INTRO}</p>
+        </div>
+        <Skeleton className="h-10 w-44 shrink-0 rounded-lg" />
+      </div>
+      <div className="mt-11 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {[0, 1, 2].map((i) => (
+          <GiftIdeaCardSkeleton key={i} />
+        ))}
+      </div>
     </div>
   );
 }

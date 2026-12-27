@@ -10,6 +10,7 @@ import { loadIdeaPeople } from "@/lib/gift-idea-people-server";
 import { loadGiftsGiven } from "@/lib/gifts-given-server";
 import { loadEventForm, loadEventPage, loadEventsTab, loadGroupPage, loadPlanPicker } from "@/lib/events-page";
 import { loadGroupGiftPage } from "@/lib/group-gift-page";
+import { loadInspirations } from "@/lib/inspiration-server";
 import { loadInvitationPage } from "@/lib/invitation-page";
 import { loadAddressRequest, loadFollowInvite, loadHostInvite, loadListRequest, loadManagerInvite } from "@/lib/invite-pages";
 import { loadListPage } from "@/lib/list-page";
@@ -31,6 +32,8 @@ export const APP_LOADERS = {
   saved: () => forViewer(loadSavedItems),
   // Saved → Gift ideas: who the names can stand for. The app reads the ideas themselves.
   giftIdeaPeople: () => forViewer(loadIdeaPeople),
+  // Saved → Inspiration: private saves to come back to.
+  inspirations: () => forViewer(loadInspirations),
   // Saved → Given: the gifts the account has given, matched by its confirmed email.
   giftsGiven: () => loadGiftsGiven(),
   // The gift history (.claude/rules/gift-history.md): the Friends tab's Gifts

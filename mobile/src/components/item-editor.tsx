@@ -109,6 +109,8 @@ interface Props {
    * (src/app/idea.tsx) with the link.
    */
   onChooseGiftIdea?: () => void;
+  /** Offers "Save to Inspiration instead" there too, for a link to come back to. */
+  onChooseInspiration?: () => void;
   item?: Item;
   /** A link and maybe a name from a share or a deep link. */
   initialLink?: string | null;
@@ -149,6 +151,7 @@ export function ItemEditor({
   registries,
   onRegistryChange,
   onChooseGiftIdea,
+  onChooseInspiration,
   item,
   initialLink,
   initialTitle,
@@ -828,6 +831,9 @@ export function ItemEditor({
           }),
           ...(onChooseGiftIdea
             ? [{ key: "idea", label: "Save as a gift idea instead", detail: "Only you see gift ideas.", separate: true, onPress: onChooseGiftIdea }]
+            : []),
+          ...(onChooseInspiration
+            ? [{ key: "inspiration", label: "Save to Inspiration instead", detail: "Only you see your inspiration.", onPress: onChooseInspiration }]
             : []),
         ]}
       />

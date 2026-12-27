@@ -1,14 +1,16 @@
 // The Saved tab: every item on every list you own, with the lists it's on
 // (the website's loader, src/lib/saved-items.ts), gift ideas, which only
-// their owner can read (src/lib/gift-ideas.ts), and the gifts you've given
+// their owner can read (src/lib/gift-ideas.ts), inspiration, which is private
+// too (src/lib/inspiration.ts), and the gifts you've given
 // (the website's loader, src/lib/gifts-given-server.ts). Changes run the website's own
-// server actions (src/lib/actions/saved.ts and gift-ideas.ts).
+// server actions (src/lib/actions/saved.ts, gift-ideas.ts and inspirations.ts).
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 
 import { GIFT_IDEA_COLUMNS, toGiftIdea, type GiftIdea, type GiftIdeaInput, type GiftIdeaRow, type IdeaPeople } from "@shared/gift-ideas";
 import type { GiftsGivenData } from "@shared/gifts-given";
+import type { Inspiration, InspirationInput } from "@shared/inspiration";
 import type { SavedItemsData, SavedList } from "@shared/saved-items-types";
 
 import { act, ApiError, loadPage } from "@/lib/api";
@@ -20,6 +22,7 @@ export const savedKeys = {
   items: (userId: string) => ["saved", "items", userId] as const,
   ideas: (userId: string) => ["saved", "ideas", userId] as const,
   ideaPeople: (userId: string) => ["saved", "ideaPeople", userId] as const,
+  inspiration: (userId: string) => ["saved", "inspiration", userId] as const,
   given: (userId: string) => ["saved", "given", userId] as const,
 };
 
@@ -47,8 +50,8 @@ export function storeDomain(url: string | null | undefined): string | null {
 // shows this line above the list. Here the change happens on another screen
 // (the list picker or the gift idea form), so that screen leaves the line here
 // and the Saved tab shows it. One line for each view.
-type SavedView = "items" | "ideas";
-const notices: Record<SavedView, string> = { items: "", ideas: "" };
+type SavedView = "items" | "ideas" | "inspiration";
+const notices: Record<SavedView, string> = { items: "", ideas: "", inspiration: "" };
 const noticeListeners = new Set<() => void>();
 
 /** Sets the line the Saved tab shows for a view. An empty string clears it. */
@@ -301,4 +304,53 @@ export function useLinkIdeaPerson() {
         queryClient.invalidateQueries({ queryKey: ["profile-page"] }),
       ]),
   });
+}
+
+// ---------------------------------------------------------------------------
+// Inspiration
+// ---------------------------------------------------------------------------
+
+/** What you saved to come back to, newest first (the website's loader, src/lib/inspiration-server.ts). */
+export function useInspirations() {
+  const { userId } = useSession();
+  return useQuery({
+    queryKey: savedKeys.inspiration(userId),
+    enabled: Boolean(userId),
+    queryFn: async (): Promise<Inspiration[]> => {
+      if (isDemo()) return demoData.inspirations();
+      const data = await loadPage<Inspiration[]>("inspirations");
+      if (!data) throw new ApiError("You're signed out. Sign in again.");
+      return data;
+    },
+  });
+}
+
+function useInspirationChange<V, R>(run: (variables: V) => Promise<R>) {
+  const queryClient = useQueryClient();
+  const { userId } = useSession();
+  return useMutation({
+    mutationFn: async (variables: V) => {
+      if (isDemo()) notInDemo();
+      return run(variables);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: savedKeys.inspiration(userId) }),
+  });
+}
+
+/** Saves one. `already` says the link was saved before, and `save` is then the first one. */
+export function useSaveInspiration() {
+  return useInspirationChange((input: InspirationInput) =>
+    act<{ save: Inspiration; already: boolean }>("inspirations.saveInspiration", input)
+  );
+}
+
+/** Changes a save's name and note. */
+export function useUpdateInspiration() {
+  return useInspirationChange(({ id, input }: { id: string; input: Pick<InspirationInput, "title" | "note"> }) =>
+    act("inspirations.updateInspiration", id, input)
+  );
+}
+
+export function useDeleteInspiration() {
+  return useInspirationChange((id: string) => act("inspirations.deleteInspiration", id));
 }
