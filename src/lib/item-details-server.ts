@@ -1,10 +1,11 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { extensionCanReadLink } from "@/lib/extension";
+import { isShortStoreLink } from "@/lib/retailers";
 import {
+  checksForVisit,
   isMissingDetails,
   lastPriceCheck,
   parseDetailChanges,
-  PRICE_CHECKS_PER_VISIT,
   priceCheckDue,
   priceChecksOff,
   priceCheckSetting,
@@ -83,7 +84,7 @@ export async function loadItemDetailsState(
   if (!reads) return { missingDetails: [], priceChecks: [], detailReview: [], priceCheckSettings };
 
   const missingDetails: ListPageMissingDetails[] = [];
-  const dueChecks: { item: ListPageMissingDetails; checked: string }[] = [];
+  const dueChecks: { item: ListPageMissingDetails; checked: string; shortLink: boolean }[] = [];
   const detailReview: ListPageDetailReview[] = [];
   const now = new Date();
   for (const item of items) {
@@ -103,10 +104,12 @@ export async function loadItemDetailsState(
       }
     } else if (readable) {
       const checkItem = { ...item, external_url: readable };
-      if (priceCheckDue(checkItem, read, now)) {
+      const shortLink = isShortStoreLink(readable);
+      if (priceCheckDue(checkItem, read, now, { shortLink })) {
         dueChecks.push({
           item: { id: item.id, title: item.title, external_url: readable },
           checked: lastPriceCheck(checkItem, read),
+          shortLink,
         });
       }
     }
@@ -128,10 +131,6 @@ export async function loadItemDetailsState(
       }
     }
   }
-  // The longest unchecked first, a few per visit.
-  const priceChecks = dueChecks
-    .sort((a, b) => Date.parse(a.checked) - Date.parse(b.checked))
-    .slice(0, PRICE_CHECKS_PER_VISIT)
-    .map((check) => check.item);
+  const priceChecks = checksForVisit(dueChecks).map((check) => check.item);
   return { missingDetails, priceChecks, detailReview, priceCheckSettings };
 }

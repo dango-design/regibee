@@ -3,11 +3,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  checksForVisit,
   detailChanges,
   detailReviewHeading,
   isMissingDetails,
   parseDetailChanges,
   PRICE_CHECK_DAYS,
+  PRICE_CHECKS_PER_VISIT,
   priceChanges,
   priceCheckDue,
   priceChecksOff,
@@ -190,6 +192,22 @@ test("a read of the item's old link doesn't count as a check", () => {
   const oldLink = readOf({ read_url: "https://www.amazon.com/dp/B0OLDLINK", read_at: daysAgo(1) });
   assert.equal(priceCheckDue(complete, oldLink, now), true);
   assert.equal(priceCheckDue({ ...complete, created_at: daysAgo(1) }, oldLink, now), false);
+});
+
+test("a short link's first read doesn't wait a week", () => {
+  const short = { ...complete, external_url: "https://a.co/d/EXAMPLE", created_at: daysAgo(1) };
+  assert.equal(priceCheckDue(short, undefined, now, { shortLink: true }), true);
+  assert.equal(priceCheckDue(short, undefined, now), false);
+  // A read that couldn't get the full link waits a week like any other.
+  const tried = readOf({ read_url: short.external_url, read_at: daysAgo(1) });
+  assert.equal(priceCheckDue(short, tried, now, { shortLink: true }), false);
+  assert.equal(priceCheckDue({ ...short, is_parent_purchased: true }, undefined, now, { shortLink: true }), false);
+});
+
+test("a visit reads short links first, then the longest unchecked", () => {
+  const due = Array.from({ length: PRICE_CHECKS_PER_VISIT + 1 }, (_, i) => ({ id: `full ${i}`, checked: daysAgo(30 - i), shortLink: false }));
+  const visit = checksForVisit([...due, { id: "short", checked: daysAgo(8), shortLink: true }]);
+  assert.deepEqual(visit.map((check) => check.id), ["short", ...due.slice(0, PRICE_CHECKS_PER_VISIT - 1).map((check) => check.id)]);
 });
 
 test("bought and fully given items aren't checked", () => {

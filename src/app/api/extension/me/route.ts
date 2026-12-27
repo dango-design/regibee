@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { authenticateExtension, managedRegistryIds } from "@/lib/extension-server";
-import { parseRetailerRegistries, plainLinksByStore, type StoreId } from "@/lib/retailers";
+import { isShortStoreLink, parseRetailerRegistries, plainLinksByStore, type StoreId } from "@/lib/retailers";
 import type { MeResponse } from "@/lib/extension";
 import { LINK_COLUMNS, loadItemsForLists, type LinkRow } from "@/lib/list-items";
 import { recentRecipients } from "@/lib/gift-ideas";
@@ -64,12 +64,13 @@ export async function GET(request: Request) {
     itemsByRegistry.set(item.registry_id, [...(itemsByRegistry.get(item.registry_id) ?? []), item]);
   }
   // A plain link a manager put back isn't counted: opening the store's
-  // registry leaves it alone (src/lib/link-swaps.ts).
+  // registry leaves it alone (src/lib/link-swaps.ts). Nor is a short link: it
+  // names no product, so it can't be swapped until the list's page has read it.
   const putBack = await itemsWithLinkPutBack((items ?? []) as ItemRow[]).catch(() => new Set<string>());
   const plainLinks = (registryId: string, linkedStores: StoreId[]) => {
     const counts: Partial<Record<StoreId, number>> = {};
     for (const [store, list] of plainLinksByStore(itemsByRegistry.get(registryId) ?? [], linkedStores)) {
-      const count = list.filter((item) => !putBack.has(item.id)).length;
+      const count = list.filter((item) => !putBack.has(item.id) && !isShortStoreLink(item.external_url)).length;
       if (count > 0) counts[store] = count;
     }
     return counts;
