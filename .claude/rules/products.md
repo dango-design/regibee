@@ -4,6 +4,7 @@ paths:
   - "src/lib/gift-art*"
   - "src/lib/gtin*"
   - "src/lib/item-match*"
+  - "src/lib/clean-link*"
   - "src/lib/item-source*"
   - "src/lib/product-page*"
   - "src/lib/item-categories*"
@@ -79,6 +80,13 @@ paths:
 - Items and gift ideas have a `gtin` column: the product's barcode number (its UPC or EAN), saved as 14 digits. The same number at two stores means the same product, so adding one that's already on the list gives a warning (see "Already on the list").
 - The product readers fill it in when the page has one: `src/lib/product-page.ts` on the server, and `extension/src/product-reader.ts` in the extension and the phone app. The rules and their tests are in `src/lib/gtin.ts`. The extension's reader can't import, so it has its own copy: change both.
 - A barcode belongs to the link it was read from. The dialogs send it only with that link, and the server actions clear a saved one when the link changes without a new one (`gtinChange`). Swapping a store link for its registry link keeps it, since that's the same product.
+
+## Tracking in links
+
+- A link loses known tracking when it's saved: ad and newsletter names such as `utm_…`, `fbclid` and `gclid` on any store, and Amazon's search and page names such as `dib`, `qid` and `ref` on its product pages. The names and their tests are in `src/lib/clean-link.ts`, which the app and the extension share. The server does it wherever an item, a suggestion or a gift idea is saved (`linkToSave`, `cleanProductLink`), so older app builds and extensions get it too. A new place that saves a product link does the same.
+- A store registry's link is never touched. Sizes, colors, sellers, affiliate tags and any name we don't know stay too. Add a name only when it's certain that it's tracking.
+- Links saved before 2026-12-27 weren't changed, and editing something else on their item leaves them alone.
+- `itemMatchKey` leaves the tracking out, so a link matches the same item saved with or without it. The extension's check routes also answer with the key older extensions work out (`withExactKeys`).
 
 ## Already on the list
 

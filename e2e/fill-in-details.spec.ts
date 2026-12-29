@@ -14,6 +14,10 @@ import { createRegistryWithItem, db, signIn, waitForReact } from "./fixtures";
 
 const LINK = (id: string) => `https://www.amazon.com/dp/${id}`;
 const SHORT_LINK = "https://a.co/d/E2ETEST";
+// The page the short link opens. Its tracking comes off when it's saved, and
+// its size stays (src/lib/clean-link.ts).
+const OPENED_LINK = `${LINK("B0E2ETEST5")}?ref=share&th=1`;
+const OPENED_LINK_SAVED = `${LINK("B0E2ETEST5")}?th=1`;
 const PHOTO = "https://m.media-amazon.com/images/I/e2e-photo.jpg";
 const FULL_NAME = "Hatch Rest Baby Sound Machine, Night Light & Time-to-Rise";
 
@@ -23,7 +27,7 @@ const PRODUCTS: Record<string, unknown> = {
   [LINK("B0E2ETEST2")]: { title: "Halo Sleepsack Swaddle", price: 24.99, images: [PHOTO], gtin: null },
   [LINK("B0E2ETEST3")]: { title: "Dr. Brown's Bottle Brush", price: 7.49, images: [PHOTO], gtin: null },
   [LINK("B0E2ETEST4")]: null,
-  [SHORT_LINK]: { url: `${LINK("B0E2ETEST5")}?ref=share`, title: "Bath Kneeler", price: 29.99, images: [PHOTO], gtin: null },
+  [SHORT_LINK]: { url: OPENED_LINK, title: "Bath Kneeler", price: 29.99, images: [PHOTO], gtin: null },
 };
 
 async function standInForExtension(page: Page) {
@@ -165,15 +169,15 @@ test("a short link is saved as the product page it opened", async ({ page }) => 
   const fillIn = page.getByRole("button", { name: "Fill it in" });
   await waitForReact(fillIn);
   await fillIn.click();
-  await expect.poll(() => saved("Bath Kneeler")).toBe(`${LINK("B0E2ETEST5")}?ref=share`);
+  await expect.poll(() => saved("Bath Kneeler")).toBe(OPENED_LINK_SAVED);
   // The read is kept under the new link, so the item isn't offered again.
   const { data: read } = await db.from("item_detail_reads").select("read_url").eq("item_id", item.id).single();
-  expect(read?.read_url).toBe(`${LINK("B0E2ETEST5")}?ref=share`);
+  expect(read?.read_url).toBe(OPENED_LINK_SAVED);
 
   // Pasting the short link into the add item dialog.
   await page.getByRole("button", { name: "Add Item" }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox", { name: "Product link" }).fill(SHORT_LINK);
   await dialog.getByRole("button", { name: "Fetch" }).click();
-  await expect(dialog.getByRole("textbox", { name: "Product link" })).toHaveValue(`${LINK("B0E2ETEST5")}?ref=share`);
+  await expect(dialog.getByRole("textbox", { name: "Product link" })).toHaveValue(OPENED_LINK);
 });

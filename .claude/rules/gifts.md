@@ -142,6 +142,10 @@ paths:
 - The giver's own emails and the gift dialogs, on the website and in the app, say what the owner sees of the gift (`giftSightText` in `src/lib/gift-sight.ts`; `src/lib/gift-sight-server.ts` loads what it needs, and the list's loader sends it as `giftSight` and `itemSights`). Never write "they'll see it's from you" without checking: the list, another list the item is on, or an event may hide it, and a Secret Santa's name never shows. It names the event only for a gift given through that event's invitation, since a guest from the list's own link may not be invited. A gift of money (a gift fund, or covering a bought item) isn't called a surprise: the owner sees the payment.
 - On a list that hides gifts, "Did you buy it?" also says the owner won't be notified or see the guest's message until after the event (`giftNoticeText`), and the message field on the gift, cover and gift fund forms says when they read it (`messageSightText`). Both say nothing when the owner sees everything now.
 
+## Back from the store
+
+- When a guest comes back from an Amazon link, "Did you buy it?" also offers "Open it again" (`storeToReopen` in `src/lib/retailers.ts`, which the app shares). Amazon sometimes stops a browser it hasn't seen before with a "Continue shopping" page, and its button goes to Amazon's home page, not the item. The same link opens the item the second time. A shorter or cleaner link doesn't avoid it (checked 2026-12-27), so don't change item links to try.
+
 ## Items a manager bought
 
 - A list's manager can mark an item as bought by them (`is_parent_purchased`). That isn't a gift: nobody gave it to them. Guests can't reserve it.

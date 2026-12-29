@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  storeToReopen,
   classifyStoreLink,
   copyLinkSteps,
   fullLinkForShortLink,
@@ -175,4 +176,12 @@ test("short links count as plain links, only at a store where the owner has a re
   assert.deepEqual(plainLinksByStore([short, plain, registry, listPage], []).get("amazon"), [short, plain]);
   assert.deepEqual(plainLinksByStore([short], ["amazon"]).get("amazon"), [short]);
   assert.equal(plainLinksByStore([short, plain], ["target"]).size, 0);
+});
+
+test("only an Amazon link, short ones included, is offered again after a guest comes back", () => {
+  assert.equal(storeToReopen("https://www.amazon.com/dp/B0EXAMPLE1?colid=A&coliid=B")?.name, "Amazon");
+  assert.equal(storeToReopen("https://a.co/d/abc123")?.name, "Amazon");
+  assert.equal(storeToReopen("https://www.target.com/p/x/-/A-12345"), null);
+  assert.equal(storeToReopen("https://littlenest.example/products/swaddle"), null);
+  assert.equal(storeToReopen(null), null);
 });

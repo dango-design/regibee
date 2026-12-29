@@ -5,6 +5,7 @@ import { requireAccount } from "@/lib/require-account";
 import { isUuid } from "@/lib/extension";
 import { RECIPIENT_MAX, parseGiftIdea, recipientKey, type GiftIdeaInput } from "@/lib/gift-ideas";
 import { dropUnusedLinks, followedPeople } from "@/lib/gift-idea-people-server";
+import { linkToSave } from "@/lib/clean-link";
 import { gtinChange, normalizeGtin } from "@/lib/gtin";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { track } from "@/lib/analytics-server";
@@ -31,19 +32,17 @@ export async function saveGiftIdea(input: GiftIdeaInput, id?: string): Promise<G
   if (id !== undefined) {
     if (!isUuid(id)) return { error: "That gift idea doesn't exist." };
     // Without a new barcode, the saved one stays only if the link does.
-    let savedLink: string | null = null;
-    if (!gtin) {
-      const { data: saved } = await supabase
-        .from("gift_ideas")
-        .select("external_url")
-        .eq("id", id)
-        .eq("owner_id", user.id)
-        .maybeSingle();
-      savedLink = (saved?.external_url as string | null | undefined) ?? null;
-    }
+    const { data: saved } = await supabase
+      .from("gift_ideas")
+      .select("external_url")
+      .eq("id", id)
+      .eq("owner_id", user.id)
+      .maybeSingle();
+    const savedLink = (saved?.external_url as string | null | undefined) ?? null;
+    const newLink = linkToSave(parsed.fields.external_url, savedLink);
     const { data, error: updateError } = await supabase
       .from("gift_ideas")
-      .update({ ...parsed.fields, ...gtinChange(gtin, savedLink, parsed.fields.external_url) })
+      .update({ ...parsed.fields, external_url: newLink, ...gtinChange(gtin, savedLink, newLink) })
       .eq("id", id)
       .eq("owner_id", user.id)
       .select("id")
@@ -61,7 +60,7 @@ export async function saveGiftIdea(input: GiftIdeaInput, id?: string): Promise<G
 
   const { data, error: insertError } = await supabase
     .from("gift_ideas")
-    .insert({ ...parsed.fields, ...(gtin ? { gtin } : {}), owner_id: user.id })
+    .insert({ ...parsed.fields, external_url: linkToSave(parsed.fields.external_url), ...(gtin ? { gtin } : {}), owner_id: user.id })
     .select("id")
     .single();
   if (insertError || !data) {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { authenticateExtension, isRegistryManager, jsonError, readJson } from "@/lib/extension-server";
-import { importItemKey, isUuid, MAX_ITEMS_PER_REQUEST, type ImportCheckResponse } from "@/lib/extension";
+import { importItemKey, isUuid, MAX_ITEMS_PER_REQUEST, withExactKeys, type ImportCheckResponse } from "@/lib/extension";
 import { LINK_COLUMNS, loadListItems, type LinkRow } from "@/lib/list-items";
 import { parseImportItem } from "@/lib/wishlist-import";
 import { isSyncedWith } from "@/lib/elfster-sync-server";
@@ -28,10 +28,12 @@ export async function POST(request: Request) {
   }
 
   const wanted = new Set<string>();
+  const sentUrls: string[] = [];
   for (const raw of rawItems) {
     const item = parseImportItem(raw);
     const key = item && importItemKey(item);
     if (key) wanted.add(key);
+    if (item?.url) sentUrls.push(item.url);
   }
 
   // Items placed on this list from the owner's other lists count too
@@ -49,7 +51,7 @@ export async function POST(request: Request) {
     if (key && wanted.has(key)) existing.add(key);
   }
 
-  const response: ImportCheckResponse = { existing: [...existing] };
+  const response: ImportCheckResponse = { existing: withExactKeys(existing, sentUrls) };
   if (wishlistId) {
     // The import still works when the sync can't be read.
     response.synced = await isSyncedWith(registryId, wishlistId).catch((err) => {

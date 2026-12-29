@@ -38,6 +38,7 @@ import { useAskForAddress, useConfirmGift, useReleaseGift, useReserveItem, type 
 import { radius, spacing, useTheme } from "@/lib/theme";
 import { pageContent } from "@/lib/layout";
 import { midSentence } from "@shared/registry-copy";
+import { storeToReopen } from "@shared/retailers";
 
 import { SeeAtStoreButton } from "./see-at-store-button";
 
@@ -108,6 +109,8 @@ export function GiftSheet({
   const [message, setMessage] = useState("");
 
   const [step, setStep] = useState<GiftStep>(initialStep);
+  // Whether "Did you buy it?" is showing because they came back from the store.
+  const [backFromStore, setBackFromStore] = useState(false);
   const [gift, setGift] = useState<MyItemGift | null>(giftProp);
   const [address, setAddress] = useState(page.shippingAddress ?? undefined);
   const [error, setError] = useState("");
@@ -154,11 +157,41 @@ export function GiftSheet({
     setStep("release");
   };
 
+  const reopenStore = backFromStore ? storeToReopen(item.external_url) : null;
+  const reopenLine = reopenStore ? (
+    <View
+      style={{
+        borderTopWidth: 1,
+        borderTopColor: theme.border,
+        paddingTop: spacing.md,
+        flexDirection: "row",
+        flexWrap: "wrap",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: spacing.sm,
+      }}
+    >
+      <Text variant="footnote" tone="tertiary">
+        Didn&apos;t see the item on {reopenStore.name}?
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        hitSlop={8}
+        onPress={() => void WebBrowser.openBrowserAsync(item.external_url!).catch(() => {})}
+      >
+        <Text variant="footnote" tone="tint" style={{ fontWeight: "600" }}>
+          Open it again
+        </Text>
+      </Pressable>
+    </View>
+  ) : null;
+
   /** Opens the store in the in-app browser. Closing it asks whether they bought it. */
   const openStore = async (copyAddress: boolean, returnTo: "returned" | "confirm") => {
     if (!item.external_url) return;
     if (copyAddress && address) await Clipboard.setStringAsync(address).catch(() => {});
     await WebBrowser.openBrowserAsync(item.external_url).catch(() => {});
+    setBackFromStore(true);
     setStep(returnTo);
   };
 
@@ -479,6 +512,7 @@ export function GiftSheet({
           <Button title={`Not yet — reserve for ${holdTime}`} variant="secondary" onPress={() => goToForm("reserve", "returned")} />
           <Button title="No, just browsing" variant="ghost" size="medium" onPress={onClose} />
         </View>
+        {reopenLine}
       </>
     );
   } else if (step === "reserve" || step === "already") {
@@ -595,6 +629,7 @@ export function GiftSheet({
         <Button title="Yes, I bought it" loading={confirm.isPending} onPress={markBought} />
         <Button title="Not yet — keep reservation" variant="secondary" disabled={busy} onPress={() => go("notyet")} />
         <Button title="Cancel reservation" variant="ghost" size="medium" disabled={busy} onPress={goToRelease} />
+        {reopenLine}
       </>
     );
   } else if (step === "notyet") {

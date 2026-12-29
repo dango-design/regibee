@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { authenticateExtension, jsonError, readJson } from "@/lib/extension-server";
+import { linkToSave } from "@/lib/clean-link";
 import { parseGiftIdea } from "@/lib/gift-ideas";
 import { normalizeGtin } from "@/lib/gtin";
 import type { IdeaResponse } from "@/lib/extension";
@@ -22,7 +23,7 @@ export async function POST(request: Request) {
   const gtin = normalizeGtin((body?.idea as Record<string, unknown> | undefined)?.gtin);
   const { data, error } = await supabase
     .from("gift_ideas")
-    .insert({ ...parsed.fields, ...(gtin ? { gtin } : {}), owner_id: user.id })
+    .insert({ ...parsed.fields, external_url: linkToSave(parsed.fields.external_url), ...(gtin ? { gtin } : {}), owner_id: user.id })
     .select("id, title, recipient")
     .single();
   if (error || !data) {
