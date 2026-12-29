@@ -463,9 +463,46 @@ export type ItemProgress =
   /** The manager bought it, then guests covered every one or the manager marked it as gifted. */
   | "covered";
 
+/**
+ * How many of an item were bought from the owner's registry at a store, such
+ * as Amazon (src/lib/store-purchases.ts). Nobody knows who bought them.
+ */
+export interface StoreBought {
+  /** The store's name, as shown. */
+  store: string;
+  count: number;
+}
+
+interface CountedItem {
+  is_parent_purchased?: boolean | null;
+  quantity_needed: number;
+  quantity_fulfilled: number;
+  store_bought?: StoreBought | null;
+}
+
+/**
+ * How many of an item are taken: its gifts on Regibee, or what the store says
+ * was bought, whichever is more. A guest who reserves here and buys through
+ * the registry link is counted by both, so the two are never added up.
+ */
+export function takenQuantity(item: CountedItem): number {
+  const atStore = item.is_parent_purchased ? 0 : (item.store_bought?.count ?? 0);
+  return Math.max(item.quantity_fulfilled, Math.min(item.quantity_needed, atStore));
+}
+
+/**
+ * An item with what the store says was bought counted as taken, for someone
+ * else's view of the list. A manager's own page keeps the two apart with
+ * `store_bought`, since saving an item there sends its count back.
+ */
+export function withStoreBought<T extends CountedItem>(item: T, bought: StoreBought | undefined): T {
+  return bought ? { ...item, quantity_fulfilled: takenQuantity({ ...item, store_bought: bought }) } : item;
+}
+
 interface ProgressItem extends BoughtItem {
   quantity_needed: number;
   quantity_fulfilled: number;
+  store_bought?: StoreBought | null;
 }
 
 /** Where one item stands. `coveredQty` is coveredQuantity of its gifts. */
@@ -473,7 +510,7 @@ export function itemProgress(item: ProgressItem, coveredQty = 0): ItemProgress {
   if (item.is_parent_purchased) {
     return item.marked_gifted || coveredQty >= item.quantity_needed ? "covered" : "bought-by-you";
   }
-  return item.quantity_fulfilled >= item.quantity_needed ? "gifted" : "to-buy";
+  return takenQuantity(item) >= item.quantity_needed ? "gifted" : "to-buy";
 }
 
 export interface ListProgress {
@@ -531,6 +568,7 @@ export function listProgressParts(
 interface OwnerItem extends BoughtItem {
   quantity_needed: number;
   quantity_fulfilled: number;
+  store_bought?: StoreBought | null;
 }
 
 type OwnerItemPurchase = PurchaseLike & GiverLike & { quantity?: number | null };
@@ -585,7 +623,14 @@ export function ownerItemStatus(
     };
   }
 
-  const quantity = availableCount(needed - item.quantity_fulfilled, needed);
+  const quantity = availableCount(needed - takenQuantity(item), needed);
+  if (active.length === 0 && item.store_bought && item.store_bought.count > 0) {
+    const { store, count } = item.store_bought;
+    return {
+      tag: { kind: "gifted", label: count >= needed ? `Bought on ${store}` : `${count} bought on ${store}` },
+      quantity,
+    };
+  }
   if (active.length === 0) {
     return { tag: item.quantity_fulfilled < needed ? null : { kind: "gifted", label: "Gifted" }, quantity };
   }
@@ -1425,10 +1470,16 @@ interface RevealablePurchase {
  * revealed purchases. An item the owner marked as bought themselves stays
  * bought, since that was their own doing.
  */
-export function itemAsRevealed<T extends { quantity_fulfilled: number; quantity_needed: number; is_parent_purchased?: boolean | null }>(
-  item: T,
-  revealed: RevealablePurchase[],
-): T {
+export function itemAsRevealed<
+  T extends {
+    quantity_fulfilled: number;
+    quantity_needed: number;
+    is_parent_purchased?: boolean | null;
+    store_bought?: StoreBought | null;
+  },
+>(shown: T, revealed: RevealablePurchase[]): T {
+  // What the store says was bought has no date, so nothing says it was revealed.
+  const item = shown.store_bought ? { ...shown, store_bought: null } : shown;
   if (item.is_parent_purchased) return item;
   const given = revealed.filter((p) => p.status !== "cancelled").reduce((sum, p) => sum + (p.quantity || 1), 0);
   return { ...item, quantity_fulfilled: Math.min(given, item.quantity_needed) };

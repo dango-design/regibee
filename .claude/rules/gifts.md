@@ -6,6 +6,7 @@ paths:
   - "src/app/api/cron/gift-*/**"
   - "src/app/*/dashboard/*/saved/given/**"
   - "src/lib/gifts*"
+  - "src/lib/store-purchase*"
   - "src/lib/address-requests*"
   - "src/lib/actions/address-requests.ts"
   - "src/app/address-request/**"
@@ -132,6 +133,13 @@ paths:
 - The gift check-in (`src/lib/gift-checkin.ts`, which the phone app shares). Every 6 months after hiding started, the last reveal or the owner's last answer, the owner is asked "See what's been reserved?" on Home and on the list's page (`GiftCheckInCard` on the website and in the app). It's never asked while an event the list is on hasn't revealed its gifts, or from a month before the owner's birthday to a month after it (their gift profile's birthday): they may have a party then, and a question right after a birthday would point at gifts that may not have come. "Show gifts" (`showHiddenGifts`) saves a row in `gift_reveals` with no event, then the card lists the items still open, each with Gifted, Bought and Remove. "Not now" (`dismissGiftCheckIn`) asks again in 6 months. Both save `gift_check_in_at` in the list's settings. The tidy-up says how many gifts were reserved only when there were some.
 
 - A host sees a guest's gifts in the guest's details on the Guests tab only by these rules too: see "The guest list" in [event-guest-list.md](event-guest-list.md) (`src/lib/guest-gifts.ts`).
+
+## Bought at a store
+
+- `store_bought_counts` holds how many of an item the owner's Amazon registry says were bought (`20261227092127_store_bought_counts.sql`). Nobody knows who bought them, so they're not in `purchases`, and nobody is emailed or thanked.
+- A guest who reserves here and buys through the registry link is counted by both. So what's taken is the higher of the two counts, never the sum (`takenQuantity` in `src/lib/gifts.ts`, and `reserve_registry_item`).
+- Guests always see them as taken (`withStoreBought`). A list's managers see "Bought on Amazon" on the item, and in the list's counts, unless its gifts are hidden from them. The counts have no date, so a reveal doesn't show them. `itemAsRevealed` takes them off, so a new page that shows an owner their items gets this right by using it.
+- On a manager's own page the count is in `store_bought`, apart from `quantity_fulfilled`, since saving an item sends `quantity_fulfilled` back. A manager can still mark the item as gifted, to say who gave it.
 
 ## Gift emails
 

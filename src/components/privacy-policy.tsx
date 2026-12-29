@@ -627,6 +627,14 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             Regibee keeps the link each one had before, so you can switch back.
           </li>
           <li>
+            <strong className="font-semibold text-primary">What&apos;s been bought from your Amazon baby
+            registry.</strong> When you open that registry, or a list with items from it on regibee.com, the
+            extension reads how many of each item have been bought, at most once an hour. It reads the page your
+            guests see on Amazon, as whoever is signed in there. From regibee.com, it does this in a background tab
+            and then closes it. It sends the counts to Regibee, which shows those items as taken to your guests, and
+            to you unless you chose not to see your gifts. It doesn&apos;t read who bought them.
+          </li>
+          <li>
             <strong className="font-semibold text-primary">The page you&apos;re on, when you ask.</strong> It reads
             a product page only when you click its toolbar button, use its &ldquo;Add to Regibee&rdquo; menu item
             or press its shortcut. It reads the product&apos;s name, price, pictures, barcode number and the
@@ -673,7 +681,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           It doesn&apos;t read any other pages or your browsing history. In your browser it keeps its own Regibee
           session, your name and email address, your list of registries, the names of the people you&apos;ve
           saved gift ideas for, which store items you&apos;ve already seen, and when it last synced each Elfster
-          wishlist in the background. Disconnecting the extension removes them, and removing it from Chrome removes
+          wishlist in the background or read each Amazon registry. Disconnecting the extension removes them, and removing it from Chrome removes
           everything it kept.
         </P>
       </Section>

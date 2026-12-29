@@ -15,7 +15,7 @@ import { GiftDetailModal, type Purchase } from "@/components/gift-detail-modal";
 import { MarkGiftedDialog } from "@/components/mark-gifted-dialog";
 import { StoreRegistryLine } from "@/components/store-registry-line";
 import { shareItemLink, useCopiedNotice } from "@/components/share-item-button";
-import { leftToMarkGifted, ownerItemStatus } from "@/lib/gifts";
+import { leftToMarkGifted, ownerItemStatus, takenQuantity, type StoreBought } from "@/lib/gifts";
 import { onShowItem } from "@/lib/show-item-event";
 import { copyFor } from "@/lib/registry-copy";
 import type { RetailerRegistry, StoreId } from "@/lib/retailers";
@@ -43,6 +43,8 @@ interface ItemCardProps {
     checklist_entry?: string | null;
     /** The picture picked for it when it has no photo (src/lib/gift-art.ts). */
     gift_art?: string | null;
+    /** How many the owner's store registry says were bought (src/lib/store-purchases.ts). */
+    store_bought?: StoreBought | null;
     /** Its gifts are hidden from the viewer, so it doesn't offer "Mark as gifted". */
     giftsHidden?: boolean;
   };
@@ -102,7 +104,7 @@ export function ItemCard({ item, registryId, isOwner, categories = [], zipCode, 
   const isHighlighted = highlightId === item.id;
   const canEdit = isOwner && !readOnly;
   const storeUrl = readOnly ? webLink(item.external_url) : item.external_url;
-  const isFulfilled = item.quantity_fulfilled >= item.quantity_needed;
+  const isFulfilled = takenQuantity(item) >= item.quantity_needed;
   // The app's item row shows the same status (src/lib/gifts.ts).
   const status = ownerItemStatus(item, purchases, copyFor({ registryType, eventType: eventType as never }).selfPurchasedOwnerTag);
   const hasGifts = (purchases || []).some((p) => p.status !== "cancelled");

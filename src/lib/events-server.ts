@@ -17,6 +17,7 @@ import {
 } from "@/lib/gifts";
 import { isRegistry } from "@/lib/occasions";
 import { itemsHiddenFromOwner, listsForItems, loadItemsForLists } from "@/lib/list-items";
+import { loadStoreCounts } from "@/lib/store-purchases-server";
 import { givenOnElfster } from "@/lib/elfster-sync-server";
 import { listPreview, type PreviewItem } from "@/lib/event-list-preview";
 import { displayName, profilePath } from "@/lib/profile-link";
@@ -735,8 +736,9 @@ export async function getEventRegistries(
         .filter((r) => r.owner?.id === viewerId)
         .flatMap((r) => (itemsByList.get(r.id) ?? []).map((item) => item.id))
     : [];
-  const [elfsterGiven, hiddenIds] = await Promise.all([
+  const [elfsterGiven, storeCounts, hiddenIds] = await Promise.all([
     givenOnElfster(guestItemIds),
+    loadStoreCounts([...itemsByList.values()].flat().map((item) => item.id)),
     itemsHiddenFromOwner(ownItemIds, viewerId, "status").catch((err) => {
       console.error("[event] Couldn't tell which gifts are hidden from the viewer:", err);
       return new Set<string>();
@@ -752,6 +754,7 @@ export async function getEventRegistries(
       asGuest ? elfsterGiven : undefined,
       hiddenIds,
       revealed,
+      storeCounts.bought,
     );
     registry.itemsLeft = preview.itemsLeft;
     registry.items = preview.items;

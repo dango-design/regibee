@@ -34,7 +34,7 @@ Some stores block Regibee's server. When you paste a link from Amazon, Walmart, 
 Regibee is free. Make your account at https://www.regibee.com 💛
 
 🔒 Your privacy
-The extension reads a page only when you open your own store registry, or when you click its button, its menu item or its shortcut. If you turn on background sync for an Elfster wishlist, it also reads that wishlist when you open its list on Regibee. It never reads other pages or your browsing history. Full details: https://www.regibee.com/privacy
+The extension reads a page only when you open your own store registry, or when you click its button, its menu item or its shortcut. If you turn on background sync for an Elfster wishlist, it also reads that wishlist when you open its list on Regibee. If your list has items from your Amazon baby registry, it checks how many have been bought there when you open the list, so guests don't buy the same thing twice. It never reads other pages or your browsing history. Full details: https://www.regibee.com/privacy
 ```
 
 - **Category:** Shopping (under Lifestyle)
@@ -60,7 +60,7 @@ Adds products and store registry items to the user's Regibee gift lists while th
 
 - **storage:**
   ```
-  Keeps the extension's Regibee sign-in, the user's list of registries, their settings (ask first or add automatically), the names they've saved gift ideas for, which store registry items they've already seen, so it doesn't offer the same item twice, and when it last synced each Elfster wishlist in the background, so it syncs at most once an hour.
+  Keeps the extension's Regibee sign-in, the user's list of registries, their settings (ask first or add automatically), the names they've saved gift ideas for, which store registry items they've already seen, so it doesn't offer the same item twice, and when it last synced each Elfster wishlist in the background or read each Amazon registry, so it does either at most once an hour.
   ```
 - **activeTab:**
   ```
@@ -76,7 +76,7 @@ Adds products and store registry items to the user's Regibee gift lists while th
   ```
 - **Host permissions:**
   ```
-  amazon.com, walmart.com, target.com and potterybarnkids.com: when the user opens their own registry page at one of these stores, the extension reads the items on it (name, price, picture, quantity and registry link) so it can add them to the user's Regibee registry. It also reads a product link from these stores that the user pastes on regibee.com, because these stores block Regibee's server. It doesn't read other pages on these sites.
+  amazon.com, walmart.com, target.com and potterybarnkids.com: when the user opens their own registry page at one of these stores, the extension reads the items on it (name, price, picture, quantity and registry link) so it can add them to the user's Regibee registry. It also reads a product link from these stores that the user pastes on regibee.com, because these stores block Regibee's server. On amazon.com, it also reads how many of each item have been bought from the user's own baby registry, from the page their guests see, so Regibee can show those items as taken. It does that when the user opens the registry on Amazon or its list on regibee.com, at most once an hour. It doesn't read other pages on these sites.
   regibee.com: the Connect page on regibee.com signs the extension in to the user's account, and the extension saves items through regibee.com's API.
   ```
 - **Optional host permission (elfster.com):** the dashboard may not ask about it, since it's optional. If it does:

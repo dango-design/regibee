@@ -2,9 +2,12 @@
 // page has settled, tells the background worker, and answers the popup. The
 // worker adds new items (automatic mode) and swaps in registry links for
 // items already on Regibee, and this shows a notice when it did either. When
-// the extension is signed out, the notice offers to connect it instead.
+// the extension is signed out, the notice offers to connect it instead. On an
+// Amazon registry it also reads what's been bought, for Regibee's guests.
 
 import { extensionStoreForPage, getStore, storeItemKey } from "@/lib/retailers";
+import { amazonRegistryIds } from "@/lib/store-purchases";
+import { readAmazonPurchases } from "../amazon-purchases-reader";
 import { REGIBEE_URL } from "../config";
 import { ask, type AutoImportResult, type ContentRequest, type ReadResult } from "../messages";
 import { readRegistryItems } from "../reader";
@@ -46,6 +49,20 @@ function waitForQuiet(): Promise<void> {
   });
 }
 
+/**
+ * Sends how many of each item have been bought from this Amazon registry. It
+ * runs after the items were reported, since that gives plain links on Regibee
+ * the registry links the counts are matched by. The owner isn't told
+ * anything: their list may hide its gifts from them.
+ */
+async function reportPurchases(items: { url: string }[]) {
+  const [storeRegistryId] = amazonRegistryIds(items.map((item) => item.url));
+  if (!storeRegistryId) return;
+  const due = await ask<boolean>({ type: "page-purchases-due", storeRegistryId });
+  if (!due.ok || !due.data) return;
+  await ask({ type: "page-purchases", storeRegistryId, items: await readAmazonPurchases(storeRegistryId) });
+}
+
 async function report() {
   const result = read();
   if (!result.store || result.items.length === 0) return;
@@ -65,6 +82,7 @@ async function report() {
     return;
   }
   if (!response.data.registry) return;
+  if (result.store === "amazon") void reportPurchases(result.items);
   const { added, linked, registry } = response.data;
   if (added.length === 0 && linked.length === 0) return;
   showImportToast({

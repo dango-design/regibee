@@ -515,7 +515,7 @@ export const PAGE_SOURCE = "regibee-page";
 export const EXTENSION_SOURCE = "regibee-extension";
 
 /** What this version of the extension can do for the site. Older versions send none. */
-export type ExtensionFeature = "read-product" | "sync-elfster";
+export type ExtensionFeature = "read-product" | "sync-elfster" | "read-store-purchases";
 
 export type PageMessage =
   | { source: typeof PAGE_SOURCE; type: "hello" }
@@ -525,7 +525,11 @@ export type PageMessage =
   // A list's page asks whether the extension can sync one of its Elfster
   // wishlists now, then asks it to (src/components/elfster-sync.tsx).
   | { source: typeof PAGE_SOURCE; type: "can-sync-elfster"; id: string; registryId: string; wishlistId: string }
-  | { source: typeof PAGE_SOURCE; type: "sync-elfster"; id: string; registryId: string; wishlistId: string };
+  | { source: typeof PAGE_SOURCE; type: "sync-elfster"; id: string; registryId: string; wishlistId: string }
+  // The same for what's been bought from the owner's Amazon registry
+  // (src/components/store-purchase-sync.tsx).
+  | { source: typeof PAGE_SOURCE; type: "can-read-store-purchases"; id: string; registryId: string; storeRegistryId: string }
+  | { source: typeof PAGE_SOURCE; type: "read-store-purchases"; id: string; registryId: string; storeRegistryId: string };
 
 export type ExtensionMessage =
   | { source: typeof EXTENSION_SOURCE; type: "ready"; version: string; features?: ExtensionFeature[] }
@@ -535,7 +539,10 @@ export type ExtensionMessage =
   // Only whether it can, or did. Never what the wishlist holds: what's been
   // bought on Elfster goes only to the server.
   | { source: typeof EXTENSION_SOURCE; type: "elfster-sync-ready"; id: string; ready: boolean }
-  | { source: typeof EXTENSION_SOURCE; type: "elfster-synced"; id: string; synced: boolean };
+  | { source: typeof EXTENSION_SOURCE; type: "elfster-synced"; id: string; synced: boolean }
+  // Only whether it can, or did: the list may hide its gifts from the person looking.
+  | { source: typeof EXTENSION_SOURCE; type: "store-purchases-ready"; id: string; ready: boolean }
+  | { source: typeof EXTENSION_SOURCE; type: "store-purchases-read"; id: string; saved: boolean };
 
 export function isExtensionMessage(data: unknown): data is ExtensionMessage {
   return Boolean(

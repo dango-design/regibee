@@ -56,6 +56,13 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-27",
+    size: "big",
+    title: "Gifts bought on Amazon show as taken",
+    body: "When someone buys straight from your Amazon baby registry, Regibee's guests will see it's taken. It needs the next version of the Regibee extension for Chrome, which updates by itself in the coming days.",
+    icon: "extension",
+  },
+  {
     date: "2026-12-25",
     size: "big",
     title: "Save reels and TikToks for later",

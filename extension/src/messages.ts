@@ -11,6 +11,7 @@ import type {
   StoreItem,
 } from "@/lib/extension";
 import type { StoreId } from "@/lib/retailers";
+import type { StorePurchase } from "@/lib/store-purchases";
 
 export type Mode = "ask" | "auto";
 
@@ -99,7 +100,16 @@ export type BackgroundRequest =
   // From the connect content script, for a list's page: whether the
   // extension can sync one of its Elfster wishlists now, and doing it.
   | { type: "can-sync-elfster"; registryId: string; wishlistId: string }
-  | { type: "sync-elfster"; registryId: string; wishlistId: string };
+  | { type: "sync-elfster"; registryId: string; wishlistId: string }
+  // From the connect content script too: what's been bought from the owner's
+  // Amazon registry, for a list's page.
+  | { type: "can-read-store-purchases"; registryId: string; storeRegistryId: string }
+  | { type: "read-store-purchases"; registryId: string; storeRegistryId: string }
+  // From the store content script, on the owner's own visit to their Amazon
+  // registry: whether to read what's been bought, then what it read. Null
+  // when it couldn't.
+  | { type: "page-purchases-due"; storeRegistryId: string }
+  | { type: "page-purchases"; storeRegistryId: string; items: StorePurchase[] | null };
 
 export interface RegistriesResult {
   user: { name: string; email: string | null };

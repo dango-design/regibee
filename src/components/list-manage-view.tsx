@@ -21,6 +21,7 @@ import { canShareItems, itemSharePath } from "@/lib/item-share";
 import { PlainLinksNotice } from "@/components/plain-links-notice";
 import { MissingDetailsNotice } from "@/components/missing-details-notice";
 import { PriceCheck } from "@/components/price-check";
+import { StorePurchaseSync } from "@/components/store-purchase-sync";
 import { ElfsterSync } from "@/components/elfster-sync";
 import { SortIntoCategoriesButton } from "@/components/sort-into-categories-button";
 import { DetailReview } from "@/components/detail-review";
@@ -103,6 +104,7 @@ export function ListManageView({
     linkReview = [],
     elfsterSyncs = [],
     elfsterSync = null,
+    storeReads = [],
   } = data;
   const registryLinkStores = data.storesWithRegistryLinks;
   const allSuggestions = data.suggestions;
@@ -412,7 +414,7 @@ export function ListManageView({
 
             <LinkReview registryId={registryId} reviews={linkReview} className="mb-6" />
 
-            {/* These two ask the browser's extension to read store pages,
+            {/* These ask the browser's extension to read store pages,
                 so the support team's copy leaves them out. */}
             {!readOnly && (
               <>
@@ -421,6 +423,9 @@ export function ListManageView({
 
                 {/* Always there too, so a page refresh after a new price doesn't start it again. */}
                 <PriceCheck registryId={registryId} items={priceChecks} className="mb-6" />
+
+                {/* The same for what's been bought from the owner's Amazon registry. */}
+                <StorePurchaseSync registryId={registryId} storeRegistryIds={storeReads} className="mb-6" />
               </>
             )}
 

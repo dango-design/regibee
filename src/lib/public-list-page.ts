@@ -58,11 +58,13 @@ import {
   giftVisibility,
   reservationsHiddenFrom,
   toMyItemGift,
+  withStoreBought,
   type MyItemGift,
 } from "@/lib/gifts";
 import { isItemOnList, itemsHiddenFromOwner, loadListItems } from "@/lib/list-items";
 import { canShareItems } from "@/lib/item-share";
 import { listVisibility } from "@/lib/list-access";
+import { loadStoreCounts } from "@/lib/store-purchases-server";
 import { givenOnElfster, withElfsterGifts } from "@/lib/elfster-sync-server";
 import { myGroupGiftsOnItems } from "@/lib/group-gifts-server";
 import { accountForEvents, listEventsOnListForViewer } from "@/lib/shared-events-server";
@@ -493,7 +495,12 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
   // A list kept in sync with an Elfster wishlist: what's been bought or
   // received there counts as taken, for guests only (src/lib/wishlist-import.ts).
   // Elfster never shows owners what's been bought for them, so neither do we.
-  const elfsterGiven = viewerManages ? new Map<string, number>() : await givenOnElfster(allItems.map((i) => i.id));
+  // What was bought straight from the owner's Amazon registry counts for
+  // everyone, except on items whose gifts are hidden from the viewer.
+  const [elfsterGiven, storeCounts] = await Promise.all([
+    viewerManages ? new Map<string, number>() : givenOnElfster(allItems.map((i) => i.id)),
+    loadStoreCounts(allItems.map((i) => i.id)),
+  ]);
   const allCategories: PublicListCategory[] = ((categories || []) as PublicListCategory[]).map((c) => ({
     id: c.id,
     name: c.name,
@@ -706,9 +713,12 @@ export async function loadPublicList(slug: string, guestInput: PublicListGuest =
   const shownItems = allItems.map((i) =>
     hidesItem(i.id)
       ? itemAsRevealed(i, revealedOn(i.id))
-      : withElfsterGifts(
-          expiredCounts[i.id] ? { ...i, quantity_fulfilled: Math.max(0, i.quantity_fulfilled - expiredCounts[i.id]) } : i,
-          elfsterGiven,
+      : withStoreBought(
+          withElfsterGifts(
+            expiredCounts[i.id] ? { ...i, quantity_fulfilled: Math.max(0, i.quantity_fulfilled - expiredCounts[i.id]) } : i,
+            elfsterGiven,
+          ),
+          storeCounts.bought.get(i.id),
         )
   );
   for (const item of allItems) {

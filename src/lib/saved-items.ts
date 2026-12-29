@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { loadStoreCounts } from "@/lib/store-purchases-server";
 import { itemsHiddenFromOwner, loadItemsForLists } from "@/lib/list-items";
-import { hidesGiftStatus, isOwnWishlist, itemAsRevealed, readReservationPrivacy } from "@/lib/gifts";
+import { hidesGiftStatus, isOwnWishlist, itemAsRevealed, readReservationPrivacy, takenQuantity } from "@/lib/gifts";
 import { revealedGiftsOnItems } from "@/lib/events-server";
 import { listLook } from "@/lib/list-look";
 import { orderSavedLists } from "@/lib/list-order";
@@ -120,7 +121,11 @@ export async function loadSavedItems(userId: string): Promise<SavedItemsData> {
   const maybeGifted = allItems.filter(
     (item) => hidden.has(item.id) && !item.is_parent_purchased && item.quantity_fulfilled > 0,
   );
-  const revealed = await revealedGiftsOnItems(maybeGifted.map((item) => item.id), userId);
+  const [revealed, storeCounts] = await Promise.all([
+    revealedGiftsOnItems(maybeGifted.map((item) => item.id), userId),
+    // What was bought from the owner's Amazon registry, for the items that don't hide it.
+    loadStoreCounts(allItems.map((item) => item.id)),
+  ]);
 
   const items = new Map<string, SavedItem>();
   for (const list of lists) {
@@ -132,7 +137,7 @@ export async function loadSavedItems(userId: string): Promise<SavedItemsData> {
         else existing.listIds.push(list.id);
         continue;
       }
-      const item = hidden.has(row.id) ? itemAsRevealed(row, revealed.get(row.id) ?? []) : row;
+      const item = hidden.has(row.id) ? itemAsRevealed(row, revealed.get(row.id) ?? []) : { ...row, store_bought: storeCounts.bought.get(row.id) };
       items.set(row.id, {
         id: row.id,
         title: row.title,
@@ -144,7 +149,7 @@ export async function loadSavedItems(userId: string): Promise<SavedItemsData> {
         listIds: [list.id],
         status: item.is_parent_purchased
           ? "have"
-          : item.quantity_fulfilled >= item.quantity_needed
+          : takenQuantity(item) >= item.quantity_needed
             ? "gifted"
             : "wanted",
       });
