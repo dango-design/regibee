@@ -4,15 +4,24 @@
 // The website, the extension and the phone app all use this. Relative imports
 // only, so the app and Node's test runner can load it.
 
+import { cleanProductLink } from "./clean-link.ts";
 import { normalizeGtin } from "./gtin.ts";
 import { detectStore, storeItemKey } from "./retailers.ts";
 
 /**
  * How two links are found to be the same item. At a store we know, it's the
  * product ID, so a registry link and a plain link match. Anywhere else it's
- * the address without its #fragment.
+ * the address without its #fragment or its tracking (src/lib/clean-link.ts).
  */
 export function itemMatchKey(raw: string | null | undefined): string | null {
+  return exactMatchKey(raw && cleanProductLink(raw));
+}
+
+/**
+ * itemMatchKey with the tracking still in it. Extensions from before links
+ * were cleaned work out this one, so what the server answers them has both.
+ */
+export function exactMatchKey(raw: string | null | undefined): string | null {
   const key = storeItemKey(raw);
   if (key) return key;
   if (!raw) return null;

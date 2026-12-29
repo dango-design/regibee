@@ -2,7 +2,8 @@
 // file free of server-only imports: the extension bundles it too.
 
 import { normalizeGtin } from "@/lib/gtin";
-import { itemMatchKey } from "@/lib/item-match";
+import { cleanProductLink } from "@/lib/clean-link";
+import { exactMatchKey, itemMatchKey } from "@/lib/item-match";
 import {
   classifyStoreLink,
   detectStore,
@@ -18,7 +19,7 @@ import { withoutPriceTail } from "@/lib/store-item-name";
 
 export type { ImportItem } from "@/lib/wishlist-import";
 // How two links are found to be the same item. The website and the app share it.
-export { itemMatchKey };
+export { exactMatchKey, itemMatchKey };
 
 /** An item the extension read from a store's registry page. */
 export interface StoreItem {
@@ -227,6 +228,21 @@ export function importItemKey(item: { url: string | null; title: string | null }
   return itemMatchKey(item.url) ?? titleKey(item.title);
 }
 
+/**
+ * Keys to answer the extension with. Each found key comes with the ones an
+ * extension from before links were cleaned works out for the same link
+ * (exactMatchKey), or it would say the item isn't on the list.
+ */
+export function withExactKeys(found: Iterable<string>, urls: (string | null)[]): string[] {
+  const keys = new Set(found);
+  for (const url of urls) {
+    const key = itemMatchKey(url);
+    const exact = exactMatchKey(url);
+    if (key && exact && keys.has(key)) keys.add(exact);
+  }
+  return [...keys];
+}
+
 export interface ImportCheckRequest {
   registryId: string;
   items: ImportItem[];
@@ -378,8 +394,8 @@ const MAX_NOTES_LENGTH = 1000;
 
 /**
  * Checks an item added from a product page. Unlike a registry import, any
- * shop's product page is fine; the link is kept exactly as the page had it,
- * so a registry link stays a registry link. Returns null when it's unusable.
+ * shop's product page is fine. The link loses known tracking, and a registry
+ * link is kept exactly (src/lib/clean-link.ts). Returns null when it's unusable.
  */
 export function parseProductItem(raw: unknown): (ProductItem & { key: string }) | null {
   if (!raw || typeof raw !== "object") return null;
@@ -390,7 +406,7 @@ export function parseProductItem(raw: unknown): (ProductItem & { key: string }) 
   try {
     const parsed = new URL(value.url.trim());
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
-    url = value.url.trim();
+    url = cleanProductLink(value.url.trim());
   } catch {
     return null;
   }

@@ -1,5 +1,6 @@
 "use server";
 
+import { linkToSave } from "@/lib/clean-link";
 import { blockedWordsError, blockedWordsErrorUnlessSaved } from "@/lib/content-filter";
 import { refusedNewPhotoError, refusedPhotoError } from "@/lib/photo-filter-server";
 import { createClient } from "@/utils/supabase/server";
@@ -673,7 +674,7 @@ export async function addRegistryItem(registryId: string, formData: FormData) {
     registry_id: registryId,
     category_id: categoryId || null,
     title,
-    external_url: externalUrl || null,
+    external_url: linkToSave(externalUrl),
     image_url: imageUrl || null,
     price: price ? parseFloat(price) : null,
     quantity_needed: qty,
@@ -760,6 +761,7 @@ export async function updateRegistryItem(
     .select("external_url, title, notes, image_url")
     .eq("id", itemId)
     .maybeSingle();
+  const newLink = linkToSave(externalUrl, saved?.external_url as string | null | undefined);
   const savedLink = normalizeGtin(sentGtin) ? null : ((saved?.external_url as string | null | undefined) ?? null);
 
   // Words and a photo already saved go through, so an old one doesn't stop another edit.
@@ -773,7 +775,7 @@ export async function updateRegistryItem(
     .update({
       title,
       ...(placedHere ? {} : { category_id: categoryId || null }),
-      external_url: externalUrl || null,
+      external_url: newLink,
       image_url: imageUrl || null,
       price: price ? parseFloat(price) : null,
       quantity_needed: quantityNeeded ? parseInt(quantityNeeded) : 1,
@@ -781,7 +783,7 @@ export async function updateRegistryItem(
       is_open_to_used: isOpenToUsed,
       minimum_condition: isOpenToUsed ? minimumCondition || null : null,
       notes: notes || null,
-      ...gtinChange(sentGtin, savedLink, externalUrl || null),
+      ...gtinChange(sentGtin, savedLink, newLink),
       ...(checklistEntry !== undefined ? { checklist_entry: checklistEntry } : {}),
       // The picture picked for it, or "" to go back to the guess. Older app builds never send it.
       ...giftArtColumn(formData.get("giftArt")),
@@ -2284,7 +2286,7 @@ export async function suggestItem(formData: FormData) {
   const { error } = await supabase.from("suggestions").insert({
     registry_id: registryId,
     title,
-    external_url: externalUrl || null,
+    external_url: linkToSave(externalUrl),
     price: price ? parseFloat(price) : null,
     notes: notes || null,
     suggested_by_name: suggestedByName,

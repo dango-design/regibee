@@ -7,8 +7,9 @@
 // the owner keeps perks like completion discounts and welcome boxes. A plain
 // product link doesn't carry that.
 //
-// Never rewrite or strip the query string of an item link. That's where the
-// store keeps its registry tracking.
+// Never rewrite or strip the query string of a registry link. That's where the
+// store keeps its registry tracking. Other links lose known ad and search
+// tracking when they're saved, and only through src/lib/clean-link.ts.
 
 export type StoreId = "amazon" | "target" | "walmart" | "potterybarnkids" | "babylist";
 
@@ -229,6 +230,18 @@ export function detectStore(raw: string | null | undefined): StoreInfo | null {
   return STORES.find((s) => s.hosts.some((h) => hostMatches(hostname, h))) ?? null;
 }
 
+/**
+ * The store to offer "Open it again" for when a guest comes back from this
+ * link, or null. Amazon sometimes stops a browser it hasn't seen before with a
+ * "Continue shopping" page, whose button goes to its home page, or with a sign
+ * in. Opening the same link a second time shows the item. We haven't seen
+ * another store do this.
+ */
+export function storeToReopen(raw: string | null | undefined): StoreInfo | null {
+  const store = detectStore(raw);
+  return store?.id === "amazon" ? store : null;
+}
+
 /** True when the link is on the given store's site. Used to check registry links in settings. */
 export function isLinkForStore(raw: string, storeId: StoreId): boolean {
   return detectStore(raw)?.id === storeId;
@@ -264,6 +277,12 @@ export function classifyStoreLink(
   const params = new Set([...url.searchParams.keys()].map((k) => k.toLowerCase()));
   const hasRegistryParams = rules.registryParams.every((p) => params.has(p.toLowerCase()));
   return { store, kind: hasRegistryParams ? "registry" : "plain" };
+}
+
+/** True for a product page at a store whose links we know, registry link or not. */
+export function isStoreProductLink(raw: string | null | undefined): boolean {
+  const kind = classifyStoreLink(raw)?.kind;
+  return kind === "registry" || kind === "plain";
 }
 
 /**

@@ -278,6 +278,8 @@ export const ReturnedLongName: Story = {
     await context.userEvent.click(link);
     document.dispatchEvent(new Event("visibilitychange"));
     await screen.findByRole("heading", { name: /did you buy the organic/i });
+    // Amazon may have shown a check instead of the item.
+    await expect(screen.getByRole("link", { name: "Open it again" })).toHaveAttribute("href", soundMachine.external_url);
   },
 };
 

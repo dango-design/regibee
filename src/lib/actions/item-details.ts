@@ -8,6 +8,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { isUuid, parseReadProduct } from "@/lib/extension";
+import { cleanProductLink } from "@/lib/clean-link";
 import { fullLinkForShortLink } from "@/lib/retailers";
 import { listsForItems } from "@/lib/list-items";
 import { linkSide, type LinkSide } from "@/lib/link-swaps";
@@ -126,7 +127,8 @@ async function saveRead(
 
   // A short link hides which product it opens, so the extension can't match
   // the item to the owner's store registry. Save the page it opened instead.
-  const fullLink = fullLinkForShortLink(readUrl, product.url);
+  const openedLink = fullLinkForShortLink(readUrl, product.url);
+  const fullLink = openedLink && cleanProductLink(openedLink);
   const savedUrl = fullLink ?? readUrl;
   const changes = kind === "price" ? priceChanges(item, product) : detailChanges(item, product);
 
