@@ -1,4 +1,4 @@
-// The reminder Regibee sends everyone going the day before, opened with Edit
+// The reminder Regibee sends guests the day before, opened with Edit
 // on the Messages tab: the website's DayBeforeDialog
 // (src/components/day-before-dialog.tsx). Its words are set, so each guest
 // gets the event as it is that day and what they signed up for. The host can
@@ -11,7 +11,7 @@ import { useState } from "react";
 import { addDays, MAX_DAY_BEFORE_NOTE_LENGTH } from "@shared/event-updates";
 import { formatShortEventDate } from "@shared/events";
 import type { EventPageData } from "@shared/events-page-types";
-import { automaticGuests, skippedIds } from "@shared/message-timeline";
+import { automaticGuests, dayBeforeGroup, skippedIds } from "@shared/message-timeline";
 
 import { AutomaticGuests, sameSkip } from "@/components/event/automatic-guests";
 import { EventEditScreen } from "@/components/event/edit-screen";
@@ -53,7 +53,7 @@ function NoteForm({ data }: { data: EventPageData }) {
   const changed = Object.keys(changes).length > 0;
   const leave = useUnsavedChangesWarning(changed);
   const date = event.event_date ? addDays(event.event_date, -1) : null;
-  const list = date ? automaticGuests("day_before", data.guests, skip, date) : null;
+  const list = date ? automaticGuests("day_before", data.guests, skip, date, event) : null;
   const first = list?.emailed.find((g) => !g.off);
   const leavesOut = canLeaveOutGuests(data);
 
@@ -97,8 +97,8 @@ function NoteForm({ data }: { data: EventPageData }) {
             {error}
           </Text>
         ) : null}
-        {list ? (
-          <AutomaticGuests group="Everyone going" guests={list} skip={skip} onChange={leavesOut ? setSkip : undefined} />
+        {list && date ? (
+          <AutomaticGuests group={dayBeforeGroup(event, date)} guests={list} skip={skip} onChange={leavesOut ? setSkip : undefined} />
         ) : null}
         <Field
           label="Your note"
@@ -110,7 +110,7 @@ function NoteForm({ data }: { data: EventPageData }) {
         />
         <ActionEmailPreview
           action="emailPreviews.previewDayBeforeReminder"
-          args={[event.id, { note, guestIds: first?.covers ?? [] }]}
+          args={[event.id, { note, guestIds: first?.covers ?? [], readerId: first?.id }]}
           showSubject
           hideIfMissing
         />

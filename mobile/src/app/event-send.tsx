@@ -305,7 +305,7 @@ function Composer({ data, setup, start: opened }: { data: EventPageData; setup: 
 
   // The guests as the list has them now. One removed since is left out.
   // Regibee's own reminder has its own list.
-  const reminderList = automatic && automaticGuests("reply_reminder", data.guests, skip, addDays(automatic.rsvpBy, -days));
+  const reminderList = automatic && automaticGuests("reply_reminder", data.guests, skip, addDays(automatic.rsvpBy, -days), { rsvp_by: automatic.rsvpBy });
   const getsReminder = new Set(reminderList?.emailed.filter((g) => !g.off).map((g) => g.id));
   const included = automatic
     ? data.guests.filter((g) => getsReminder.has(g.id))

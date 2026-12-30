@@ -1264,7 +1264,7 @@ export function EventForm({
           <Checkbox
             isSelected={remindDayBefore}
             onChange={setRemindDayBefore}
-            label={<span className="font-normal">Email everyone going a reminder the day before</span>}
+            label={<span className="font-normal">Email guests a reminder the day before</span>}
           />
           {rsvpBy && (
             <Checkbox

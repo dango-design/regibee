@@ -743,7 +743,7 @@ test("the day-before reminder has the host's note, and skips a guest they left o
   if (error) throw error;
   const job = await page.request.get("/api/cron/event-reminders", { headers: { authorization: `Bearer ${CRON_SECRET}` } });
   expect(job.ok()).toBe(true);
-  const email = await waitForEmail(guests[0].email, `Tomorrow: ${event.title}`);
+  const email = await waitForEmail(guests[0].email, `Reminder: ${event.title} is tomorrow`);
   expect(email.html).toContain("Wear boots, it&#39;s muddy.");
   expect(await emailsTo(guests[1].email)).toHaveLength(0);
 });
@@ -816,7 +816,7 @@ for (const type of ["potluck", "meal_train"] as const) {
     await db.from("events").update({ event_date: day(1) }).eq("id", event.id).throwOnError();
     const job = await page.request.get("/api/cron/event-reminders", { headers: { authorization: `Bearer ${CRON_SECRET}` } });
     expect(job.ok()).toBe(true);
-    const email = await waitForEmail(guest.email, `Tomorrow: ${event.title}`);
+    const email = await waitForEmail(guest.email, `Reminder: ${event.title} is tomorrow`);
     const inbox = await browser.newPage();
     await inbox.setContent(email.html);
     const longDay = (date: string) =>

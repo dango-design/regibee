@@ -15,7 +15,7 @@ const WEDDING_QUESTIONS = [
   { id: "diet", kind: "diet", label: "Allergies or dietary needs", required: false, options: [] },
 ];
 
-type GuestRow = { name: string; email: string | null; rsvp_status?: string; invited_at?: string | null; responded_at?: string };
+type GuestRow = { name: string; email: string | null; rsvp_status?: string; party_size?: number; invited_at?: string | null; responded_at?: string };
 
 /** An event hosted by the given account, with these guests. Each comes back with their RSVP link. */
 async function createEvent(hostId: string, fields: Record<string, unknown>, guests: GuestRow[]) {
@@ -507,18 +507,29 @@ test("only a guest who answered before a new time sees it as an update", async (
   await expect(updates.getByText("Parking is behind the building.")).toBeVisible();
 });
 
-test("the day before, everyone going gets one reminder", async ({ page }) => {
+test("the day before, everyone going, maybe or yet to reply gets one reminder", async ({ page }) => {
   const host = await createAccount("Hal Host");
   const tomorrow = nextDate(dateIn("America/Los_Angeles"));
   const yes = uniqueEmail("yes");
   const maybe = uniqueEmail("maybe");
+  const pending = uniqueEmail("pending");
+  const notInvited = uniqueEmail("not-invited");
   const { event } = await createEvent(
     host.id,
     { event_type: "birthday", event_date: tomorrow, start_time: "14:00", time_zone: "America/Los_Angeles", location_name: "The park" },
     [
-      { name: "Yes", email: yes, rsvp_status: "yes" },
+      { name: "Yes", email: yes, rsvp_status: "yes", party_size: 2 },
       { name: "Maybe", email: maybe, rsvp_status: "maybe" },
+      { name: "Pending", email: pending, invited_at: daysAgo(5) },
+      { name: "Not invited", email: notInvited },
     ],
+  );
+  // RSVPs have closed for this one, so only the guest who's going hears.
+  const late = uniqueEmail("late");
+  await createEvent(
+    host.id,
+    { event_type: "birthday", event_date: tomorrow, time_zone: "America/Los_Angeles", rsvp_by: daysAgo(3).slice(0, 10) },
+    [{ name: "Late", email: late, invited_at: daysAgo(9) }],
   );
   // Another event tomorrow whose host turned the reminder off.
   const offEmail = uniqueEmail("off");
@@ -534,16 +545,22 @@ test("the day before, everyone going gets one reminder", async ({ page }) => {
   const first = await run();
   expect(first.status()).toBe(200);
 
-  const reminder = await waitForEmail(yes, `Tomorrow: ${event.title}`);
+  const reminder = await waitForEmail(yes, `Reminder: ${event.title} is tomorrow`);
   expect(reminder.html).toContain("is tomorrow");
   expect(reminder.html).toContain("The park");
   expect(reminder.replyTo).toEqual([host.email]);
-  expect((await emailsTo(maybe)).map((e) => e.subject)).not.toContain(`Tomorrow: ${event.title}`);
+  expect(reminder.html).toContain("You RSVP'd <strong>Going</strong> for <strong>2</strong> people.");
+  expect(reminder.html).toContain("/api/event-card/");
+  expect(reminder.html).toContain("Need to make changes?");
+  expect((await waitForEmail(maybe, `Reminder: ${event.title} is tomorrow`)).html).toContain("You RSVP'd <strong>Maybe</strong>");
+  expect((await waitForEmail(pending, `Reminder: ${event.title} is tomorrow`)).html).toContain("You haven't RSVP'd.");
+  expect(await emailsTo(notInvited)).toHaveLength(0);
+  expect(await emailsTo(late)).toHaveLength(0);
   expect(await emailsTo(offEmail)).toHaveLength(0);
 
   // Running again sends nothing new.
   await run();
-  expect((await emailsTo(yes)).filter((e) => e.subject === `Tomorrow: ${event.title}`)).toHaveLength(1);
+  expect((await emailsTo(yes)).filter((e) => e.subject === `Reminder: ${event.title} is tomorrow`)).toHaveLength(1);
 });
 
 test("a wedding from the New button starts with meal and diet questions", async ({ page }) => {
@@ -671,7 +688,7 @@ test("the hourly job sends a refused reminder again, only to the guests who miss
 
   const run = () => page.request.get("/api/cron/gift-holds", { headers: { authorization: `Bearer ${CRON_SECRET}` } });
   expect((await run()).status()).toBe(200);
-  await waitForEmail(missed, `Tomorrow: ${event.title}`);
+  await waitForEmail(missed, `Reminder: ${event.title} is tomorrow`);
 
   // Both rows are gone, so running again sends nothing new.
   const { data: left } = await db.from("event_reminder_retries").select("kind").in("event_id", [event.id, moved.id]);

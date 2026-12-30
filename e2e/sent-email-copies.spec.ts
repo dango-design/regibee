@@ -170,7 +170,7 @@ test("a new date's email and the day-before reminder open as they were sent", as
   expect(await call("events.sendEventChange", [event.id, { before, audience: "going_maybe" }])).toMatchObject({ error: null, sent: 2 });
   const job = await page.request.get("/api/cron/event-reminders", { headers: { authorization: `Bearer ${CRON_SECRET}` } });
   expect(job.ok()).toBe(true);
-  expect((await waitForEmail(glinda.email, `Tomorrow: ${event.title}`)).html).toContain("Lemonade");
+  expect((await waitForEmail(glinda.email, `Reminder: ${event.title} is tomorrow`)).html).toContain("Lemonade");
 
   const { data: messages } = await db.from("event_messages").select("id, kind, guest_ids").eq("event_id", event.id).throwOnError();
   const change = messages.find((m) => m.kind === "change")!;

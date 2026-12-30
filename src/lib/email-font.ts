@@ -128,9 +128,9 @@ export function emailItemCard(opts: { title: string; imageUrl?: string | null; d
 }
 
 /** Someone's own words, such as a gift message, set off from the rest. */
-export function emailQuote(text: string, byName?: string | null): string {
+export function emailQuote(text: string, byName?: string | null, colors: EmailColors = EMAIL_COLORS): string {
   const by = byName ? `<br/><span style="font-size:13px;color:${EMAIL_MUTED};">${escapeHtml(byName)}</span>` : "";
-  return `<p style="margin:16px 0;padding:12px 14px;background:${EMAIL_TINT};border-radius:10px;">${multiline(text)}${by}</p>`;
+  return `<p style="margin:16px 0;padding:12px 14px;background:${colors.tint};border-radius:10px;">${multiline(text)}${by}</p>`;
 }
 
 /**

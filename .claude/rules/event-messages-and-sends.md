@@ -140,7 +140,7 @@ paths:
 - Five messages a day per event count on the day they go (`atMessageLimit`), scheduled ones included.
 - The loader hands messages to the page as `messageSends`, apart from `sends`: app builds from before them only know the other three kinds (`SEND_KINDS`).
 - Edit on a scheduled send changes it in place (`sendEventEmail` with its id as `draftId`). If it went in the meantime, the server says so and sends nothing.
-- The composer also edits the reminder to reply (`ComposerStart.automatic`, `saveReplyReminder`). The day-before reminder's words are set; the host can add a note (`DayBeforeDialog`, `events.day_before_note`).
+- The composer also edits the reminder to reply (`ComposerStart.automatic`, `saveReplyReminder`). For the day-before one, see "The day-before reminder" in [event-sent-emails.md](event-sent-emails.md).
 
 ## Asking first, and Undo
 

@@ -105,8 +105,8 @@ test("a guest's push opens their own invitation, without their RSVP token", () =
     body: "From Glinda",
     ...own,
   });
-  assert.deepEqual(dayBeforePush(event, "2 PM"), { title: "Tomorrow: Garden party", body: "2 PM", ...own });
-  assert.deepEqual(dayBeforePush(event, null), { title: "Tomorrow: Garden party", ...own });
+  assert.deepEqual(dayBeforePush(event, "2 PM"), { title: "Reminder: Garden party is tomorrow", body: "2 PM", ...own });
+  assert.deepEqual(dayBeforePush(event, null), { title: "Reminder: Garden party is tomorrow", ...own });
   assert.deepEqual(guestMessagePush(event, "Glinda", "Parking", "Behind the house."), {
     title: "Glinda: Parking",
     body: "Behind the house.",

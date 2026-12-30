@@ -403,20 +403,20 @@ test("event hosting flow", async ({ page, browser }) => {
   });
 
   // ── The day before ──────────────────────────────────────────────────────
-  flow.phase("The day before", "Everyone going gets one reminder.");
+  flow.phase("The day before", "Guests who are going or might get one reminder.");
   // Time passes: the party is tomorrow.
   const tomorrow = nextDate(dateIn(ZONE));
   const { error: dateError } = await db.from("events").update({ event_date: tomorrow }).eq("id", eventId);
   if (dateError) throw dateError;
   const reminders = await page.request.get("/api/cron/event-reminders", { headers: { authorization: `Bearer ${CRON_SECRET}` } });
   expect(reminders.status()).toBe(200);
-  const reminderEmail = await waitForEmail(annEmail, /^Tomorrow: /);
+  const reminderEmail = await waitForEmail(annEmail, / is tomorrow$/);
   await flow.email(browser, reminderEmail, {
     id: "email-reminder",
     trigger: "A daily job, the day before the event",
     who: "Ann (guest)",
     title: "Email: reminder the day before",
-    note: "A daily job sends it to everyone going, once, with the time and place.",
+    note: "A daily job sends it once to everyone going or maybe, with the time and place.",
   });
 
   await page.goto("/dashboard/events");

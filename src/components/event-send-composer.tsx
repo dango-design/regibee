@@ -378,7 +378,7 @@ export function EventSendComposer({
   const signedUpIds = useMemo(() => new Set(signedUp ?? []), [signedUp]);
   const inGroup = (group: SendTo) => guestsInGroup(group, guests, signedUpIds);
   // Who Regibee's own reminder would go to now.
-  const reminderList = automatic && automaticGuests("reply_reminder", guests, skip, addDays(automatic.rsvpBy, -days));
+  const reminderList = automatic && automaticGuests("reply_reminder", guests, skip, addDays(automatic.rsvpBy, -days), { rsvp_by: automatic.rsvpBy });
   const getsReminder = new Set(reminderList?.emailed.filter((g) => !g.off).map((g) => g.id));
   const included = automatic
     ? guests.filter((g) => getsReminder.has(g.id))

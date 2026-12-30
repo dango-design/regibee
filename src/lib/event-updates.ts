@@ -745,7 +745,7 @@ export function addDays(date: string, days: number): string {
 }
 
 /**
- * The day Regibee emails everyone going a reminder (processEventReminders), as
+ * The day Regibee emails guests the day-before reminder (processEventReminders), as
  * YYYY-MM-DD. Null when it won't: no date, the host turned it off, the event
  * is cancelled, its gifts are mailed so there's no get-together, it went
  * already, or its day has passed.
@@ -767,9 +767,13 @@ export function dayBeforeReminderDate(
   return day >= today ? day : null;
 }
 
-/** The reminder's subject (sendDayBeforeReminders). */
-export function dayBeforeSubject(title: string): string {
-  return `Tomorrow: ${title}`;
+/**
+ * The day-before reminder's subject, and the title in it (sendDayBeforeReminders).
+ * It always goes the day before for now. `days` is for a host who can pick
+ * another day.
+ */
+export function dayBeforeSubject(title: string, days = 1): string {
+  return `Reminder: ${title} is ${days === 1 ? "tomorrow" : `in ${days} days`}`;
 }
 
 /** Days before the reply-by date that guests who haven't replied get a reminder, unless the host picks another day. */

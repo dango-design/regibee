@@ -230,7 +230,7 @@ export function SettingsPanel({
         />
         <SettingSwitch
           {...row}
-          label="Email everyone going a reminder the day before"
+          label="Email guests a reminder the day before"
           value={event.remind_day_before ?? true}
           settings={(on) => ({ remindDayBefore: String(on) })}
         />

@@ -1361,7 +1361,7 @@ function EventForm({
         <Section>
           <SwitchRow label="Email the hosts when someone RSVPs" value={emailHost} onValueChange={setEmailHost} />
           <Divider inset={spacing.lg} />
-          <SwitchRow label="Email everyone going a reminder the day before" value={remindDayBefore} onValueChange={setRemindDayBefore} />
+          <SwitchRow label="Email guests a reminder the day before" value={remindDayBefore} onValueChange={setRemindDayBefore} />
           {rsvpBy ? (
             <>
               <Divider inset={spacing.lg} />

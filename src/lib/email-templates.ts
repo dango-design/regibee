@@ -33,6 +33,8 @@ import {
   type SendGifts,
   type SendKind,
 } from "@/lib/event-sends";
+import { dayBeforeSubject } from "@/lib/event-updates";
+import type { DayBeforeReply } from "@/lib/message-timeline";
 import {
   EMAIL_BOX_STYLE,
   EMAIL_COLORS,
@@ -1399,11 +1401,25 @@ export function eventChangedHtml(opts: {
   });
 }
 
-/** The day before the event, to everyone who said they're going. */
+/** "Linda has", "Linda & Jo have". */
+const hasOrHave = (name: string) => (/ (&|and) |,/.test(name) ? "have" : "has");
+
+/**
+ * The day before the event, to guests going or maybe, and to ones who haven't
+ * replied while RSVPs are open. The host's picture or the invitation's design
+ * leads it, as in the invitation, since guests look for it.
+ */
 export function dayBeforeReminderHtml(opts: {
-  guestName: string;
   hostName: string;
   event: EventEmailDetails;
+  /** Their answer, and how many people it's for (dayBeforeReply). */
+  reply: DayBeforeReply;
+  /** The host closed RSVPs at the deadline, so a change goes to them. */
+  closed?: boolean;
+  /** The invitation's design as a picture, for an event with no uploaded one. */
+  designUrl?: string | null;
+  /** The event's colors (eventEmailColors). */
+  colors?: EmailColors | null;
   rsvpUrl: string;
   calendarUrl?: string | null;
   /** The event's .ics file, for Apple Calendar and Outlook. */
@@ -1413,21 +1429,39 @@ export function dayBeforeReminderHtml(opts: {
   /** The host's own note, such as where to park. */
   note?: string | null;
 }): string {
-  const { event } = opts;
+  const { event, reply, closed } = opts;
+  const colors = opts.colors ?? EMAIL_COLORS;
   const signups = opts.signups ?? [];
   const note = opts.note?.trim();
+  const picture = event.imageUrl || opts.designUrl;
+  const host = escapeHtml(opts.hostName);
+  const update = (words: string) => emailLink(opts.rsvpUrl, words, colors);
+  const answer =
+    reply.status === "yes"
+      ? `You RSVP'd <strong>Going</strong>${reply.people > 1 ? ` for <strong>${reply.people}</strong> people` : ""}.`
+      : reply.status === "maybe"
+        ? `You RSVP'd <strong>Maybe</strong>. Please ${closed ? "reply to this email" : update("update your RSVP")} so ${host} ${hasOrHave(opts.hostName)} an accurate count.`
+        : `You haven't RSVP'd. Please ${update("update your RSVP")}.`;
   const bringing =
     signups.length > 0 ? `<p style="margin-bottom:0;"><strong>You're bringing:</strong></p>${signupList(signups)}` : "";
+  const title = escapeHtml(event.title);
   return emailLayout({
-    preheader: [event.time, event.locationName].filter(Boolean).join(" · ") || "See you there!",
-    eyebrow: "See you there!",
-    heading: `${event.title} is tomorrow`,
+    banner: picture ? { src: picture, alt: `${event.title} invitation`, href: opts.rsvpUrl } : null,
+    colors,
+    preheader: [event.time, event.locationName].filter(Boolean).join(" · ") || null,
+    heading: dayBeforeSubject(event.title),
     body: `
-      ${note ? emailQuote(note, opts.hostName) : ""}
-      ${eventFactsBlock(event, EMAIL_COLORS, { google: opts.calendarUrl, ics: opts.icsUrl })}
+      <p>${answer}</p>
+      ${note ? emailQuote(note, opts.hostName, colors) : ""}
+      ${eventFactsBlock(event, colors, { google: opts.calendarUrl, ics: opts.icsUrl })}
       ${bringing}
-      <p>Can't make it after all? ${emailLink(opts.rsvpUrl, "Change your RSVP")} so ${escapeHtml(opts.hostName)} knows.</p>`,
-    footer: `You're getting this because you said you're going to ${escapeHtml(event.title)} on Regibee.`,
+      ${emailButton(opts.rsvpUrl, "See the invitation", colors)}`,
+    footer:
+      reply.status === "yes"
+        ? `Need to make changes? ${closed ? `Reply to this email to reach ${host}` : update("Update your RSVP")}.`
+        : reply.status === "maybe"
+          ? `You're getting this because you said you might go to ${title} on Regibee.`
+          : `You're getting this because you're invited to ${title} on Regibee.`,
   });
 }
 

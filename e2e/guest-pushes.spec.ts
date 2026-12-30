@@ -158,7 +158,7 @@ test("the daily reminders reach a guest's phone once", async ({ page }) => {
   expect((await run()).status()).toBe(200);
   const asked = await waitForPush(phone, `Reminder: will you be at ${reply.event.title}?`);
   expect(asked.data).toEqual(reply.opens);
-  const dayBefore = await waitForPush(phone, `Tomorrow: ${tomorrow.event.title}`);
+  const dayBefore = await waitForPush(phone, `Reminder: ${tomorrow.event.title} is tomorrow`);
   expect(dayBefore.body).toMatch(/^2 PM/);
   expect(dayBefore.data).toEqual(tomorrow.opens);
 

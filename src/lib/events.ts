@@ -109,7 +109,7 @@ export interface EventDetails {
    * Read it with storedQuestions, since it comes straight from the database.
    */
   rsvp_questions?: RsvpQuestion[];
-  /** Email everyone going a reminder the day before. */
+  /** Email guests a reminder the day before. */
   remind_day_before?: boolean;
   /** What the day-before reminder says from the host, such as where to park. */
   day_before_note?: string | null;

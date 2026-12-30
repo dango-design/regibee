@@ -968,21 +968,50 @@ export const EventChanged: Story = {
   },
 };
 
-// The day before, to everyone going, with what they signed up to bring.
+const sampleDayBefore = {
+  hostName: "Aunt Linda & Grandma Jo",
+  event: sampleSendSetup.details,
+  colors: sampleSendSetup.colors,
+  rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
+  calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
+  icsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa/calendar?g=Qm9vayBmb3IgYSBiYWJ5",
+};
+const dayBeforeEmail = {
+  subject: "Reminder: Remi's Baby Shower is tomorrow",
+  from: '"Aunt Linda & Grandma Jo via Regibee" <regibee@invites.regibee.com>',
+};
+
+// The day before, to a guest who's going, with what they signed up to bring and the host's note.
 export const DayBeforeReminder: Story = {
-  parameters: { storyScreenshot: { skip: true } },
   args: {
-    subject: "Tomorrow: Friendsgiving Potluck",
-    from: '"Glinda & Elphaba via Regibee" <regibee@invites.regibee.com>',
+    ...dayBeforeEmail,
     html: dayBeforeReminderHtml({
-      guestName: "Fiyero",
-      hostName: "Glinda & Elphaba",
-      event: samplePotluckEmail,
-      rsvpUrl: "https://regibee.com/e/friendsgiving-potluck-r7t2m9wq?g=Rml5ZXJvcyBsaW5r",
-      calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
+      ...sampleDayBefore,
+      reply: { status: "yes", people: 2 },
       signups: ["Side (Mac and cheese)"],
+      note: "Park on Rose Street.",
     }),
   },
+};
+
+// The same, to a guest who said maybe. This event has no uploaded picture, so its design leads.
+export const DayBeforeReminderMaybe: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: {
+    ...dayBeforeEmail,
+    html: dayBeforeReminderHtml({
+      ...sampleDayBefore,
+      event: { ...sampleSendSetup.details, imageUrl: null },
+      designUrl: SAMPLE_DESIGN_CARD_URL,
+      reply: { status: "maybe", people: 1 },
+    }),
+  },
+};
+
+// The same, to a guest who hasn't replied, while RSVPs are open.
+export const DayBeforeReminderNoReply: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  args: { ...dayBeforeEmail, html: dayBeforeReminderHtml({ ...sampleDayBefore, reply: { status: "pending", people: 1 } }) },
 };
 
 export const RegistryLinked: Story = {
