@@ -2,11 +2,11 @@
 // host can open one later as it was sent. Saving and loading them is in
 // src/lib/sent-emails-server.ts.
 //
-// Each guest's email is built a second time for its copy, with "#" for the
-// guest's own links and a slot where the greeting's name goes. Guests whose
-// emails then come out the same share one copy. So a guest who got the full
-// address and one who didn't have different copies, and nothing here needs to
-// know why they differ.
+// Each guest's email is built a second time for its copy. The guest's own
+// links become the plain ones anyone can open, and a slot stands where the
+// greeting's name goes. Guests whose emails then come out the same share one
+// copy. So a guest who got the full address and one who didn't have different
+// copies, and nothing here needs to know why they differ.
 //
 // Only a relative import of a shared file, so tests can use it.
 

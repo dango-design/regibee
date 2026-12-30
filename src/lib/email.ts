@@ -1249,6 +1249,11 @@ export function guestRsvpUrl(slug: string, token: string): string {
   return `${siteUrl()}/e/${slug}?g=${encodeURIComponent(token)}`;
 }
 
+/** The invitation as anyone with its link opens it, for a copy of an email, which has no guest's own link in it. */
+function eventPageUrl(slug: string): string {
+  return `${siteUrl()}/e/${slug}`;
+}
+
 /**
  * The event as one guest's email may show it. A meal train's address goes
  * only to people who signed up (withAddressFor in signups.ts), and the host
@@ -1360,9 +1365,9 @@ function invitationSubject(opts: Pick<Parameters<typeof emailInvitations>[0], "e
 
 /**
  * One guest's invitation, reminder or message. With `copy`, the version Regibee
- * keeps (src/lib/sent-emails-server.ts): the guest's own links go nowhere, the
- * greeting names `copy.slot`, and the design is the picture at
- * `copy.designUrl`. Both come from here so a copy can't differ in anything else.
+ * keeps (src/lib/sent-emails-server.ts): the guest's own links become
+ * the ones anyone can open, the greeting names `copy.slot`, and the design is
+ * the picture at `copy.designUrl`. Both come from here so a copy can't differ in anything else.
  */
 export function guestInvitationHtml(
   opts: Parameters<typeof emailInvitations>[0],
@@ -1375,10 +1380,8 @@ export function guestInvitationHtml(
     // Nobody has signed up from an invitation yet, so a meal train's address stays out.
     event: eventEmailDetails(eventForGuest(opts.event, guest), opts.exchange, opts.signupTitle ?? null),
     message: opts.event.message,
-    rsvpUrl: copy ? "#" : guestRsvpUrl(opts.event.slug, guest.token),
-    giftsUrl: copy
-      ? "#"
-      : `${siteUrl()}${sendGiftsPath(opts.event.slug, guest.token, opts.send?.gifts, opts.send?.content.giftsVia ?? "link")}`,
+    rsvpUrl: copy ? eventPageUrl(opts.event.slug) : guestRsvpUrl(opts.event.slug, guest.token),
+    giftsUrl: `${siteUrl()}${sendGiftsPath(opts.event.slug, copy ? null : guest.token, opts.send?.gifts, opts.send?.content.giftsVia ?? "link")}`,
     reminder: opts.reminder,
     note: opts.reminder ? opts.note : null,
     send: opts.send && {
@@ -1935,7 +1938,7 @@ async function emailGuests(
 
 /**
  * A host's message as one guest gets it, or without a guest, the copy Regibee
- * keeps, whose link goes nowhere. It says the same to everyone.
+ * keeps, whose link opens the plain invitation. It says the same to everyone.
  */
 export function oneMessageHtml(
   message: { event: Pick<EventDetails, "title" | "slug">; hostName: string; body: string },
@@ -1946,7 +1949,7 @@ export function oneMessageHtml(
     hostName: message.hostName,
     eventTitle: message.event.title,
     body: message.body,
-    rsvpUrl: guest ? guestRsvpUrl(message.event.slug, guest.token) : "#",
+    rsvpUrl: guest ? guestRsvpUrl(message.event.slug, guest.token) : eventPageUrl(message.event.slug),
   });
 }
 
@@ -1978,11 +1981,6 @@ function describePart(event: EventDetails, part: ChangedPart): string {
   return eventLocationText(event) || "No place";
 }
 
-/** A link as the email has it, or in the copy Regibee keeps, one that goes nowhere. None stays none. */
-function emailedLink(url: string | null, copy: boolean): string | null {
-  return url && copy ? "#" : url;
-}
-
 /** What a change to the date, time or place tells guests. */
 interface EventChange {
   before: EventDetails;
@@ -1997,7 +1995,7 @@ interface EventChange {
  * (withAddressFor in signups.ts), so a place change on a meal train reaches
  * only them: null when nothing this guest can see changed. A guest who
  * can't see the full address yet hears that it changed, not what it is.
- * `copy` makes the one Regibee keeps, whose links go nowhere.
+ * `copy` makes the one Regibee keeps, with no link of the guest's own.
  */
 export function eventChangeEmail(
   change: EventChange,
@@ -2030,9 +2028,9 @@ export function eventChangeEmail(
             ? [eventLocationText(after), "The full address shows on your invitation once you RSVP."].filter(Boolean).join(". ")
             : describePart(after, part),
       })),
-      rsvpUrl: copy ? "#" : guestRsvpUrl(change.after.slug, guest.token),
-      calendarUrl: emailedLink(newTime ? googleCalendarUrl(after, `${siteUrl()}/e/${change.after.slug}`) : null, copy),
-      icsUrl: emailedLink(newTime ? calendarFileUrl(change.after.slug, guest.token) : null, copy),
+      rsvpUrl: copy ? eventPageUrl(change.after.slug) : guestRsvpUrl(change.after.slug, guest.token),
+      calendarUrl: newTime ? googleCalendarUrl(after, eventPageUrl(change.after.slug)) : null,
+      icsUrl: newTime ? calendarFileUrl(change.after.slug, copy ? null : guest.token) : null,
     }),
   };
 }
@@ -2135,8 +2133,8 @@ export async function sendSignupRemovedEmails(opts: {
 
 /**
  * The day-before reminder as one guest gets it, for the send and the app's
- * preview. `copy` makes the one Regibee keeps, whose links go nowhere and
- * whose design is the picture at `copy.designUrl`.
+ * preview. `copy` makes the one Regibee keeps, with no link of the guest's
+ * own, and whose design is the picture at `copy.designUrl`.
  */
 export function dayBeforeReminderEmail(
   event: EventDetails,
@@ -2154,9 +2152,9 @@ export function dayBeforeReminderEmail(
       closed: rsvpClosedReason(event, addDays(event.event_date ?? "2000-01-01", -1), false) === "deadline",
       designUrl: copy ? copy.designUrl : designCardUrl(event),
       colors: eventEmailColors(event),
-      rsvpUrl: copy ? "#" : guestRsvpUrl(event.slug, guest.token),
-      calendarUrl: emailedLink(googleCalendarUrl(shown, `${siteUrl()}/e/${event.slug}`), Boolean(copy)),
-      icsUrl: emailedLink(calendarFileUrl(event.slug, guest.token), Boolean(copy)),
+      rsvpUrl: copy ? eventPageUrl(event.slug) : guestRsvpUrl(event.slug, guest.token),
+      calendarUrl: googleCalendarUrl(shown, eventPageUrl(event.slug)),
+      icsUrl: calendarFileUrl(event.slug, copy ? null : guest.token),
       signups: guest.signups,
       note: event.day_before_note,
     }),

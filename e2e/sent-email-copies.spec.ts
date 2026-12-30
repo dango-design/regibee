@@ -4,7 +4,7 @@
 
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
-import { expect, test, type Page } from "./test";
+import { expect, test, type FrameLocator, type Locator, type Page } from "./test";
 import { CRON_SECRET, createAccount, db, signIn, uniqueEmail, uniqueId } from "./fixtures";
 import { localSupabase } from "./local-supabase";
 import { waitForEmail } from "./mailbox";
@@ -54,7 +54,15 @@ async function openRow(page: Page, name: string | RegExp) {
   return { dialog, shown: dialog.frameLocator('iframe[title="The email"]').locator("body") };
 }
 
-test("an invitation opens as each guest got it after the event changes", async ({ page }) => {
+/** Clicks a link in the email. It opens the event's plain page in a new tab, never as the guest. */
+async function followsToInvitation(page: Page, shown: Locator | FrameLocator, slug: string) {
+  const [invitation] = await Promise.all([page.waitForEvent("popup"), shown.getByRole("link", { name: "RSVP", exact: true }).click()]);
+  await expect(invitation).toHaveURL((url) => url.pathname === `/e/${slug}` && !url.searchParams.has("g"));
+  await expect(invitation.getByRole("heading", { name: "Pool party" }).first()).toBeVisible();
+  await invitation.close();
+}
+
+test("an invitation opens as each guest got it after the event changes", async ({ page, browser }) => {
   test.setTimeout(120_000);
   const host = await createAccount("Hana Host");
   const street = "1450 Sunnyside Ave";
@@ -115,6 +123,7 @@ test("an invitation opens as each guest got it after the event changes", async (
   await expect(shown).not.toContainText("Pool party");
   await expect(dialog.getByRole("heading", { name: `You're invited: ${event.title}` })).toBeVisible();
   await expect(dialog.getByText("shows the event's details as they are now")).toHaveCount(0);
+  await followsToInvitation(page, shown, event.slug);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
@@ -131,6 +140,13 @@ test("an invitation opens as each guest got it after the event changes", async (
   expect(seen.email.html).toContain(longDay(day(40)));
   expect((await db.from("support_views").select("what").eq("support_user_id", support.id).eq("event_id", event.id)).data).toEqual([{ what: "event" }]);
 
+  // Its links work on their page too.
+  const supportPage = await (await browser.newContext()).newPage();
+  await signIn(supportPage, support);
+  await supportPage.goto(`/support/events/${event.id}?tab=messages`);
+  await followsToInvitation(supportPage, (await openRow(supportPage, /^(Invitation|Emailed 2 guests on)/)).shown, event.slug);
+  await supportPage.context().close();
+
   // One from before copies were kept is drawn from the event as it is now, and says so.
   await db.from("event_email_copies").delete().eq("send_id", send.id).throwOnError();
   expect((await open(glinda.id)).email).toBeNull();
@@ -138,6 +154,7 @@ test("an invitation opens as each guest got it after the event changes", async (
   const again = await openRow(page, /^(Invitation|Emailed 2 guests on)/);
   await expect(again.shown).toContainText(longDay(day(80)));
   await expect(again.dialog.getByText("shows the event's details as they are now")).toBeVisible();
+  await followsToInvitation(page, again.shown, event.slug);
 
   // Deleting the event deletes the picture.
   await call("events.deleteEvent", [event.id]);
