@@ -1,7 +1,8 @@
-// The host's Messages tab as one timeline: every email to guests in the order
-// it goes, from the invitation to the event. What went out is above "Today".
-// Below it are drafts, scheduled emails, the two reminders Regibee sends by
-// itself, and suggestions. Each row says who it's for and why it goes then.
+// The host's Messages tab as one timeline: every email to guests, from the
+// invitation to the event. "Today" is between what went out and what's next:
+// drafts, scheduled emails, the two reminders Regibee sends by itself, and
+// suggestions. It opens newest first, with the event on top, and the host can
+// turn it around (shownTimeline). Each row says who it's for and why it goes then.
 //
 // A suggestion is only a row: nothing is saved and nothing goes until the
 // host writes it. They can turn one down (events.dismissed_suggestions).
@@ -448,6 +449,39 @@ export function messageTimeline(opts: {
     ],
     today,
   };
+}
+
+// ── Which way round it shows ─────────────────────────────────
+
+/** "newest" has the event on top and the first email at the bottom. "oldest" is the other way round. */
+export type TimelineOrder = "newest" | "oldest";
+
+/** The order button's words: how it is now, and what a tap changes it to. */
+export const TIMELINE_ORDERS: Record<TimelineOrder, { label: string; other: TimelineOrder }> = {
+  newest: { label: "Newest first", other: "oldest" },
+  oldest: { label: "Oldest first", other: "newest" },
+};
+
+/** With this many sent rows, the oldest fold, so what's next is still in view. */
+const FOLD_FROM = 9;
+const KEEP_SHOWN = 6;
+
+/**
+ * The rows as they show, top to bottom. Newest first, `upcoming` goes above
+ * "Today" and `past` below it. Oldest first, they swap places. The oldest sent
+ * rows fold either way, unless `all` is on, and `folded` is how many did.
+ */
+export function shownTimeline(
+  timeline: Pick<MessageTimeline, "past" | "upcoming">,
+  order: TimelineOrder,
+  all: boolean,
+): { past: TimelineItem[]; upcoming: TimelineItem[]; folded: number } {
+  const folded = !all && timeline.past.length >= FOLD_FROM ? timeline.past.length - KEEP_SHOWN : 0;
+  const past = timeline.past.slice(folded);
+  if (order === "oldest") return { past, upcoming: timeline.upcoming, folded };
+  // The sendings inside the invitations' card turn around with the rest.
+  const turned = past.map((item) => (item.type === "invitations" ? { ...item, sends: [...item.sends].reverse() } : item));
+  return { past: turned.reverse(), upcoming: [...timeline.upcoming].reverse(), folded };
 }
 
 // ── The day of the reminder to reply ─────────────────────────

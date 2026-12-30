@@ -1,10 +1,11 @@
 "use client";
 
 // The Messages tab: every email to guests on one timeline, from the
-// invitation to the event (src/lib/message-timeline.ts). What went out is
-// above "Today". Below it are drafts, scheduled emails, the reminders Regibee
-// sends by itself, and suggestions. "New message" asks what it's for, then
-// opens the composer with the guests already chosen.
+// invitation to the event (src/lib/message-timeline.ts). It opens newest
+// first: the event, then suggestions, the reminders Regibee sends by itself,
+// scheduled emails and drafts, then "Today" and what went out. A button turns
+// it around. "New message" asks what it's for, then opens the composer with
+// the guests already chosen.
 //
 // Every email is a card that opens it, and pointing at one shows who it went
 // to (RecipientsHover). A sent or scheduled email opens to show it, with who
@@ -16,6 +17,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
+  ArrowUpDown,
   Bell,
   BellOff,
   CalendarClock,
@@ -106,13 +108,16 @@ import {
   messageTimeline,
   sendTitle,
   sendToLabel,
+  shownTimeline,
   skippedIds,
   suggestionWords,
+  TIMELINE_ORDERS,
   type AutomaticId,
   type InvitationsItem,
   type Suggestion,
   type TimelineEvent,
   type TimelineItem,
+  type TimelineOrder,
 } from "@/lib/message-timeline";
 import { recipientsLine, sendOutcome, sendRecipients } from "@/lib/recipients";
 import { deleteEventUpdate, editEventUpdate } from "@/lib/actions/event-messages";
@@ -153,10 +158,6 @@ export type TimelinePageEvent = TimelineEvent & {
   day_before_note?: string | null;
   close_at_rsvp_by?: boolean | null;
 };
-
-/** More sent rows than this fold, so what's next is still in view. */
-const FOLD_FROM = 9;
-const KEEP_SHOWN = 6;
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
@@ -241,6 +242,7 @@ export function MessageTimeline({
   const [deletingDraft, setDeletingDraft] = useState<EventSendSummary | null>(null);
   const [working, setWorking] = useState(false);
   const [allShown, setAllShown] = useState(false);
+  const [order, setOrder] = useState<TimelineOrder>("newest");
   // The message on the invitation being edited or deleted, kept while its dialog closes.
   const [editing, setEditing] = useState<EventMessage | null>(null);
   const [deleting, setDeleting] = useState<EventMessage | null>(null);
@@ -455,7 +457,7 @@ export function MessageTimeline({
     );
   };
 
-  const sendRow = (send: EventSendSummary, message: EventMessage | null) => {
+  const sendRow = (send: EventSendSummary, message: EventMessage | null, last: boolean) => {
     const subject = subjectOf(send);
     const title = sendTitle(send, subject);
     const draft = send.status === "draft";
@@ -486,6 +488,7 @@ export function MessageTimeline({
     return (
       <Row
         key={send.id}
+        last={last}
         date={draft ? "Draft" : sent ? formatDay(send.sentAt ?? send.createdAt) : send.sendAt ? formatShortDay(send.sendAt) : "Now"}
         icon={draft ? FilePen : waiting ? CalendarClock : CircleCheck}
         tone={sent ? "done" : waiting ? "on" : "quiet"}
@@ -523,12 +526,13 @@ export function MessageTimeline({
     );
   };
 
-  const row = (item: TimelineItem): ReactNode => {
+  const row = (item: TimelineItem, last: boolean): ReactNode => {
     switch (item.type) {
       case "invitations":
         return (
           <InvitationsRow
             key={item.id}
+            last={last}
             item={item}
             guests={guests}
             subjectOf={subjectOf}
@@ -540,13 +544,14 @@ export function MessageTimeline({
           />
         );
       case "send":
-        return sendRow(item.send, item.message);
+        return sendRow(item.send, item.message, last);
       case "message": {
         const { message } = item;
         const reach = reachOf(message);
         return (
           <Row
             key={item.id}
+            last={last}
             date={formatDay(message.created_at)}
             icon={CircleCheck}
             tone="done"
@@ -581,6 +586,7 @@ export function MessageTimeline({
         return (
           <Row
             key={item.id}
+            last={last}
             date={formatShortEventDate(item.date)}
             icon={item.on ? Bell : BellOff}
             tone={item.on ? "on" : "quiet"}
@@ -634,6 +640,7 @@ export function MessageTimeline({
         return (
           <Row
             key={`suggestion-${item.id}`}
+            last={last}
             date={item.date ? `Around ${formatShortEventDate(item.date).replace(/^\w+, /, "")}` : "Now"}
             icon={CircleDashed}
             tone="quiet"
@@ -672,17 +679,56 @@ export function MessageTimeline({
         );
       }
       case "event":
-        return <Row key={item.id} date={formatShortEventDate(item.date)} icon={CalendarDays} tone="on" title={event.title} last />;
+        return <Row key={item.id} date={formatShortEventDate(item.date)} icon={CalendarDays} tone="on" title={event.title} last={last} />;
     }
   };
 
-  const folded = !allShown && timeline.past.length >= FOLD_FROM ? timeline.past.length - KEEP_SHOWN : 0;
+  const newest = order === "newest";
+  const { past, upcoming, folded } = shownTimeline(timeline, order, allShown);
+  const other = TIMELINE_ORDERS[order].other;
+
+  const earlier = folded > 0 && (
+    <Button variant="ghost" size="sm" className={cx("-ml-2", newest ? "mt-1" : "mb-4")} onClick={() => setAllShown(true)}>
+      {`Show ${plural(folded, "earlier message", "earlier messages")}`}
+    </Button>
+  );
+  const sentRows = newest && past.length === 0 ? (
+    <p className="text-sm text-tertiary">Nothing sent yet.</p>
+  ) : (
+    <ol aria-label="Sent" className="flex flex-col">
+      {past.map((item, i) => row(item, newest && i === past.length - 1))}
+    </ol>
+  );
+  const nextRows =
+    upcoming.length > 0 ? (
+      <ol aria-label="Coming up" className="flex flex-col">
+        {upcoming.map((item, i) => row(item, !newest && i === upcoming.length - 1))}
+      </ol>
+    ) : (
+      <p className="text-sm text-tertiary">Nothing is scheduled.</p>
+    );
 
   return (
     <Card className="py-0">
       <CardContent className="p-5 sm:p-6">
-        <div className="mb-6 flex items-center justify-between gap-3">
-          <h2 className="text-xl font-semibold text-primary">Messages</h2>
+        {/* On a phone the order button has its own line, since the title and "New message" fill the first. */}
+        <div className="mb-6 flex flex-wrap items-center gap-2 max-sm:mb-3">
+          <h2 className="mr-auto text-xl font-semibold text-primary">Messages</h2>
+          {timeline.past.length + timeline.upcoming.length > 1 && (
+            <div className="max-sm:order-last max-sm:w-full">
+              <Button
+                variant="ghost"
+                className="max-sm:-ml-4 max-sm:h-11"
+                aria-label={`${TIMELINE_ORDERS[order].label}. Show ${TIMELINE_ORDERS[other].label.toLowerCase()}`}
+                onClick={() => setOrder(other)}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <ArrowUpDown aria-hidden="true" className="size-4" />
+                  {TIMELINE_ORDERS[order].label}
+                </span>
+              </Button>
+            </div>
+          )}
           {canWrite &&
             (setup ? (
               <Dropdown.Root>
@@ -719,24 +765,25 @@ export function MessageTimeline({
             ))}
         </div>
 
-        {folded > 0 && (
-          <Button variant="ghost" size="sm" className="mb-4 -ml-2" onClick={() => setAllShown(true)}>
-            {`Show ${plural(folded, "earlier message", "earlier messages")}`}
-          </Button>
+        {newest ? (
+          nextRows
+        ) : (
+          <>
+            {earlier}
+            {sentRows}
+          </>
         )}
-        <ol aria-label="Sent" className="flex flex-col">
-          {timeline.past.slice(folded).map(row)}
-        </ol>
         <p className="mt-5 mb-5 flex items-center gap-3 text-sm font-semibold text-brand-secondary">
           {`Today, ${formatShortEventDate(timeline.today).replace(/^\w+, /, "")}`}
           <span aria-hidden="true" className="h-px flex-1 bg-brand-solid/30" />
         </p>
-        {timeline.upcoming.length > 0 ? (
-          <ol aria-label="Coming up" className="flex flex-col">
-            {timeline.upcoming.map(row)}
-          </ol>
+        {newest ? (
+          <>
+            {sentRows}
+            {earlier}
+          </>
         ) : (
-          <p className="text-sm text-tertiary">Nothing is scheduled.</p>
+          nextRows
         )}
       </CardContent>
 
@@ -939,6 +986,7 @@ function InvitationsRow({
   onInvite,
   inviting,
   emailable,
+  last,
 }: {
   item: InvitationsItem;
   guests: EventGuest[];
@@ -950,6 +998,7 @@ function InvitationsRow({
   inviting: number;
   /** Guests not invited yet an email can reach, whoever added them. */
   emailable: number;
+  last: boolean;
 }) {
   const { sends } = item;
   const only = sends.length === 1 && item.otherWays === 0 ? sends[0] : null;
@@ -966,6 +1015,7 @@ function InvitationsRow({
   );
   return (
     <Row
+      last={last}
       date={formatDay(item.at)}
       icon={CircleCheck}
       tone="done"

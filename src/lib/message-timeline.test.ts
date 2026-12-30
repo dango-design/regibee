@@ -12,6 +12,7 @@ import {
   invitedLine,
   messageTimeline,
   reminderDayChoices,
+  shownTimeline,
   suggestionWords,
   type TimelineEvent,
   type TimelineGuest,
@@ -91,6 +92,47 @@ test("sent emails come before today in order, and what's next after it, ending w
   assert.deepEqual(names(past), ["std", "invitations:invitations", "m1"]);
   // The reminder to reply goes 3 days before the reply-by date, March 4.
   assert.deepEqual(names(upcoming), ["draft", "automatic:reply_reminder", "later", "automatic:day_before", "event:event"]);
+});
+
+test("newest first turns both halves around, invitation sendings included, and oldest first leaves them", () => {
+  const timeline = messageTimeline({
+    event,
+    now,
+    guests: [guest("a", { invited_at: invited })],
+    sends: [
+      send("draft", "message", { status: "draft", sentAt: null }),
+      send("one", "invitation", { results: { a: "delivered" } }),
+      send("two", "invitation", { sentAt: "2026-02-16T18:00:00Z", results: { b: "delivered" } }),
+      send("std", "save_the_date", { sentAt: "2026-01-20T18:00:00Z" }),
+    ],
+    messages: [message("m1", { created_at: "2026-02-18T18:00:00Z" })],
+  });
+  const sendings = (items: TimelineItem[]) => items.flatMap((i) => (i.type === "invitations" ? i.sends.map((s) => s.id) : []));
+  const newest = shownTimeline(timeline, "newest", false);
+  assert.deepEqual(names(newest.upcoming), ["event:event", "automatic:day_before", "automatic:reply_reminder", "draft"]);
+  assert.deepEqual(names(newest.past), ["m1", "invitations:invitations", "std"]);
+  assert.deepEqual(sendings(newest.past), ["two", "one"]);
+  // Asking for one order doesn't change the other.
+  const oldest = shownTimeline(timeline, "oldest", false);
+  assert.deepEqual(names(oldest.upcoming), ["draft", "automatic:reply_reminder", "automatic:day_before", "event:event"]);
+  assert.deepEqual(names(oldest.past), ["std", "invitations:invitations", "m1"]);
+  assert.deepEqual(sendings(oldest.past), ["one", "two"]);
+});
+
+test("the oldest sent rows fold in either order", () => {
+  const timeline = messageTimeline({
+    event,
+    now,
+    guests: [],
+    sends: [],
+    messages: Array.from({ length: 9 }, (_, i) => message(`m${i + 1}`, { created_at: `2026-02-0${i + 1}T18:00:00Z` })),
+  });
+  const newest = shownTimeline(timeline, "newest", false);
+  assert.equal(newest.folded, 3);
+  assert.deepEqual(names(newest.past), ["m9", "m8", "m7", "m6", "m5", "m4"]);
+  assert.deepEqual(names(shownTimeline(timeline, "oldest", false).past), ["m4", "m5", "m6", "m7", "m8", "m9"]);
+  assert.deepEqual(names(shownTimeline(timeline, "newest", true).past).at(-1), "m1");
+  assert.equal(shownTimeline(timeline, "newest", true).folded, 0);
 });
 
 test("every invitation is one row, with who is left", () => {
