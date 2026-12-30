@@ -1,10 +1,10 @@
 "use client";
 
-// The reminder Regibee sends guests the day before, opened from the
+// The reminder Regibee sends guests before the event, opened from the
 // Messages tab's timeline. It shows the email as the first guest would get it
 // now, and who that is. Its words are set, so each guest gets the event as it
-// is that day and what they signed up for. The host can add a note, leave
-// guests out, or turn it off.
+// is that day and what they signed up for. The host can add a note, pick the
+// day it goes, leave guests out, or turn it off.
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -17,16 +17,19 @@ import { EmailPane } from "@/components/email-pane";
 import { CONFIRM_CLOSE_MS } from "@/components/send-confirm-dialog";
 import { SITE_UPDATED_COPY, answerFrom } from "@/lib/action-answer";
 import { dayBeforeReminderHtml } from "@/lib/email-templates";
-import { MAX_DAY_BEFORE_NOTE_LENGTH, dayBeforeSubject } from "@/lib/event-updates";
+import { SelectField } from "@/components/base/select/select-field";
+import { MAX_DAY_BEFORE_NOTE_LENGTH, addDays, dayBeforeSubject, daysBetween } from "@/lib/event-updates";
 import { formatShortEventDate, type EventGuest } from "@/lib/events";
 import type { EventEmailDetails } from "@/lib/event-sends";
 import { rsvpClosedReason } from "@/lib/event-rsvp-rules";
 import type { SendSetup } from "@/lib/events-page-types";
-import { automaticGuests, dayBeforeGroup, skippedIds, type DayBeforeReply, type TimelineEvent } from "@/lib/message-timeline";
+import { automaticGuests, dayBeforeChoices, dayBeforeGroup, skippedIds, type DayBeforeReply, type TimelineEvent } from "@/lib/message-timeline";
 import { saveDayBeforeReminder } from "@/lib/actions/event-sends";
 
 /** The email as one guest gets it. Its calendar links are made when it's sent, so here they go nowhere. */
 export function dayBeforePreview(opts: {
+  /** Its title too (dayBeforeSubject). */
+  subject: string;
   details: EventEmailDetails;
   /** On a meal train, what a guest who signed up gets: the address too. */
   detailsAfterSignup?: EventEmailDetails;
@@ -43,6 +46,7 @@ export function dayBeforePreview(opts: {
 }) {
   const reply = opts.reply ?? { status: "yes", people: 1 };
   return dayBeforeReminderHtml({
+    subject: opts.subject,
     hostName: opts.hostName,
     event:
       (opts.signups?.length && opts.detailsAfterSignup) ||
@@ -64,7 +68,8 @@ export function DayBeforeDialog({
   onOpenChange,
   eventId,
   event,
-  date,
+  date: savedDate,
+  today,
   guests,
   signupsByGuest = {},
   hostName,
@@ -76,12 +81,13 @@ export function DayBeforeDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   eventId: string;
-  event: Pick<TimelineEvent, "rsvp_by" | "auto_rsvp_reminder" | "rsvp_reminder_days" | "remind_day_before" | "day_before_skip"> & {
+  event: Pick<TimelineEvent, "event_date" | "rsvp_by" | "auto_rsvp_reminder" | "rsvp_reminder_days" | "remind_day_before" | "day_before_skip"> & {
     day_before_note?: string | null;
     close_at_rsvp_by?: boolean | null;
   };
-  /** The day it goes, as YYYY-MM-DD. */
+  /** The day it goes now, and today where the event is, as YYYY-MM-DD. */
   date: string;
+  today: string;
   guests: EventGuest[];
   /** What each guest signed up for, by their id. */
   signupsByGuest?: Record<string, string[]>;
@@ -90,16 +96,18 @@ export function DayBeforeDialog({
   details: EventEmailDetails;
   detailsAfterSignup?: EventEmailDetails;
   setup?: SendSetup | null;
-  save?: (eventId: string, input: { on?: boolean; note?: string; skip?: string[] }) => Promise<{ error: string | null }>;
+  save?: (eventId: string, input: { on?: boolean; days?: number; note?: string; skip?: string[] }) => Promise<{ error: string | null }>;
 }) {
   const router = useRouter();
   // As it was when it opened.
   const [saved] = useState(() => ({
     on: event.remind_day_before !== false,
+    days: event.event_date ? daysBetween(savedDate, event.event_date) : 1,
     note: event.day_before_note ?? "",
     skip: new Set(skippedIds("day_before", event)) as ReadonlySet<string>,
   }));
   const [on, setOn] = useState(saved.on);
+  const [days, setDays] = useState(saved.days);
   const [note, setNote] = useState(saved.note);
   const [skip, setSkip] = useState(saved.skip);
   const [view, setView] = useState<EditorView>("edit");
@@ -108,10 +116,13 @@ export function DayBeforeDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  const date = event.event_date ? addDays(event.event_date, -days) : savedDate;
+  const subject = dayBeforeSubject(details.title, days);
   const list = automaticGuests("day_before", guests, skip, date, event);
   const first = list.emailed.find((g) => !g.off);
   const changes = {
     ...(on !== saved.on && { on }),
+    ...(days !== saved.days && { days }),
     ...(note.trim() !== saved.note.trim() && { note }),
     ...(!sameSkip(skip, saved.skip) && { skip: [...skip] }),
   };
@@ -136,7 +147,7 @@ export function DayBeforeDialog({
   return (
     <EmailEditor
       open={open}
-      title="Day-before reminder"
+      title="Event reminder"
       badge="Automatic"
       onClose={close}
       onEscape={() => (choosing ? setChoosing(false) : close())}
@@ -147,10 +158,15 @@ export function DayBeforeDialog({
       form={
         <>
           <ReminderSwitch on={on} onChange={setOn} />
-          <div className="text-sm">
-            <p className="font-medium text-secondary">When</p>
-            <p className="mt-1 text-primary">{`${formatShortEventDate(date)}, the day before`}</p>
-          </div>
+          <SelectField
+            label="When"
+            value={String(days)}
+            onChange={(value) => setDays(Number(value))}
+            options={dayBeforeChoices({ eventDate: event.event_date ?? addDays(savedDate, 1), today, days: saved.days }).map((choice) => ({
+              value: String(choice.days),
+              label: `${formatShortEventDate(choice.date)}, ${choice.days === 1 ? "the day" : `${choice.days} days`} before`,
+            }))}
+          />
           <AutomaticGuestRow group={dayBeforeGroup(event, date)} guests={list} onOpen={() => setChoosing(true)} />
           <TextArea
             label="Your note"
@@ -167,8 +183,9 @@ export function DayBeforeDialog({
         <EmailPane
           fill
           email={{
-            subject: dayBeforeSubject(details.title),
+            subject,
             html: dayBeforePreview({
+              subject,
               details,
               detailsAfterSignup,
               setup,

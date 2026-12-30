@@ -1369,16 +1369,18 @@ export function guestInvitationHtml(
   guest: Parameters<typeof emailInvitations>[0]["guests"][number],
   copy?: { slot: string; designUrl: string | null },
 ): string {
+  // Nobody has signed up from an invitation yet, so a meal train's address stays out.
+  const shown = eventForGuest(opts.event, guest);
   return eventInvitationHtml({
     guestName: guest.name,
     hostName: opts.hostName,
-    // Nobody has signed up from an invitation yet, so a meal train's address stays out.
-    event: eventEmailDetails(eventForGuest(opts.event, guest), opts.exchange, opts.signupTitle ?? null),
+    event: eventEmailDetails(shown, opts.exchange, opts.signupTitle ?? null),
     message: opts.event.message,
     rsvpUrl: copy ? "#" : guestRsvpUrl(opts.event.slug, guest.token),
     giftsUrl: copy
       ? "#"
       : `${siteUrl()}${sendGiftsPath(opts.event.slug, guest.token, opts.send?.gifts, opts.send?.content.giftsVia ?? "link")}`,
+    ...calendarLinks(shown, guest.token, Boolean(copy)),
     reminder: opts.reminder,
     note: opts.reminder ? opts.note : null,
     send: opts.send && {
@@ -1491,6 +1493,7 @@ export async function sendTestInvitation(opts: {
   send: InvitationSend;
 }): Promise<string | null> {
   const { event, send, hostName } = opts;
+  const shown = eventForGuest(event, { rsvp_status: "pending" });
   try {
     await sendEmail({
       from: fromHost(sendFromName(send.content, hostName)),
@@ -1501,8 +1504,9 @@ export async function sendTestInvitation(opts: {
         guestName: "Guest",
         hostName,
         // As a guest who hasn't answered gets it.
-        event: eventEmailDetails(eventForGuest(event, { rsvp_status: "pending" }), opts.exchange, opts.signupTitle ?? null),
+        event: eventEmailDetails(shown, opts.exchange, opts.signupTitle ?? null),
         rsvpUrl: `${siteUrl()}/e/${event.slug}`,
+        ...calendarLinks(shown),
         giftsUrl: `${siteUrl()}${sendGiftsPath(event.slug, null, send.gifts, send.content.giftsVia)}`,
         send,
       }),
@@ -1983,6 +1987,19 @@ function emailedLink(url: string | null, copy: boolean): string | null {
   return url && copy ? "#" : url;
 }
 
+/**
+ * An email's calendar buttons, or none for an event with no date. `shown` is
+ * the event as its guest may see it (eventForGuest), so a hidden address stays
+ * out of the calendar too. `copy` is for the email Regibee keeps.
+ */
+export function calendarLinks(shown: EventDetails, token?: string | null, copy = false): { calendarUrl: string | null; icsUrl: string | null } {
+  if (!shown.event_date) return { calendarUrl: null, icsUrl: null };
+  return {
+    calendarUrl: emailedLink(googleCalendarUrl(shown, `${siteUrl()}/e/${shown.slug}`), copy),
+    icsUrl: emailedLink(calendarFileUrl(shown.slug, token), copy),
+  };
+}
+
 /** What a change to the date, time or place tells guests. */
 interface EventChange {
   before: EventDetails;
@@ -2140,23 +2157,25 @@ export async function sendSignupRemovedEmails(opts: {
  */
 export function dayBeforeReminderEmail(
   event: EventDetails,
+  days: number,
   hostName: string,
   guest: { token: string; signups: string[]; reply: DayBeforeReply },
   copy: { designUrl: string | null } | null = null,
 ): { subject: string; html: string } {
   const shown = eventForGuest(event, { rsvp_status: guest.reply.status, signedUp: guest.signups.length > 0 });
+  const subject = dayBeforeSubject(event.title, days);
   return {
-    subject: dayBeforeSubject(event.title),
+    subject,
     html: dayBeforeReminderHtml({
+      subject,
       hostName,
       event: eventEmailDetails(shown),
       reply: guest.reply,
-      closed: rsvpClosedReason(event, addDays(event.event_date ?? "2000-01-01", -1), false) === "deadline",
+      closed: rsvpClosedReason(event, addDays(event.event_date ?? "2000-01-01", -days), false) === "deadline",
       designUrl: copy ? copy.designUrl : designCardUrl(event),
       colors: eventEmailColors(event),
       rsvpUrl: copy ? "#" : guestRsvpUrl(event.slug, guest.token),
-      calendarUrl: emailedLink(googleCalendarUrl(shown, `${siteUrl()}/e/${event.slug}`), Boolean(copy)),
-      icsUrl: emailedLink(calendarFileUrl(event.slug, guest.token), Boolean(copy)),
+      ...calendarLinks(shown, guest.token, Boolean(copy)),
       signups: guest.signups,
       note: event.day_before_note,
     }),
@@ -2169,6 +2188,8 @@ export function dayBeforeReminderEmail(
  */
 export async function sendDayBeforeReminders(opts: {
   event: EventDetails;
+  /** How many days away the event is. */
+  days: number;
   hostName: string;
   /** Where guests' replies go: the host's own address. */
   replyTo: string | null;
@@ -2178,9 +2199,9 @@ export async function sendDayBeforeReminders(opts: {
     opts.guests.map((guest) => ({
       to: guest.email,
       profile_id: guest.profile_id,
-      ...dayBeforeReminderEmail(opts.event, opts.hostName, guest),
+      ...dayBeforeReminderEmail(opts.event, opts.days, opts.hostName, guest),
     })),
-    { ...opts, push: { notice: dayBeforePush(opts.event, formatEventTime(opts.event)), kind: "day_before" } },
+    { ...opts, push: { notice: dayBeforePush(opts.event, formatEventTime(opts.event), opts.days), kind: "day_before" } },
   );
   return { sent, to, unsent };
 }

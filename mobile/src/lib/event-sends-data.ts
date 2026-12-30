@@ -153,7 +153,7 @@ export function sendWho(send: EventSendSummary, data: EventPageData): string {
 export const MESSAGE_KIND_LABELS: Record<EventMessage["kind"], string> = {
   message: "Message",
   change: "Automatic update",
-  reminder: "Day-before reminder",
+  reminder: "Event reminder",
 };
 
 /** "Everyone going", or "Family, everyone going" for a message to a tag. */

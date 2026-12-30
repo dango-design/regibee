@@ -58,6 +58,16 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-30",
     size: "small",
+    title: "Pick how many days before your event its reminder goes, on the Messages tab",
+  },
+  {
+    date: "2026-12-30",
+    size: "small",
+    title: "Invitations and RSVP reminders have buttons to add the event to a calendar",
+  },
+  {
+    date: "2026-12-30",
+    size: "small",
     title: "The day-before reminder shows your invitation's picture, and reaches guests who said maybe or haven't replied",
   },
   {

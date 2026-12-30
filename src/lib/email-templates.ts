@@ -33,7 +33,6 @@ import {
   type SendGifts,
   type SendKind,
 } from "@/lib/event-sends";
-import { dayBeforeSubject } from "@/lib/event-updates";
 import type { DayBeforeReply } from "@/lib/message-timeline";
 import {
   EMAIL_BOX_STYLE,
@@ -934,6 +933,10 @@ export function eventInvitationHtml(opts: {
    * without an error: the line once opened the RSVP by mistake.
    */
   giftsUrl: string;
+  /** Adds the event to Google Calendar. Null when it has no date. */
+  calendarUrl?: string | null;
+  /** The event's .ics file, for Apple Calendar and Outlook. */
+  icsUrl?: string | null;
   reminder?: boolean;
   /** For a reminder: the host's own note, which takes the place of the line about them. */
   note?: string | null;
@@ -989,7 +992,7 @@ export function eventInvitationHtml(opts: {
       : "";
   const hostedWords = showsSendLine(content, "hosted") ? words.hosted || defaults.hosted : "";
   const hosted = hostedWords ? `<p style="color:${EMAIL_MUTED};">${escapeHtml(hostedWords)}</p>` : "";
-  const facts = content.details ? eventFactsBlock(event, colors) : "";
+  const facts = content.details ? eventFactsBlock(event, colors, { google: opts.calendarUrl, ics: opts.icsUrl }) : "";
   const rsvpBy =
     content.replyBy && !saveTheDate && event.rsvpBy
       ? `<p style="${EMAIL_SMALL_STYLE}">${escapeHtml(replyByLine(words.replyBy, event.rsvpBy))}</p>`
@@ -1414,6 +1417,8 @@ const hasOrHave = (name: string) => (/ (&|and) |,/.test(name) ? "have" : "has");
 export function dayBeforeReminderHtml(opts: {
   hostName: string;
   event: EventEmailDetails;
+  /** The email's subject, which is its title too (dayBeforeSubject). */
+  subject: string;
   /** Their answer, and how many people it's for (dayBeforeReply). */
   reply: DayBeforeReply;
   /** The host closed RSVPs at the deadline, so a change goes to them. */
@@ -1451,7 +1456,7 @@ export function dayBeforeReminderHtml(opts: {
     banner: picture ? { src: picture, alt: `${event.title} invitation`, href: opts.rsvpUrl } : null,
     colors,
     preheader: [event.time, event.locationName].filter(Boolean).join(" · ") || null,
-    heading: dayBeforeSubject(event.title),
+    heading: opts.subject,
     body: `
       <p>${answer}</p>
       ${note ? emailQuote(note, opts.hostName, colors) : ""}

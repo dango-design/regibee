@@ -10,13 +10,16 @@ import { NOT_YOUR_GUEST_ERROR, canAddGuests, canEditEvent, canManageGuests, role
 import { withStopped } from "@/lib/email-bounces";
 import {
   MAX_DAY_BEFORE_NOTE_LENGTH,
+  MAX_DAY_BEFORE_DAYS,
   MAX_RSVP_REMINDER_DAYS,
   TOO_MANY_MESSAGES,
+  addDays,
   autoReminderDate,
+  dateIn,
   familyEmails,
 } from "@/lib/event-updates";
 import { SUGGESTIONS, isSuggestion } from "@/lib/message-timeline";
-import { eventEmailDetails, eventForGuest, sendTestInvitation } from "@/lib/email";
+import { calendarLinks, eventEmailDetails, eventForGuest, sendTestInvitation } from "@/lib/email";
 import { eventInvitationHtml } from "@/lib/email-templates";
 import { SEND_UNDO_SECONDS } from "@/lib/send-undo";
 import {
@@ -426,10 +429,12 @@ export async function previewEventSend(
   const content = cleanSendContent(input.content, input.kind, context);
   const replies = await sendReplies(event, content, user);
   const site = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  const shown = eventForGuest(event, guest && answered ? guest : { rsvp_status: "pending" });
   const html = eventInvitationHtml({
     guestName: guest?.name ?? "Guest",
     hostName,
-    event: eventEmailDetails(eventForGuest(event, guest && answered ? guest : { rsvp_status: "pending" }), exchange, signupTitle),
+    ...calendarLinks(shown),
+    event: eventEmailDetails(shown, exchange, signupTitle),
     rsvpUrl: `${site}/e/${event.slug}`,
     giftsUrl: `${site}${sendGiftsPath(event.slug, null, gifts, content.giftsVia)}`,
     send: {
@@ -554,15 +559,25 @@ export async function saveReplyReminder(
   return saveEventColumns(event, columns);
 }
 
-/** Changes the reminder to everyone going the day before: the host's note in it, the guests left out of it, or whether it goes. */
+/**
+ * Changes the reminder before the event: the host's note in it, how many days
+ * before it goes, the guests left out of it, or whether it goes.
+ */
 export async function saveDayBeforeReminder(
   eventId: string,
-  input: { on?: boolean; note?: string | null; skip?: string[] },
+  input: { on?: boolean; days?: number; note?: string | null; skip?: string[] },
 ): Promise<Result> {
   const access = await requireEditor(eventId);
   if (access.error !== null) return { error: access.error };
   const columns: Record<string, unknown> = {};
   if (typeof input?.on === "boolean") columns.remind_day_before = input.on;
+  if (input?.days !== undefined) {
+    const days = Number(input.days);
+    const { event_date: date, time_zone: zone } = access.event;
+    if (!Number.isInteger(days) || days < 1 || days > MAX_DAY_BEFORE_DAYS) return { error: "Pick a day before the event." };
+    if (date && addDays(date, -days) < dateIn(zone, new Date())) return { error: "That day has passed. Pick a later one." };
+    columns.day_before_days = days;
+  }
   if (input?.skip !== undefined) columns.day_before_skip = await cleanSkip(eventId, input.skip);
   if (input?.note !== undefined) {
     columns.day_before_note = String(input.note ?? "").trim().slice(0, MAX_DAY_BEFORE_NOTE_LENGTH) || null;

@@ -102,7 +102,7 @@ export function emailsToGuest<G extends TableGuest>(
     if (message.recipients === 0) return [];
     if (message.guest_id !== guest.id && !message.guest_ids?.includes(guest.id)) return [];
     const label =
-      message.kind === "reminder" ? "Day-before reminder sent" : message.kind === "change" ? "New details sent" : messageLabel(message.subject);
+      message.kind === "reminder" ? "Event reminder sent" : message.kind === "change" ? "New details sent" : messageLabel(message.subject);
     return [{ type: "message", id: message.id, label, at: message.created_at, result: null, reminder: message.kind === "reminder" }];
   });
   return [...sent, ...others].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));

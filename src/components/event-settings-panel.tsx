@@ -43,7 +43,7 @@ import {
   RSVP_DEADLINE_HINT,
 } from "@/lib/event-rsvp-rules";
 import { SETTINGS_PART } from "@/lib/event-tabs";
-import { rsvpReminderDays } from "@/lib/event-updates";
+import { dateIn, dayBeforeDays, rsvpReminderDays } from "@/lib/event-updates";
 import { EXCHANGE_KINDS, exchangeKind, type EventDetails } from "@/lib/events";
 import { ADDRESS_AUDIENCES, addressAudience } from "@/lib/exchange-addresses";
 import type { SavedExchange } from "@/lib/exchange-settings";
@@ -74,6 +74,9 @@ type SettingsEvent = Pick<
   | "feed_times"
   | "email_host_on_rsvp"
   | "remind_day_before"
+  | "day_before_days"
+  | "event_date"
+  | "time_zone"
   | "retry_bounced_emails"
 >;
 
@@ -124,6 +127,7 @@ export function EventSettingsPanel({
   hosts: ReactNode;
 }) {
   const event = useEventSettings().shown(saved);
+  const reminderDays = dayBeforeDays(event, dateIn(event.time_zone, new Date()));
   const questions = storedQuestions(event.rsvp_questions);
   const join = joinMode(event);
   return (
@@ -263,7 +267,7 @@ export function EventSettingsPanel({
             onChange={(on) => ({ emailHostOnRsvp: String(on) })}
           />
           <SwitchRow
-            label="Email guests a reminder the day before"
+            label={`Email guests a reminder ${reminderDays === 1 ? "the day" : `${reminderDays} days`} before`}
             value={event.remind_day_before ?? true}
             onChange={(on) => ({ remindDayBefore: String(on) })}
           />

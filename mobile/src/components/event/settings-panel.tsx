@@ -24,7 +24,7 @@ import {
   MAX_PEOPLE_HINT,
   RSVP_DEADLINE_HINT,
 } from "@shared/event-rsvp-rules";
-import { rsvpReminderDays } from "@shared/event-updates";
+import { dateIn, dayBeforeDays, rsvpReminderDays } from "@shared/event-updates";
 import { EXCHANGE_KINDS, exchangeKind } from "@shared/events";
 import type { EventPageData } from "@shared/events-page-types";
 import { partyLimitChoices, partyLimitText } from "@shared/party-limits";
@@ -63,6 +63,7 @@ export function SettingsPanel({
   hosts: ReactNode;
 }) {
   const { event, mealTrain } = data;
+  const reminderDays = dayBeforeDays(event, dateIn(event.time_zone, new Date()));
   const { run } = useRunEventAction();
   const questionCount = data.questions.length;
   const join = joinMode(event);
@@ -230,7 +231,7 @@ export function SettingsPanel({
         />
         <SettingSwitch
           {...row}
-          label="Email guests a reminder the day before"
+          label={`Email guests a reminder ${reminderDays === 1 ? "the day" : `${reminderDays} days`} before`}
           value={event.remind_day_before ?? true}
           settings={(on) => ({ remindDayBefore: String(on) })}
         />

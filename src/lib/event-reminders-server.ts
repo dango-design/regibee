@@ -1,7 +1,7 @@
 // Server-only: the daily jobs for events. Vercel Cron calls
 // /api/cron/event-reminders once a day (vercel.json). They send:
 //
-// - the reminder the day before, to guests going or maybe, and to ones who
+// - the reminder the day before, or as many days as the host picked, to guests going or maybe, and to ones who
 //   haven't replied while RSVPs are open (dayBeforeAsks)
 // - one RSVP reminder, 3 days before the reply-by date or as many as the host
 //   picked, to invited guests who haven't replied, unless the host turned it off
@@ -26,7 +26,7 @@ import { keepDesignPicture, keepSentEmails } from "@/lib/sent-emails-server";
 import { sendAutomaticReminder } from "@/lib/event-sends-server";
 import { sendExchangeAssignments } from "@/lib/event-email";
 import { dayBeforeSubject, emailedGuestIds, familyEmails } from "@/lib/event-updates";
-import { MAX_RSVP_REMINDER_DAYS, addDays, isDaysBefore, isTomorrowFor, rsvpReminderDays } from "@/lib/event-updates";
+import { MAX_DAY_BEFORE_DAYS, MAX_RSVP_REMINDER_DAYS, addDays, dateIn, dayBeforeReminderDate, daysBetween, isDaysBefore, rsvpReminderDays } from "@/lib/event-updates";
 import { daysUntil, retryStillUseful, type ReminderKind } from "@/lib/event-reminder-retries";
 import { RECENT_REMINDER_DAYS, dayBeforeAsks, dayBeforeReply, getsDayBefore, skippedIds } from "@/lib/message-timeline";
 import { claimsByGuest, describeClaim } from "@/lib/signups";
@@ -58,10 +58,9 @@ async function saveRetry(eventId: string, kind: ReminderKind, forDate: string | 
 }
 
 export async function processEventReminders(now: Date = new Date()): Promise<ReminderJobResult> {
-  // An event is tomorrow somewhere between yesterday and two days from now in
-  // UTC, whatever its time zone. isTomorrowFor settles it in the event's zone.
+  // Each event picks its own day, checked below. A day either side is for time zones.
   const from = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const to = new Date(now.getTime() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const to = new Date(now.getTime() + (MAX_DAY_BEFORE_DAYS + 1) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const { data } = await supabaseAdmin
     .from("events")
     .select("*")
@@ -73,7 +72,10 @@ export async function processEventReminders(now: Date = new Date()): Promise<Rem
   // .claude/rules/support-view.md).
   const due = await withoutSuspended(
     ((data || []) as (EventDetails & { reminded_for: string | null })[]).filter(
-      (event) => isTomorrowFor(event, now) && event.reminded_for !== event.event_date,
+      (event) => {
+        const today = dateIn(event.time_zone, now);
+        return dayBeforeReminderDate(event, null, today) === today;
+      },
     ),
     (event) => event.owner_id,
   );
@@ -92,13 +94,13 @@ export async function processEventReminders(now: Date = new Date()): Promise<Rem
       .or(`reminded_for.is.null,reminded_for.neq.${event.event_date}`)
       .select("id");
     if (!claimed || claimed.length === 0) continue;
-    add(result, await remindDayBefore(event));
+    add(result, await remindDayBefore(event, now));
   }
   return result;
 }
 
 /** Sends one event's day-before reminder: to everyone due one, or only to the guests in `only` on a retry. */
-async function remindDayBefore(event: EventDetails, only?: Set<string>): Promise<ReminderJobResult> {
+async function remindDayBefore(event: EventDetails, now: Date, only?: Set<string>): Promise<ReminderJobResult> {
   const { data: guestRows } = await supabaseAdmin
     .from("event_guests")
     .select(
@@ -124,7 +126,9 @@ async function remindDayBefore(event: EventDetails, only?: Set<string>): Promise
   >[];
   // Everyone due one (getsDayBefore), a kid with no address through their family (src/lib/households.ts),
   // but for the emails the host turned off. The Messages tab shows the same list (automaticGuests).
-  const asks = dayBeforeAsks(event, addDays(event.event_date!, -1));
+  const today = dateIn(event.time_zone, now);
+  const days = daysBetween(today, event.event_date!);
+  const asks = dayBeforeAsks(event, today);
   const skip = new Set(skippedIds("day_before", event));
   const due = familyEmails(
     all.filter((g) => getsDayBefore(g, asks)),
@@ -148,6 +152,7 @@ async function remindDayBefore(event: EventDetails, only?: Set<string>): Promise
   });
   const { sent, to, unsent } = await sendDayBeforeReminders({
     event,
+    days,
     hostName,
     replyTo: owner.data.user?.email ?? null,
     guests: due.map(reminded),
@@ -169,18 +174,18 @@ async function remindDayBefore(event: EventDetails, only?: Set<string>): Promise
     sent_by: null,
     kind: "reminder",
     audience: asks ? "not_declined" : "going_maybe",
-    subject: dayBeforeSubject(event.title).slice(0, 150),
+    subject: dayBeforeSubject(event.title, days).slice(0, 150),
     recipients: sent,
     guest_ids: emailedGuestIds(reached, reached.length),
   }).select("id").single();
   if (saved) {
     await keepSentEmails(
       { messageId: saved.id as string },
-      { subject: dayBeforeSubject(event.title), from: `${hostName} via Regibee` },
+      { subject: dayBeforeSubject(event.title, days), from: `${hostName} via Regibee` },
       async () => {
         const designUrl = event.image_url ? null : await keepDesignPicture(event.id, designCardUrl(event));
         return reached.map((g) => ({
-          html: dayBeforeReminderEmail(event, hostName, reminded(g), { designUrl }).html,
+          html: dayBeforeReminderEmail(event, days, hostName, reminded(g), { designUrl }).html,
           guestIds: [g.id, ...g.covers.map((c) => c.id)],
           greeting: null,
         }));
@@ -380,7 +385,7 @@ export async function processReminderRetries(now: Date = new Date()): Promise<Re
 
       const only = new Set(claimed.guest_ids as string[]);
       if (row.kind === "day_before") {
-        add(result, await remindDayBefore(event, only));
+        add(result, await remindDayBefore(event, now, only));
       } else if (row.kind === "rsvp") {
         add(result, await remindToReply(event, now, only));
       } else {

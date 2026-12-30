@@ -10,6 +10,8 @@ import {
   changeSendLabel,
   cleanReminderNote,
   cleanUpdateEdit,
+  dayBeforeSubject,
+  dayBeforeDays,
   dayBeforeReminderDate,
   defaultReminderNote,
   isUsualReminderNote,
@@ -446,4 +448,17 @@ test("the day-before reminder has a date only while it's still to come", () => {
   // Mailed gifts have no get-together, so nobody is reminded.
   assert.equal(dayBeforeReminderDate(event, { mailed: true }, "2027-03-01"), null);
   assert.equal(dayBeforeReminderDate(event, { mailed: false }, "2027-03-01"), "2027-03-13");
+});
+
+test("the host picks how many days before the event its reminder goes", () => {
+  const event = { event_date: "2027-03-14", time_zone: null, day_before_days: 7 };
+  assert.equal(dayBeforeReminderDate(event, null, "2027-03-01"), "2027-03-07");
+  assert.equal(dayBeforeReminderDate(event, null, "2027-03-07"), "2027-03-07");
+  // That day has passed, as after the event moved closer, so it goes the day before.
+  assert.equal(dayBeforeReminderDate(event, null, "2027-03-08"), "2027-03-13");
+  // It went a week before, so it doesn't go again.
+  assert.equal(dayBeforeReminderDate({ ...event, reminded_for: "2027-03-14" }, null, "2027-03-08"), null);
+  for (const day_before_days of [null, undefined, 0, 31]) assert.equal(dayBeforeDays({ ...event, day_before_days }, "2027-01-01"), 1);
+  assert.equal(dayBeforeSubject("Game night", 1), "Reminder: Game night is tomorrow");
+  assert.equal(dayBeforeSubject("Game night", 7), "Reminder: Game night is in 7 days");
 });

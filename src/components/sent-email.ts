@@ -61,7 +61,7 @@ export type OpenSavedEmail = (which: {
 export const MESSAGE_LABELS: Record<EventMessage["kind"], string> = {
   message: "Message",
   change: "Automatic update",
-  reminder: "Day-before reminder",
+  reminder: "Event reminder",
 };
 
 export function formatDay(iso: string): string {
@@ -110,6 +110,7 @@ export function sendHtml(
     event: (beforeRsvp && from.detailsBeforeRsvp) || from.details,
     rsvpUrl: "#",
     giftsUrl: "#",
+    ...(from.details.date && { calendarUrl: "#", icsUrl: "#" }),
     send: {
       kind: send.kind,
       content: send.content,
@@ -210,7 +211,7 @@ export function emailFromMessage(context: SentEmailContext, message: EventMessag
       message.kind === "message"
         ? guestMessageHtml({ guestName, hostName, eventTitle: event.title, body: message.body ?? "", rsvpUrl: "#" })
         : message.kind === "reminder" && details
-          ? dayBeforePreview({ details, setup, hostName, note: event.day_before_note, reply: only && ["yes", "maybe"].includes(only.rsvp_status) ? dayBeforeReply(only.id, [only]) : undefined })
+          ? dayBeforePreview({ subject: message.subject, details, setup, hostName, note: event.day_before_note, reply: only && ["yes", "maybe"].includes(only.rsvp_status) ? dayBeforeReply(only.id, [only]) : undefined })
           : null,
     body: message.body,
     ...(message.recipients > 0 &&

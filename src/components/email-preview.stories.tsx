@@ -516,6 +516,12 @@ const sampleEventEmailWithGifts = {
   exchange: { kind: "draw" as const },
 };
 
+// The calendar buttons of an email to a guest (calendarLinks in src/lib/email.ts).
+const sampleCalendar = {
+  calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
+  icsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa/calendar?g=Qm9vayBmb3IgYSBiYWJ5",
+};
+
 export const EventInvitation: Story = {
   parameters: { chromatic: { disableSnapshot: false }, ...leadsTo({ to: "pages-event-invitation-guest-view--choosing-going", via: "RSVP", kind: "email" }) },
   args: {
@@ -529,6 +535,7 @@ export const EventInvitation: Story = {
         "Join us for tea, cake and games as we celebrate Remi and the baby on the way! Bring a favorite children's book instead of a card.",
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
       giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#gifts",
+      ...sampleCalendar,
     }),
   },
 };
@@ -548,6 +555,7 @@ export const EventInvitationFromComposer: Story = {
       event: sampleEventEmail,
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
       giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa/gifts?g=Qm9vayBmb3IgYSBiYWJ5&to=remi-and-max",
+      ...sampleCalendar,
       send: {
         kind: "invitation",
         content: {
@@ -591,6 +599,7 @@ export const EventInvitationMentionsRegistry: Story = {
       event: sampleEventEmail,
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
       giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#gifts",
+      ...sampleCalendar,
       send: {
         kind: "invitation",
         content: {
@@ -630,6 +639,7 @@ export const EventInvitationInTheirWords: Story = {
       event: { ...sampleEventEmail, signup: { title: "Food", mealTrain: false } },
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
       giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#gifts",
+      ...sampleCalendar,
       send: {
         kind: "invitation",
         content: {
@@ -684,6 +694,7 @@ export const EventSaveTheDate: Story = {
       event: sampleEventEmail,
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
       giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#gifts",
+      ...sampleCalendar,
       send: {
         kind: "save_the_date",
         content: {
@@ -723,6 +734,7 @@ export const EventInvitationReminder: Story = {
       event: sampleEventEmailWithGifts,
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
       giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#gifts",
+      ...sampleCalendar,
       reminder: true,
     }),
   },
@@ -739,6 +751,7 @@ export const EventInvitationReminderWithNote: Story = {
       event: sampleEventEmailWithGifts,
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
       giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#gifts",
+      ...sampleCalendar,
       send: {
         kind: "reminder",
         content: defaultSendContent("reminder", sampleSendSetup.context),
@@ -792,6 +805,7 @@ export const ChristmasInvitation: Story = {
       event: sampleChristmasEmail,
       rsvpUrl: "https://regibee.com/e/christmas-at-aunt-lindas-k3m9q2xa?g=Q2hyaXN0bWFzIGxpbms",
       giftsUrl: "https://regibee.com/e/christmas-at-aunt-lindas-k3m9q2xa?g=Q2hyaXN0bWFzIGxpbms#gifts",
+      ...sampleCalendar,
     }),
   },
 };
@@ -915,6 +929,7 @@ export const MealTrainInvitation: Story = {
       message: "Remi and Max are home with the baby! Drop off between 5 and 6. They're vegetarian.",
       rsvpUrl: "https://regibee.com/e/meals-for-remi-and-max-c5h8k2pz?g=R2xpbmRhcyBsaW5r",
       giftsUrl: "https://regibee.com/e/meals-for-remi-and-max-c5h8k2pz?g=R2xpbmRhcyBsaW5r#gifts",
+      ...sampleCalendar,
     }),
   },
 };
@@ -968,17 +983,18 @@ export const EventChanged: Story = {
   },
 };
 
+const dayBeforeEmail = {
+  subject: "Reminder: Remi's Baby Shower is tomorrow",
+  from: '"Aunt Linda & Grandma Jo via Regibee" <regibee@invites.regibee.com>',
+};
 const sampleDayBefore = {
+  subject: dayBeforeEmail.subject,
   hostName: "Aunt Linda & Grandma Jo",
   event: sampleSendSetup.details,
   colors: sampleSendSetup.colors,
   rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
   calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
   icsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa/calendar?g=Qm9vayBmb3IgYSBiYWJ5",
-};
-const dayBeforeEmail = {
-  subject: "Reminder: Remi's Baby Shower is tomorrow",
-  from: '"Aunt Linda & Grandma Jo via Regibee" <regibee@invites.regibee.com>',
 };
 
 // The day before, to a guest who's going, with what they signed up to bring and the host's note.

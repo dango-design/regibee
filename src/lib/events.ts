@@ -111,6 +111,8 @@ export interface EventDetails {
   rsvp_questions?: RsvpQuestion[];
   /** Email guests a reminder the day before. */
   remind_day_before?: boolean;
+  /** How many days before. Read it with dayBeforeDays (src/lib/event-updates.ts). */
+  day_before_days?: number | null;
   /** What the day-before reminder says from the host, such as where to park. */
   day_before_note?: string | null;
   /** Remind guests who haven't replied, before rsvp_by (src/lib/event-reminders-server.ts). */
