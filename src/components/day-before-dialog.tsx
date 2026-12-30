@@ -59,7 +59,7 @@ export function dayBeforePreview(opts: {
     rsvpUrl: "#",
     note: opts.note,
     signups: opts.signups,
-    ...(opts.details.date && { calendarUrl: "#", icsUrl: "#" }),
+    ...(opts.details.date && { calendarUrl: "#" }),
   });
 }
 

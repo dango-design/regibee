@@ -434,7 +434,7 @@ export function EventSendComposer({
         event: (sample && sample.rsvp_status !== "pending" ? null : setup.detailsBeforeRsvp) ?? setup.details,
         rsvpUrl: "#",
         giftsUrl: "#",
-        ...(setup.details.date && { calendarUrl: "#", icsUrl: "#" }),
+        ...(setup.details.date && { calendarUrl: "#" }),
         send: {
           kind,
           // Cleaned the way the server does it, so this is the email that goes out.

@@ -63,7 +63,7 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-30",
     size: "small",
-    title: "Invitations and RSVP reminders have buttons to add the event to a calendar",
+    title: "Invitations and RSVP reminders have a button to add the event to a calendar",
   },
   {
     date: "2026-12-30",

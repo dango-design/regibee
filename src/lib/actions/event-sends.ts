@@ -19,7 +19,7 @@ import {
   familyEmails,
 } from "@/lib/event-updates";
 import { SUGGESTIONS, isSuggestion } from "@/lib/message-timeline";
-import { calendarLinks, eventEmailDetails, eventForGuest, sendTestInvitation } from "@/lib/email";
+import { calendarMenuUrl, eventEmailDetails, eventForGuest, sendTestInvitation } from "@/lib/email";
 import { eventInvitationHtml } from "@/lib/email-templates";
 import { SEND_UNDO_SECONDS } from "@/lib/send-undo";
 import {
@@ -433,7 +433,7 @@ export async function previewEventSend(
   const html = eventInvitationHtml({
     guestName: guest?.name ?? "Guest",
     hostName,
-    ...calendarLinks(shown),
+    calendarUrl: calendarMenuUrl(shown),
     event: eventEmailDetails(shown, exchange, signupTitle),
     rsvpUrl: `${site}/e/${event.slug}`,
     giftsUrl: `${site}${sendGiftsPath(event.slug, null, gifts, content.giftsVia)}`,

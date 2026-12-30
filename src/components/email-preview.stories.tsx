@@ -516,10 +516,9 @@ const sampleEventEmailWithGifts = {
   exchange: { kind: "draw" as const },
 };
 
-// The calendar buttons of an email to a guest (calendarLinks in src/lib/email.ts).
+// The Calendar button of an email to a guest (calendarMenuUrl in src/lib/email.ts).
 const sampleCalendar = {
-  calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
-  icsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa/calendar?g=Qm9vayBmb3IgYSBiYWJ5",
+  calendarUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#calendar",
 };
 
 export const EventInvitation: Story = {
@@ -776,7 +775,7 @@ export const RsvpGuestConfirmation: Story = {
       partySize: 2,
       event: sampleEventEmailWithGifts,
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
-      calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
+      calendarUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#calendar",
       inExchange: true,
       accountOffer: sampleRsvpOffer,
     }),
@@ -821,7 +820,7 @@ export const ChristmasRsvpWithoutWishlist: Story = {
       partySize: 2,
       event: sampleChristmasEmail,
       rsvpUrl: "https://regibee.com/e/christmas-at-aunt-lindas-k3m9q2xa?g=Q2hyaXN0bWFzIGxpbms",
-      calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
+      calendarUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#calendar",
       inExchange: true,
       hasWishlist: false,
     }),
@@ -909,7 +908,7 @@ export const RsvpGuestConfirmationWithSignups: Story = {
       partySize: 2,
       event: samplePotluckEmail,
       rsvpUrl: "https://regibee.com/e/friendsgiving-potluck-r7t2m9wq?g=Rml5ZXJvcyBsaW5r",
-      calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
+      calendarUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#calendar",
       signups: ["Side (Mac and cheese)", "Drinks (Sparkling cider)"],
       answers: [{ label: "Allergies or dietary needs", value: "Galinda is vegetarian" }],
     }),
@@ -978,7 +977,7 @@ export const EventChanged: Story = {
         { label: "Place", before: "Grandma Jo's garden, 1450 Sunnyside Ave, Berkeley, CA 94703", after: "Linda's house, 88 Hillcrest Rd\nOakland, CA 94618" },
       ],
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
-      calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
+      calendarUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#calendar",
     }),
   },
 };
@@ -993,8 +992,7 @@ const sampleDayBefore = {
   event: sampleSendSetup.details,
   colors: sampleSendSetup.colors,
   rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
-  calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
-  icsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa/calendar?g=Qm9vayBmb3IgYSBiYWJ5",
+  calendarUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#calendar",
 };
 
 // The day before, to a guest who's going, with what they signed up to bring and the host's note.
@@ -1355,8 +1353,7 @@ export const WaitlistAdmitted: Story = {
       partySize: 2,
       event: { ...sampleEventEmailWithGifts, videoUrl: "https://zoom.us/j/123456789" },
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
-      calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
-      icsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa/calendar",
+      calendarUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#calendar",
     }),
   },
 };
@@ -1405,8 +1402,7 @@ export const JoinRequestApproved: Story = {
       partySize: 2,
       event: sampleEventEmailWithGifts,
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
-      calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
-      icsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa/calendar?g=Qm9vayBmb3IgYSBiYWJ5",
+      calendarUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#calendar",
     }),
   },
 };

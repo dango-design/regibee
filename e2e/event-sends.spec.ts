@@ -949,9 +949,7 @@ test("the full address waits for the RSVP, on the invitation, in the email and i
   expect(invitation.html).not.toContain(street);
   expect(invitation.html).not.toContain("94703");
   expect(invitation.html).not.toContain("zoom.us");
-  // Its calendar buttons leave the address out too.
-  expect(invitation.html).toContain("calendar.google.com");
-  expect(invitation.html).toContain(`/e/${event.slug}/calendar?g=${glinda.token}`);
+  expect(invitation.html).toContain(`/e/${event.slug}?g=${glinda.token}#calendar`);
 
   const calendar = async (token: string) => (await page.request.get(`/e/${event.slug}/calendar?g=${token}`)).text();
   expect(await calendar(glinda.token)).not.toContain(street);
@@ -961,6 +959,16 @@ test("the full address waits for the RSVP, on the invitation, in the email and i
   await guestPage.goto(`/e/${event.slug}?g=${glinda.token}`);
   await expect(guestPage.getByText("The full address shows here once you RSVP.")).toBeVisible();
   await expect(guestPage.getByText("Berkeley, CA", { exact: true })).toBeVisible();
+  // The email's Calendar button opens the page's calendar menu.
+  const fromEmail = await guestPage.context().newPage();
+  await fromEmail.goto(`/e/${event.slug}?g=${glinda.token}#calendar`);
+  await expect(fromEmail.getByRole("menuitem", { name: "Google Calendar" })).toBeVisible();
+  await expect(fromEmail.getByRole("menuitem", { name: "Apple or Outlook" })).toBeVisible();
+  // It opens beside its button. The rest of the page is hidden from roles while a menu is open.
+  const calendarButton = await fromEmail.locator('button[aria-label="Add to calendar"]').boundingBox();
+  const calendarMenu = await fromEmail.getByRole("menu").boundingBox();
+  expect(Math.abs(calendarMenu!.y - (calendarButton!.y + calendarButton!.height))).toBeLessThan(40);
+  await fromEmail.close();
   // The server doesn't send it either. The page's own source can't show that
   // here: the dev server adds the database rows to it, for debugging.
   const data = await page.request.post("/api/app/data", {

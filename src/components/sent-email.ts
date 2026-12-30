@@ -110,7 +110,7 @@ export function sendHtml(
     event: (beforeRsvp && from.detailsBeforeRsvp) || from.details,
     rsvpUrl: "#",
     giftsUrl: "#",
-    ...(from.details.date && { calendarUrl: "#", icsUrl: "#" }),
+    ...(from.details.date && { calendarUrl: "#" }),
     send: {
       kind: send.kind,
       content: send.content,

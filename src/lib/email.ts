@@ -68,7 +68,6 @@ import {
   eventLocationText,
   formatEventDate,
   formatEventTime,
-  googleCalendarUrl,
   mapsUrl,
   type EventDetails,
   type GiftExchange,
@@ -1380,7 +1379,7 @@ export function guestInvitationHtml(
     giftsUrl: copy
       ? "#"
       : `${siteUrl()}${sendGiftsPath(opts.event.slug, guest.token, opts.send?.gifts, opts.send?.content.giftsVia ?? "link")}`,
-    ...calendarLinks(shown, guest.token, Boolean(copy)),
+    calendarUrl: emailedLink(calendarMenuUrl(shown, guest.token), Boolean(copy)),
     reminder: opts.reminder,
     note: opts.reminder ? opts.note : null,
     send: opts.send && {
@@ -1506,7 +1505,7 @@ export async function sendTestInvitation(opts: {
         // As a guest who hasn't answered gets it.
         event: eventEmailDetails(shown, opts.exchange, opts.signupTitle ?? null),
         rsvpUrl: `${siteUrl()}/e/${event.slug}`,
-        ...calendarLinks(shown),
+        calendarUrl: calendarMenuUrl(shown),
         giftsUrl: `${siteUrl()}${sendGiftsPath(event.slug, null, send.gifts, send.content.giftsVia)}`,
         send,
       }),
@@ -1569,8 +1568,7 @@ export async function confirmRsvpToGuest(opts: {
           partySize: opts.partySize,
           event: eventEmailDetails(event, opts.exchange, opts.signups?.title ?? null),
           rsvpUrl: guestRsvpUrl(opts.event.slug, opts.guest.token),
-          calendarUrl: googleCalendarUrl(event, eventUrl),
-          icsUrl: calendarFileUrl(opts.event.slug, opts.guest.token),
+          calendarUrl: calendarMenuUrl(event, opts.guest.token),
           inExchange: opts.inExchange,
           hasWishlist: opts.hasWishlist,
           signups: opts.signups?.claims ?? [],
@@ -1680,7 +1678,6 @@ export async function notifyWaitlistAdmitted(opts: {
     // A meal train's helpers sign up for days, and the address goes with
     // those. A waitlisted helper hasn't got a day yet, so it stays out.
     const event = withAddressFor(opts.event, false);
-    const eventUrl = `${siteUrl()}/e/${opts.event.slug}`;
     for (const to of addresses.slice(0, allowed)) {
       await sendEmail({
         from: FROM,
@@ -1692,8 +1689,7 @@ export async function notifyWaitlistAdmitted(opts: {
           partySize: opts.partySize,
           event: eventEmailDetails(event),
           rsvpUrl: guestRsvpUrl(opts.event.slug, opts.guest.token),
-          calendarUrl: googleCalendarUrl(event, eventUrl),
-          icsUrl: calendarFileUrl(opts.event.slug, opts.guest.token),
+          calendarUrl: calendarMenuUrl(event, opts.guest.token),
         }),
       });
     }
@@ -1703,14 +1699,6 @@ export async function notifyWaitlistAdmitted(opts: {
 }
 
 // ── Requests to join ─────────────────────────────────────────
-
-/**
- * The event's calendar file. With a guest's token, it has what only people
- * who are in see, like an address the host hides (src/app/e/[slug]/calendar).
- */
-export function calendarFileUrl(slug: string, token?: string | null): string {
-  return `${siteUrl()}/e/${slug}/calendar${token ? `?g=${encodeURIComponent(token)}` : ""}`;
-}
 
 /**
  * Tells the event's hosts that someone asked to join. It goes whatever the
@@ -1839,8 +1827,7 @@ export async function notifyJoinApproved(opts: {
         partySize: opts.partySize,
         event: eventEmailDetails(event),
         rsvpUrl: guestRsvpUrl(opts.event.slug, opts.guest.token),
-        calendarUrl: googleCalendarUrl(event, eventUrl),
-        icsUrl: calendarFileUrl(opts.event.slug, opts.guest.token),
+        calendarUrl: calendarMenuUrl(event, opts.guest.token),
       }),
       ...(ics ? { attachments: [{ filename: "invite.ics", content: ics, contentType: "text/calendar; charset=utf-8" }] } : {}),
     });
@@ -1988,16 +1975,13 @@ function emailedLink(url: string | null, copy: boolean): string | null {
 }
 
 /**
- * An email's calendar buttons, or none for an event with no date. `shown` is
- * the event as its guest may see it (eventForGuest), so a hidden address stays
- * out of the calendar too. `copy` is for the email Regibee keeps.
+ * Where an email's Calendar button goes: the guest's own event page, with its
+ * "Add to calendar" menu open (AddToCalendarButton), so they pick the calendar
+ * there. Null for an event with no date, whose page has no menu.
  */
-export function calendarLinks(shown: EventDetails, token?: string | null, copy = false): { calendarUrl: string | null; icsUrl: string | null } {
-  if (!shown.event_date) return { calendarUrl: null, icsUrl: null };
-  return {
-    calendarUrl: emailedLink(googleCalendarUrl(shown, `${siteUrl()}/e/${shown.slug}`), copy),
-    icsUrl: emailedLink(calendarFileUrl(shown.slug, token), copy),
-  };
+export function calendarMenuUrl(event: Pick<EventDetails, "slug" | "event_date">, token?: string | null): string | null {
+  if (!event.event_date) return null;
+  return `${token ? guestRsvpUrl(event.slug, token) : `${siteUrl()}/e/${event.slug}`}#calendar`;
 }
 
 /** What a change to the date, time or place tells guests. */
@@ -2048,8 +2032,7 @@ export function eventChangeEmail(
             : describePart(after, part),
       })),
       rsvpUrl: copy ? "#" : guestRsvpUrl(change.after.slug, guest.token),
-      calendarUrl: emailedLink(newTime ? googleCalendarUrl(after, `${siteUrl()}/e/${change.after.slug}`) : null, copy),
-      icsUrl: emailedLink(newTime ? calendarFileUrl(change.after.slug, guest.token) : null, copy),
+      calendarUrl: emailedLink(newTime ? calendarMenuUrl(change.after, guest.token) : null, copy),
     }),
   };
 }
@@ -2175,7 +2158,7 @@ export function dayBeforeReminderEmail(
       designUrl: copy ? copy.designUrl : designCardUrl(event),
       colors: eventEmailColors(event),
       rsvpUrl: copy ? "#" : guestRsvpUrl(event.slug, guest.token),
-      ...calendarLinks(shown, guest.token, Boolean(copy)),
+      calendarUrl: emailedLink(calendarMenuUrl(shown, guest.token), Boolean(copy)),
       signups: guest.signups,
       note: event.day_before_note,
     }),
