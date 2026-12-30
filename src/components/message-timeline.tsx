@@ -56,6 +56,7 @@ import {
   emailFromMessage,
   emailFromSend,
   formatDay,
+  linksFor,
   messageTo,
   sendHtml,
   type OpenSavedEmail,
@@ -153,7 +154,7 @@ const DEFAULT_ACTIONS: TimelineActions = {
   dayBefore: saveDayBeforeReminder,
 };
 
-export type TimelinePageEvent = TimelineEvent & {
+export type TimelinePageEvent = TimelineEvent & SentEmailContext["event"] & {
   title: string;
   rsvp_reminder_content?: unknown;
   day_before_note?: string | null;
@@ -376,6 +377,7 @@ export function MessageTimeline({
         recipientsNote: `${dayBeforeGroup(event, date)}, as of now`,
         html: dayBeforePreview({
           subject,
+          links: linksFor(emails),
           details,
           detailsAfterSignup: setup?.detailsAfterSignup,
           hostName: automaticHostName,
@@ -395,7 +397,7 @@ export function MessageTimeline({
         subject: content.subject || defaultSendSubject("reminder", automaticSetup.details.title),
         from: `${sendFromName(content, automaticSetup.hostName)} via Regibee`,
         recipientsNote: "Guests who haven't replied, as of now",
-        html: sendHtml(automaticSetup, { kind: "reminder", content }, greetingName(getting[0]?.name ?? "Alex"), true),
+        html: sendHtml(automaticSetup, { kind: "reminder", content }, greetingName(getting[0]?.name ?? "Alex"), true, linksFor(emails)),
       });
     }
   };

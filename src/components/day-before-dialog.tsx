@@ -24,9 +24,10 @@ import type { EventEmailDetails } from "@/lib/event-sends";
 import { rsvpClosedReason } from "@/lib/event-rsvp-rules";
 import type { SendSetup } from "@/lib/events-page-types";
 import { automaticGuests, dayBeforeChoices, dayBeforeGroup, skippedIds, type DayBeforeReply, type TimelineEvent } from "@/lib/message-timeline";
+import type { PlainEventLinks } from "@/lib/plain-event-links";
 import { saveDayBeforeReminder } from "@/lib/actions/event-sends";
 
-/** The email as one guest gets it. Its calendar links are made when it's sent, so here they go nowhere. */
+/** The email as one guest gets it. Without `links`, its links go nowhere. */
 export function dayBeforePreview(opts: {
   /** Its title too (dayBeforeSubject). */
   subject: string;
@@ -43,6 +44,8 @@ export function dayBeforePreview(opts: {
   reply?: DayBeforeReply;
   /** RSVPs will have closed by the day it goes. */
   closed?: boolean;
+  /** Where its links go. Without them, they go nowhere. */
+  links?: PlainEventLinks | null;
 }) {
   const reply = opts.reply ?? { status: "yes", people: 1 };
   return dayBeforeReminderHtml({
@@ -56,10 +59,10 @@ export function dayBeforePreview(opts: {
     closed: opts.closed,
     designUrl: opts.setup?.designUrl,
     colors: opts.setup?.colors,
-    rsvpUrl: "#",
+    rsvpUrl: opts.links?.rsvpUrl ?? "#",
     note: opts.note,
     signups: opts.signups,
-    ...(opts.details.date && { calendarUrl: "#" }),
+    ...(opts.details.date && { calendarUrl: opts.links?.calendarUrl ?? "#" }),
   });
 }
 

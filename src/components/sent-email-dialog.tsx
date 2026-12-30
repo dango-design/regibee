@@ -48,6 +48,16 @@ export interface SentEmail {
   openSaved?: () => Promise<{ error: null; email: SavedEmail | null } | { error: string }>;
 }
 
+/**
+ * Links open in a new tab, as they'd leave a mail app. One with nowhere to go
+ * can't be clicked: a guest's own link in a copy from before copies had the
+ * plain one, or any in the demo.
+ */
+const NO_LINK = 'href="#"';
+const OPEN_LINKS = `<base target="_blank"><style>a[${NO_LINK}]{pointer-events:none}</style>`;
+const PLAIN_LINKS = "Links to the invitation open it as anyone with the link sees it, not as the guest.";
+const LINKS_NOT_KEPT = "Some links weren't kept with this email, so they don't open.";
+
 const REDRAWN = "Sent before Regibee kept copies of emails, so it shows the event's details as they are now.";
 const NOT_LOADED = "The email as it was sent didn't load. This one shows the event's details as they are now.";
 
@@ -66,9 +76,12 @@ function useSavedCopy(email: SentEmail | null): SentEmail | "loading" | null {
   }, [email]);
   if (!email?.openSaved) return email;
   if (answer?.to !== email) return "loading";
-  if (answer.saved) return { ...email, ...answer.saved };
+  if (answer.saved) {
+    const links = answer.saved.html.includes(NO_LINK) ? LINKS_NOT_KEPT : PLAIN_LINKS;
+    return { ...email, ...answer.saved, notes: [...(email.notes ?? []), links] };
+  }
   // Words alone don't change with the event, so they need no note.
-  return email.html ? { ...email, notes: [...(email.notes ?? []), answer.failed ? NOT_LOADED : REDRAWN] } : email;
+  return email.html ? { ...email, notes: [...(email.notes ?? []), PLAIN_LINKS, answer.failed ? NOT_LOADED : REDRAWN] } : email;
 }
 
 /**
@@ -118,6 +131,11 @@ function RecipientList({ recipients }: { recipients: EmailRecipient[] }) {
   );
 }
 
+/** A click on a link leaves the keyboard in the email, where the dialog can't hear Escape. */
+function closeOnEscape(frame: HTMLIFrameElement, onClose: () => void) {
+  frame.contentDocument?.addEventListener("keydown", (event) => event.key === "Escape" && onClose());
+}
+
 /**
  * An email that went to guests, or will: the email itself, big enough to
  * read, with who it's from, who got it and how it went for each of them.
@@ -156,8 +174,11 @@ export function SentEmailDialog({
               ) : email.html ? (
                 <iframe
                   title="The email"
-                  srcDoc={`${email.html}<style>a{pointer-events:none}</style>`}
-                  sandbox=""
+                  srcDoc={email.html + OPEN_LINKS}
+                  // allow-same-origin lets closeOnEscape listen. Scripts stay off, since
+                  // allow-scripts isn't there. Don't add it (see EmailFrame).
+                  sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+                  onLoad={(event) => closeOnEscape(event.currentTarget, onClose)}
                   className="h-[70dvh] w-full rounded-xl border border-secondary bg-white max-lg:order-2"
                 />
               ) : (

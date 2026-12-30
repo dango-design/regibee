@@ -58,6 +58,12 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-30",
     size: "small",
+    title: "The links work when you open an email you sent guests",
+    app: false,
+  },
+  {
+    date: "2026-12-30",
+    size: "small",
     title: "Pick how many days before your event its reminder goes, on the Messages tab",
   },
   {
