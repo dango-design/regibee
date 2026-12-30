@@ -88,6 +88,11 @@ export function emailButton(href: string, label: string, colors: EmailColors = E
   return `<p style="margin:24px 0 8px;"><a href="${escapeHtml(href)}" style="background-color:${colors.button};color:${colors.onButton};${border}padding:12px 26px;text-decoration:none;border-radius:8px;display:inline-block;font-weight:600;">${escapeHtml(label)}</a></p>`;
 }
 
+/** A small outlined button beside a fact, such as "Map" next to an address. */
+export function emailSmallButton(href: string, label: string, colors: EmailColors = EMAIL_COLORS): string {
+  return `<a href="${escapeHtml(href)}" style="display:inline-block;margin:2px 0;padding:3px 10px;background-color:#ffffff;border:1px solid ${colors.border};border-radius:8px;color:${colors.link};font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap;">${escapeHtml(label)}</a>`;
+}
+
 /** An inline text link. */
 export function emailLink(href: string, label: string, colors: EmailColors = EMAIL_COLORS): string {
   return `<a href="${escapeHtml(href)}" style="color:${colors.link};">${escapeHtml(label)}</a>`;

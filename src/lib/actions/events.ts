@@ -133,6 +133,7 @@ import {
   changeAudienceStopped,
   changedParts,
   cleanReminderNote,
+  isUsualReminderNote,
   familyEmails,
   isChangeAudience,
   readWhenAndWhere,
@@ -2066,8 +2067,8 @@ export async function sendEventInvites(eventId: string, guestIds?: string[]): Pr
 
 /**
  * Emails a reminder to invited guests who haven't replied, at most once a day
- * each: the invitation again, with the host's own note on top when they wrote
- * one. Older app builds send no note. Saved as a send, with the look of the
+ * each: the invitation again, with the host's own note under the greeting when
+ * they wrote one. Older app builds send no note. Saved as a send, with the look of the
  * event's latest invitation.
  */
 export async function sendEventReminders(
@@ -2078,7 +2079,8 @@ export async function sendEventReminders(
   if (access.error !== null) return { error: access.error };
   if (access.event.cancelled_at) return { error: CANCELLED };
 
-  const note = cleanReminderNote(input?.note);
+  const written = cleanReminderNote(input?.note);
+  const note = written && !isUsualReminderNote(written, access.event.title) ? written : null;
   const canChange = await guestsHostCanChange(eventId, access.role, access.user.id);
   const guests = (await getEventGuests(eventId)).filter((g) => canChange(g.id));
   // Addresses that bounced twice in a row aren't emailed (src/lib/email-bounces.ts).

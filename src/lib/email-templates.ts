@@ -36,8 +36,10 @@ import {
 import {
   EMAIL_BOX_STYLE,
   EMAIL_COLORS,
+  EMAIL_FONT_FAMILY,
   EMAIL_MUTED,
   EMAIL_SMALL_STYLE,
+  EMAIL_TEXT,
   emailBoxStyle,
   emailButton,
   emailCopyLink,
@@ -46,6 +48,7 @@ import {
   emailLink,
   emailLinks,
   emailQuote,
+  emailSmallButton,
   escapeHtml,
   multiline,
   type EmailColors,
@@ -796,24 +799,55 @@ function whenLine(event: EventEmailDetails): string {
   return [event.date, event.time].filter(Boolean).join(" · ");
 }
 
-function eventFactsBlock(event: EventEmailDetails, colors: EmailColors = EMAIL_COLORS): string {
-  const rows: string[] = [];
+/** Links that add the event to a calendar: Google's, and its .ics file for Apple Calendar and Outlook. */
+interface CalendarLinks {
+  google?: string | null;
+  ics?: string | null;
+  /** The words over them: "Add to calendar" by default. */
+  label?: string;
+}
+
+/**
+ * The event's date and place in a shaded box. The calendar and map buttons
+ * sit at the right of their own row. Each row is a table of its own, since
+ * mail apps don't support flexbox, and so the wide calendar buttons don't
+ * narrow the address under them.
+ */
+function eventFactsBlock(event: EventEmailDetails, colors: EmailColors = EMAIL_COLORS, calendar?: CalendarLinks): string {
+  const rows: { words: string; buttons?: string }[] = [];
   if (event.date) {
-    rows.push(
-      `<strong>When:</strong> ${escapeHtml(event.date)}${event.time ? `<br/>${escapeHtml(event.time)}` : ""}`,
-    );
+    const links = [
+      calendar?.google ? emailSmallButton(calendar.google, "Google", colors) : "",
+      calendar?.ics ? emailSmallButton(calendar.ics, "Apple or Outlook", colors) : "",
+    ].filter(Boolean);
+    rows.push({
+      words: `<strong>When:</strong> ${escapeHtml(event.date)}${event.time ? `<br/>${escapeHtml(event.time)}` : ""}`,
+      buttons:
+        links.length > 0
+          ? `<span style="font-size:13px;color:${EMAIL_MUTED};">${escapeHtml(calendar?.label ?? "Add to calendar")}</span><br/>${links.join("<br/>")}`
+          : "",
+    });
   }
   if (event.locationName || event.locationAddress) {
     const place = [event.locationName, event.locationAddress]
       .filter(Boolean)
       .map((part) => multiline(part!))
       .join("<br/>");
-    const map = event.mapUrl ? `<br/>${emailLink(event.mapUrl, "Map", colors)}` : "";
-    rows.push(`<strong>Where:</strong> ${place}${map}`);
+    rows.push({
+      words: `<strong>Where:</strong> ${place}`,
+      buttons: event.mapUrl ? emailSmallButton(event.mapUrl, "Map", colors) : "",
+    });
   }
-  if (event.videoUrl) rows.push(`<strong>Join online:</strong> ${emailLink(event.videoUrl, event.videoUrl, colors)}`);
+  if (event.videoUrl) rows.push({ words: `<strong>Join online:</strong> ${emailLink(event.videoUrl, event.videoUrl, colors)}` });
   if (rows.length === 0) return "";
-  return `<p style="${emailBoxStyle(colors)}">${rows.join("<br/><br/>")}</p>`;
+  const cell = `font-family:${EMAIL_FONT_FAMILY};vertical-align:top;font-size:15px;line-height:1.6;color:${EMAIL_TEXT};`;
+  const tables = rows.map(
+    ({ words, buttons }, i) =>
+      `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;${i > 0 ? "margin-top:16px;" : ""}"><tr><td style="${cell}">${words}</td>${
+        buttons ? `<td align="right" width="1%" style="${cell}padding-left:12px;text-align:right;white-space:nowrap;">${buttons}</td>` : ""
+      }</tr></table>`,
+  );
+  return `<div style="${emailBoxStyle(colors)}">${tables.join("")}</div>`;
 }
 
 /**
@@ -826,19 +860,6 @@ function labeledLine(words: string, fallback: string): string {
   if (words) return `<p>${multiline(words)}</p>`;
   const label = fallback.lastIndexOf(": ") + 1;
   return `<p><strong>${escapeHtml(fallback.slice(0, label))}</strong>${escapeHtml(fallback.slice(label))}</p>`;
-}
-
-/**
- * Links that add the event to a calendar: Google's, and the event's .ics file
- * for Apple Calendar and Outlook. Empty when there's neither.
- */
-function calendarLinks(googleUrl?: string | null, icsUrl?: string | null, label = "Add to calendar"): string {
-  if (!googleUrl && !icsUrl) return "";
-  const links = [
-    googleUrl ? emailLink(googleUrl, "Google") : "",
-    icsUrl ? emailLink(icsUrl, "Apple or Outlook") : "",
-  ].filter(Boolean);
-  return `<p style="margin:12px 0;">${escapeHtml(label)}: ${links.join(" &nbsp;·&nbsp; ")}</p>`;
 }
 
 function answersBlock(heading: string, answers: { label: string; value: string }[] | undefined): string {
@@ -985,14 +1006,8 @@ export function eventInvitationHtml(opts: {
           showsSendLine(content, "exchange") ? labeledLine(words.exchange, defaults.exchange) : "",
         ].join("")
       : "";
-  // The reminder that follows the host's words used to sit on top; with a
-  // greeting it reads better under it, so the order is greeting, message.
-  const body = reminder && !opts.send
-    ? `${message}${hosted}${facts}`
-    : ownMessage
-      ? // What the host wrote is why it came, so it's first.
-        `${greeting}${message}${hosted}${facts}`
-      : `${greeting}${hosted}${facts}${message}`;
+  // What the host wrote comes right after "Hi Maria,", before the details.
+  const body = `${greeting}${message}${hosted}${facts}`;
 
   return emailLayout({
     banner: picture ? { src: picture, alt: `${event.title} invitation`, href: opts.rsvpUrl } : null,
@@ -1066,7 +1081,7 @@ export function rsvpGuestConfirmationHtml(opts: {
         : opts.status === "maybe"
           ? "Thanks for letting the host know. If your plans firm up, change your answer anytime."
           : "Thanks for letting the host know. See you there!";
-  const calendar = opts.status !== "no" && opts.status !== "waitlist" ? calendarLinks(opts.calendarUrl, opts.icsUrl) : "";
+  const calendar = opts.status !== "waitlist" ? { google: opts.calendarUrl, ics: opts.icsUrl } : undefined;
   const heading = mealTrain
     ? opts.status === "no"
       ? "You can't help this time"
@@ -1087,8 +1102,7 @@ export function rsvpGuestConfirmationHtml(opts: {
       ${mealTrain ? "" : `<p>${thanks}</p>`}
       ${signedUp}
       ${answersBlock("Your answers:", opts.answers)}
-      ${opts.status !== "no" ? eventFactsBlock(event) : ""}
-      ${calendar}
+      ${opts.status !== "no" ? eventFactsBlock(event, EMAIL_COLORS, calendar) : ""}
       ${exchange}
       ${emailButton(opts.rsvpUrl, "See the invitation")}
       <p style="${EMAIL_SMALL_STYLE}">Plans changed? Use the same link to change your RSVP.</p>
@@ -1170,8 +1184,7 @@ export function waitlistAdmittedHtml(opts: {
     heading: `You're in${party}`,
     body: `
       <p>A spot opened up, so you've moved off the waitlist. You're going!</p>
-      ${eventFactsBlock(opts.event)}
-      ${calendarLinks(opts.calendarUrl, opts.icsUrl)}
+      ${eventFactsBlock(opts.event, EMAIL_COLORS, { google: opts.calendarUrl, ics: opts.icsUrl })}
       ${emailButton(opts.rsvpUrl, "See the invitation")}
       <p style="${EMAIL_SMALL_STYLE}">Can't make it anymore? Use the same link to change your RSVP, so someone else can have the spot.</p>`,
     footer: `You're getting this because you were on the waitlist for ${escapeHtml(opts.event.title)} on Regibee.`,
@@ -1244,8 +1257,7 @@ export function joinRequestApprovedHtml(opts: {
     heading,
     body: `
       <p>${line}</p>
-      ${opts.status === "waitlist" ? "" : eventFactsBlock(opts.event)}
-      ${opts.status === "waitlist" ? "" : calendarLinks(opts.calendarUrl, opts.icsUrl)}
+      ${opts.status === "waitlist" ? "" : eventFactsBlock(opts.event, EMAIL_COLORS, { google: opts.calendarUrl, ics: opts.icsUrl })}
       ${emailButton(opts.rsvpUrl, "See the invitation")}
       <p style="${EMAIL_SMALL_STYLE}">This link is yours. Use it to change your RSVP.</p>`,
     footer: `You're getting this because you asked to join ${escapeHtml(opts.event.title)} on Regibee.`,
@@ -1373,15 +1385,14 @@ export function eventChangedHtml(opts: {
         `<li><strong>${escapeHtml(c.label)}:</strong> ${multiline(c.after)} <span style="color:${EMAIL_MUTED};">(was ${escapeHtml(c.before.replace(/\n/g, ", "))})</span></li>`,
     )
     .join("");
-  const calendar = calendarLinks(opts.calendarUrl, opts.icsUrl, "Add the new time to your calendar");
+  const calendar = { google: opts.calendarUrl, ics: opts.icsUrl, label: "Add the new time" };
   return emailLayout({
     preheader: opts.changes.map((c) => `${c.label}: ${c.after.replace(/\n/g, ", ")}`).join(" · "),
     eyebrow: event.title,
     heading: `${opts.hostName} changed the details`,
     body: `
       <ul style="padding-left:20px;line-height:1.6;margin:0 0 12px;">${rows}</ul>
-      ${eventFactsBlock(event)}
-      ${calendar}
+      ${eventFactsBlock(event, EMAIL_COLORS, calendar)}
       <p>If this changes your plans, change your RSVP so ${escapeHtml(opts.hostName)} knows.</p>
       ${emailButton(opts.rsvpUrl, "Change your RSVP")}`,
     footer: guestListFooter(opts.hostName, event.title),
@@ -1405,7 +1416,6 @@ export function dayBeforeReminderHtml(opts: {
   const { event } = opts;
   const signups = opts.signups ?? [];
   const note = opts.note?.trim();
-  const calendar = calendarLinks(opts.calendarUrl, opts.icsUrl);
   const bringing =
     signups.length > 0 ? `<p style="margin-bottom:0;"><strong>You're bringing:</strong></p>${signupList(signups)}` : "";
   return emailLayout({
@@ -1413,10 +1423,9 @@ export function dayBeforeReminderHtml(opts: {
     eyebrow: "See you there!",
     heading: `${event.title} is tomorrow`,
     body: `
-      ${eventFactsBlock(event)}
       ${note ? emailQuote(note, opts.hostName) : ""}
+      ${eventFactsBlock(event, EMAIL_COLORS, { google: opts.calendarUrl, ics: opts.icsUrl })}
       ${bringing}
-      ${calendar}
       <p>Can't make it after all? ${emailLink(opts.rsvpUrl, "Change your RSVP")} so ${escapeHtml(opts.hostName)} knows.</p>`,
     footer: `You're getting this because you said you're going to ${escapeHtml(event.title)} on Regibee.`,
   });

@@ -27,7 +27,7 @@ import { memberCountLabel } from "@shared/groups";
 import { storedAnswers } from "@shared/rsvp-questions";
 import { textQueue } from "@shared/text-invites";
 import {
-  DEFAULT_REMINDER_NOTE,
+  defaultReminderNote,
   MAX_REMINDER_NOTE_LENGTH,
   guestsToNudge,
   remindableGuests,
@@ -361,7 +361,7 @@ export function GuestsPanel({ data }: { data: EventPageData }) {
       const list = remindableGuests(yours, now, (g) => canEmail(g) || todos.remindable.includes(g));
       openComposer(event.id, "reminder", due(list).map((g) => g.id));
     } else {
-      setReminderNote(DEFAULT_REMINDER_NOTE);
+      setReminderNote(defaultReminderNote(event.title));
     }
   }
 

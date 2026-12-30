@@ -14,9 +14,9 @@
 
 import { canAddGuests, canManageGuests, type EventHostRole } from "./event-host-roles.ts";
 import {
-  DEFAULT_REMINDER_NOTE,
   MESSAGE_AUDIENCES,
   REMINDER_GAP_MS,
+  defaultReminderNote,
   inAudience,
   isMessageAudience,
   postsForEveryone,
@@ -370,6 +370,8 @@ export function setSendLine(content: SendContent, line: SendLine, on: boolean): 
 
 /** What the event has, which sets what the composer offers and its defaults. */
 export interface SendContext {
+  /** The event's name, for a reminder's usual words. Older servers leave it out. */
+  title?: string;
   /** The event's message, the default for an invitation's. */
   message: string | null;
   /** The host uploaded a picture for the invitation. */
@@ -415,7 +417,8 @@ export function defaultSendContent(kind: SendKind, context: SendContext): SendCo
     // date, no RSVP, no gifts.
     return { ...base, message: SAVE_THE_DATE_MESSAGE, replyBy: false, gifts: false, extras: false };
   }
-  if (kind === "reminder") return { ...base, message: DEFAULT_REMINDER_NOTE };
+  // Its first line names the event, so it has no title over it.
+  if (kind === "reminder") return { ...base, message: defaultReminderNote(context.title), leftOut: ["heading"] };
   if (kind === "message") {
     // Just the host's words and a link. They can add any of the rest.
     return {
@@ -569,6 +572,8 @@ export function cleanSendContent(value: unknown, kind: SendKind, context: SendCo
   }
   const leftOut = input.leftOut;
   if (Array.isArray(leftOut)) content.leftOut = NO_SWITCH.filter((line) => leftOut.includes(line));
+  // A reminder from before `leftOut` had a title, so it keeps it.
+  else if (kind === "reminder") content.leftOut = [];
   // A line the event lost since isn't the host's choice, so it's forgotten here and comes back on with the event's.
   const { offered } = input;
   content.offered = Array.isArray(offered) ? offeredLines(context).filter((line) => offered.includes(line)) : null;
@@ -616,15 +621,19 @@ export function switchSendKind(current: SendContent, next: SendContent): SendCon
  * A reminder made from the latest invitation, for the reminders Regibee sends
  * without the composer. The look, the From name and the other lines carry
  * over. The subject, the title and the line above it say it's an invitation,
- * so those are the reminder's own. Without a `message`, it's the usual note.
+ * so those are the reminder's own. Without a `message`, it's the usual note,
+ * which names the event, so the title is left out. The host's own `message`
+ * may not name it, so the title stays, unless the invitation had none.
  */
 export function reminderFromInvitation(invitation: unknown, message?: string): Record<string, unknown> {
   const content = invitation && typeof invitation === "object" ? (invitation as Record<string, unknown>) : {};
   const words = content.words && typeof content.words === "object" ? content.words : null;
+  const leftOut = Array.isArray(content.leftOut) ? content.leftOut : [];
   return {
     ...content,
     subject: "",
     message,
+    leftOut: message === undefined ? [...leftOut, "heading"] : leftOut,
     ...(words && { words: { ...words, eyebrow: "", heading: "" } }),
   };
 }

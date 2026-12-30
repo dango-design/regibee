@@ -631,6 +631,7 @@ test("guests who haven't replied get one reminder 3 days before the reply-by dat
 
   const reminder = await waitForEmail(pending, `Reminder: will you be at ${event.title}?`);
   expect(reminder.html).toContain("Reminder from");
+  expect(reminder.html).toContain("This is a reminder to please RSVP for");
   expect(reminder.replyTo).toEqual([host.email]);
   expect(await emailsTo(replied)).toHaveLength(0);
 

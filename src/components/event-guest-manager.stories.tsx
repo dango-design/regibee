@@ -1054,7 +1054,7 @@ export const RemindingEveryone: Story = {
     const dialog = within(await screen.findByRole("dialog"));
     await expect(dialog.getByRole("heading", { name: "Remind everyone who hasn't replied" })).toBeInTheDocument();
     await expect(dialog.getByRole("textbox", { name: "Note" })).toHaveValue(
-      "Hope you can make it! Let me know if you can come.",
+      "This is a reminder to please RSVP for Remi's Baby Shower.",
     );
     await expect(dialog.getByText(/1 more has no email address/)).toBeInTheDocument();
     await expect(dialog.getByText("1 more won't get it: their email bounced twice.")).toBeInTheDocument();

@@ -11,7 +11,8 @@ import {
   cleanReminderNote,
   cleanUpdateEdit,
   dayBeforeReminderDate,
-  DEFAULT_REMINDER_NOTE,
+  defaultReminderNote,
+  isUsualReminderNote,
   invitationUpdates,
   isMessageAudience,
   MAX_REMINDER_NOTE_LENGTH,
@@ -302,7 +303,15 @@ test("a reminder note is trimmed, cut to length, and empty means none", () => {
   assert.equal(cleanReminderNote(undefined), null);
   assert.equal(cleanReminderNote(42), null);
   assert.equal(cleanReminderNote("x".repeat(2000))?.length, MAX_REMINDER_NOTE_LENGTH);
-  assert.ok(DEFAULT_REMINDER_NOTE.length <= MAX_REMINDER_NOTE_LENGTH);
+});
+
+test("the usual reminder note names the event, and an older app build's counts as usual", () => {
+  assert.equal(defaultReminderNote("Game night"), "This is a reminder to please RSVP for Game night.");
+  assert.equal(defaultReminderNote("Remi is one!"), "This is a reminder to please RSVP for Remi is one!");
+  assert.equal(defaultReminderNote(undefined), "This is a reminder to please RSVP.");
+  assert.equal(isUsualReminderNote("Hope you can make it! Let me know if you can come.", "Game night"), true);
+  assert.equal(isUsualReminderNote(defaultReminderNote("Game night"), "Game night"), true);
+  assert.equal(isUsualReminderNote("Bring a chair", "Game night"), false);
 });
 
 test("a cancellation skips requests to join, waiting or declined", () => {

@@ -199,8 +199,24 @@ export function updateShowsTo(
 /** The longest note a host can add to the reminder (sendEventReminders). */
 export const MAX_REMINDER_NOTE_LENGTH = 1000;
 
-/** The note the Remind dialog starts with. The host can change it or clear it. */
-export const DEFAULT_REMINDER_NOTE = "Hope you can make it! Let me know if you can come.";
+/**
+ * What a reminder says until the host changes it. It names the event, since a
+ * reminder has no title of its own by default (defaultSendContent in
+ * src/lib/event-sends.ts). Older servers don't give the app the title.
+ */
+export function defaultReminderNote(eventTitle?: string | null): string {
+  const title = eventTitle?.trim();
+  if (!title) return "This is a reminder to please RSVP.";
+  return `This is a reminder to please RSVP for ${title}${/[.!?]$/.test(title) ? "" : "."}`;
+}
+
+/** The usual note before December 30, 2026. Older app builds still send it when the host changes nothing. */
+const OLD_REMINDER_NOTE = "Hope you can make it! Let me know if you can come.";
+
+/** Whether a note is the usual one, now or in an older app build, and not the host's own words. */
+export function isUsualReminderNote(note: string, eventTitle: string): boolean {
+  return note === OLD_REMINDER_NOTE || note === defaultReminderNote(eventTitle);
+}
 
 /** A host's reminder note, trimmed and cut to length, or null for none. */
 export function cleanReminderNote(note: unknown): string | null {

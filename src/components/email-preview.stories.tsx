@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { leadsTo } from "@/stories/flows/flow-edges";
 import { eventEmailColors } from "@/lib/event-email-colors";
-import { NO_SEND_WORDS } from "@/lib/event-sends";
+import { NO_SEND_WORDS, defaultSendContent } from "@/lib/event-sends";
 import { EmailPreview } from "./email-preview";
 import {
   itemReservedBuyerHtml,
@@ -48,7 +48,7 @@ import {
   thanksReminderHtml,
 } from "@/lib/email-templates";
 import { AUTH_EMAILS, AUTH_NOTIFICATIONS } from "@/lib/auth-email-templates";
-import { SAMPLE_DESIGN_CARD_URL } from "@/lib/event-sample-data";
+import { SAMPLE_DESIGN_CARD_URL, sampleSendSetup } from "@/lib/event-sample-data";
 import { coHostInviteHtml, exchangeAssignmentHtml, listMadeHtml, listRequestHtml, planWeekHtml, registryLinkedHtml } from "@/lib/event-email-templates";
 import { planWeekSubject, type PlanWeek } from "@/lib/plan-week";
 
@@ -728,7 +728,7 @@ export const EventInvitationReminder: Story = {
   },
 };
 
-// The reminder with the host's own note, from "Remind everyone who hasn't replied".
+// The usual reminder: it says what it's for after "Hi Glinda,", with no title over it.
 export const EventInvitationReminderWithNote: Story = {
   args: {
     subject: "Reminder: will you be at Remi's Baby Shower?",
@@ -739,8 +739,13 @@ export const EventInvitationReminderWithNote: Story = {
       event: sampleEventEmailWithGifts,
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
       giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#gifts",
-      reminder: true,
-      note: "Hope you can make it! Let me know if you can come.",
+      send: {
+        kind: "reminder",
+        content: defaultSendContent("reminder", sampleSendSetup.context),
+        greeting: "Glinda",
+        designUrl: SAMPLE_DESIGN_CARD_URL,
+        colors: eventEmailColors({ event_type: "baby_shower" }),
+      },
     }),
   },
 };

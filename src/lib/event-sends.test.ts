@@ -51,9 +51,10 @@ import {
   type SendGroup,
   type SendKind,
 } from "./event-sends.ts";
-import { DEFAULT_REMINDER_NOTE } from "./event-updates.ts";
+import { defaultReminderNote } from "./event-updates.ts";
 
 const shower: SendContext = {
+  title: "Remi's Baby Shower",
   message: "Brunch and games!",
   hasPicture: false,
   hasReplyBy: true,
@@ -115,7 +116,21 @@ test("a save the date has no RSVP, reply-by or gift lines", () => {
 });
 
 test("a reminder starts with the reminder note", () => {
-  assert.equal(defaultSendContent("reminder", shower).message, DEFAULT_REMINDER_NOTE);
+  const usual = defaultSendContent("reminder", shower);
+  assert.equal(usual.message, "This is a reminder to please RSVP for Remi's Baby Shower.");
+  // The note names the event, so there's no title over it. The host can put it back.
+  assert.equal(showsSendLine(usual, "heading"), false);
+  assert.equal(showsSendLine(setSendLine(usual, "heading", true), "heading"), true);
+  assert.equal(showsSendLine(defaultSendContent("invitation", shower), "heading"), true);
+});
+
+test("a reminder keeps its title when it was saved with one, or has the host's own note", () => {
+  const { leftOut: _, ...older } = defaultSendContent("reminder", shower);
+  assert.equal(showsSendLine(cleanSendContent(older, "reminder", shower), "heading"), true);
+  const invitation = { ...defaultSendContent("invitation", shower), leftOut: ["footer"] };
+  const reminder = (message?: string) => cleanSendContent(reminderFromInvitation(invitation, message), "reminder", shower);
+  assert.deepEqual(reminder().leftOut, ["heading", "footer"]);
+  assert.deepEqual(reminder("Coming?").leftOut, ["footer"]);
 });
 
 test("cleaning keeps known choices and drops the rest", () => {
@@ -301,7 +316,7 @@ test("the Hosted by line can be reworded, left out and put back", () => {
   assert.equal(showsSendLine(without, "hosted"), false);
   assert.equal(of(without)?.shown, false);
   // It stays out when the host picks another kind, and in the reminder Regibee sends.
-  assert.deepEqual(switchSendKind(without, defaultSendContent("reminder", shower)).leftOut, ["hosted"]);
+  assert.deepEqual(switchSendKind(without, defaultSendContent("reminder", shower)).leftOut, ["heading", "hosted"]);
   assert.equal(showsSendLine(cleanSendContent(reminderFromInvitation(without), "reminder", shower), "hosted"), false);
   // The From name says it already, so there's no line until the host writes one.
   const same = cleanSendContent({ hero: "none" }, "invitation", shower);
@@ -451,7 +466,7 @@ test("a kind the host hasn't written yet starts from the usual words", () => {
   const invitation = summary({ id: "i", status: "sent", sentAt: "2026-02-03T00:00:00Z", content });
   const reminder = sendStart("reminder", [invitation], shower);
   assert.deepEqual(reminder.content, openSendContent(reminderFromInvitation(content), "reminder", shower));
-  assert.equal(reminder.content.message, DEFAULT_REMINDER_NOTE);
+  assert.equal(reminder.content.message, defaultReminderNote(shower.title));
   // Regibee's own reminder isn't the host's.
   const automatic = summary({ id: "auto", kind: "reminder", status: "sent", automatic: true, sentAt: "2026-02-04T00:00:00Z" });
   assert.equal(sendStart("reminder", [automatic, invitation], shower).own, false);
@@ -466,7 +481,7 @@ test("another kind of send keeps the look, the From name and the greeting", () =
   const next = switchSendKind(invitation, defaultSendContent("reminder", shower));
   assert.equal(next.hero, "none");
   assert.equal(next.from, "Remi&Max");
-  assert.equal(next.message, DEFAULT_REMINDER_NOTE);
+  assert.equal(next.message, defaultReminderNote(shower.title));
   assert.equal(next.button, "");
   assert.deepEqual(next.words, { ...NO_SEND_WORDS, greeting: "Dear [name]," });
 });
@@ -481,7 +496,7 @@ test("a reminder Regibee sends keeps the invitation's lines, but not its title",
   };
   const automatic = cleanSendContent(reminderFromInvitation(invitation), "reminder", shower);
   assert.equal(automatic.subject, "");
-  assert.equal(automatic.message, DEFAULT_REMINDER_NOTE);
+  assert.equal(automatic.message, defaultReminderNote(shower.title));
   assert.equal(automatic.hero, "none");
   assert.equal(automatic.from, "Remi&Max");
   assert.deepEqual(automatic.words, { ...NO_SEND_WORDS, greeting: "Dear [name],", closing: "Love, Remi" });
@@ -711,7 +726,7 @@ test("only an event with a sign-up sheet offers the guests who haven't signed up
 });
 
 test("the reminder Regibee sends looks like the latest invitation, with the usual note", () => {
-  assert.equal(usualReminder([], shower).message, DEFAULT_REMINDER_NOTE);
+  assert.equal(usualReminder([], shower).message, defaultReminderNote(shower.title));
   const sent = (id: string, sentAt: string, hero: "none" | "design") =>
     ({
       id,
@@ -724,7 +739,7 @@ test("the reminder Regibee sends looks like the latest invitation, with the usua
     }) as unknown as EventSendSummary;
   const reminder = usualReminder([sent("new", "2026-02-02T10:00:00Z", "none"), sent("old", "2026-01-02T10:00:00Z", "design")], shower);
   assert.equal(reminder.hero, "none");
-  assert.equal(reminder.message, DEFAULT_REMINDER_NOTE);
+  assert.equal(reminder.message, defaultReminderNote(shower.title));
 });
 
 test("a co-host who can only add guests changes only the emails they wrote", () => {
