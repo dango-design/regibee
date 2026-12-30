@@ -10,7 +10,8 @@ import { sendGiftsPath, type GiftsVia, type SendGifts } from "./event-sends.ts";
 export interface PlainEventLinks {
   rsvpUrl: string;
   giftsUrl: (gifts: SendGifts, via: GiftsVia) => string;
-  icsUrl: string;
+  /** The invitation with its "Add to calendar" menu open. */
+  calendarUrl: string;
 }
 
 export function plainEventLinks(slug: string, site: string): PlainEventLinks {
@@ -18,6 +19,6 @@ export function plainEventLinks(slug: string, site: string): PlainEventLinks {
   return {
     rsvpUrl: page,
     giftsUrl: (gifts, via) => `${site}${sendGiftsPath(slug, null, gifts, via)}`,
-    icsUrl: `${page}/calendar`,
+    calendarUrl: `${page}#calendar`,
   };
 }

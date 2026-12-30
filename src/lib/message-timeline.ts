@@ -25,7 +25,7 @@ import {
 } from "./event-sends.ts";
 import type { TableGuest } from "./guest-table.ts";
 import { sendRecipients } from "./recipients.ts";
-import { addDays, dateIn, dayBeforeReminderDate, familyEmails, inAudience, rsvpReminderDays, type EventMessage } from "./event-updates.ts";
+import { addDays, dateIn, dayBeforeReminderDate, daysBetween, familyEmails, inAudience, rsvpReminderDays, type EventMessage } from "./event-updates.ts";
 
 export type Suggestion = "invitation" | "reply_reminder" | "signup";
 export const SUGGESTIONS: Suggestion[] = ["invitation", "reply_reminder", "signup"];
@@ -51,6 +51,7 @@ export interface TimelineEvent {
   rsvp_reminder_days?: number | null;
   rsvp_reminded_for?: string | null;
   remind_day_before?: boolean | null;
+  day_before_days?: number | null;
   reminded_for?: string | null;
   dismissed_suggestions?: string[] | null;
   rsvp_reminder_skip?: string[] | null;
@@ -161,7 +162,8 @@ export type TimelineItem =
   /** A change notice, the day-before reminder, or a message that isn't a send. */
   | { type: "message"; id: string; at: string; message: EventMessage }
   /** A reminder Regibee will send by itself. `on` is false when the host turned it off. `count` is how many guests it reaches as of now, and `leftOut` how many emails the host turned off. */
-  | { type: "automatic"; id: AutomaticId; date: string; on: boolean; count: number; leftOut: number }
+  /** `days` is how many days before the event, or the reply-by date, it goes. */
+  | { type: "automatic"; id: AutomaticId; date: string; days: number; on: boolean; count: number; leftOut: number }
   /** `date` is null for "now". */
   | { type: "suggestion"; id: Suggestion; date: string | null; count: number }
   | { type: "event"; id: "event"; date: string };
@@ -321,6 +323,7 @@ function automaticItems(event: TimelineEvent, guests: readonly TimelineGuest[], 
         type: "automatic",
         id: "reply_reminder",
         date,
+        days: rsvpReminderDays(event),
         on: event.auto_rsvp_reminder !== false,
         ...automaticCounts("reply_reminder", event, guests, date),
       });
@@ -333,6 +336,7 @@ function automaticItems(event: TimelineEvent, guests: readonly TimelineGuest[], 
       type: "automatic",
       id: "day_before",
       date: dayBefore,
+      days: daysBetween(dayBefore, event.event_date!),
       on: event.remind_day_before !== false,
       ...automaticCounts("day_before", event, guests, dayBefore),
     });
@@ -484,7 +488,7 @@ export function shownTimeline(
   return { past: turned.reverse(), upcoming: [...timeline.upcoming].reverse(), folded };
 }
 
-// ── The day of the reminder to reply ─────────────────────────
+// ── The day a reminder goes ──────────────────────────────────
 
 const REMINDER_DAYS = [1, 2, 3, 5, 7, 10, 14, 21, 30];
 
@@ -494,10 +498,19 @@ const REMINDER_DAYS = [1, 2, 3, 5, 7, 10, 14, 21, 30];
  * always there. Any other must still be ahead.
  */
 export function reminderDayChoices(now: { rsvpBy: string; today: string; days: number }): { days: number; date: string }[] {
-  return [...new Set([...REMINDER_DAYS, now.days])]
+  return daysBefore(now.rsvpBy, now.today, now.days);
+}
+
+/** The same for the reminder before the event. */
+export function dayBeforeChoices(now: { eventDate: string; today: string; days: number }): { days: number; date: string }[] {
+  return daysBefore(now.eventDate, now.today, now.days);
+}
+
+function daysBefore(from: string, today: string, now: number): { days: number; date: string }[] {
+  return [...new Set([...REMINDER_DAYS, now])]
     .sort((a, b) => a - b)
-    .map((days) => ({ days, date: addDays(now.rsvpBy, -days) }))
-    .filter(({ days, date }) => days === now.days || date > now.today);
+    .map((days) => ({ days, date: addDays(from, -days) }))
+    .filter(({ days, date }) => days === now || date > today);
 }
 
 // ── The words on each row ────────────────────────────────────
@@ -545,6 +558,8 @@ export function invitationSending<G extends TableGuest & TimelineGuest>(
   };
 }
 
+const daysWord = (days: number) => (days === 1 ? "The day" : `${days} days`);
+
 /** A reminder Regibee sends by itself: what it is, who gets it and why then. */
 export function automaticWords(
   item: Extract<TimelineItem, { type: "automatic" }>,
@@ -552,13 +567,12 @@ export function automaticWords(
 ): { title: string; who: string; why: string | null } {
   const now = `${item.count} now${item.leftOut > 0 ? `, ${item.leftOut} left out` : ""}`;
   if (item.id === "day_before") {
-    return { title: "Day-before reminder", who: `${dayBeforeGroup(event, item.date)}, ${now}`, why: null };
+    return { title: "Event reminder", who: `${dayBeforeGroup(event, item.date)}, ${now}`, why: `${daysWord(item.days)} before the event` };
   }
-  const days = rsvpReminderDays(event);
   return {
     title: "Reminder to reply",
     who: `Guests who haven't replied, ${now}`,
-    why: `${days === 1 ? "The day" : `${days} days`} before the RSVP deadline`,
+    why: `${daysWord(item.days)} before the RSVP deadline`,
   };
 }
 

@@ -184,6 +184,9 @@ test("the automatic reminders follow the host's choices and stop once they went"
   assert.deepEqual(at({ rsvp_reminder_days: 7 }).map((i) => i.type === "automatic" && i.date), ["2026-02-28", "2026-03-13"]);
   assert.deepEqual(at({ auto_rsvp_reminder: false, remind_day_before: false }).map((i) => i.type === "automatic" && i.on), [false, false]);
   assert.deepEqual(at({ rsvp_reminded_for: "2026-03-07", reminded_for: "2026-03-14" }), []);
+  const early = at({ day_before_days: 3 }).find((i) => i.type === "automatic" && i.id === "day_before");
+  assert.ok(early?.type === "automatic" && early.date === "2026-03-11" && early.days === 3);
+  assert.equal(automaticWords(early, event).why, "3 days before the event");
   // Its day has passed, so it won't go.
   assert.equal(at({ rsvp_reminder_days: 20 }).length, 1);
   assert.deepEqual(at({ cancelled_at: "2026-02-19T00:00:00Z" }), []);

@@ -3387,6 +3387,7 @@ async function copyEvent(
     auto_rsvp_reminder: old.auto_rsvp_reminder ?? true,
     ...(old.rsvp_reminder_days && { rsvp_reminder_days: old.rsvp_reminder_days }),
     ...(old.rsvp_reminder_content ? { rsvp_reminder_content: old.rsvp_reminder_content } : {}),
+    ...(old.day_before_days && { day_before_days: old.day_before_days }),
     ...(old.day_before_note && { day_before_note: old.day_before_note }),
     show_guest_list: old.show_guest_list ?? false,
     allow_comments: old.allow_comments ?? false,

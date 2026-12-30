@@ -26,7 +26,7 @@ import {
   updateReachText,
   type EventMessage,
 } from "@/lib/event-updates";
-import { googleCalendarUrl, type EventGuest } from "@/lib/events";
+import type { EventGuest } from "@/lib/events";
 import type { SendSetup } from "@/lib/events-page-types";
 import { hadAnswered, readerOf } from "@/lib/guest-sent-emails";
 import type { GuestTag } from "@/lib/guest-tags";
@@ -35,7 +35,7 @@ import { namesOf, recipientsLine, sendRecipients } from "@/lib/recipients";
 
 /** What drawing an event's emails again takes. */
 export interface SentEmailContext {
-  event: { slug: string; title: string; day_before_note?: string | null } & Parameters<typeof googleCalendarUrl>[0];
+  event: { slug: string; title: string; day_before_note?: string | null };
   guests: EventGuest[];
   /** What the composer needs. The demo has none, so its sends can't be drawn. */
   setup?: SendSetup;
@@ -62,7 +62,7 @@ export type OpenSavedEmail = (which: {
 export const MESSAGE_LABELS: Record<EventMessage["kind"], string> = {
   message: "Message",
   change: "Automatic update",
-  reminder: "Day-before reminder",
+  reminder: "Event reminder",
 };
 
 export function formatDay(iso: string): string {
@@ -98,14 +98,9 @@ function messageNotes(message: EventMessage, { guests, guestsOnly }: SentEmailCo
   ].filter(Boolean);
 }
 
-/** Null for the calendar when the event has no date. */
-export type DrawnLinks = PlainEventLinks & { calendarUrl: string | null };
-
 /** Where a drawn email's links go. The demo's and stories' events have no real page, so theirs go nowhere. */
-export function linksFor({ event, openSaved }: Pick<SentEmailContext, "event" | "openSaved">): DrawnLinks | null {
-  if (!openSaved) return null;
-  const links = plainEventLinks(event.slug, window.location.origin);
-  return { ...links, calendarUrl: googleCalendarUrl(event, links.rsvpUrl) };
+export function linksFor({ event, openSaved }: Pick<SentEmailContext, "event" | "openSaved">): PlainEventLinks | null {
+  return openSaved ? plainEventLinks(event.slug, window.location.origin) : null;
 }
 
 /** A composer email, greeting one guest. Without `links`, its links go nowhere. `beforeRsvp` draws it as a guest who hasn't replied gets it, who may not see the full address. */
@@ -114,7 +109,7 @@ export function sendHtml(
   send: Pick<EventSendSummary, "kind" | "content">,
   greeting: string,
   beforeRsvp: boolean,
-  links: DrawnLinks | null = null,
+  links: PlainEventLinks | null = null,
 ): string {
   return eventInvitationHtml({
     guestName: "Guest",
@@ -122,6 +117,7 @@ export function sendHtml(
     event: (beforeRsvp && from.detailsBeforeRsvp) || from.details,
     rsvpUrl: links?.rsvpUrl ?? "#",
     giftsUrl: links?.giftsUrl(from.gifts, send.content.giftsVia) ?? "#",
+    ...(from.details.date && { calendarUrl: links?.calendarUrl ?? "#" }),
     send: {
       kind: send.kind,
       content: send.content,
@@ -222,7 +218,7 @@ export function emailFromMessage(context: SentEmailContext, message: EventMessag
       message.kind === "message"
         ? guestMessageHtml({ guestName, hostName, eventTitle: event.title, body: message.body ?? "", rsvpUrl: linksFor(context)?.rsvpUrl ?? "#" })
         : message.kind === "reminder" && details
-          ? dayBeforePreview({ links: linksFor(context), details, setup, hostName, note: event.day_before_note, reply: only && ["yes", "maybe"].includes(only.rsvp_status) ? dayBeforeReply(only.id, [only]) : undefined })
+          ? dayBeforePreview({ subject: message.subject, links: linksFor(context), details, setup, hostName, note: event.day_before_note, reply: only && ["yes", "maybe"].includes(only.rsvp_status) ? dayBeforeReply(only.id, [only]) : undefined })
           : null,
     body: message.body,
     ...(message.recipients > 0 &&

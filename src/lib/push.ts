@@ -158,8 +158,8 @@ export function eventSendPush(event: { slug: string }, subject: string, fromName
 }
 
 /** The reminder the day before. `time` is "2 – 5 PM". */
-export function dayBeforePush(event: { slug: string; title: string }, time: string | null): PushNotice {
-  return guestPush(event.slug, dayBeforeSubject(event.title), time);
+export function dayBeforePush(event: { slug: string; title: string }, time: string | null, days: number): PushNotice {
+  return guestPush(event.slug, dayBeforeSubject(event.title, days), time);
 }
 
 /** A message the host wrote. */

@@ -87,6 +87,7 @@ import {
   MAX_MESSAGE_BODY_LENGTH,
   MAX_MESSAGE_SUBJECT_LENGTH,
   dayBeforeSubject,
+  daysBetween,
   deleteUpdateText,
   editUpdateText,
   reachesNobody,
@@ -368,12 +369,14 @@ export function MessageTimeline({
       notes: ["Regibee checks the list again on the day."],
     };
     if (id === "day_before") {
+      const subject = dayBeforeSubject(event.title, daysBetween(date, event.event_date!));
       setViewing({
         ...about,
-        subject: dayBeforeSubject(event.title),
+        subject,
         from: `${automaticHostName} via Regibee`,
         recipientsNote: `${dayBeforeGroup(event, date)}, as of now`,
         html: dayBeforePreview({
+          subject,
           links: linksFor(emails),
           details,
           detailsAfterSignup: setup?.detailsAfterSignup,
@@ -814,6 +817,7 @@ export function MessageTimeline({
           eventId={eventId}
           event={event}
           date={editingDayBefore}
+          today={timeline.today}
           guests={guests}
           signupsByGuest={signupsByGuest}
           hostName={automaticHostName}

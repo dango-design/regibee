@@ -31,6 +31,12 @@ test("a day-before reminder can go after Resend's reset while the event is still
   assert.equal(retryStillUseful("day_before", "2026-12-20", berlin, new Date("2026-12-20T00:05:00Z")), false);
 });
 
+test("one the host moved earlier can only go that day too", () => {
+  const early = { ...event, day_before_days: 3 };
+  assert.equal(retryStillUseful("day_before", "2026-12-20", early, new Date("2026-12-17T20:00:00Z")), true);
+  assert.equal(retryStillUseful("day_before", "2026-12-20", early, new Date("2026-12-18T20:00:00Z")), false);
+});
+
 test("an RSVP reminder can go late, until the day before the reply-by date", () => {
   assert.equal(retryStillUseful("rsvp", "2026-12-17", event, new Date("2026-12-15T20:00:00Z")), true);
   assert.equal(retryStillUseful("rsvp", "2026-12-17", event, new Date("2026-12-16T20:00:00Z")), true);

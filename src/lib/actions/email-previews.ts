@@ -32,11 +32,14 @@ import {
 import { readCoHostRole } from "@/lib/event-host-roles";
 import { withStopped } from "@/lib/email-bounces";
 import {
+  MAX_DAY_BEFORE_DAYS,
   MAX_DAY_BEFORE_NOTE_LENGTH,
   MAX_MESSAGE_BODY_LENGTH,
   MAX_MESSAGE_SUBJECT_LENGTH,
   changeRecipients,
   changedParts,
+  dateIn,
+  dayBeforeDays,
   isChangeAudience,
   readWhenAndWhere,
   type ChangeAudience,
@@ -169,12 +172,17 @@ export async function previewEventChange(
  */
 export async function previewDayBeforeReminder(
   eventId: string,
-  input: { note?: string | null; guestIds?: string[]; readerId?: string },
+  input: { note?: string | null; days?: number; guestIds?: string[]; readerId?: string },
 ): Promise<Result> {
   const host = await hostOf(eventId);
   if (host.error !== null) return { error: host.error };
   // It goes by itself, in the owner's name when the event names no host, whoever is looking.
   const hostName = await senderName(host.event, null);
+  // The day picked so far. App builds from before hosts could pick one send none.
+  const days =
+    Number.isInteger(input?.days) && input.days! >= 1 && input.days! <= MAX_DAY_BEFORE_DAYS
+      ? input.days!
+      : dayBeforeDays(host.event, dateIn(host.event.time_zone, new Date()));
   const note = typeof input?.note === "string" ? input.note.trim().slice(0, MAX_DAY_BEFORE_NOTE_LENGTH) : "";
   const ids = Array.isArray(input?.guestIds) ? input.guestIds : [];
   const sheet = ids.length > 0 ? await getSignupSheet(eventId) : null;
@@ -186,7 +194,7 @@ export async function previewDayBeforeReminder(
   return {
     error: null,
     from: `${hostName} via Regibee`,
-    ...dayBeforeReminderEmail({ ...host.event, day_before_note: note || null }, hostName, {
+    ...dayBeforeReminderEmail({ ...host.event, day_before_note: note || null }, days, hostName, {
       token: "preview",
       reply: covers?.length ? dayBeforeReply(input.readerId ?? ids[0], covers) : { status: "yes", people: 1 },
       signups: ids.flatMap((id) => (claims?.get(id) ?? []).map(describeClaim)),

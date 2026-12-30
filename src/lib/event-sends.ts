@@ -16,6 +16,7 @@ import { canAddGuests, canManageGuests, type EventHostRole } from "./event-host-
 import {
   MESSAGE_AUDIENCES,
   REMINDER_GAP_MS,
+  OLD_REMINDER_NOTE,
   defaultReminderNote,
   inAudience,
   isMessageAudience,
@@ -591,6 +592,13 @@ export function cleanSendContent(value: unknown, kind: SendKind, context: SendCo
 export function openSendContent(value: unknown, kind: SendKind, context: SendContext): SendContent {
   let content = cleanSendContent(value, kind, context);
   const usual = defaultSendContent(kind, context);
+  // The usual words from before they changed aren't the host's own, so the new
+  // ones take their place, without the title they repeat. A title the host
+  // worded stays, and so does everything else they changed.
+  if (kind === "reminder" && content.message === OLD_REMINDER_NOTE) {
+    content.message = usual.message;
+    if (!content.words.heading) content = setSendLine(content, "heading", false);
+  }
   const had = content.offered;
   if (had) {
     for (const line of offeredLines(context)) {

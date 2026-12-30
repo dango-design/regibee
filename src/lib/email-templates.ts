@@ -33,7 +33,6 @@ import {
   type SendGifts,
   type SendKind,
 } from "@/lib/event-sends";
-import { dayBeforeSubject } from "@/lib/event-updates";
 import type { DayBeforeReply } from "@/lib/message-timeline";
 import {
   EMAIL_BOX_STYLE,
@@ -801,35 +800,18 @@ function whenLine(event: EventEmailDetails): string {
   return [event.date, event.time].filter(Boolean).join(" · ");
 }
 
-/** Links that add the event to a calendar: Google's, and its .ics file for Apple Calendar and Outlook. */
-interface CalendarLinks {
-  google?: string | null;
-  ics?: string | null;
-  /** The words over them: "Add to calendar" by default. */
-  label?: string;
-}
-
 /**
  * The event's date and place in a shaded box. The calendar and map buttons
  * sit at the right of their own row. Each row is a table of its own, since
- * mail apps don't support flexbox, and so the wide calendar buttons don't
- * narrow the address under them.
+ * mail apps don't support flexbox. `calendarUrl` opens the calendar menu on
+ * the event page (calendarMenuUrl in src/lib/email.ts).
  */
-function eventFactsBlock(event: EventEmailDetails, colors: EmailColors = EMAIL_COLORS, calendar?: CalendarLinks): string {
+function eventFactsBlock(event: EventEmailDetails, colors: EmailColors = EMAIL_COLORS, calendarUrl?: string | null): string {
   const rows: { words: string; buttons?: string }[] = [];
   if (event.date) {
-    const links = [
-      calendar?.google ? emailSmallButton(calendar.google, "Google", colors) : "",
-      // The same file for both. One "Apple or Outlook" button is too wide for a small phone.
-      calendar?.ics ? emailSmallButton(calendar.ics, "Apple", colors) : "",
-      calendar?.ics ? emailSmallButton(calendar.ics, "Outlook", colors) : "",
-    ].filter(Boolean);
     rows.push({
       words: `<strong>When:</strong> ${escapeHtml(event.date)}${event.time ? `<br/>${escapeHtml(event.time)}` : ""}`,
-      buttons:
-        links.length > 0
-          ? `<span style="font-size:13px;color:${EMAIL_MUTED};">${escapeHtml(calendar?.label ?? "Add to calendar")}</span><br/>${links.join("<br/>")}`
-          : "",
+      buttons: calendarUrl ? emailSmallButton(calendarUrl, "Calendar", colors) : "",
     });
   }
   if (event.locationName || event.locationAddress) {
@@ -934,6 +916,8 @@ export function eventInvitationHtml(opts: {
    * without an error: the line once opened the RSVP by mistake.
    */
   giftsUrl: string;
+  /** Opens the calendar menu on the event page (calendarMenuUrl). Null when it has no date. */
+  calendarUrl?: string | null;
   reminder?: boolean;
   /** For a reminder: the host's own note, which takes the place of the line about them. */
   note?: string | null;
@@ -989,7 +973,7 @@ export function eventInvitationHtml(opts: {
       : "";
   const hostedWords = showsSendLine(content, "hosted") ? words.hosted || defaults.hosted : "";
   const hosted = hostedWords ? `<p style="color:${EMAIL_MUTED};">${escapeHtml(hostedWords)}</p>` : "";
-  const facts = content.details ? eventFactsBlock(event, colors) : "";
+  const facts = content.details ? eventFactsBlock(event, colors, opts.calendarUrl) : "";
   const rsvpBy =
     content.replyBy && !saveTheDate && event.rsvpBy
       ? `<p style="${EMAIL_SMALL_STYLE}">${escapeHtml(replyByLine(words.replyBy, event.rsvpBy))}</p>`
@@ -1053,8 +1037,6 @@ export function rsvpGuestConfirmationHtml(opts: {
   /** The guest's own link, to change the answer. */
   rsvpUrl: string;
   calendarUrl?: string | null;
-  /** The event's .ics file, for Apple Calendar and Outlook. */
-  icsUrl?: string | null;
   /** Whether the guest is in the event's gift exchange. */
   inExchange?: boolean;
   /** When everyone gives everyone: whether the guest has added a wishlist or gift ideas yet. */
@@ -1085,7 +1067,7 @@ export function rsvpGuestConfirmationHtml(opts: {
         : opts.status === "maybe"
           ? "Thanks for letting the host know. If your plans firm up, change your answer anytime."
           : "Thanks for letting the host know. See you there!";
-  const calendar = opts.status !== "waitlist" ? { google: opts.calendarUrl, ics: opts.icsUrl } : undefined;
+  const calendar = opts.status !== "waitlist" ? opts.calendarUrl : undefined;
   const heading = mealTrain
     ? opts.status === "no"
       ? "You can't help this time"
@@ -1179,7 +1161,6 @@ export function waitlistAdmittedHtml(opts: {
   /** The guest's own link, to see the invitation or change the answer. */
   rsvpUrl: string;
   calendarUrl?: string | null;
-  icsUrl?: string | null;
 }): string {
   const party = opts.partySize > 1 ? ` (${opts.partySize} people)` : "";
   return emailLayout({
@@ -1188,7 +1169,7 @@ export function waitlistAdmittedHtml(opts: {
     heading: `You're in${party}`,
     body: `
       <p>A spot opened up, so you've moved off the waitlist. You're going!</p>
-      ${eventFactsBlock(opts.event, EMAIL_COLORS, { google: opts.calendarUrl, ics: opts.icsUrl })}
+      ${eventFactsBlock(opts.event, EMAIL_COLORS, opts.calendarUrl)}
       ${emailButton(opts.rsvpUrl, "See the invitation")}
       <p style="${EMAIL_SMALL_STYLE}">Can't make it anymore? Use the same link to change your RSVP, so someone else can have the spot.</p>`,
     footer: `You're getting this because you were on the waitlist for ${escapeHtml(opts.event.title)} on Regibee.`,
@@ -1244,7 +1225,6 @@ export function joinRequestApprovedHtml(opts: {
   /** The guest's own link, to see the invitation or change the answer. */
   rsvpUrl: string;
   calendarUrl?: string | null;
-  icsUrl?: string | null;
 }): string {
   const party = opts.partySize > 1 ? ` (${opts.partySize} people)` : "";
   const heading =
@@ -1261,7 +1241,7 @@ export function joinRequestApprovedHtml(opts: {
     heading,
     body: `
       <p>${line}</p>
-      ${opts.status === "waitlist" ? "" : eventFactsBlock(opts.event, EMAIL_COLORS, { google: opts.calendarUrl, ics: opts.icsUrl })}
+      ${opts.status === "waitlist" ? "" : eventFactsBlock(opts.event, EMAIL_COLORS, opts.calendarUrl)}
       ${emailButton(opts.rsvpUrl, "See the invitation")}
       <p style="${EMAIL_SMALL_STYLE}">This link is yours. Use it to change your RSVP.</p>`,
     footer: `You're getting this because you asked to join ${escapeHtml(opts.event.title)} on Regibee.`,
@@ -1379,8 +1359,6 @@ export function eventChangedHtml(opts: {
   changes: { label: string; before: string; after: string }[];
   rsvpUrl: string;
   calendarUrl?: string | null;
-  /** The event's .ics file, for Apple Calendar and Outlook. */
-  icsUrl?: string | null;
 }): string {
   const { event } = opts;
   const rows = opts.changes
@@ -1389,14 +1367,13 @@ export function eventChangedHtml(opts: {
         `<li><strong>${escapeHtml(c.label)}:</strong> ${multiline(c.after)} <span style="color:${EMAIL_MUTED};">(was ${escapeHtml(c.before.replace(/\n/g, ", "))})</span></li>`,
     )
     .join("");
-  const calendar = { google: opts.calendarUrl, ics: opts.icsUrl, label: "Add the new time" };
   return emailLayout({
     preheader: opts.changes.map((c) => `${c.label}: ${c.after.replace(/\n/g, ", ")}`).join(" · "),
     eyebrow: event.title,
     heading: `${opts.hostName} changed the details`,
     body: `
       <ul style="padding-left:20px;line-height:1.6;margin:0 0 12px;">${rows}</ul>
-      ${eventFactsBlock(event, EMAIL_COLORS, calendar)}
+      ${eventFactsBlock(event, EMAIL_COLORS, opts.calendarUrl)}
       <p>If this changes your plans, change your RSVP so ${escapeHtml(opts.hostName)} knows.</p>
       ${emailButton(opts.rsvpUrl, "Change your RSVP")}`,
     footer: guestListFooter(opts.hostName, event.title),
@@ -1414,6 +1391,8 @@ const hasOrHave = (name: string) => (/ (&|and) |,/.test(name) ? "have" : "has");
 export function dayBeforeReminderHtml(opts: {
   hostName: string;
   event: EventEmailDetails;
+  /** The email's subject, which is its title too (dayBeforeSubject). */
+  subject: string;
   /** Their answer, and how many people it's for (dayBeforeReply). */
   reply: DayBeforeReply;
   /** The host closed RSVPs at the deadline, so a change goes to them. */
@@ -1424,8 +1403,6 @@ export function dayBeforeReminderHtml(opts: {
   colors?: EmailColors | null;
   rsvpUrl: string;
   calendarUrl?: string | null;
-  /** The event's .ics file, for Apple Calendar and Outlook. */
-  icsUrl?: string | null;
   /** What the guest signed up to bring, as "Side (Mac and cheese)". */
   signups?: string[];
   /** The host's own note, such as where to park. */
@@ -1451,11 +1428,11 @@ export function dayBeforeReminderHtml(opts: {
     banner: picture ? { src: picture, alt: `${event.title} invitation`, href: opts.rsvpUrl } : null,
     colors,
     preheader: [event.time, event.locationName].filter(Boolean).join(" · ") || null,
-    heading: dayBeforeSubject(event.title),
+    heading: opts.subject,
     body: `
       <p>${answer}</p>
       ${note ? emailQuote(note, opts.hostName, colors) : ""}
-      ${eventFactsBlock(event, colors, { google: opts.calendarUrl, ics: opts.icsUrl })}
+      ${eventFactsBlock(event, colors, opts.calendarUrl)}
       ${bringing}
       ${emailButton(opts.rsvpUrl, "See the invitation", colors)}`,
     footer:

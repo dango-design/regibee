@@ -516,6 +516,11 @@ const sampleEventEmailWithGifts = {
   exchange: { kind: "draw" as const },
 };
 
+// The Calendar button of an email to a guest (calendarMenuUrl in src/lib/email.ts).
+const sampleCalendar = {
+  calendarUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#calendar",
+};
+
 export const EventInvitation: Story = {
   parameters: { chromatic: { disableSnapshot: false }, ...leadsTo({ to: "pages-event-invitation-guest-view--choosing-going", via: "RSVP", kind: "email" }) },
   args: {
@@ -529,6 +534,7 @@ export const EventInvitation: Story = {
         "Join us for tea, cake and games as we celebrate Remi and the baby on the way! Bring a favorite children's book instead of a card.",
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
       giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#gifts",
+      ...sampleCalendar,
     }),
   },
 };
@@ -548,6 +554,7 @@ export const EventInvitationFromComposer: Story = {
       event: sampleEventEmail,
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
       giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa/gifts?g=Qm9vayBmb3IgYSBiYWJ5&to=remi-and-max",
+      ...sampleCalendar,
       send: {
         kind: "invitation",
         content: {
@@ -591,6 +598,7 @@ export const EventInvitationMentionsRegistry: Story = {
       event: sampleEventEmail,
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
       giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#gifts",
+      ...sampleCalendar,
       send: {
         kind: "invitation",
         content: {
@@ -630,6 +638,7 @@ export const EventInvitationInTheirWords: Story = {
       event: { ...sampleEventEmail, signup: { title: "Food", mealTrain: false } },
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
       giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#gifts",
+      ...sampleCalendar,
       send: {
         kind: "invitation",
         content: {
@@ -684,6 +693,7 @@ export const EventSaveTheDate: Story = {
       event: sampleEventEmail,
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
       giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#gifts",
+      ...sampleCalendar,
       send: {
         kind: "save_the_date",
         content: {
@@ -723,6 +733,7 @@ export const EventInvitationReminder: Story = {
       event: sampleEventEmailWithGifts,
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
       giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#gifts",
+      ...sampleCalendar,
       reminder: true,
     }),
   },
@@ -739,6 +750,7 @@ export const EventInvitationReminderWithNote: Story = {
       event: sampleEventEmailWithGifts,
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
       giftsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#gifts",
+      ...sampleCalendar,
       send: {
         kind: "reminder",
         content: defaultSendContent("reminder", sampleSendSetup.context),
@@ -763,7 +775,7 @@ export const RsvpGuestConfirmation: Story = {
       partySize: 2,
       event: sampleEventEmailWithGifts,
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
-      calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
+      calendarUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#calendar",
       inExchange: true,
       accountOffer: sampleRsvpOffer,
     }),
@@ -792,6 +804,7 @@ export const ChristmasInvitation: Story = {
       event: sampleChristmasEmail,
       rsvpUrl: "https://regibee.com/e/christmas-at-aunt-lindas-k3m9q2xa?g=Q2hyaXN0bWFzIGxpbms",
       giftsUrl: "https://regibee.com/e/christmas-at-aunt-lindas-k3m9q2xa?g=Q2hyaXN0bWFzIGxpbms#gifts",
+      ...sampleCalendar,
     }),
   },
 };
@@ -807,7 +820,7 @@ export const ChristmasRsvpWithoutWishlist: Story = {
       partySize: 2,
       event: sampleChristmasEmail,
       rsvpUrl: "https://regibee.com/e/christmas-at-aunt-lindas-k3m9q2xa?g=Q2hyaXN0bWFzIGxpbms",
-      calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
+      calendarUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#calendar",
       inExchange: true,
       hasWishlist: false,
     }),
@@ -895,7 +908,7 @@ export const RsvpGuestConfirmationWithSignups: Story = {
       partySize: 2,
       event: samplePotluckEmail,
       rsvpUrl: "https://regibee.com/e/friendsgiving-potluck-r7t2m9wq?g=Rml5ZXJvcyBsaW5r",
-      calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
+      calendarUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#calendar",
       signups: ["Side (Mac and cheese)", "Drinks (Sparkling cider)"],
       answers: [{ label: "Allergies or dietary needs", value: "Galinda is vegetarian" }],
     }),
@@ -915,6 +928,7 @@ export const MealTrainInvitation: Story = {
       message: "Remi and Max are home with the baby! Drop off between 5 and 6. They're vegetarian.",
       rsvpUrl: "https://regibee.com/e/meals-for-remi-and-max-c5h8k2pz?g=R2xpbmRhcyBsaW5r",
       giftsUrl: "https://regibee.com/e/meals-for-remi-and-max-c5h8k2pz?g=R2xpbmRhcyBsaW5r#gifts",
+      ...sampleCalendar,
     }),
   },
 };
@@ -963,22 +977,22 @@ export const EventChanged: Story = {
         { label: "Place", before: "Grandma Jo's garden, 1450 Sunnyside Ave, Berkeley, CA 94703", after: "Linda's house, 88 Hillcrest Rd\nOakland, CA 94618" },
       ],
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
-      calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
+      calendarUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#calendar",
     }),
   },
 };
 
+const dayBeforeEmail = {
+  subject: "Reminder: Remi's Baby Shower is tomorrow",
+  from: '"Aunt Linda & Grandma Jo via Regibee" <regibee@invites.regibee.com>',
+};
 const sampleDayBefore = {
+  subject: dayBeforeEmail.subject,
   hostName: "Aunt Linda & Grandma Jo",
   event: sampleSendSetup.details,
   colors: sampleSendSetup.colors,
   rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
-  calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
-  icsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa/calendar?g=Qm9vayBmb3IgYSBiYWJ5",
-};
-const dayBeforeEmail = {
-  subject: "Reminder: Remi's Baby Shower is tomorrow",
-  from: '"Aunt Linda & Grandma Jo via Regibee" <regibee@invites.regibee.com>',
+  calendarUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#calendar",
 };
 
 // The day before, to a guest who's going, with what they signed up to bring and the host's note.
@@ -1339,8 +1353,7 @@ export const WaitlistAdmitted: Story = {
       partySize: 2,
       event: { ...sampleEventEmailWithGifts, videoUrl: "https://zoom.us/j/123456789" },
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
-      calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
-      icsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa/calendar",
+      calendarUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#calendar",
     }),
   },
 };
@@ -1389,8 +1402,7 @@ export const JoinRequestApproved: Story = {
       partySize: 2,
       event: sampleEventEmailWithGifts,
       rsvpUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5",
-      calendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
-      icsUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa/calendar?g=Qm9vayBmb3IgYSBiYWJ5",
+      calendarUrl: "https://regibee.com/e/remis-baby-shower-k3m9q2xa?g=Qm9vayBmb3IgYSBiYWJ5#calendar",
     }),
   },
 };

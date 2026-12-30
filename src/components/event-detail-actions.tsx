@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { CalendarPlus, Navigation } from "lucide-react";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
@@ -12,11 +13,38 @@ const ICON_BUTTON = cx(
   "hover:bg-primary_hover focus-visible:outline-2 focus-visible:outline-offset-2 max-sm:size-11",
 );
 
-/** "Add to calendar": a menu with Google Calendar and a calendar file for Apple or Outlook. */
+/** The end of the link in an email's Calendar button (calendarMenuUrl in src/lib/email.ts). */
+const CALENDAR_HASH = "#calendar";
+
+/**
+ * "Add to calendar": a menu with Google Calendar and a calendar file for Apple
+ * or Outlook. A link that ends in #calendar scrolls to it and opens it.
+ */
 export function AddToCalendarButton({ google, ics }: { google: string; ics: string }) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const openFromLink = () => {
+      if (window.location.hash !== CALENDAR_HASH) return;
+      // Taken off the address, so a reload doesn't open it again.
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+      button.current?.scrollIntoView({ block: "center" });
+      setOpen(true);
+    };
+    // The menu sits beside the button, so it waits for the pictures above to take their space.
+    if (document.readyState === "complete") openFromLink();
+    else window.addEventListener("load", openFromLink);
+    window.addEventListener("hashchange", openFromLink);
+    return () => {
+      window.removeEventListener("load", openFromLink);
+      window.removeEventListener("hashchange", openFromLink);
+    };
+  }, []);
+
   return (
-    <Dropdown.Root>
-      <AriaButton aria-label="Add to calendar" className={ICON_BUTTON}>
+    <Dropdown.Root isOpen={open} onOpenChange={setOpen}>
+      <AriaButton ref={button} aria-label="Add to calendar" className={ICON_BUTTON}>
         <CalendarPlus aria-hidden="true" className="size-[18px]" />
       </AriaButton>
       <Dropdown.Popover placement="bottom end" className="w-52">
