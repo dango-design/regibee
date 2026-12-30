@@ -51,7 +51,7 @@ export interface SentEmail {
 /**
  * Links open in a new tab, as they'd leave a mail app. One with nowhere to go
  * can't be clicked: a guest's own link in a copy from before copies had the
- * plain one, or any in the demo. The email itself still can't run scripts.
+ * plain one, or any in the demo.
  */
 const NO_LINK = 'href="#"';
 const OPEN_LINKS = `<base target="_blank"><style>a[${NO_LINK}]{pointer-events:none}</style>`;
@@ -131,6 +131,11 @@ function RecipientList({ recipients }: { recipients: EmailRecipient[] }) {
   );
 }
 
+/** A click on a link leaves the keyboard in the email, where the dialog can't hear Escape. */
+function closeOnEscape(frame: HTMLIFrameElement, onClose: () => void) {
+  frame.contentDocument?.addEventListener("keydown", (event) => event.key === "Escape" && onClose());
+}
+
 /**
  * An email that went to guests, or will: the email itself, big enough to
  * read, with who it's from, who got it and how it went for each of them.
@@ -170,7 +175,10 @@ export function SentEmailDialog({
                 <iframe
                   title="The email"
                   srcDoc={email.html + OPEN_LINKS}
-                  sandbox="allow-popups allow-popups-to-escape-sandbox"
+                  // allow-same-origin lets closeOnEscape listen. Scripts stay off, since
+                  // allow-scripts isn't there. Don't add it (see EmailFrame).
+                  sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+                  onLoad={(event) => closeOnEscape(event.currentTarget, onClose)}
                   className="h-[70dvh] w-full rounded-xl border border-secondary bg-white max-lg:order-2"
                 />
               ) : (
