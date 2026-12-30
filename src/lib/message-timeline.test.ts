@@ -5,6 +5,8 @@ import type { EventMessage } from "./event-updates.ts";
 import {
   automaticCount,
   automaticGuests,
+  dayBeforeAsks,
+  dayBeforeReply,
   automaticWords,
   invitationSending,
   invitedLine,
@@ -200,7 +202,7 @@ test("the reminder to reply reaches invited guests who haven't replied, but not 
     guest("recent", { invited_at: invited, reminded_at: "2026-03-03T18:00:00Z" }),
     guest("earlier", { invited_at: invited, reminded_at: "2026-02-19T18:00:00Z" }),
   ];
-  const { emailed, missed } = automaticGuests("reply_reminder", guests, ["out", "someone-removed"], "2026-03-04");
+  const { emailed, missed } = automaticGuests("reply_reminder", guests, ["out", "someone-removed"], "2026-03-04", event);
   assert.deepEqual(emailed.map((g) => [g.id, g.off]), [["a", false], ["out", true], ["private", false], ["earlier", false]]);
   assert.deepEqual(missed.map((g) => [g.id, g.reason]), [
     ["mail", "Invited by mail"],
@@ -224,11 +226,11 @@ test("the day-before reminder reaches a child through their parents, and counts 
     guest("Boq", { rsvp_status: "yes", email: null }),
     guest("Nessa", { rsvp_status: "maybe" }),
   ];
-  const all = automaticGuests("day_before", guests, [], "2026-03-13");
-  assert.deepEqual(all.emailed.map((g) => g.name), ["Maria & Sofia", "Luis & Sofia"]);
-  assert.equal(automaticCount(all.emailed), 3);
+  const all = automaticGuests("day_before", guests, [], "2026-03-13", event);
+  assert.deepEqual(all.emailed.map((g) => g.name), ["Maria & Sofia", "Luis & Sofia", "Nessa"]);
+  assert.equal(automaticCount(all.emailed), 4);
   assert.deepEqual(all.missed.map((g) => g.name), ["Boq"]);
-  assert.equal(automaticCount(automaticGuests("day_before", guests, ["Maria Garcia"], "2026-03-13").emailed), 2);
+  assert.equal(automaticCount(automaticGuests("day_before", guests, ["Maria Garcia"], "2026-03-13", event).emailed), 3);
 });
 
 test("the invitations say in plain words who was invited, who replied, and how each sending went", () => {
@@ -322,4 +324,40 @@ test("the reminder to reply can move to a day that's still ahead, and keeps the 
   assert.deepEqual(choices[3], { days: 4, date: "2026-03-03" });
   // The day it goes is today, so it's no longer ahead.
   assert.equal(reminderDayChoices({ rsvpBy: "2026-03-07", today: "2026-03-04", days: 3 }).some((c) => c.days === 3), true);
+});
+
+test("the day-before reminder asks guests who haven't replied only while RSVPs are open", () => {
+  const day = "2026-03-13";
+  const open = { rsvp_by: null };
+  assert.equal(dayBeforeAsks(open, day), true);
+  assert.equal(dayBeforeAsks({ rsvp_by: "2026-03-13" }, day), true);
+  assert.equal(dayBeforeAsks({ rsvp_by: "2026-03-12" }, day), false);
+  // The reminder to reply goes that same day, so they'd get both.
+  assert.equal(dayBeforeAsks({ rsvp_by: "2026-03-14", rsvp_reminder_days: 1 }, day), false);
+  assert.equal(dayBeforeAsks({ rsvp_by: "2026-03-14", rsvp_reminder_days: 1, auto_rsvp_reminder: false }, day), true);
+
+  const guests = [
+    guest("Going", { rsvp_status: "yes" }),
+    guest("Maybe", { rsvp_status: "maybe" }),
+    guest("Invited", { invited_at: invited }),
+    guest("Opened", { invited_at: null, first_opened_at: invited }),
+    guest("Not invited", { invited_at: null }),
+    guest("Saved the date", { invited_at: null, first_opened_at: invited, save_the_date_at: invited }),
+    guest("Told in person", { invited_at: invited, invite_method: "in_person" }),
+    guest("No", { rsvp_status: "no" }),
+    guest("Waiting", { rsvp_status: "waitlist" }),
+  ];
+  const names = (from: { rsvp_by: string | null }) => automaticGuests("day_before", guests, [], day, from).emailed.map((g) => g.name);
+  assert.deepEqual(names(open), ["Going", "Maybe", "Invited", "Opened"]);
+  assert.deepEqual(names({ rsvp_by: "2026-03-01" }), ["Going", "Maybe"]);
+});
+
+test("the day-before reminder shows the reader's own answer, or their child's", () => {
+  const yes = { id: "a", rsvp_status: "yes", party_size: 2 };
+  const maybe = { id: "b", rsvp_status: "maybe", party_size: 1 };
+  assert.deepEqual(dayBeforeReply("a", [yes, maybe]), { status: "yes", people: 2 });
+  assert.deepEqual(dayBeforeReply("b", [yes, maybe]), { status: "maybe", people: 1 });
+  // The parent isn't going, but their child is.
+  assert.deepEqual(dayBeforeReply("parent", [maybe, yes]), { status: "yes", people: 2 });
+  assert.deepEqual(dayBeforeReply("c", [{ id: "c", rsvp_status: "pending", party_size: 0 }]), { status: "pending", people: 1 });
 });

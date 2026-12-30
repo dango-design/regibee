@@ -9,6 +9,7 @@ import { senderName } from "@/lib/event-sends-server";
 import { claimsByGuest, describeClaim, hidesAddressUntilSignup } from "@/lib/signups";
 import { dayBeforeReminderEmail, eventChangeEmail, giftThanksParts, guestRsvpUrl } from "@/lib/email";
 import { MAX_THANKS_LENGTH, thanksSubject } from "@/lib/gift-thanks";
+import { dayBeforeReply } from "@/lib/message-timeline";
 import { giftToThank } from "@/lib/gift-thanks-server";
 import {
   eventCancelledHtml,
@@ -159,15 +160,16 @@ export async function previewEventChange(
 }
 
 /**
- * The reminder everyone going gets the day before, with the note typed so far
- * (saveDayBeforeReminder). `guestIds` are the guests one email is for, so a
+ * The reminder guests get the day before, with the note typed so far
+ * (saveDayBeforeReminder). `guestIds` are the guests one email is for, and
+ * `readerId` whose address it goes to, so it shows their RSVP and a
  * parent's lists what their child signed up for too. Without any, it's as a
  * guest who hasn't signed up for anything gets it. On a meal train, that guest
  * doesn't see the address.
  */
 export async function previewDayBeforeReminder(
   eventId: string,
-  input: { note?: string | null; guestIds?: string[] },
+  input: { note?: string | null; guestIds?: string[]; readerId?: string },
 ): Promise<Result> {
   const host = await hostOf(eventId);
   if (host.error !== null) return { error: host.error };
@@ -177,12 +179,16 @@ export async function previewDayBeforeReminder(
   const ids = Array.isArray(input?.guestIds) ? input.guestIds : [];
   const sheet = ids.length > 0 ? await getSignupSheet(eventId) : null;
   const claims = sheet ? claimsByGuest(sheet) : null;
+  const { data: covers } =
+    ids.length > 0
+      ? await supabaseAdmin.from("event_guests").select("id, rsvp_status, party_size").eq("event_id", eventId).in("id", ids)
+      : { data: null };
   return {
     error: null,
     from: `${hostName} via Regibee`,
     ...dayBeforeReminderEmail({ ...host.event, day_before_note: note || null }, hostName, {
-      name: "Guest",
       token: "preview",
+      reply: covers?.length ? dayBeforeReply(input.readerId ?? ids[0], covers) : { status: "yes", people: 1 },
       signups: ids.flatMap((id) => (claims?.get(id) ?? []).map(describeClaim)),
     }),
   };

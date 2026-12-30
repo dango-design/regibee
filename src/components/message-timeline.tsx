@@ -45,6 +45,7 @@ import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { Input } from "@/components/base/input/input";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog";
+import { rsvpClosedReason } from "@/lib/event-rsvp-rules";
 import { DayBeforeDialog, dayBeforePreview } from "@/components/day-before-dialog";
 import { EventSendComposer, formatSendTime, type ComposerStart, type SendActions } from "@/components/event-send-composer";
 import { RecipientsHover, type RecipientsPreview } from "@/components/recipients-hover";
@@ -100,6 +101,7 @@ import type { SendSetup } from "@/lib/events-page-types";
 import type { GuestTag } from "@/lib/guest-tags";
 import {
   automaticGuests,
+  dayBeforeGroup,
   automaticWords,
   invitationSending,
   invitedLine,
@@ -154,6 +156,7 @@ export type TimelinePageEvent = TimelineEvent & {
   title: string;
   rsvp_reminder_content?: unknown;
   day_before_note?: string | null;
+  close_at_rsvp_by?: boolean | null;
 };
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
@@ -356,7 +359,7 @@ export function MessageTimeline({
   /** A reminder Regibee will send, for a host who can't change it. */
   const showAutomatic = (id: AutomaticId, date: string, on: boolean) => {
     if (!details) return;
-    const getting = automaticGuests(id, guests, skippedIds(id, event), date).emailed.filter((g) => !g.off);
+    const getting = automaticGuests(id, guests, skippedIds(id, event), date, event).emailed.filter((g) => !g.off);
     const about = {
       kind: "Automatic",
       when: on ? `Goes ${formatShortEventDate(date)}` : "Turned off",
@@ -368,12 +371,15 @@ export function MessageTimeline({
         ...about,
         subject: dayBeforeSubject(event.title),
         from: `${automaticHostName} via Regibee`,
-        recipientsNote: "Everyone going, as of now",
+        recipientsNote: `${dayBeforeGroup(event, date)}, as of now`,
         html: dayBeforePreview({
           details,
           detailsAfterSignup: setup?.detailsAfterSignup,
           hostName: automaticHostName,
+          setup,
           note: event.day_before_note,
+          reply: getting[0]?.reply,
+          closed: rsvpClosedReason(event, date, false) === "deadline",
           signups: getting[0]?.covers.flatMap((guest) => signupsByGuest[guest] ?? []),
         }),
       });
@@ -418,7 +424,7 @@ export function MessageTimeline({
   };
 
   const automaticPreview = (id: AutomaticId, date: string, on: boolean): RecipientsPreview => {
-    const { emailed } = automaticGuests(id, guests, skippedIds(id, event), date);
+    const { emailed } = automaticGuests(id, guests, skippedIds(id, event), date, event);
     const people = emailed.filter((g) => !g.off);
     return {
       title: `${on ? "Would go to" : "It would go to"} ${plural(people.length, "person", "people")} now`,
@@ -811,6 +817,7 @@ export function MessageTimeline({
           hostName={automaticHostName}
           details={details}
           detailsAfterSignup={setup?.detailsAfterSignup}
+          setup={setup}
           save={actions.dayBefore}
         />
       )}

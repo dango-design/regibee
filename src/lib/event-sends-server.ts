@@ -79,10 +79,11 @@ const SEND_COLUMNS =
 
 /** What the event has, for the composer's choices and defaults. */
 export function sendContextFor(
-  event: Pick<EventDetails, "message" | "image_url" | "rsvp_by" | "gift_note" | "event_type">,
+  event: Pick<EventDetails, "title" | "message" | "image_url" | "rsvp_by" | "gift_note" | "event_type">,
   extras: { registries: number; signup: boolean; exchange: Pick<GiftExchange, "kind"> | null },
 ): SendContext {
   return {
+    title: event.title,
     message: event.message ?? null,
     hasPicture: Boolean(event.image_url),
     hasReplyBy: Boolean(event.rsvp_by),

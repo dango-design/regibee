@@ -9,6 +9,7 @@
 // hid from themselves. The senders in email.ts and push-server.ts use the
 // same rules as the emails.
 
+import { dayBeforeSubject } from "./event-updates.ts";
 import { thanksSubject } from "./gift-thanks.ts";
 
 /** What a person sees, and the app screen a tap opens. */
@@ -158,7 +159,7 @@ export function eventSendPush(event: { slug: string }, subject: string, fromName
 
 /** The reminder the day before. `time` is "2 – 5 PM". */
 export function dayBeforePush(event: { slug: string; title: string }, time: string | null): PushNotice {
-  return guestPush(event.slug, `Tomorrow: ${event.title}`, time);
+  return guestPush(event.slug, dayBeforeSubject(event.title), time);
 }
 
 /** A message the host wrote. */

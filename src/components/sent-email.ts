@@ -5,6 +5,7 @@
 // with no copy, and for one that hasn't gone yet.
 
 import { dayBeforePreview } from "@/components/day-before-dialog";
+import { dayBeforeReply } from "@/lib/message-timeline";
 import { formatSendTime } from "@/components/event-send-composer";
 import type { SavedEmail, SentEmail } from "@/components/sent-email-dialog";
 import { eventInvitationHtml, guestMessageHtml } from "@/lib/email-templates";
@@ -209,7 +210,7 @@ export function emailFromMessage(context: SentEmailContext, message: EventMessag
       message.kind === "message"
         ? guestMessageHtml({ guestName, hostName, eventTitle: event.title, body: message.body ?? "", rsvpUrl: "#" })
         : message.kind === "reminder" && details
-          ? dayBeforePreview({ guestName, details, hostName, note: event.day_before_note })
+          ? dayBeforePreview({ details, setup, hostName, note: event.day_before_note, reply: only && ["yes", "maybe"].includes(only.rsvp_status) ? dayBeforeReply(only.id, [only]) : undefined })
           : null,
     body: message.body,
     ...(message.recipients > 0 &&

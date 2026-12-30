@@ -58,6 +58,11 @@ export const UPDATES: Update[] = [
   {
     date: "2026-12-30",
     size: "small",
+    title: "The day-before reminder shows your invitation's picture, and reaches guests who said maybe or haven't replied",
+  },
+  {
+    date: "2026-12-30",
+    size: "small",
     title: "An event's Messages tab starts with the newest, and a button turns the order around",
   },
   {

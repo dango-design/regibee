@@ -1,7 +1,8 @@
 // Server-only: the daily jobs for events. Vercel Cron calls
 // /api/cron/event-reminders once a day (vercel.json). They send:
 //
-// - the reminder the day before, to everyone going (#100)
+// - the reminder the day before, to guests going or maybe, and to ones who
+//   haven't replied while RSVPs are open (dayBeforeAsks)
 // - one RSVP reminder, 3 days before the reply-by date or as many as the host
 //   picked, to invited guests who haven't replied, unless the host turned it off
 // - a gift exchange reminder to each Secret Santa before the event
@@ -21,15 +22,16 @@ import { isSuspended, withoutSuspended } from "@/lib/suspensions-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getGiftExchange, getSignupSheet } from "@/lib/events-server";
 import { dayBeforeReminderEmail, sendDayBeforeReminders } from "@/lib/email";
-import { keepSentEmails } from "@/lib/sent-emails-server";
+import { keepDesignPicture, keepSentEmails } from "@/lib/sent-emails-server";
 import { sendAutomaticReminder } from "@/lib/event-sends-server";
 import { sendExchangeAssignments } from "@/lib/event-email";
 import { dayBeforeSubject, emailedGuestIds, familyEmails } from "@/lib/event-updates";
 import { MAX_RSVP_REMINDER_DAYS, addDays, isDaysBefore, isTomorrowFor, rsvpReminderDays } from "@/lib/event-updates";
 import { daysUntil, retryStillUseful, type ReminderKind } from "@/lib/event-reminder-retries";
-import { RECENT_REMINDER_DAYS, skippedIds } from "@/lib/message-timeline";
+import { RECENT_REMINDER_DAYS, dayBeforeAsks, dayBeforeReply, getsDayBefore, skippedIds } from "@/lib/message-timeline";
 import { claimsByGuest, describeClaim } from "@/lib/signups";
 import type { EventDetails, EventGuest, GiftExchange } from "@/lib/events";
+import { designCardUrl } from "@/lib/share-links-server";
 import { emailName } from "@/lib/shown-hosts";
 
 export interface ReminderJobResult {
@@ -95,22 +97,40 @@ export async function processEventReminders(now: Date = new Date()): Promise<Rem
   return result;
 }
 
-/** Sends one event's day-before reminder: to everyone going, or only to the guests in `only` on a retry. */
+/** Sends one event's day-before reminder: to everyone due one, or only to the guests in `only` on a retry. */
 async function remindDayBefore(event: EventDetails, only?: Set<string>): Promise<ReminderJobResult> {
   const { data: guestRows } = await supabaseAdmin
     .from("event_guests")
-    .select("id, name, email, token, profile_id, household_id, unnamed, rsvp_status")
+    .select(
+      "id, name, email, token, profile_id, household_id, unnamed, rsvp_status, party_size, invited_at, first_opened_at, save_the_date_at, invite_method",
+    )
     .eq("event_id", event.id)
     .not("rsvp_status", "in", "(requested,declined)");
-  const all = (guestRows || []) as Pick<EventGuest, "id" | "name" | "email" | "token" | "profile_id" | "household_id" | "unnamed" | "rsvp_status">[];
-  // Everyone going, a kid with no address through their family (src/lib/households.ts),
+  const all = (guestRows || []) as Pick<
+    EventGuest,
+    | "id"
+    | "name"
+    | "email"
+    | "token"
+    | "profile_id"
+    | "household_id"
+    | "unnamed"
+    | "rsvp_status"
+    | "party_size"
+    | "invited_at"
+    | "first_opened_at"
+    | "save_the_date_at"
+    | "invite_method"
+  >[];
+  // Everyone due one (getsDayBefore), a kid with no address through their family (src/lib/households.ts),
   // but for the emails the host turned off. The Messages tab shows the same list (automaticGuests).
+  const asks = dayBeforeAsks(event, addDays(event.event_date!, -1));
   const skip = new Set(skippedIds("day_before", event));
-  const going = familyEmails(
-    all.filter((g) => g.rsvp_status === "yes"),
+  const due = familyEmails(
+    all.filter((g) => getsDayBefore(g, asks)),
     all,
   ).filter((g) => !skip.has(g.id) && (!only || only.has(g.id)));
-  if (going.length === 0) return NONE;
+  if (due.length === 0) return NONE;
 
   const [sheet, hostName, owner] = await Promise.all([
     getSignupSheet(event.id),
@@ -118,31 +138,37 @@ async function remindDayBefore(event: EventDetails, only?: Set<string>): Promise
     supabaseAdmin.auth.admin.getUserById(event.owner_id),
   ]);
   const claims = sheet ? claimsByGuest(sheet) : new Map();
-  const reminded = (g: (typeof going)[number]) => ({
+  const reminded = (g: (typeof due)[number]) => ({
     name: g.greeting,
     email: g.email,
     token: g.token,
     profile_id: g.profile_id,
+    reply: dayBeforeReply(g.id, g.covers),
     signups: g.covers.flatMap((c) => (claims.get(c.id) ?? []).map(describeClaim)),
   });
   const { sent, to, unsent } = await sendDayBeforeReminders({
     event,
     hostName,
     replyTo: owner.data.user?.email ?? null,
-    guests: going.map(reminded),
+    guests: due.map(reminded),
   });
   const missed = new Set(unsent);
-  await saveRetry(event.id, "day_before", event.event_date, going.filter((g) => missed.has(g.email)).map((g) => g.id));
+  await saveRetry(event.id, "day_before", event.event_date, due.filter((g) => missed.has(g.email)).map((g) => g.id));
   if (sent === 0) return NONE;
   // An address that bounced too often is skipped wherever it is in the list,
   // so this goes by who the email went to, not by the first ones.
   const emailed = new Set(to);
-  const reached = going.filter((g) => emailed.has(g.email));
+  const reached = due.filter((g) => emailed.has(g.email));
+  // It asks them to reply, so it counts as a reminder to them.
+  const asked = [...new Set(reached.flatMap((g) => g.covers.filter((c) => c.rsvp_status === "pending").map((c) => c.id)))];
+  if (asked.length > 0) {
+    await supabaseAdmin.from("event_guests").update({ reminded_at: new Date().toISOString() }).in("id", asked);
+  }
   const { data: saved } = await supabaseAdmin.from("event_messages").insert({
     event_id: event.id,
     sent_by: null,
     kind: "reminder",
-    audience: "going",
+    audience: asks ? "not_declined" : "going_maybe",
     subject: dayBeforeSubject(event.title).slice(0, 150),
     recipients: sent,
     guest_ids: emailedGuestIds(reached, reached.length),
@@ -151,12 +177,14 @@ async function remindDayBefore(event: EventDetails, only?: Set<string>): Promise
     await keepSentEmails(
       { messageId: saved.id as string },
       { subject: dayBeforeSubject(event.title), from: `${hostName} via Regibee` },
-      () =>
-        reached.map((g) => ({
-          html: dayBeforeReminderEmail(event, hostName, reminded(g), true).html,
+      async () => {
+        const designUrl = event.image_url ? null : await keepDesignPicture(event.id, designCardUrl(event));
+        return reached.map((g) => ({
+          html: dayBeforeReminderEmail(event, hostName, reminded(g), { designUrl }).html,
           guestIds: [g.id, ...g.covers.map((c) => c.id)],
           greeting: null,
-        })),
+        }));
+      },
     );
   }
   return { events: 1, emails: sent };

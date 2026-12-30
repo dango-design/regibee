@@ -5,6 +5,9 @@ paths:
   - "src/components/sent-email*"
   - "src/components/guest-details-dialog*"
   - "src/components/message-timeline*"
+  - "src/components/day-before-dialog*"
+  - "src/lib/message-timeline*"
+  - "mobile/src/app/event-day-before*"
   - "src/lib/email.ts"
   - "src/lib/email-templates.ts"
   - "src/lib/event-sends-server.ts"
@@ -32,3 +35,11 @@ The Messages tab and when each email goes are in [event-messages-and-sends.md](e
 - `openSentEmail` (`src/lib/actions/event-sends.ts`) loads one when someone opens it, never with the page, for the event's hosts and the support team, whose look is recorded. `previewEventSend` and `previewEventMessage` give older app builds the copy too.
 - An email from before copies were kept has none, and neither does one whose copy wasn't saved. The page draws it from the event as it is now, with a note that says so (`src/components/sent-email.ts`). Then the full address shows only if the guest had answered before the email went (`hadAnswered` in `src/lib/guest-sent-emails.ts`). For someone with no address, like a child, that guest is the relative whose address got the email (`readerOf`). The email about a new date, time or place can't be drawn without a copy, since the old details aren't kept, so it shows only its line.
 - A new kind of email that shows on the Messages tab needs a `keepSentEmails` call.
+
+## The day-before reminder
+
+- It goes to guests going or maybe. While there's no RSVP deadline, or it hasn't passed, it also goes to guests who have the invitation and haven't replied (`dayBeforeAsks`, `getsDayBefore` in `src/lib/message-timeline.ts`, which the daily job, both editors and the timeline share). When the reminder to reply goes the same day, those guests get only that one.
+- Its words are set. The host can add a note (`DayBeforeDialog`, `events.day_before_note`), leave guests out or turn it off. It can't go on another day yet. `dayBeforeSubject` takes the number of days for when it can.
+- The email has the uploaded picture, or the invitation's design, and the event's colors. Under the title it says what the guest answered (`dayBeforeReply`): the reader's own answer, or for an email about only a child with no address, the child's. Someone who hasn't replied gets the details as `eventForGuest` allows.
+- When the host closed RSVPs at the deadline, the links to change an answer would open "RSVPs are closed", so the email says to reply to it instead (`closed`).
+- Guests it asks to reply get `reminded_at`, as from any reminder.

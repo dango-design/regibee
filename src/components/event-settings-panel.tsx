@@ -263,7 +263,7 @@ export function EventSettingsPanel({
             onChange={(on) => ({ emailHostOnRsvp: String(on) })}
           />
           <SwitchRow
-            label="Email everyone going a reminder the day before"
+            label="Email guests a reminder the day before"
             value={event.remind_day_before ?? true}
             onChange={(on) => ({ remindDayBefore: String(on) })}
           />

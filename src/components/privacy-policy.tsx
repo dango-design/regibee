@@ -18,7 +18,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 27, 2026",
+  effectiveDate: "December 30, 2026",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -267,7 +267,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           email you send guests, and of the ones Regibee sends them about a new date, time or place and the day
           before, with who it went to, so you and your co-hosts can open it as the guest got it, whatever you
           change later. A copy has the event&apos;s details from that day, the name it greeted and, in the
-          day-before reminder, what the guest signed up for. It doesn&apos;t have their RSVP link. We delete the
+          day-before reminder, their RSVP and what they signed up for. It doesn&apos;t have their RSVP link. We delete the
           copies when you delete the event, and the name a copy greeted when you remove that guest. We show the messages on the event&apos;s page, with a line when its date, time or place changes, so
           guests without email see them too. You can link
           registries to it, yours or anyone else&apos;s you have the link to, and we email a registry&apos;s

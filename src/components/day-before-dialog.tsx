@@ -1,6 +1,6 @@
 "use client";
 
-// The reminder Regibee sends everyone going the day before, opened from the
+// The reminder Regibee sends guests the day before, opened from the
 // Messages tab's timeline. It shows the email as the first guest would get it
 // now, and who that is. Its words are set, so each guest gets the event as it
 // is that day and what they signed up for. The host can add a note, leave
@@ -20,7 +20,9 @@ import { dayBeforeReminderHtml } from "@/lib/email-templates";
 import { MAX_DAY_BEFORE_NOTE_LENGTH, dayBeforeSubject } from "@/lib/event-updates";
 import { formatShortEventDate, type EventGuest } from "@/lib/events";
 import type { EventEmailDetails } from "@/lib/event-sends";
-import { automaticGuests, skippedIds } from "@/lib/message-timeline";
+import { rsvpClosedReason } from "@/lib/event-rsvp-rules";
+import type { SendSetup } from "@/lib/events-page-types";
+import { automaticGuests, dayBeforeGroup, skippedIds, type DayBeforeReply, type TimelineEvent } from "@/lib/message-timeline";
 import { saveDayBeforeReminder } from "@/lib/actions/event-sends";
 
 /** The email as one guest gets it. Its calendar links are made when it's sent, so here they go nowhere. */
@@ -28,16 +30,28 @@ export function dayBeforePreview(opts: {
   details: EventEmailDetails;
   /** On a meal train, what a guest who signed up gets: the address too. */
   detailsAfterSignup?: EventEmailDetails;
+  /** The invitation's design and colors, and the details as a guest who hasn't replied gets them. The demo has none. */
+  setup?: Pick<SendSetup, "designUrl" | "colors" | "detailsBeforeRsvp"> | null;
   hostName: string;
   note: string | null | undefined;
   /** What that guest signed up for. */
   signups?: string[];
-  guestName?: string;
+  /** That guest's answer. Without one, it's as someone going gets it. */
+  reply?: DayBeforeReply;
+  /** RSVPs will have closed by the day it goes. */
+  closed?: boolean;
 }) {
+  const reply = opts.reply ?? { status: "yes", people: 1 };
   return dayBeforeReminderHtml({
-    guestName: opts.guestName ?? "Guest",
     hostName: opts.hostName,
-    event: (opts.signups?.length && opts.detailsAfterSignup) || opts.details,
+    event:
+      (opts.signups?.length && opts.detailsAfterSignup) ||
+      (reply.status === "pending" && opts.setup?.detailsBeforeRsvp) ||
+      opts.details,
+    reply,
+    closed: opts.closed,
+    designUrl: opts.setup?.designUrl,
+    colors: opts.setup?.colors,
     rsvpUrl: "#",
     note: opts.note,
     signups: opts.signups,
@@ -56,12 +70,16 @@ export function DayBeforeDialog({
   hostName,
   details,
   detailsAfterSignup,
+  setup,
   save = saveDayBeforeReminder,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   eventId: string;
-  event: { remind_day_before?: boolean | null; day_before_note?: string | null; day_before_skip?: string[] | null };
+  event: Pick<TimelineEvent, "rsvp_by" | "auto_rsvp_reminder" | "rsvp_reminder_days" | "remind_day_before" | "day_before_skip"> & {
+    day_before_note?: string | null;
+    close_at_rsvp_by?: boolean | null;
+  };
   /** The day it goes, as YYYY-MM-DD. */
   date: string;
   guests: EventGuest[];
@@ -71,6 +89,7 @@ export function DayBeforeDialog({
   hostName: string;
   details: EventEmailDetails;
   detailsAfterSignup?: EventEmailDetails;
+  setup?: SendSetup | null;
   save?: (eventId: string, input: { on?: boolean; note?: string; skip?: string[] }) => Promise<{ error: string | null }>;
 }) {
   const router = useRouter();
@@ -89,7 +108,7 @@ export function DayBeforeDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const list = automaticGuests("day_before", guests, skip, date);
+  const list = automaticGuests("day_before", guests, skip, date, event);
   const first = list.emailed.find((g) => !g.off);
   const changes = {
     ...(on !== saved.on && { on }),
@@ -132,7 +151,7 @@ export function DayBeforeDialog({
             <p className="font-medium text-secondary">When</p>
             <p className="mt-1 text-primary">{`${formatShortEventDate(date)}, the day before`}</p>
           </div>
-          <AutomaticGuestRow group="Everyone going" guests={list} onOpen={() => setChoosing(true)} />
+          <AutomaticGuestRow group={dayBeforeGroup(event, date)} guests={list} onOpen={() => setChoosing(true)} />
           <TextArea
             label="Your note"
             value={note}
@@ -152,12 +171,15 @@ export function DayBeforeDialog({
             html: dayBeforePreview({
               details,
               detailsAfterSignup,
+              setup,
               hostName,
               note,
+              reply: first?.reply,
+              closed: rsvpClosedReason(event, date, false) === "deadline",
               signups: first?.covers.flatMap((id) => signupsByGuest[id] ?? []),
             }),
             from: `${hostName} via Regibee`,
-            to: first?.name ?? "everyone going",
+            to: first?.name ?? "guests",
           }}
         />
       }

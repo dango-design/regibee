@@ -74,8 +74,11 @@ import {
   type GiftExchange,
 } from "./events";
 import { hidesAddressUntilSignup, withAddressFor } from "./signups";
-import { privateDetailsHidden, seesFullAddress, withPrivateDetailsFor } from "./event-rsvp-rules";
-import { dayBeforeSubject, type ChangedPart } from "./event-updates";
+import { privateDetailsHidden, rsvpClosedReason, seesFullAddress, withPrivateDetailsFor } from "./event-rsvp-rules";
+import { addDays, dayBeforeSubject, type ChangedPart } from "./event-updates";
+import type { DayBeforeReply } from "./message-timeline";
+import { eventEmailColors } from "./event-email-colors";
+import { designCardUrl } from "./share-links-server";
 import { FROM, fromHost, hostReplyTo } from "./email-senders";
 import { defaultSendSubject, greetingName, sendFromName, sendGiftsPath, sendSubject, type SendKind } from "./event-sends";
 import type { EmailAllowance } from "./email-budget";
@@ -2132,24 +2135,28 @@ export async function sendSignupRemovedEmails(opts: {
 
 /**
  * The day-before reminder as one guest gets it, for the send and the app's
- * preview. `copy` makes the one Regibee keeps, whose links go nowhere.
+ * preview. `copy` makes the one Regibee keeps, whose links go nowhere and
+ * whose design is the picture at `copy.designUrl`.
  */
 export function dayBeforeReminderEmail(
   event: EventDetails,
   hostName: string,
-  guest: { name: string; token: string; signups: string[] },
-  copy = false,
+  guest: { token: string; signups: string[]; reply: DayBeforeReply },
+  copy: { designUrl: string | null } | null = null,
 ): { subject: string; html: string } {
-  const shown = withAddressFor(event, guest.signups.length > 0);
+  const shown = eventForGuest(event, { rsvp_status: guest.reply.status, signedUp: guest.signups.length > 0 });
   return {
     subject: dayBeforeSubject(event.title),
     html: dayBeforeReminderHtml({
-      guestName: guest.name,
       hostName,
       event: eventEmailDetails(shown),
+      reply: guest.reply,
+      closed: rsvpClosedReason(event, addDays(event.event_date ?? "2000-01-01", -1), false) === "deadline",
+      designUrl: copy ? copy.designUrl : designCardUrl(event),
+      colors: eventEmailColors(event),
       rsvpUrl: copy ? "#" : guestRsvpUrl(event.slug, guest.token),
-      calendarUrl: emailedLink(googleCalendarUrl(shown, `${siteUrl()}/e/${event.slug}`), copy),
-      icsUrl: emailedLink(calendarFileUrl(event.slug, guest.token), copy),
+      calendarUrl: emailedLink(googleCalendarUrl(shown, `${siteUrl()}/e/${event.slug}`), Boolean(copy)),
+      icsUrl: emailedLink(calendarFileUrl(event.slug, guest.token), Boolean(copy)),
       signups: guest.signups,
       note: event.day_before_note,
     }),
@@ -2157,7 +2164,7 @@ export function dayBeforeReminderEmail(
 }
 
 /**
- * The day before the event, to everyone going. Returns how many were sent, to
+ * The day before the event, to the guests due one. Returns how many were sent, to
  * which addresses, and the ones whose email certainly didn't go (notTaken).
  */
 export async function sendDayBeforeReminders(opts: {
@@ -2165,7 +2172,7 @@ export async function sendDayBeforeReminders(opts: {
   hostName: string;
   /** Where guests' replies go: the host's own address. */
   replyTo: string | null;
-  guests: ({ name: string; token: string; signups: string[] } & PushGuest)[];
+  guests: ({ name: string; token: string; signups: string[]; reply: DayBeforeReply } & PushGuest)[];
 }): Promise<{ sent: number; to: string[]; unsent: string[] }> {
   const { sent, to, unsent } = await sendGuestEmails(
     opts.guests.map((guest) => ({

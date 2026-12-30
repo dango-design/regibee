@@ -112,7 +112,7 @@ test("a host sees the day-before reminder with the note they're typing, and noth
   const host = await appAs(request, owner);
   const typed = await host("previewDayBeforeReminder", event.id, { note: "  Wear boots, it's muddy.  " });
   expect(typed.error).toBeNull();
-  expect(typed.subject).toBe(`Tomorrow: ${event.title}`);
+  expect(typed.subject).toBe(`Reminder: ${event.title} is tomorrow`);
   expect(typed.html).toContain("Wear boots, it&#39;s muddy.");
   expect(typed.html).toContain("12 Yellow Brick Road");
   // What's typed takes the saved note's place, and an emptied note leaves none.

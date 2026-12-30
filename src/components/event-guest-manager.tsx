@@ -115,7 +115,7 @@ import { markTextInvited } from "@/lib/actions/events";
 import { MessageGuestsDialog, type MessageActions } from "@/components/guest-messages";
 import { MESSAGE_ACTIONS } from "@/components/held-send";
 import {
-  DEFAULT_REMINDER_NOTE,
+  defaultReminderNote,
   MAX_REMINDER_NOTE_LENGTH,
   guestsToNudge,
   remindableGuests,
@@ -239,7 +239,7 @@ export interface EventGuestManagerProps {
   eventId: string;
   eventSlug: string;
   /** For when guests who haven't replied are due a nudge (guestsToNudge). */
-  event: NudgeEvent;
+  event: NudgeEvent & { title?: string };
   guests: EventGuest[];
   /** Requests to join, waiting or declined, shown above the list (JoinRequests). */
   requests?: EventGuest[];
@@ -1398,6 +1398,7 @@ export function EventGuestManager({
 
       {reminding && (
         <RemindDialog
+          eventTitle={event.title}
           count={remindable.length}
           withoutEmail={unremindable}
           stopped={remindStopped}
@@ -1476,6 +1477,7 @@ export function EventGuestManager({
  * reminder skips anyone this reached in the last two days.
  */
 function RemindDialog({
+  eventTitle,
   count,
   withoutEmail,
   stopped = 0,
@@ -1483,6 +1485,7 @@ function RemindDialog({
   onSend,
   onClose,
 }: {
+  eventTitle?: string;
   count: number;
   /** Invited guests who haven't replied and have no email address. */
   withoutEmail: number;
@@ -1493,7 +1496,7 @@ function RemindDialog({
   onSend: (note: string) => Promise<string | null>;
   onClose: () => void;
 }) {
-  const [note, setNote] = useState(DEFAULT_REMINDER_NOTE);
+  const [note, setNote] = useState(defaultReminderNote(eventTitle));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 

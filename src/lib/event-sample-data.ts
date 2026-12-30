@@ -392,6 +392,7 @@ export const SAMPLE_DESIGN_CARD_URL = "/samples/invitation-card.svg";
 /** What the composer needs for the sample shower. */
 export const sampleSendSetup: SendSetup = {
   context: {
+    title: sampleEvent.title,
     message: sampleEvent.message,
     hasPicture: true,
     hasReplyBy: true,
