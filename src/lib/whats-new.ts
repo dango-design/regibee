@@ -56,6 +56,11 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2026-12-30",
+    size: "small",
+    title: "An event's Messages tab starts with the newest, and a button turns the order around",
+  },
+  {
     date: "2026-12-27",
     size: "big",
     title: "Gifts bought on Amazon show as taken",

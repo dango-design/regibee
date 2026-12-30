@@ -78,7 +78,7 @@ const meta: Meta<typeof MessageTimeline> = {
 export default meta;
 type Story = StoryObj<typeof MessageTimeline>;
 
-/** What went out, then today, a draft, what's scheduled, Regibee's own reminders, a suggestion and the event. */
+/** Newest first: the event, what's next, then today and what went out, with the first email at the bottom. */
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -87,6 +87,22 @@ export const Default: Story = {
     const next = within(canvas.getByRole("list", { name: "Coming up" }));
     await expect(next.getByText("Sign-up reminder")).toBeInTheDocument();
     await expect(next.getByText("Day-before reminder")).toBeInTheDocument();
+  },
+};
+
+/** The button turns the whole timeline around, and back. */
+export const OldestFirst: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const above = (a: HTMLElement, b: HTMLElement) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const lists = () => [canvas.getByRole("list", { name: "Coming up" }), canvas.getByRole("list", { name: "Sent" })] as const;
+    await expect(above(...lists())).toBe(true);
+    await userEvent.click(canvas.getByRole("button", { name: "Newest first. Show oldest first" }));
+    await expect(above(...lists())).toBe(false);
+    await userEvent.click(canvas.getByRole("button", { name: "Oldest first. Show newest first" }));
+    await expect(above(...lists())).toBe(true);
   },
 };
 
