@@ -86,7 +86,7 @@ export const Default: Story = {
     await expect(sent.getByText("Bring a sweater")).toBeInTheDocument();
     const next = within(canvas.getByRole("list", { name: "Coming up" }));
     await expect(next.getByText("Sign-up reminder")).toBeInTheDocument();
-    await expect(next.getByText("Day-before reminder")).toBeInTheDocument();
+    await expect(next.getByText("Event reminder")).toBeInTheDocument();
   },
 };
 
@@ -214,8 +214,8 @@ export const RemovingASuggestion: Story = {
 /** The day-before reminder's words are set, and the host can add a note. */
 export const DayBeforeNote: Story = {
   play: async ({ canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole("button", { name: "Edit day-before reminder" }));
-    const dialog = within(await screen.findByRole("dialog", { name: "Day-before reminder" }));
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Edit event reminder" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Event reminder" }));
     await waitForAnimations();
     await typeInto(dialog.getByRole("textbox", { name: "Your note" }), "Park on Rose Street.");
     await waitFor(() => expect(emailPreviewHtml(dialog.getByTitle("Email preview"))).toContain("Park on Rose Street."));
@@ -228,6 +228,21 @@ export const SavingTheDayBeforeNote: Story = {
     await DayBeforeNote.play!(context);
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(context.args.actions!.dayBefore).toHaveBeenCalledWith(sampleEvent.id, { note: "Park on Rose Street." }));
+  },
+};
+
+/** The host picks another day for it, and the email says how far away the event is. */
+export const PickingTheReminderDay: Story = {
+  parameters: { storyScreenshot: { skip: true } },
+  play: async (context) => {
+    await userEvent.click(within(context.canvasElement).getByRole("button", { name: "Edit event reminder" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Event reminder" }));
+    await waitForAnimations();
+    await userEvent.click(dialog.getByRole("button", { name: /When$/ }));
+    await userEvent.click(await screen.findByRole("option", { name: /, 3 days before$/ }));
+    await waitFor(() => expect(emailPreviewHtml(dialog.getByTitle("Email preview"))).toContain("is in 3 days"));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(context.args.actions!.dayBefore).toHaveBeenCalledWith(sampleEvent.id, { days: 3 }));
   },
 };
 
@@ -249,7 +264,7 @@ export const ReminderOff: Story = {
   parameters: { storyScreenshot: { skip: true } },
   args: { event: { ...sampleEvent, remind_day_before: false } },
   play: async ({ canvasElement, args }) => {
-    await userEvent.click(within(canvasElement).getByRole("button", { name: "Turn on day-before reminder" }));
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Turn on event reminder" }));
     await expect(args.actions!.dayBefore).toHaveBeenCalledWith(sampleEvent.id, { on: true });
   },
 };
@@ -287,7 +302,7 @@ export const ViewOnly: Story = {
     await expect(canvas.queryByRole("button", { name: /^(New message|More actions|Edit|Write)/ })).toBeNull();
     await expect(canvas.getByRole("button", { name: "Bring a sweater" })).toBeInTheDocument();
     // They can see what Regibee will send, with nothing to change.
-    await userEvent.click(canvas.getByRole("button", { name: "Day-before reminder" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Event reminder" }));
     const dialog = within(await screen.findByRole("dialog"));
     await expect(dialog.getByTitle("The email")).toBeInTheDocument();
     await expect(dialog.queryByRole("button", { name: "Save" })).toBeNull();

@@ -132,6 +132,7 @@ type Values = Pick<
   | "ask_kids"
   | "rsvp_questions"
   | "remind_day_before"
+  | "day_before_days"
   | "auto_rsvp_reminder"
   | "theme_color"
   | "capacity"
@@ -327,6 +328,7 @@ export function EventForm({
       ? storedQuestions(initial.rsvp_questions)
       : defaultQuestions(EVENT_TYPE_OPTIONS.find((o) => o.value === (initial.event_type ?? "baby_shower"))?.defaults?.questions),
   );
+  const reminderDays = initial.day_before_days ?? 1;
   const [remindDayBefore, setRemindDayBefore] = useState(initial.remind_day_before ?? true);
   const [autoRsvpReminder, setAutoRsvpReminder] = useState(initial.auto_rsvp_reminder ?? true);
   const [retryBounced, setRetryBounced] = useState(initial.retry_bounced_emails ?? false);
@@ -1264,7 +1266,7 @@ export function EventForm({
           <Checkbox
             isSelected={remindDayBefore}
             onChange={setRemindDayBefore}
-            label={<span className="font-normal">Email guests a reminder the day before</span>}
+            label={<span className="font-normal">{`Email guests a reminder ${reminderDays === 1 ? "the day" : `${reminderDays} days`} before`}</span>}
           />
           {rsvpBy && (
             <Checkbox

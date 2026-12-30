@@ -211,7 +211,7 @@ export function defaultReminderNote(eventTitle?: string | null): string {
 }
 
 /** The usual note before December 30, 2026. Older app builds still send it when the host changes nothing. */
-const OLD_REMINDER_NOTE = "Hope you can make it! Let me know if you can come.";
+export const OLD_REMINDER_NOTE = "Hope you can make it! Let me know if you can come.";
 
 /** Whether a note is the usual one, now or in an older app build, and not the host's own words. */
 export function isUsualReminderNote(note: string, eventTitle: string): boolean {
@@ -744,8 +744,28 @@ export function addDays(date: string, days: number): string {
   return moved.toISOString().slice(0, 10);
 }
 
+/** The earliest the host can have the reminder before the event go. */
+export const MAX_DAY_BEFORE_DAYS = 30;
+
+/** Whole days from one YYYY-MM-DD date to another. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / (24 * 60 * 60 * 1000));
+}
+
 /**
- * The day Regibee emails guests the day-before reminder (processEventReminders), as
+ * How many days before the event its reminder goes: the day before, or as many
+ * as the host picked (events.day_before_days). When that day has passed, such
+ * as after the event moved closer, it's the day before again, so guests still
+ * get one. `today` is in the event's time zone.
+ */
+export function dayBeforeDays(event: { event_date: string | null; day_before_days?: number | null }, today: string): number {
+  const days = event.day_before_days;
+  if (!event.event_date || typeof days !== "number" || days < 1 || days > MAX_DAY_BEFORE_DAYS) return 1;
+  return addDays(event.event_date, -Math.floor(days)) < today ? 1 : Math.floor(days);
+}
+
+/**
+ * The day Regibee emails guests the reminder before the event (processEventReminders), as
  * YYYY-MM-DD. Null when it won't: no date, the host turned it off, the event
  * is cancelled, its gifts are mailed so there's no get-together, it went
  * already, or its day has passed.
@@ -755,6 +775,7 @@ export function dayBeforeReminderDate(
     event_date: string | null;
     time_zone: string | null;
     remind_day_before?: boolean | null;
+    day_before_days?: number | null;
     cancelled_at?: string | null;
     reminded_for?: string | null;
   },
@@ -763,16 +784,15 @@ export function dayBeforeReminderDate(
 ): string | null {
   if (!event.event_date || event.remind_day_before === false || event.cancelled_at || exchange?.mailed) return null;
   if (event.reminded_for === event.event_date) return null;
-  const day = addDays(event.event_date, -1);
+  const day = addDays(event.event_date, -dayBeforeDays(event, today));
   return day >= today ? day : null;
 }
 
 /**
- * The day-before reminder's subject, and the title in it (sendDayBeforeReminders).
- * It always goes the day before for now. `days` is for a host who can pick
- * another day.
+ * The subject of the reminder before the event, and the title in it
+ * (sendDayBeforeReminders). `days` is how many days before it goes.
  */
-export function dayBeforeSubject(title: string, days = 1): string {
+export function dayBeforeSubject(title: string, days: number): string {
   return `Reminder: ${title} is ${days === 1 ? "tomorrow" : `in ${days} days`}`;
 }
 

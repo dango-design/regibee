@@ -39,7 +39,8 @@ The Messages tab and when each email goes are in [event-messages-and-sends.md](e
 ## The day-before reminder
 
 - It goes to guests going or maybe. While there's no RSVP deadline, or it hasn't passed, it also goes to guests who have the invitation and haven't replied (`dayBeforeAsks`, `getsDayBefore` in `src/lib/message-timeline.ts`, which the daily job, both editors and the timeline share). When the reminder to reply goes the same day, those guests get only that one.
-- Its words are set. The host can add a note (`DayBeforeDialog`, `events.day_before_note`), leave guests out or turn it off. It can't go on another day yet. `dayBeforeSubject` takes the number of days for when it can.
+- Its words are set. The host can add a note (`DayBeforeDialog`, `events.day_before_note`), pick how many days before the event it goes (`events.day_before_days`, 1 to 30), leave guests out or turn it off. Screens call it "Event reminder", since it doesn't always go the day before. The subject says "tomorrow" or "in 3 days" (`dayBeforeSubject`).
+- Read the day with `dayBeforeDays`, never the column. When the picked day has passed, such as after the event moved closer, it goes the day before instead.
 - The email has the uploaded picture, or the invitation's design, and the event's colors. Under the title it says what the guest answered (`dayBeforeReply`): the reader's own answer, or for an email about only a child with no address, the child's. Someone who hasn't replied gets the details as `eventForGuest` allows.
 - When the host closed RSVPs at the deadline, the links to change an answer would open "RSVPs are closed", so the email says to reply to it instead (`closed`).
 - Guests it asks to reply get `reminded_at`, as from any reminder.

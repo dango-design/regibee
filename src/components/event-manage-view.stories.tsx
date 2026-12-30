@@ -129,7 +129,7 @@ export const MessagesTab: Story = {
     const next = within(canvas.getByRole("list", { name: "Coming up" }));
     await expect(next.getByText("3 days before the RSVP deadline")).toBeVisible();
     await expect(next.getByRole("button", { name: "Edit reminder to reply" })).toBeVisible();
-    await expect(next.getByRole("button", { name: "Edit day-before reminder" })).toBeVisible();
+    await expect(next.getByRole("button", { name: "Edit event reminder" })).toBeVisible();
   },
 };
 

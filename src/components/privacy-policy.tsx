@@ -702,7 +702,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           <li>
             to guests, to send an address they asked for, to confirm a gift or an RSVP, to remind them before a reservation ends, to invite them to
             an event, with the host&apos;s messages and any changes to it, to remind them before the reply-by
-            date and the day before, if the event is cancelled, when someone replies to a comment they wrote on
+            date and before the event, if the event is cancelled, when someone replies to a comment they wrote on
             an invitation, with a thank-you for a gift, if an item they gave or reserved is taken off a
             list, and if the list&apos;s owner cancels their reservation;
           </li>

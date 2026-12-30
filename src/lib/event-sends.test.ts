@@ -798,3 +798,17 @@ test("nobody else's next email starts from one a co-host sent to their own guest
   assert.equal(sendStart("message", both, shower).content.from, "Owner");
   assert.equal(usualReminder(both, shower).from, "Owner");
 });
+
+test("a saved reminder with the old usual words gets the new ones, and keeps what the host changed", () => {
+  const context = { ...shower, title: "Game night" };
+  const old = { message: "Hope you can make it! Let me know if you can come.", button: "Tell us", leftOut: [] };
+  const opened = openSendContent(old, "reminder", context);
+  assert.equal(opened.message, "This is a reminder to please RSVP for Game night.");
+  assert.equal(opened.button, "Tell us");
+  assert.ok(opened.leftOut.includes("heading"));
+  // Their own title stays, and so do their own words.
+  assert.ok(!openSendContent({ ...old, words: { heading: "Last call" } }, "reminder", context).leftOut.includes("heading"));
+  const own = openSendContent({ ...old, message: "Let us know by Friday." }, "reminder", context);
+  assert.equal(own.message, "Let us know by Friday.");
+  assert.ok(!own.leftOut.includes("heading"));
+});

@@ -10,6 +10,7 @@ import { CRON_SECRET, chooseOption, confirmSend, createAccount, createWishlist, 
 import { localSupabase } from "./local-supabase";
 import { emailsTo, linkCalled, waitForEmail } from "./mailbox";
 import { DAILY_TEST_EMAILS, NO_TESTS_LEFT } from "../src/lib/account-levels";
+import { formatShortEventDate } from "../src/lib/events";
 
 /** Logs that the account already sent this many tests today. */
 async function alreadyTested(userId: string, tests: number) {
@@ -726,18 +727,21 @@ test("the day-before reminder has the host's note, and skips a guest they left o
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
-  const dialog = page.getByRole("dialog", { name: "Day-before reminder" });
+  const dialog = page.getByRole("dialog", { name: "Event reminder" });
   await expect(async () => {
-    await page.getByRole("button", { name: "Edit day-before reminder" }).click();
+    await page.getByRole("button", { name: "Edit event reminder" }).click();
     await expect(dialog).toBeVisible({ timeout: 1000 });
   }).toPass();
   await dialog.getByRole("textbox", { name: "Your note" }).fill("Wear boots, it's muddy.");
+  await chooseOption(dialog, /When$/, `${formatShortEventDate(day(2))}, 3 days before`);
   await dialog.getByRole("button", { name: "Change guests" }).click();
   await dialog.getByRole("checkbox", { name: guests[1].name }).locator("xpath=ancestor::label[1]").click();
   // Closing with changes asks, and saves them.
   await dialog.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Your note: Wear boots, it's muddy.")).toBeVisible();
+  await expect(page.getByText("3 days before the event")).toBeVisible();
+  // The event moves to tomorrow. The day they picked has passed, so it goes the day before.
 
   const { error } = await db.from("events").update({ event_date: day(1) }).eq("id", event.id);
   if (error) throw error;
@@ -805,8 +809,8 @@ for (const type of ["potluck", "meal_train"] as const) {
     await reply.getByRole("button", { name: "Close" }).click();
     await expect(reply).toBeHidden();
 
-    await page.getByRole("button", { name: "Edit day-before reminder" }).click();
-    const dialog = page.getByRole("dialog", { name: "Day-before reminder" });
+    await page.getByRole("button", { name: "Edit event reminder" }).click();
+    const dialog = page.getByRole("dialog", { name: "Event reminder" });
     await expect(dialog.getByText("Olive Owner via Regibee")).toBeVisible();
     const preview = dialog.frameLocator('iframe[title="Email preview"]').locator("body");
     await expect(preview).toContainText("Ring the bell twice.");
@@ -823,7 +827,7 @@ for (const type of ["potluck", "meal_train"] as const) {
       new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
     expect(shown).toContain(longDay(day(5)));
     expect(shown.replace(longDay(day(5)), longDay(day(1)))).toBe(await wordsOf(inbox.locator("body")));
-    for (const words of ["Olive Owner", "Dinner", "12 Yellow Brick Road", "Add to calendar"]) expect(shown).toContain(words);
+    for (const words of ["Olive Owner", "Dinner", "12 Yellow Brick Road", "Calendar"]) expect(shown).toContain(words);
     await inbox.close();
   });
 }
@@ -902,15 +906,15 @@ test("a host turns off a reminder while looking at it", async ({ page }) => {
 
   await signIn(page, host);
   await page.goto(`/dashboard/events/${event.id}?tab=messages`);
-  const dialog = page.getByRole("dialog", { name: "Day-before reminder" });
+  const dialog = page.getByRole("dialog", { name: "Event reminder" });
   await expect(async () => {
-    await page.getByRole("button", { name: "Edit day-before reminder" }).click();
+    await page.getByRole("button", { name: "Edit event reminder" }).click();
     await expect(dialog).toBeVisible({ timeout: 1000 });
   }).toPass();
   await dialog.getByText("Send this reminder").click();
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("button", { name: "Turn on day-before reminder" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Turn on event reminder" })).toBeVisible();
   const { data } = await db.from("events").select("remind_day_before, day_before_note, day_before_skip").eq("id", event.id).single();
   expect(data).toEqual({ remind_day_before: false, day_before_note: null, day_before_skip: [] });
 });
@@ -945,6 +949,7 @@ test("the full address waits for the RSVP, on the invitation, in the email and i
   expect(invitation.html).not.toContain(street);
   expect(invitation.html).not.toContain("94703");
   expect(invitation.html).not.toContain("zoom.us");
+  expect(invitation.html).toContain(`/e/${event.slug}?g=${glinda.token}#calendar`);
 
   const calendar = async (token: string) => (await page.request.get(`/e/${event.slug}/calendar?g=${token}`)).text();
   expect(await calendar(glinda.token)).not.toContain(street);
@@ -954,6 +959,16 @@ test("the full address waits for the RSVP, on the invitation, in the email and i
   await guestPage.goto(`/e/${event.slug}?g=${glinda.token}`);
   await expect(guestPage.getByText("The full address shows here once you RSVP.")).toBeVisible();
   await expect(guestPage.getByText("Berkeley, CA", { exact: true })).toBeVisible();
+  // The email's Calendar button opens the page's calendar menu.
+  const fromEmail = await guestPage.context().newPage();
+  await fromEmail.goto(`/e/${event.slug}?g=${glinda.token}#calendar`);
+  await expect(fromEmail.getByRole("menuitem", { name: "Google Calendar" })).toBeVisible();
+  await expect(fromEmail.getByRole("menuitem", { name: "Apple or Outlook" })).toBeVisible();
+  // It opens beside its button. The rest of the page is hidden from roles while a menu is open.
+  const calendarButton = await fromEmail.locator('button[aria-label="Add to calendar"]').boundingBox();
+  const calendarMenu = await fromEmail.getByRole("menu").boundingBox();
+  expect(Math.abs(calendarMenu!.y - (calendarButton!.y + calendarButton!.height))).toBeLessThan(40);
+  await fromEmail.close();
   // The server doesn't send it either. The page's own source can't show that
   // here: the dev server adds the database rows to it, for debugging.
   const data = await page.request.post("/api/app/data", {

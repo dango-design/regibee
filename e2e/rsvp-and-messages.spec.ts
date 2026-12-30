@@ -531,6 +531,13 @@ test("the day before, everyone going, maybe or yet to reply gets one reminder", 
     { event_type: "birthday", event_date: tomorrow, time_zone: "America/Los_Angeles", rsvp_by: daysAgo(3).slice(0, 10) },
     [{ name: "Late", email: late, invited_at: daysAgo(9) }],
   );
+  // This host has it go two days before.
+  const early = uniqueEmail("early");
+  const { event: later } = await createEvent(
+    host.id,
+    { event_type: "birthday", event_date: nextDate(tomorrow), time_zone: "America/Los_Angeles", day_before_days: 2 },
+    [{ name: "Early", email: early, rsvp_status: "yes" }],
+  );
   // Another event tomorrow whose host turned the reminder off.
   const offEmail = uniqueEmail("off");
   await createEvent(
@@ -554,6 +561,8 @@ test("the day before, everyone going, maybe or yet to reply gets one reminder", 
   expect(reminder.html).toContain("Need to make changes?");
   expect((await waitForEmail(maybe, `Reminder: ${event.title} is tomorrow`)).html).toContain("You RSVP'd <strong>Maybe</strong>");
   expect((await waitForEmail(pending, `Reminder: ${event.title} is tomorrow`)).html).toContain("You haven't RSVP'd.");
+  const twoDays = await waitForEmail(early, `Reminder: ${later.title} is in 2 days`);
+  expect(twoDays.html).toContain("is in 2 days");
   expect(await emailsTo(notInvited)).toHaveLength(0);
   expect(await emailsTo(late)).toHaveLength(0);
   expect(await emailsTo(offEmail)).toHaveLength(0);
