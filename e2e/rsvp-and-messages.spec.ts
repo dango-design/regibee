@@ -37,7 +37,7 @@ async function createEvent(hostId: string, fields: Record<string, unknown>, gues
         token: randomUUID().replace(/-/g, ""),
         rsvp_status: g.rsvp_status ?? "pending",
         responded_at: (g.rsvp_status ?? "pending") === "pending" ? null : (g.responded_at ?? now),
-        party_size: g.rsvp_status === "no" ? 0 : 1,
+        party_size: g.rsvp_status === "no" ? 0 : (g.party_size ?? 1),
         invited_at: g.invited_at ?? null,
       })),
     )

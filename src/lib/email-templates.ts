@@ -820,7 +820,9 @@ function eventFactsBlock(event: EventEmailDetails, colors: EmailColors = EMAIL_C
   if (event.date) {
     const links = [
       calendar?.google ? emailSmallButton(calendar.google, "Google", colors) : "",
-      calendar?.ics ? emailSmallButton(calendar.ics, "Apple or Outlook", colors) : "",
+      // The same file for both. One "Apple or Outlook" button is too wide for a small phone.
+      calendar?.ics ? emailSmallButton(calendar.ics, "Apple", colors) : "",
+      calendar?.ics ? emailSmallButton(calendar.ics, "Outlook", colors) : "",
     ].filter(Boolean);
     rows.push({
       words: `<strong>When:</strong> ${escapeHtml(event.date)}${event.time ? `<br/>${escapeHtml(event.time)}` : ""}`,
@@ -840,7 +842,7 @@ function eventFactsBlock(event: EventEmailDetails, colors: EmailColors = EMAIL_C
       buttons: event.mapUrl ? emailSmallButton(event.mapUrl, "Map", colors) : "",
     });
   }
-  if (event.videoUrl) rows.push({ words: `<strong>Join online:</strong> ${emailLink(event.videoUrl, event.videoUrl, colors)}` });
+  if (event.videoUrl) rows.push({ words: `<strong>Join online:</strong> <span style="word-break:break-word;">${emailLink(event.videoUrl, event.videoUrl, colors)}</span>` });
   if (rows.length === 0) return "";
   const cell = `font-family:${EMAIL_FONT_FAMILY};vertical-align:top;font-size:15px;line-height:1.6;color:${EMAIL_TEXT};`;
   const tables = rows.map(
