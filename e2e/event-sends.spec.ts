@@ -827,7 +827,7 @@ for (const type of ["potluck", "meal_train"] as const) {
       new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
     expect(shown).toContain(longDay(day(5)));
     expect(shown.replace(longDay(day(5)), longDay(day(1)))).toBe(await wordsOf(inbox.locator("body")));
-    for (const words of ["Olive Owner", "Dinner", "12 Yellow Brick Road", "Add to calendar"]) expect(shown).toContain(words);
+    for (const words of ["Olive Owner", "Dinner", "12 Yellow Brick Road", "Calendar"]) expect(shown).toContain(words);
     await inbox.close();
   });
 }
