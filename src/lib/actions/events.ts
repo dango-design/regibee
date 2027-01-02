@@ -12,6 +12,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { copyGuestTags, getEventTags, withTagIds } from "@/lib/guest-tags-server";
 import { guestsWithTag } from "@/lib/guest-tags";
 import { eventImageUrlPrefix } from "@/lib/event-images";
+import { deleteEventAlbum } from "@/lib/event-photos-server";
 import { deleteKeptPictures } from "@/lib/sent-emails-server";
 import { noEmailsMessage, reserveEmails, settleEmails, takenAllowance, visitorEmailAllowance } from "@/lib/email-budget";
 import { notEnoughLeftMessage } from "@/lib/account-levels";
@@ -557,6 +558,9 @@ export async function createEvent(formData: FormData): Promise<Result<{ id: stri
       rsvp_questions: questions,
       owner_id: user.id,
       slug: generateEventSlug(form.fields.title),
+      // No form asks: a new event has an album, and Settings turns it off.
+      // A meal train has no get-together to take photos at.
+      allow_photos: !hidesAddressUntilSignup(form.fields.event_type),
     })
     .select("id, slug, owner_id, title")
     .single();
@@ -1031,7 +1035,7 @@ export async function deleteEvent(eventId: string): Promise<{ error: string } | 
 
   const { error } = await supabaseAdmin.from("events").delete().eq("id", eventId);
   if (error) return { error: "The event wasn't deleted. Try again." };
-  await deleteKeptPictures(eventId);
+  await Promise.all([deleteKeptPictures(eventId), deleteEventAlbum(eventId)]);
 
   if (toTell.length > 0) {
     // These are addresses the host typed, so they count against the host's
@@ -3391,6 +3395,7 @@ async function copyEvent(
     ...(old.day_before_note && { day_before_note: old.day_before_note }),
     show_guest_list: old.show_guest_list ?? false,
     allow_comments: old.allow_comments ?? false,
+    allow_photos: old.allow_photos ?? false,
     ...(old.guest_list_shows && old.guest_list_shows !== "going_maybe" && { guest_list_shows: old.guest_list_shows }),
     // Null keeps the single choice above.
     guest_list_groups: old.guest_list_groups ?? null,
@@ -3404,6 +3409,7 @@ async function copyEvent(
     ask_kids: occasionDefaults(old.event_type)?.askKids ?? false,
     show_guest_list: true,
     allow_comments: true,
+    allow_photos: !hidesAddressUntilSignup(old.event_type),
   };
 
   const { data: copy, error } = await supabaseAdmin

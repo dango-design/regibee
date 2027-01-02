@@ -13,7 +13,7 @@ import { PRIVACY_FACTS } from "@/components/privacy-policy";
 // for terms that say what isn't allowed. Keep them true to what the code does,
 // and update TERMS_EFFECTIVE_DATE with any change.
 
-const TERMS_EFFECTIVE_DATE = "December 20, 2026";
+const TERMS_EFFECTIVE_DATE = "January 2, 2027";
 
 const sections = [
   { id: "who", title: "Who can use Regibee" },
@@ -125,7 +125,8 @@ export function TermsOfUse({ nav }: { nav: React.ReactNode }) {
           </li>
           <li>
             <Term>Other people&apos;s details.</Term> Add someone&apos;s name, email address, phone number or photo only for
-            a real gift or event, and only if you think they&apos;d be fine with it.
+            a real gift or event, and only if you think they&apos;d be fine with it. That goes for photos you add to
+            an event&apos;s album too, most of all photos of other people&apos;s children.
           </li>
         </List>
         <P>
@@ -187,7 +188,7 @@ export function TermsOfUse({ nav }: { nav: React.ReactNode }) {
         <List>
           <li>
             <Term>Tell us.</Term> If you see something that breaks these rules, report it: use Report in the
-            &ldquo;…&rdquo; menu on a profile or a comment, or at the bottom of an invitation or a list. Or email{" "}
+            &ldquo;…&rdquo; menu on a profile, a comment or a photo in an event&apos;s album, or at the bottom of an invitation or a list. Or email{" "}
             <ContactEmail /> and say where it is and what&apos;s wrong. The person you report isn&apos;t told who
             reported them. If someone is in danger, call your local emergency number first.
           </li>
@@ -198,7 +199,7 @@ export function TermsOfUse({ nav }: { nav: React.ReactNode }) {
           </li>
           <li>
             <Term>What you can do yourself.</Term> You can block someone from their profile or your list of followers,
-            and an event&apos;s hosts can delete any comment on it.
+            and an event&apos;s hosts can delete any comment or photo on it.
           </li>
           <li>
             <Term>What we can do.</Term> If we believe someone has broken these terms, or put other people or Regibee at

@@ -40,6 +40,7 @@ import { EventActionsMenu } from "@/components/event-actions-menu";
 import { SignupSheetManager, SignupSheetStarter } from "@/components/signup-sheet-manager";
 import { EventPlanning, PlanStarter } from "@/components/event-planning";
 import { MessageTimeline } from "@/components/message-timeline";
+import { EventPhotos } from "@/components/event-photos";
 import { EventComments } from "@/components/event-comments";
 import { EventCancelledBanner } from "@/components/event-cancelled-banner";
 import { EventHostBand } from "@/components/event-host-band";
@@ -138,6 +139,7 @@ export function EventManageView({
     signups: Boolean(signupSheet),
     exchange: Boolean(exchange && status),
     comments: Boolean(comments),
+    photos: Boolean(data.album),
   });
 
   // Who signed up and whether anything is left, for a nudge to sign up. A meal
@@ -323,6 +325,18 @@ export function EventManageView({
         />
       </ReadOnly>
     ),
+    // The support team can open a photo, to look into a report about one.
+    photos: data.album && (
+      <div className="max-w-2xl">
+        <EventPhotos
+          slug={event.slug}
+          token={null}
+          album={data.album}
+          note="On the invitation, for guests on their own link. They can add photos from the day of the event."
+          readOnly={readOnly}
+        />
+      </div>
+    ),
     settings: (
       <EventSettingsPanel
         event={event}
@@ -416,7 +430,7 @@ export function EventManageView({
         panels={tabs.map((id) => ({
           id,
           label: id === "gifts" ? giftsTabLabel(registries) : undefined,
-          count: id === "guests" ? guests.length : id === "comments" ? comments?.comments.length : undefined,
+          count: id === "guests" ? guests.length : id === "comments" ? comments?.comments.length : id === "photos" ? data.album?.photos.length : undefined,
           alert: id === "guests" && waiting > 0 ? (waiting === 1 ? "1 asked to join" : `${waiting} asked to join`) : undefined,
           content: content[id],
         }))}

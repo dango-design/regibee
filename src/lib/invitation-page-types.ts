@@ -5,6 +5,7 @@
 // The phone app imports this file too, so it imports only other shared
 // files, with relative paths, and nothing that runs on a server.
 
+import type { EventAlbum } from "./event-photos";
 import type { EventDetails, ExchangeGiftee, ExchangeKind, GiftExchange, GuestWishList, LinkedRegistry, RsvpStatus } from "./events";
 import type { InvitationUpdate } from "./event-updates";
 import type { AddressAudience } from "./exchange-addresses";
@@ -306,6 +307,8 @@ export interface InvitationPageData {
   guestList?: InvitationGuestList | null;
   /** The comment wall, for guests on their own link and hosts, when the host allows comments. */
   comments?: InvitationComments | null;
+  /** The photo album, for guests on their own link and hosts. The phone app doesn't show it yet. */
+  album?: EventAlbum | null;
   /**
    * The signed-in viewer's own gift ideas for the people the event is for
    * (src/lib/gift-idea-people-server.ts). Only the viewer may see them.

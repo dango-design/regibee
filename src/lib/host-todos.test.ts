@@ -131,6 +131,12 @@ test("the Planning tab shows only when the event has a plan that isn't hidden", 
   assert.equal(readEventTab("planning", eventTabs({ ...event, planning: false })), "overview");
 });
 
+test("the Photos tab shows only when the album is on", () => {
+  const event = { gifts: false, signups: false, exchange: false, comments: true };
+  assert.deepEqual(eventTabs({ ...event, photos: true }), ["overview", "guests", "messages", "comments", "photos", "settings"]);
+  assert.ok(!eventTabs(event).includes("photos"));
+});
+
 test("a tab the event doesn't have opens Overview", () => {
   const tabs = eventTabs({ gifts: true, signups: false, exchange: false, comments: true });
   assert.equal(readEventTab("guests", tabs), "guests");

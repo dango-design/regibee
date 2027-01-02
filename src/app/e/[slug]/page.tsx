@@ -10,6 +10,7 @@ import { ReportLink } from "@/components/report-dialog";
 import { SavedIdeasLink } from "@/components/saved-ideas-link";
 import { SecretSantaCard } from "@/components/secret-santa-card";
 import { EventGroupGifts } from "@/components/event-group-gifts";
+import { EventPhotos } from "@/components/event-photos";
 import { EventComments } from "@/components/event-comments";
 import { getEventBySlug, invitationHiddenFromViewer, loadInvitationPage } from "@/lib/invitation-page";
 import { formatEventDate, invitationReplyCta } from "@/lib/events";
@@ -146,6 +147,7 @@ export default async function PublicEventPage({
             </>
           }
         >
+          {page.album && <EventPhotos slug={page.slug} token={guestToken} album={page.album} signedOut={!viewer} />}
           {page.savedIdeas && (
             <div className={cx("ph-no-capture flex flex-col gap-2", SECTION_CARD)}>
               {page.savedIdeas.map((ideas) => (

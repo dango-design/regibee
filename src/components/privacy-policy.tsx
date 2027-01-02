@@ -18,7 +18,7 @@ import { EXTENSION_STORES } from "@/lib/retailers";
 
 /** Where Regibee is run from, how to reach it, and when this version took effect. */
 export const PRIVACY_FACTS = {
-  effectiveDate: "December 30, 2026",
+  effectiveDate: "January 2, 2027",
   contactEmail: "contact@regibee.com",
   location: "California, United States",
 };
@@ -317,6 +317,11 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             they reply, whether the comments say who replied, and whether they show when each was posted.
           </li>
           <li>
+            An event can have a photo album. Guests on their own RSVP link, and the event&apos;s hosts, can add
+            photos and see everyone&apos;s, with the name of the person who added each one. Hosts can remove any
+            photo or turn the album off, which hides its photos and keeps them. Deleting the event deletes them.
+          </li>
+          <li>
             If you cancel an event, its page stays up and says it&apos;s cancelled, with your note, and we email
             the guests who were invited or replied and haven&apos;t said no.
           </li>
@@ -476,6 +481,15 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
             email app loads a tiny image in it, to learn whether these emails are useful. You can
             delete your own comments, and the hosts can delete any. Other people&apos;s replies to a deleted
             comment stay.
+          </li>
+          <li>
+            <strong className="font-semibold text-primary">Photos.</strong> If an event has a photo album, photos
+            you add show to the event&apos;s guests and hosts, with your name. Anyone who has a guest&apos;s RSVP
+            link can see them too. Your browser makes a smaller copy before it&apos;s uploaded, which leaves out
+            the photo&apos;s other details, such as where it was taken. The links to the photos stop working after
+            a few hours, and opening the invitation again makes new ones. You can remove your own photos, and the
+            hosts can remove any. They stay if the host takes you off the guest list. To have one removed after
+            that, ask the host, or email us.
           </li>
           <li>
             <strong className="font-semibold text-primary">Sign-up sheets.</strong> If an event has one, you can
@@ -804,9 +818,9 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
 
       <Section id="reports">
         <P>
-          Anyone can report a profile, a comment on an invitation, an invitation or a list. A report keeps the
+          Anyone can report a profile, a comment or a photo on an invitation, an invitation or a list. A report keeps the
           reason you picked, your note, when you sent it and a copy of what you reported as you saw it, such as
-          the comment&apos;s words or the list&apos;s title, and the account it belongs to. We email it to our
+          the comment&apos;s words or the list&apos;s title, and the account it belongs to. For a photo in an event&apos;s album, it keeps who added it and the event&apos;s title, not the photo. We email it to our
           support team. If you&apos;re signed in, the report keeps your account, and our team can reply to your
           account&apos;s email address. If you aren&apos;t, we keep a scrambled form of your internet address for a
           day, only to limit how many reports one person can send, then delete it. The person you report
@@ -821,7 +835,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
         </P>
         <P>
           We also check new words and photos before saving them where other people can see them, such as comments,
-          titles, item names and profile photos. Words are checked against a list of slurs and sexual words, and
+          titles, item names, profile photos and photos in an event&apos;s album. Words are checked against a list of slurs and sexual words, and
           photos for nudity, on our own server. No other service sees them, and we don&apos;t keep anything from the
           check. If something is refused, it isn&apos;t saved, and an uploaded photo is deleted.
         </P>
@@ -857,7 +871,7 @@ export function PrivacyPolicy({ nav }: { nav: React.ReactNode }) {
           <li>
             <strong className="font-semibold text-primary">GitHub and Cloudflare</strong> help us keep our own
             backups, in case something goes wrong with the database. Each night a job on GitHub&apos;s servers
-            copies the database and uploaded photos, encrypts the copy and sends it to Cloudflare, which stores
+            copies the database and uploaded photos, except the photos in event albums, encrypts the copy and sends it to Cloudflare, which stores
             it. Only we have the key that opens it. GitHub doesn&apos;t keep a copy.
           </li>
           <li>

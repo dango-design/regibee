@@ -870,6 +870,7 @@ function HostPage({ event: saved, today, planning }: { event: DemoEvent; today: 
       />
     ),
     comments: null,
+    photos: null,
     settings: (
       <EventSettingsPanel
         event={event}

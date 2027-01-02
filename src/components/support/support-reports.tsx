@@ -15,6 +15,7 @@ import { SupportPage, SupportRow, SupportRows, SupportTag, supportDateTime } fro
 const KIND_LABEL: Record<ReportKind, string> = {
   profile: "Profile",
   comment: "Comment",
+  photo: "Photo",
   event: "Invitation",
   list: "List",
 };
@@ -23,6 +24,7 @@ const KIND_LABEL: Record<ReportKind, string> = {
 function subject(report: SupportReport): string {
   const { copy } = report;
   if (report.kind === "comment") return copy.text ? `“${copy.text}”` : "A comment";
+  if (report.kind === "photo") return "A photo";
   if (report.kind === "profile") return copy.name || "A profile";
   return copy.title || (report.kind === "event" ? "An invitation" : "A list");
 }
@@ -30,7 +32,7 @@ function subject(report: SupportReport): string {
 /** Who wrote it or owns it, and where a comment was. */
 function whose(report: SupportReport): string | null {
   const { copy } = report;
-  if (report.kind === "comment") return [copy.name && `By ${copy.name}`, copy.title && `on ${copy.title}`].filter(Boolean).join(" ") || null;
+  if (report.kind === "comment" || report.kind === "photo") return [copy.name && `By ${copy.name}`, copy.title && `on ${copy.title}`].filter(Boolean).join(" ") || null;
   if (report.kind === "profile") return null;
   return copy.name ? (report.kind === "event" ? `Hosted by ${copy.name}` : `${copy.name}’s list`) : null;
 }

@@ -294,6 +294,8 @@ function EventHostScreen({
         audienceNote="On the invitation, for guests on their own link."
       />
     ) : null,
+    // The app has no Photos tab yet (src/lib/event-photos.ts).
+    photos: null,
     settings: (
       <SettingsPanel
         data={data}

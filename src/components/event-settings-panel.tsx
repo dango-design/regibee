@@ -70,6 +70,7 @@ type SettingsEvent = Pick<
   | "guest_list_groups"
   | "guest_list_after_rsvp"
   | "allow_comments"
+  | "allow_photos"
   | "feed_rsvps"
   | "feed_times"
   | "email_host_on_rsvp"
@@ -249,6 +250,16 @@ export function EventSettingsPanel({
               />
             </>
           )}
+          <SwitchRow
+            label="Photo album"
+            hint={
+              event.allow_photos
+                ? "Guests add photos from the day of the event. Turning it off hides them."
+                : "Guests add their photos of the event, for guests and hosts to see."
+            }
+            value={Boolean(event.allow_photos)}
+            onChange={(on) => ({ allowPhotos: String(on) })}
+          />
           {!mealTrain && (
             <ChoiceRow
               label="Who sees the full address"

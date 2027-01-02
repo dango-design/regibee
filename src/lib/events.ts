@@ -158,6 +158,8 @@ export interface EventDetails {
   guest_list_after_rsvp?: boolean;
   /** Guests on their own link can post comments on the invitation. */
   allow_comments?: boolean;
+  /** The event has a photo album (src/lib/event-photos.ts). Missing before its migration. */
+  allow_photos?: boolean;
   /** The comments show a line when guests answer. */
   feed_rsvps?: boolean;
   /** The comments show when each one was posted. */

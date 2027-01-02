@@ -49,6 +49,7 @@ on:
       - src/lib/invitation-samples.ts
       - src/lib/event-host-roles.ts
       - src/lib/event-images.ts
+      - src/lib/event-photos.ts
       - src/lib/event-picture-words.ts
       - src/lib/event-planning.ts
       - src/lib/event-plan-scene.ts

@@ -51,6 +51,7 @@ interface Found {
   registryId?: string | null;
   eventId?: string | null;
   commentId?: string | null;
+  photoId?: string | null;
   copy: ReportCopy;
 }
 
@@ -92,7 +93,7 @@ async function findTarget(target: ReportTarget, viewerId: string | null): Promis
     };
   }
 
-  if (target.kind === "event" || target.kind === "comment") {
+  if (target.kind === "event" || target.kind === "comment" || target.kind === "photo") {
     if (typeof target.slug !== "string") return { error: NOT_FOUND };
     const event = await findEventBySlug(target.slug);
     if (!event) return { error: NOT_FOUND };
@@ -107,9 +108,10 @@ async function findTarget(target: ReportTarget, viewerId: string | null): Promis
       };
     }
 
-    // Comments show only to guests on their own link and to the hosts, so
-    // only they can report one.
-    if (typeof target.commentId !== "string" || !COMMENT_ID.test(target.commentId)) return { error: NOT_FOUND };
+    // Comments and photos show only to guests on their own link and to the
+    // hosts, so only they can report one.
+    const id = target.kind === "photo" ? target.photoId : target.commentId;
+    if (typeof id !== "string" || !COMMENT_ID.test(id)) return { error: NOT_FOUND };
     let readerGuestId: string | null = null;
     if (target.token) {
       if (typeof target.token !== "string") return { error: NOT_FOUND };
@@ -125,28 +127,30 @@ async function findTarget(target: ReportTarget, viewerId: string | null): Promis
       return { error: NOT_FOUND };
     }
 
-    const { data: comment } = await supabaseAdmin
-      .from("event_comments")
-      .select("id, guest_id, author_id, name, body")
-      .eq("id", target.commentId)
+    const isPhoto = target.kind === "photo";
+    const { data } = await supabaseAdmin
+      .from(isPhoto ? "event_photos" : "event_comments")
+      .select(isPhoto ? "id, guest_id, author_id, name" : "id, guest_id, author_id, name, body")
+      .eq("id", id)
       .eq("event_id", event.id)
       .maybeSingle();
-    if (!comment) return { error: NOT_FOUND };
-    const guestId = (comment.guest_id as string | null) ?? null;
+    if (!data) return { error: NOT_FOUND };
+    const comment = data as unknown as { id: string; guest_id: string | null; author_id: string | null; name: string | null; body?: string };
+    const guestId = comment.guest_id;
     if ((readerGuestId && guestId === readerGuestId) || (comment.author_id && comment.author_id === viewerId)) {
-      return { error: "You can't report your own comment." };
+      return { error: isPhoto ? "You can't report your own photo." : "You can't report your own comment." };
     }
-    let writerId = (comment.author_id as string | null) ?? null;
+    let writerId = comment.author_id;
     if (!writerId && guestId) {
       const { data: writer } = await supabaseAdmin.from("event_guests").select("profile_id").eq("id", guestId).maybeSingle();
       writerId = (writer?.profile_id as string | null) ?? null;
     }
     return {
-      kind: "comment",
+      kind: target.kind,
       reportedUserId: writerId,
       eventId: event.id,
-      commentId: comment.id as string,
-      copy: { text: comment.body as string, name: (comment.name as string | null) ?? null, title: event.title },
+      ...(isPhoto ? { photoId: comment.id } : { commentId: comment.id }),
+      copy: { ...(isPhoto ? {} : { text: comment.body }), name: comment.name ?? null, title: event.title },
     };
   }
 
@@ -175,6 +179,7 @@ async function overLimit(viewerId: string | null, addressHash: string | null): P
 const WHAT: Record<ReportKind, string> = {
   profile: "a profile",
   comment: "a comment",
+  photo: "a photo",
   event: "an invitation",
   list: "a list",
 };
@@ -189,6 +194,10 @@ function emailFacts(kind: ReportKind, copy: ReportCopy): { label: string; value:
   if (kind === "comment") {
     add("Comment", copy.text);
     add("Written by", copy.name);
+    add("On", copy.title);
+  }
+  if (kind === "photo") {
+    add("Added by", copy.name);
     add("On", copy.title);
   }
   if (kind === "event") {
@@ -233,6 +242,8 @@ export async function sendReport(input: SendReportInput): Promise<{ error: null 
     registry_id: found.registryId ?? null,
     event_id: found.eventId ?? null,
     comment_id: found.commentId ?? null,
+    // Left out otherwise, so the other reports work before the migration runs.
+    ...(found.photoId ? { photo_id: found.photoId } : {}),
     copy: found.copy,
     address_hash: addressHash,
   });

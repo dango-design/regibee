@@ -39,6 +39,7 @@ export const SETTING_COLUMNS = {
   guestListGroups: ["guest_list_groups", "guest_list_shows"],
   guestListAfterRsvp: ["guest_list_after_rsvp"],
   allowComments: ["allow_comments"],
+  allowPhotos: ["allow_photos"],
   feedRsvps: ["feed_rsvps"],
   feedTimes: ["feed_times"],
   emailHostOnRsvp: ["email_host_on_rsvp"],
