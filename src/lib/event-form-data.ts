@@ -128,6 +128,8 @@ export function readEventForm(
   const join = isJoinMode(rawJoin) ? joinModeColumns(rawJoin) : null;
   const showGuestList = flag("showGuestList");
   const allowComments = flag("allowComments");
+  // Only the Settings tab sends it (src/lib/event-photos.ts).
+  const allowPhotos = flag("allowPhotos");
   // Who the guest list shows and what the comments show
   // (src/lib/event-guest-list.ts). Older app builds don't send these, which
   // keeps what's saved. The groups come as "yes,maybe,invited". An older
@@ -195,6 +197,7 @@ export function readEventForm(
       ...(closeAtRsvpBy !== undefined && { close_at_rsvp_by: closeAtRsvpBy }),
       ...(showGuestList !== undefined && { show_guest_list: showGuestList }),
       ...(allowComments !== undefined && { allow_comments: allowComments }),
+      ...(allowPhotos !== undefined && { allow_photos: allowPhotos }),
       ...(groups
         ? { guest_list_groups: groups, guest_list_shows: legacyGuestListShows(groups) }
         : isGuestListShows(rawShows) && { guest_list_shows: rawShows }),

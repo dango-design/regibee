@@ -85,7 +85,7 @@ function supportHref(row: {
   event_id: string | null;
 }): string | null {
   if (row.kind === "list") return row.registry_id ? `/support/lists/${row.registry_id}` : null;
-  if (row.kind === "event" || row.kind === "comment") return row.event_id ? `/support/events/${row.event_id}` : null;
+  if (row.kind === "event" || row.kind === "comment" || row.kind === "photo") return row.event_id ? `/support/events/${row.event_id}` : null;
   return row.reported_user_id ? `/support/users/${row.reported_user_id}` : null;
 }
 

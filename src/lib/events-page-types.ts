@@ -2,6 +2,7 @@
 // website and the phone app. Only types, and only relative type imports of
 // shareable files, so the app can share it through @shared/*.
 
+import type { EventAlbum } from "./event-photos";
 import type { EventDetails, EventGuest, EventType, ExchangeStatus, GiftExchange, RsvpStatus, RsvpSummary } from "./events";
 import type { EventCardLook } from "./event-design";
 import type { EventMessage, MessageAudience } from "./event-updates";
@@ -236,6 +237,8 @@ export interface EventPageData {
   linkable?: LinkablePerson[];
   /** The invitation's comment wall, for the host to read, post on and tidy. Null with comments off. */
   comments?: InvitationComments | null;
+  /** The photo album, for the host to see, add to and tidy. Null when it's off. */
+  album?: EventAlbum | null;
   /**
    * The invitations, save the dates and reminders hosts sent, newest first:
    * drafts, scheduled and sent (src/lib/event-sends.ts). Missing from older servers.

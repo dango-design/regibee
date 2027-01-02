@@ -56,6 +56,15 @@ export const ANDROID_BETA_EMAIL =
 // this shorter one to everyone who had already closed that.
 export const UPDATES: Update[] = [
   {
+    date: "2027-01-02",
+    size: "big",
+    title: "Photo albums for events",
+    body: "From the day of your event, guests can add their photos to the invitation. Guests and hosts see them, and you can remove any. New events have an album. Turn it on for an older one on its Settings tab.",
+    icon: "event",
+    // The app doesn't show the album yet. Guests can use their phone's browser.
+    app: false,
+  },
+  {
     date: "2026-12-30",
     size: "small",
     title: "The links work when you open an email you sent guests",

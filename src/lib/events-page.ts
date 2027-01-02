@@ -16,6 +16,7 @@ import { viewerTimeZone } from "@/lib/viewer-today";
 import { getSupportViewer } from "@/lib/support";
 import type { EventDetails } from "@/lib/events";
 import { loadGuestComments, loadInvitationComments } from "@/lib/event-comments-server";
+import { loadEventAlbum } from "@/lib/event-photos-server";
 import { guestMessages } from "@/lib/guest-messages";
 import {
   eventTypeLabel,
@@ -228,7 +229,7 @@ async function buildEventPage(
   const managesGuests = canManageGuests(role);
   const addsGuests = canAddGuests(role);
 
-  const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, guestTags, requests, guestComments, otherEvents, rsvpChanges, savedPlan] =
+  const [untaggedGuests, registries, exchange, exclusions, hosts, invites, copySources, groups, listRequests, signupSheet, messages, followed, comments, album, guestTags, requests, guestComments, otherEvents, rsvpChanges, savedPlan] =
     await Promise.all([
       getEventGuests(event.id),
       getEventRegistries(event.id, { withOwnerIds: true }),
@@ -243,6 +244,7 @@ async function buildEventPage(
       getEventMessages(event.id, 40),
       listFollowedAccounts(viewer.id),
       loadInvitationComments(event, { guestId: null, hostId: viewer.id, readOnly: !managesGuests, hostPage: true }),
+      loadEventAlbum(event, { guestId: null, hostId: viewer.id, readOnly: !managesGuests }),
       // Guest tags are for hosts only, and this page is only built for them
       // (src/lib/guest-tags.ts).
       getEventTags(event.id),
@@ -418,6 +420,7 @@ async function buildEventPage(
     time: formatEventTime(event),
     typeLabel: eventTypeLabel(event.event_type),
     comments,
+    album,
     sends: allSends.filter((s) => s.kind !== "message"),
     messageSends: allSends.filter((s) => s.kind === "message"),
     sendSetup: {

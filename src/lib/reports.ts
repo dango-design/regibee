@@ -2,7 +2,7 @@
 // (see "Reports" in .claude/rules/reports.md). The words and rules here are
 // the website's and the phone app's, so this file has no imports.
 
-export type ReportKind = "profile" | "comment" | "event" | "list";
+export type ReportKind = "profile" | "comment" | "photo" | "event" | "list";
 
 export type ReportReason = "sexual" | "harassment" | "scam" | "other";
 
@@ -32,6 +32,7 @@ export const TOO_MANY_REPORTS = `You've sent a lot of reports today. Email ${REP
 export type ReportTarget =
   | { kind: "profile"; profile: string }
   | { kind: "comment"; slug: string; token?: string | null; commentId: string }
+  | { kind: "photo"; slug: string; token?: string | null; photoId: string }
   | { kind: "event"; slug: string }
   | { kind: "list"; slug: string };
 
@@ -56,6 +57,8 @@ export function reportTitle(kind: ReportKind, name?: string | null): string {
       return name?.trim() ? `Report ${name.trim()}` : "Report profile";
     case "comment":
       return "Report comment";
+    case "photo":
+      return "Report photo";
     case "event":
       return "Report invitation";
     case "list":
@@ -94,6 +97,6 @@ export function cleanReportNote(note: unknown): { note: string | null } | { erro
 
 /** The email's subject, such as "New report: a comment, harassment or hate". */
 export function reportSubject(kind: ReportKind, reason: ReportReason): string {
-  const what = { profile: "a profile", comment: "a comment", event: "an invitation", list: "a list" }[kind];
+  const what = { profile: "a profile", comment: "a comment", photo: "a photo", event: "an invitation", list: "a list" }[kind];
   return `New report: ${what}, ${reasonLabel(reason).toLowerCase()}`;
 }

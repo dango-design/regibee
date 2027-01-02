@@ -57,6 +57,7 @@ import {
 import { guestListGroups, invitationGuestList, seesFriendsGoing, seesGuestNames } from "@/lib/event-guest-list";
 import { loadFriendsGoing } from "@/lib/friends-going-server";
 import { loadInvitationComments } from "@/lib/event-comments-server";
+import { loadEventAlbum } from "@/lib/event-photos-server";
 import { dateIn, updateShowsTo, updatesForGuest } from "@/lib/event-updates";
 import { countsAsOpen } from "@/lib/guest-opens";
 import { recordGuestOpen, requestSource } from "@/lib/guest-opens-server";
@@ -347,7 +348,7 @@ export async function loadInvitationPage(slug: string, linkToken: string | null)
   // answer. Comments go to guests on their own link and hosts. Anyone else
   // on the plain link sees how many are going.
   const you = guest?.id ?? null;
-  const [guestList, comments] = await Promise.all([
+  const [guestList, comments, album] = await Promise.all([
     event.show_guest_list || event.capacity
       ? Promise.all([
           supabaseAdmin
@@ -399,6 +400,15 @@ export async function loadInvitationPage(slug: string, linkToken: string | null)
       loadInvitationComments(event, {
         guestId: guest?.id ?? null,
         guestStatus: guest?.rsvp_status ?? null,
+        hostId: host && viewer ? viewer.id : null,
+        readOnly: Boolean(host && !canManageGuests(host.role)),
+        accountId: viewer?.id ?? null,
+        guest: guest ? { email: guest.email ?? null, profile_id: guest.profile_id ?? null } : null,
+      }),
+    ),
+    hostAccess.then((host) =>
+      loadEventAlbum(event, {
+        guestId: guest?.id ?? null,
         hostId: host && viewer ? viewer.id : null,
         readOnly: Boolean(host && !canManageGuests(host.role)),
         accountId: viewer?.id ?? null,
@@ -693,5 +703,6 @@ export async function loadInvitationPage(slug: string, linkToken: string | null)
     groupGifts,
     guestList: shownGuestList,
     comments,
+    album,
   };
 }

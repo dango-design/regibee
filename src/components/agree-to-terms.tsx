@@ -7,7 +7,7 @@ const linkClass = "text-brand-tertiary underline underline-offset-4 hover:text-b
  * account or, signed out, before they post something other people read. It goes
  * by the button that does it. `by` is what they do to agree: "creating an
  * account" under the sign-up form, "continuing" under Continue with Google and
- * Apple, "commenting" under a comment or a reply, and "sending this" by an RSVP,
+ * Apple, "commenting" under a comment or a reply, "adding photos" by an event's album, and "sending this" by an RSVP,
  * its answers, a suggestion or asking for an address. The gift dialogs and a
  * group gift say "continuing", since "sending this" could mean the money.
  * Google Play's rules for what people post ask for this. The phone app's line
@@ -20,7 +20,7 @@ export function AgreeToTerms({
   by,
   align = "center",
 }: {
-  by: "creating an account" | "continuing" | "commenting" | "sending this";
+  by: "creating an account" | "continuing" | "commenting" | "adding photos" | "sending this";
   align?: "center" | "start";
 }) {
   return (

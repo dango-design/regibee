@@ -122,6 +122,17 @@ async function photoBytes(url: string): Promise<Uint8Array | null> {
   return fetchLinkedImage(url);
 }
 
+/** Whether a photo's own bytes are refused, for one checked before it's stored. Let through when it can't be checked. */
+export async function photoBytesRefused(bytes: Uint8Array): Promise<boolean> {
+  try {
+    const scores = await scorePhoto(bytes);
+    return scores !== null && photoRefused(scores);
+  } catch (error) {
+    console.warn("[photo-filter] Couldn't check a photo, so it was let through:", error);
+    return false;
+  }
+}
+
 /** What the photo is for. An item's photo link is held to a higher line (ITEM_LINK_REFUSE_AT). */
 type PhotoUse = { item?: boolean };
 

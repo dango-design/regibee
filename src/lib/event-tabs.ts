@@ -13,6 +13,7 @@ export type EventTab =
   | "gifts"
   | "exchange"
   | "comments"
+  | "photos"
   | "settings";
 
 export const EVENT_TAB_LABELS: Record<EventTab, string> = {
@@ -24,6 +25,7 @@ export const EVENT_TAB_LABELS: Record<EventTab, string> = {
   gifts: "Gifts",
   exchange: "Gift exchange",
   comments: "Comments",
+  photos: "Photos",
   settings: "Settings",
 };
 
@@ -39,6 +41,8 @@ export interface EventTabContext {
   exchange: boolean;
   /** Comments are on. */
   comments: boolean;
+  /** The album is on (src/lib/event-photos.ts). The phone app has no Photos tab yet, so it sends none. */
+  photos?: boolean;
   /** A host has started the event's plan (src/lib/event-planning.ts) and the tab isn't hidden. App builds from before the app's Planning tab send none. */
   planning?: boolean;
 }
@@ -55,6 +59,7 @@ export function eventTabs(context: EventTabContext): EventTab[] {
   if (context.gifts) tabs.push("gifts");
   if (context.exchange) tabs.push("exchange");
   if (context.comments) tabs.push("comments");
+  if (context.photos) tabs.push("photos");
   tabs.push("settings");
   return tabs;
 }

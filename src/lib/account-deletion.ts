@@ -30,12 +30,13 @@
 //   don't. Each one still collecting is called off as if the organizer had
 //   done it: the item is open to gifts again, and everyone who chipped in
 //   gets an email.
-// - Uploaded photos and invitation pictures live in Storage, in folders named
+// - Uploaded photos, invitation pictures and events' albums live in Storage, in folders named
 //   for each registry and event, and the profile photo in a folder named for
 //   the profile's public id. Those folders are emptied.
 
 import type { AccountDeletionSummary } from "@/lib/account-deletion-summary";
 import { EVENT_IMAGES_BUCKET } from "@/lib/event-images";
+import { EVENT_ALBUMS_BUCKET } from "@/lib/event-photos";
 import { PROFILE_PHOTOS_BUCKET } from "@/lib/profile-photos";
 import { REGISTRY_PHOTOS_BUCKET } from "@/lib/registry-photos";
 import { listsForItems } from "@/lib/list-items";
@@ -271,6 +272,7 @@ export async function deleteAccount(userId: string): Promise<void> {
     }),
     ...plan.deleted.map((r) => emptyFolder(REGISTRY_PHOTOS_BUCKET, r.id)),
     ...plan.eventIds.map((id) => emptyFolder(EVENT_IMAGES_BUCKET, id)),
+    ...plan.eventIds.map((id) => emptyFolder(EVENT_ALBUMS_BUCKET, id)),
     ...(profileFolder ? [emptyFolder(PROFILE_PHOTOS_BUCKET, profileFolder)] : []),
     ...groupGifts.map(async (loaded) => {
       if (!(await endGroupGiftReservation(loaded.gift.purchase_id!))) fail("ending a group gift's reservation", null);
