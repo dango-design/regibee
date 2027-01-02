@@ -270,12 +270,12 @@ export default async function PublicRegistryPage({
   );
 
   return (
-    <div className="min-h-screen bg-primary">
+    <div className="flex min-h-screen flex-col bg-primary">
       {/* The site's top bar. Logging in or signing up from it comes back
           to this list. */}
       <Nav returnTo={`/r/${registry.slug}`} />
 
-      <div id="main-content">
+      <div id="main-content" className="flex-1">
         {/* The list's own managers can go to the page where they edit it. */}
         {page.viewerManages && (
           <div className="container mx-auto px-4 py-2 sm:py-3">

@@ -491,7 +491,7 @@ export function RsvpForm({
     const canEditAnswers =
       Boolean(answersToken) && answerPeople.length > 0 && questions.some((q) => !isNamesQuestion(q));
     const answered = (
-      <section ref={answeredRef} aria-labelledby="rsvp-heading" className={cx("rounded-2xl border border-secondary p-5", SECTION_CARD)}>
+      <section ref={answeredRef} aria-labelledby="rsvp-heading" className={cx("group/answered rounded-2xl border border-secondary p-5", SECTION_CARD)}>
         <div className="flex items-start gap-3">
           <StatusMark status={current.status} />
           <div className="min-w-0 flex-1 self-center">
@@ -1452,12 +1452,15 @@ const STATUS_BADGE: Record<Shown, string> = {
   declined: "bg-secondary text-tertiary",
 };
 
+// With a mouse, the pencil shows while the pointer is over the card, on
+// keyboard focus and while its menu is open. Touch screens can't hover, so
+// there it always shows.
 const EDIT_BUTTON =
-  "-mt-0.5 -mr-1.5 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-tertiary transition outline-none hover:bg-primary_hover hover:text-secondary focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:size-11";
+  "[@media(hover:hover)]:opacity-0 group-hover/answered:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 -mt-0.5 -mr-1.5 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-tertiary transition outline-none hover:bg-primary_hover hover:text-secondary focus-visible:ring-2 focus-visible:ring-brand-solid max-sm:size-11";
 
 /**
  * The answered RSVP's one edit control, a small pencil, since changing an
- * answer is rare. With answers to edit, it opens a menu: changing the RSVP
+ * answer is rare. It shows on hover (EDIT_BUTTON). With answers to edit, it opens a menu: changing the RSVP
  * emails the host again, and editing the answers alone doesn't.
  */
 function EditAnswered({
