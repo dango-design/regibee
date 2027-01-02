@@ -643,6 +643,17 @@ function PublicItemCard({
     reserved: claimedByReserved,
     own: Boolean(myItemGift),
   });
+  // With names in it, the tag can be wider than the card.
+  const statusTag = status.tag && tagLabel && (
+    <Tag variant={status.tag.kind} className="max-w-full rounded-2xl whitespace-normal">
+      {status.myReservation && !myGroupGift ? (
+        // The date depends on the viewer's time zone, so it can differ from the server's.
+        <span suppressHydrationWarning>{tagLabel}</span>
+      ) : (
+        tagLabel
+      )}
+    </Tag>
+  );
   // A click anywhere on the card does what its main button does.
   const opensGift =
     status.showsActions &&
@@ -741,23 +752,16 @@ function PublicItemCard({
             )}
           </div>
           <div className="flex w-full min-w-0 flex-wrap gap-2.5 empty:hidden">
-            {status.tag && tagLabel && (
-              // With names in it, the tag can be wider than the card.
-              <Tag variant={status.tag.kind} className="max-w-full rounded-2xl whitespace-normal">
-                {status.myReservation && !myGroupGift ? (
-                  // The date depends on the viewer's time zone, so it can differ from the server's.
-                  <span suppressHydrationWarning>{tagLabel}</span>
-                ) : (
-                  tagLabel
-                )}
-              </Tag>
-            )}
+            {status.showsActions && statusTag}
             {item.is_open_to_used && (
               <UsedConditionTag condition={item.minimum_condition} />
             )}
           </div>
         </div>
 
+        {/* With nothing to do on the item, its tag ("Gifted") takes the
+            buttons' place at the card's foot. The app's card does the same. */}
+        {!status.showsActions && statusTag && <div className="flex min-w-0">{statusTag}</div>}
         {status.showsActions && (
           <div className="flex flex-wrap items-center justify-end gap-2">
             {myGroupGift ? (

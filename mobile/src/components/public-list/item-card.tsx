@@ -76,6 +76,9 @@ export const GuestItemCard = memo(function GuestItemCard({
   const s = guestItemStatus(item, { gift, cookieValue, reservedQty, coveredQty, groupGift, selfPurchasedLabel });
   const { tagLabel, line: guestsLine } = fellowGuestLabels(item, s, { names: claimedBy, reserved: claimedByReserved, own: Boolean(gift) });
 
+  const statusPill =
+    s.tag && tagLabel ? <Pill label={tagLabel} tone={TAG_TONE[s.tag.kind]} icon={s.tag.kind === "most-wanted" ? "star" : undefined} /> : null;
+
   let buttons: React.ReactNode = null;
   // What a tap anywhere on the card does: the same as its main button.
   let onPress: (() => void) | undefined;
@@ -162,9 +165,9 @@ export const GuestItemCard = memo(function GuestItemCard({
               </Text>
             </View>
           ) : null}
-          {tagLabel || item.is_open_to_used ? (
+          {(buttons && statusPill) || item.is_open_to_used ? (
             <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap", marginTop: 2 }}>
-              {s.tag && tagLabel ? <Pill label={tagLabel} tone={TAG_TONE[s.tag.kind]} icon={s.tag.kind === "most-wanted" ? "star" : undefined} /> : null}
+              {buttons ? statusPill : null}
               {item.is_open_to_used ? <Pill label={usedLabel(item)} /> : null}
             </View>
           ) : null}
@@ -186,6 +189,9 @@ export const GuestItemCard = memo(function GuestItemCard({
       {/* At the card's foot, so the buttons line up when cards sit side by side. */}
       {buttons ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: spacing.sm, marginTop: "auto" }}>{buttons}</View>
+      ) : statusPill ? (
+        // With no buttons, the tag ("Gifted") takes their place, as on the website's card.
+        <View style={{ flexDirection: "row", marginTop: "auto" }}>{statusPill}</View>
       ) : null}
     </Card>
   );
