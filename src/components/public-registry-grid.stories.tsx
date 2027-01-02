@@ -106,7 +106,8 @@ export const SharedItemMissing: Story = {
 
 // What a guest sees on each kind of item. The bassinet is reserved by this
 // guest, the blanket was given by them, the monitor is reserved by another
-// guest, the swing was given by another guest, and the bath is still open.
+// guest, the swing (open to hand-me-downs) was given by another guest, and the
+// bath is still open.
 export const GiftStates: Story = {
   args: {
     parentName: "Remi & Max",
@@ -152,6 +153,8 @@ export const GiftStates: Story = {
         title: "4moms MamaRoo Baby Swing",
         price: 219.99,
         quantity_fulfilled: 1,
+        is_open_to_used: true,
+        minimum_condition: "very-good",
         external_url: null,
       },
       {
