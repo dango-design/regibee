@@ -72,12 +72,12 @@ export default async function PublicEventPage({
 
   return (
     // The host's backdrop, or the page's own color.
-    <InvitationBackdrop event={page.event} className="min-h-screen">
+    <InvitationBackdrop event={page.event} className="flex min-h-screen flex-col">
       {/* The site's top bar. Logging in or signing up from it comes back to
           this invitation, on the guest's own link when they have one. */}
       <Nav returnTo={`/e/${page.slug}${guestToken ? `?g=${encodeURIComponent(guestToken)}` : ""}`} />
 
-      <main id="main-content" className="container mx-auto px-4 py-8 sm:py-12">
+      <main id="main-content" className="container mx-auto flex-1 px-4 py-8 sm:py-12">
         <EventInvitation
           belowNav
           openingOnce={page.slug}

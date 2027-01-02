@@ -72,9 +72,9 @@ export default async function GroupGiftRoute({
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 
   return (
-    <div className="min-h-screen bg-primary">
+    <div className="flex min-h-screen flex-col bg-primary">
       {header}
-      <main id="main-content" className="container mx-auto px-4 py-8 sm:py-12">
+      <main id="main-content" className="container mx-auto flex-1 px-4 py-8 sm:py-12">
         <GroupGiftPage view={page.view} viewer={page.viewer} shareUrl={groupGiftUrl(siteUrl, page.view.token)} />
       </main>
       <footer className="mt-8 border-t py-6">

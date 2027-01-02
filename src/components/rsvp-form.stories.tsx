@@ -532,7 +532,8 @@ export const AnsweredWithWishlist: Story = {
     // The rare changes aren't buttons on the card.
     await expect(canvas.queryByRole("button", { name: "Add another list" })).toBeNull();
     await expect(canvas.getByRole("button", { name: "Wishlist options" })).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Change RSVP" })).toBeVisible();
+    // With a mouse the pencil is see-through until the card is hovered.
+    await expect(canvas.getByRole("button", { name: "Change RSVP" })).toBeInTheDocument();
   },
 };
 
